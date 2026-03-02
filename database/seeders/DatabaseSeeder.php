@@ -16,16 +16,19 @@ class DatabaseSeeder extends Seeder
         User::factory()->admin()->create([
             'name' => 'Admin User',
             'email' => 'admin@eventhub.test',
+            'department' => null, // Admin is system-wide
         ]);
 
         User::factory()->organizer()->create([
             'name' => 'Organizer User',
             'email' => 'organizer@eventhub.test',
+            'department' => 'CCS',
         ]);
 
         User::factory()->student()->create([
             'name' => 'Student User',
             'email' => 'student@eventhub.test',
+            'department' => 'CCS',
         ]);
     }
 }

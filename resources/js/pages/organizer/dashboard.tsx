@@ -1,7 +1,8 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { CalendarPlus, ClipboardCheck, ScanLine, UserCheck } from 'lucide-react';
 import { DashboardCard } from '@/components/dashboard-card';
 import { PlaceholderPattern } from '@/components/ui/placeholder-pattern';
+import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -11,6 +12,9 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 export default function OrganizerDashboard() {
+    const { auth } = usePage().props;
+    const deptColors = getDepartmentColors(auth.user.department);
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Organizer Dashboard" />
@@ -20,33 +24,33 @@ export default function OrganizerDashboard() {
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                     <DashboardCard
                         title="Active Events"
-                        value="5"
+                        value="0"
                         icon={CalendarPlus}
-                        iconClassName="bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400"
+                        iconClassName={deptColors.className}
                         trend={{ value: 2, label: 'from last month' }}
                         description="from last month"
                     />
                     <DashboardCard
                         title="Registered Participants"
-                        value="342"
+                        value="0"
                         icon={UserCheck}
-                        iconClassName="bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400"
+                        iconClassName={deptColors.className}
                         trend={{ value: 18.3, label: 'from last event' }}
                         description="from last event"
                     />
                     <DashboardCard
                         title="Attendance Rate"
-                        value="87%"
+                        value="0%"
                         icon={ScanLine}
-                        iconClassName="bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400"
+                        iconClassName={deptColors.className}
                         trend={{ value: 5.1, label: 'from last event' }}
                         description="from last event"
                     />
                     <DashboardCard
                         title="Evaluation Summary"
-                        value="4.2/5"
+                        value="0%"
                         icon={ClipboardCheck}
-                        iconClassName="bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400"
+                        iconClassName={deptColors.className}
                         description="Average rating"
                     />
                 </div>

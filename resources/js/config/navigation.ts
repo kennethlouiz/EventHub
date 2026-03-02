@@ -82,18 +82,22 @@ export function getRoleLabel(role: UserRole): string {
 
 /**
  * Role-specific accent color classes for active sidebar items.
+ * Admin always uses CSPC navy blue. Organizer/Student use their
+ * department color — see getDepartmentColors() from department-colors.ts.
  */
 export const roleAccentClasses: Record<UserRole, string> = {
-    admin: 'text-purple-600 dark:text-purple-400',
-    organizer: 'text-green-600 dark:text-green-400',
-    student: 'text-blue-600 dark:text-blue-400',
+    admin: 'text-blue-900 dark:text-blue-300',
+    organizer: 'text-blue-900 dark:text-blue-300',
+    student: 'text-blue-900 dark:text-blue-300',
 };
 
 /**
  * Role-specific background accent classes for icons/badges.
+ * Admin always uses CSPC navy blue. For organizer/student,
+ * prefer getDepartmentColors(user.department) instead.
  */
 export const roleIconBgClasses: Record<UserRole, string> = {
-    admin: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
-    organizer: 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400',
-    student: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
+    admin: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
+    organizer: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
+    student: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
 };

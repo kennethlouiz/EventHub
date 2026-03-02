@@ -1,7 +1,8 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { Bell, CalendarHeart, CheckCircle, Sparkles } from 'lucide-react';
 import { DashboardCard } from '@/components/dashboard-card';
 import { PlaceholderPattern } from '@/components/ui/placeholder-pattern';
+import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -11,6 +12,9 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 export default function StudentDashboard() {
+    const { auth } = usePage().props;
+    const deptColors = getDepartmentColors(auth.user.department);
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Student Dashboard" />
@@ -20,31 +24,31 @@ export default function StudentDashboard() {
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                     <DashboardCard
                         title="Upcoming Events"
-                        value="8"
+                        value="0"
                         icon={Sparkles}
-                        iconClassName="bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
+                        iconClassName={deptColors.className}
                         description="Events this week"
                     />
                     <DashboardCard
                         title="Registered Events"
-                        value="3"
+                        value="0"
                         icon={CalendarHeart}
-                        iconClassName="bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
+                        iconClassName={deptColors.className}
                         trend={{ value: 50, label: 'from last month' }}
                         description="from last month"
                     />
                     <DashboardCard
                         title="Attendance Status"
-                        value="100%"
+                        value="0%"
                         icon={CheckCircle}
-                        iconClassName="bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
+                        iconClassName={deptColors.className}
                         description="All events attended"
                     />
                     <DashboardCard
                         title="Notifications"
-                        value="2"
+                        value="0"
                         icon={Bell}
-                        iconClassName="bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
+                        iconClassName={deptColors.className}
                         description="Unread notifications"
                     />
                 </div>

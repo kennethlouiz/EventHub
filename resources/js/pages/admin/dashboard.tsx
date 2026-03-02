@@ -10,6 +10,8 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/admin/dashboard' },
 ];
 
+const navyIcon = 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300';
+
 export default function AdminDashboard() {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -20,33 +22,33 @@ export default function AdminDashboard() {
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                     <DashboardCard
                         title="Total Users"
-                        value="1,248"
+                        value="0"
                         icon={Users}
-                        iconClassName="bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400"
+                        iconClassName={navyIcon}
                         trend={{ value: 12.5, label: 'from last month' }}
                         description="from last month"
                     />
                     <DashboardCard
                         title="Total Organizations"
-                        value="36"
+                        value="0"
                         icon={Building2}
-                        iconClassName="bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400"
+                        iconClassName={navyIcon}
                         trend={{ value: 4.2, label: 'from last month' }}
                         description="from last month"
                     />
                     <DashboardCard
                         title="Active Events"
-                        value="18"
+                        value="0"
                         icon={CalendarDays}
-                        iconClassName="bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400"
+                        iconClassName={navyIcon}
                         trend={{ value: -2.1, label: 'from last week' }}
                         description="from last week"
                     />
                     <DashboardCard
                         title="System Analytics"
-                        value="98.5%"
+                        value="0%"
                         icon={Activity}
-                        iconClassName="bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400"
+                        iconClassName={navyIcon}
                         description="System uptime"
                     />
                 </div>
