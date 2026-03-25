@@ -46,9 +46,12 @@ class ProfileController extends Controller
      */
     public function destroy(ProfileDeleteRequest $request): RedirectResponse
     {
-        $user = $request->user();
+        $user = $this->resolveUser();
 
-        Auth::logout();
+        // Log out from all guards
+        foreach (['student', 'organization', 'admin'] as $guard) {
+            Auth::guard($guard)->logout();
+        }
 
         $user->delete();
 
@@ -56,5 +59,19 @@ class ProfileController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    /**
+     * Resolve the authenticated user across all guards.
+     */
+    private function resolveUser(): mixed
+    {
+        foreach (['admin', 'organization', 'student'] as $guard) {
+            if (Auth::guard($guard)->check()) {
+                return Auth::guard($guard)->user();
+            }
+        }
+
+        return null;
     }
 }

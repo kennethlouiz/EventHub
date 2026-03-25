@@ -2,7 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
+use App\Models\Admin;
+use App\Models\Organization;
+use App\Models\Student;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -13,22 +15,25 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        User::factory()->admin()->create([
+        Admin::factory()->create([
             'name' => 'Admin User',
             'email' => 'admin@eventhub.test',
-            'department' => null, // Admin is system-wide
         ]);
 
-        User::factory()->organizer()->create([
-            'name' => 'Organizer User',
-            'email' => 'organizer@eventhub.test',
+        Organization::factory()->create([
+            'name' => 'Organization User',
+            'email' => 'organization@eventhub.test',
             'department' => 'CCS',
+            'organization_name' => 'Computer Science Society',
+            'acronym' => 'CSS',
+            'status' => 'approved',
         ]);
 
-        User::factory()->student()->create([
+        Student::factory()->create([
             'name' => 'Student User',
             'email' => 'student@eventhub.test',
             'department' => 'CCS',
+            'student_number' => '2024-0001',
         ]);
     }
 }

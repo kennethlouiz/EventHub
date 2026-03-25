@@ -28,15 +28,15 @@ const adminNavItems: NavItem[] = [
     { title: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 
-// ─── Organizer Navigation ──────────────────────────────────────
-const organizerNavItems: NavItem[] = [
-    { title: 'Dashboard', href: '/organizer/dashboard', icon: LayoutGrid },
-    { title: 'My Organization', href: '/organizer/organization', icon: Building },
-    { title: 'Events Management', href: '/organizer/events', icon: CalendarPlus },
-    { title: 'Participants', href: '/organizer/participants', icon: UserCheck },
-    { title: 'QR Attendance', href: '/organizer/attendance', icon: QrCode },
-    { title: 'Evaluation Results', href: '/organizer/evaluations', icon: ClipboardCheck },
-    { title: 'Reports', href: '/organizer/reports', icon: BarChart3 },
+// ─── Organization Navigation ───────────────────────────────────
+const organizationNavItems: NavItem[] = [
+    { title: 'Dashboard', href: '/organization/dashboard', icon: LayoutGrid },
+    { title: 'My Organization', href: '/organization/profile', icon: Building },
+    { title: 'Events Management', href: '/organization/events', icon: CalendarPlus },
+    { title: 'Participants', href: '/organization/participants', icon: UserCheck },
+    { title: 'QR Attendance', href: '/organization/attendance', icon: QrCode },
+    { title: 'Evaluation Results', href: '/organization/evaluations', icon: ClipboardCheck },
+    { title: 'Reports', href: '/organization/reports', icon: BarChart3 },
 ];
 
 // ─── Student Navigation ────────────────────────────────────────
@@ -57,8 +57,8 @@ export function getRoleNavItems(role: UserRole): NavItem[] {
     switch (role) {
         case 'admin':
             return adminNavItems;
-        case 'organizer':
-            return organizerNavItems;
+        case 'organization':
+            return organizationNavItems;
         case 'student':
         default:
             return studentNavItems;
@@ -72,7 +72,7 @@ export function getRoleLabel(role: UserRole): string {
     switch (role) {
         case 'admin':
             return 'Administration';
-        case 'organizer':
+        case 'organization':
             return 'Organization';
         case 'student':
         default:
@@ -82,22 +82,22 @@ export function getRoleLabel(role: UserRole): string {
 
 /**
  * Role-specific accent color classes for active sidebar items.
- * Admin always uses CSPC navy blue. Organizer/Student use their
+ * Admin always uses CSPC navy blue. Organization/Student use their
  * department color — see getDepartmentColors() from department-colors.ts.
  */
 export const roleAccentClasses: Record<UserRole, string> = {
     admin: 'text-blue-900 dark:text-blue-300',
-    organizer: 'text-blue-900 dark:text-blue-300',
+    organization: 'text-blue-900 dark:text-blue-300',
     student: 'text-blue-900 dark:text-blue-300',
 };
 
 /**
  * Role-specific background accent classes for icons/badges.
- * Admin always uses CSPC navy blue. For organizer/student,
+ * Admin always uses CSPC navy blue. For organization/student,
  * prefer getDepartmentColors(user.department) instead.
  */
 export const roleIconBgClasses: Record<UserRole, string> = {
     admin: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
-    organizer: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
+    organization: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
     student: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
 };

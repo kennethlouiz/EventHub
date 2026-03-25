@@ -2,7 +2,7 @@
 
 namespace App\Concerns;
 
-use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
 trait ProfileValidationRules
@@ -37,14 +37,31 @@ trait ProfileValidationRules
      */
     protected function emailRules(?int $userId = null): array
     {
+        // Determine the correct table for uniqueness based on the current guard
+        $table = $this->resolveUserTable();
+
         return [
             'required',
             'string',
             'email',
             'max:255',
             $userId === null
-                ? Rule::unique(User::class)
-                : Rule::unique(User::class)->ignore($userId),
+                ? Rule::unique($table)
+                : Rule::unique($table)->ignore($userId),
         ];
+    }
+
+    /**
+     * Resolve the correct database table for the authenticated user.
+     */
+    private function resolveUserTable(): string
+    {
+        foreach (['admin', 'organization', 'student'] as $guard) {
+            if (Auth::guard($guard)->check()) {
+                return Auth::guard($guard)->user()->getTable();
+            }
+        }
+
+        return 'students';
     }
 }

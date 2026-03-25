@@ -21,8 +21,8 @@ export default function Dashboard() {
     const roleDashboardHref =
         role === 'admin'
             ? '/admin/dashboard'
-            : role === 'organizer'
-              ? '/organizer/dashboard'
+            : role === 'organization'
+              ? '/organization/dashboard'
               : '/student/dashboard';
 
     return (

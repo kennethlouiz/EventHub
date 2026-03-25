@@ -1,12 +1,12 @@
 <?php
 
-use App\Models\User;
+use App\Models\Student;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('confirm password screen can be rendered', function () {
-    $user = User::factory()->create();
+    $user = Student::factory()->create();
 
-    $response = $this->actingAs($user)->get(route('password.confirm'));
+    $response = $this->actingAs($user, 'student')->get(route('password.confirm'));
 
     $response->assertOk();
 

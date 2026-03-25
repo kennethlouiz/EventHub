@@ -4,21 +4,21 @@ import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Organizer', href: '/organizer/dashboard' },
-    { title: 'My Organization', href: '/organizer/organization' },
+    { title: 'Organization', href: '/organization/dashboard' },
+    { title: 'Reports', href: '/organization/reports' },
 ];
 
-export default function Organization() {
+export default function Reports() {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="My Organization" />
+            <Head title="Reports" />
             <div className="flex flex-1 flex-col gap-4 p-6">
-                <h2 className="text-2xl font-bold tracking-tight">My Organization</h2>
-                <p className="text-muted-foreground">Manage your organization profile, members, and details.</p>
+                <h2 className="text-2xl font-bold tracking-tight">Reports</h2>
+                <p className="text-muted-foreground">Generate and view reports for your organization's events and activities.</p>
                 <div className="relative min-h-[400px] flex-1 overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
                     <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
                     <div className="absolute inset-0 flex items-center justify-center">
-                        <p className="text-muted-foreground text-sm">Organization Profile — Coming Soon</p>
+                        <p className="text-muted-foreground text-sm">Organization Reports — Coming Soon</p>
                     </div>
                 </div>
             </div>

@@ -7,17 +7,17 @@ import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Organizer', href: '/organizer/dashboard' },
-    { title: 'Dashboard', href: '/organizer/dashboard' },
+    { title: 'Organization', href: '/organization/dashboard' },
+    { title: 'Dashboard', href: '/organization/dashboard' },
 ];
 
-export default function OrganizerDashboard() {
+export default function OrganizationDashboard() {
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Organizer Dashboard" />
+            <Head title="Organization Dashboard" />
 
             <div className="flex flex-1 flex-col gap-6 p-6">
                 {/* Stats Cards */}

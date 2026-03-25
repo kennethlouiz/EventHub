@@ -4,8 +4,8 @@ import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Organizer', href: '/organizer/dashboard' },
-    { title: 'QR Attendance', href: '/organizer/attendance' },
+    { title: 'Organization', href: '/organization/dashboard' },
+    { title: 'QR Attendance', href: '/organization/attendance' },
 ];
 
 export default function Attendance() {

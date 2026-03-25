@@ -1,15 +1,15 @@
 <?php
 
-use App\Models\User;
+use App\Models\Student;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
 
 test('sends verification notification', function () {
     Notification::fake();
 
-    $user = User::factory()->unverified()->create();
+    $user = Student::factory()->unverified()->create();
 
-    $this->actingAs($user)
+    $this->actingAs($user, 'student')
         ->post(route('verification.send'))
         ->assertRedirect(route('home'));
 
@@ -19,9 +19,9 @@ test('sends verification notification', function () {
 test('does not send verification notification if email is verified', function () {
     Notification::fake();
 
-    $user = User::factory()->create();
+    $user = Student::factory()->create();
 
-    $this->actingAs($user)
+    $this->actingAs($user, 'student')
         ->post(route('verification.send'))
         ->assertRedirect(route('dashboard', absolute: false));
 

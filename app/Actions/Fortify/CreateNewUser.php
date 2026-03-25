@@ -4,7 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
-use App\Models\User;
+use App\Models\Student;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
@@ -15,16 +15,19 @@ class CreateNewUser implements CreatesNewUsers
     /**
      * Validate and create a newly registered user.
      *
+     * Note: Registration is handled by App\Http\Controllers\Auth\RegisterController.
+     * This action is kept for Fortify contract compliance.
+     *
      * @param  array<string, string>  $input
      */
-    public function create(array $input): User
+    public function create(array $input): Student
     {
         Validator::make($input, [
             ...$this->profileRules(),
             'password' => $this->passwordRules(),
         ])->validate();
 
-        return User::create([
+        return Student::create([
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => $input['password'],
