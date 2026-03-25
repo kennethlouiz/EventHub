@@ -10,17 +10,17 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "inertiajs/inertia-laravel": "^2.0",
+        "inertiajs/inertia-laravel": "^2.0.21",
         "laravel/fortify": "^1.30",
-        "laravel/framework": "^12.0",
-        "laravel/socialite": "*",
-        "laravel/tinker": "^2.10.1",
+        "laravel/framework": "^13.0",
+        "laravel/socialite": "^5.23",
+        "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.9"
     },
-    "require-dev": {
-        "barryvdh/laravel-ide-helper": "*",
+   "require-dev": {
+        "barryvdh/laravel-ide-helper": "^3.0",
         "fakerphp/faker": "^1.23",
-        "laravel/boost": "2.0",
+        "laravel/boost": "^2.0",
         "laravel/pail": "^1.2.2",
         "laravel/pint": "^1.24",
         "laravel/sail": "^1.41",
