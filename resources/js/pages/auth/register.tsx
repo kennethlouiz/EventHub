@@ -1,5 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
-import { FormEventHandler, useState } from 'react';
+import type { FormEventHandler} from 'react';
+import { useState, useRef } from 'react';
+import ReCAPTCHA from 'react-google-recaptcha';
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
@@ -38,6 +40,7 @@ function GoogleIcon({ className }: { className?: string }) {
 
 export default function Register() {
     const [selectedRole, setSelectedRole] = useState<string>('student');
+    const captchaRef = useRef<ReCAPTCHA>(null);
 
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
@@ -49,12 +52,16 @@ export default function Register() {
         student_number: '',
         organization_name: '',
         acronym: '',
+        recaptcha_token: '',
     });
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         post('/register', {
-            onFinish: () => reset('password', 'password_confirmation'),
+            onFinish: () => {
+                reset('password', 'password_confirmation');
+                captchaRef.current?.reset();
+            },
         });
     };
 
@@ -91,8 +98,13 @@ export default function Register() {
             {/* Google Sign-up Button */}
             <div className="mb-2">
                 <a
-                    href={`/auth/google/${selectedRole}/redirect`}
-                    className="inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors hover:bg-accent"
+                    href={data.recaptcha_token ? `/auth/google/${selectedRole}/redirect` : '#'}
+                    onClick={(e) => !data.recaptcha_token && e.preventDefault()}
+                    className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
+                        data.recaptcha_token 
+                            ? 'hover:bg-accent' 
+                            : 'cursor-not-allowed opacity-50'
+                    }`}
                 >
                     <GoogleIcon className="h-5 w-5" />
                     Sign up with Google as {selectedRole === 'student' ? 'Student' : 'Organization'}
@@ -257,12 +269,19 @@ export default function Register() {
                         <InputError message={errors.password_confirmation} />
                     </div>
 
+                    <div className="grid gap-2">
+                        <ReCAPTCHA
+                            ref={captchaRef}
+                            sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY}
+                            onChange={(token) => setData('recaptcha_token', token ?? '')}
+                        />
+                        <InputError message={errors.recaptcha_token} />
+                    </div>
+
                     <Button
                         type="submit"
                         className="mt-2 w-full"
-                        tabIndex={8}
-                        disabled={processing}
-                        data-test="register-user-button"
+                        disabled={processing || !data.recaptcha_token}
                     >
                         {processing && <Spinner />}
                         Create account

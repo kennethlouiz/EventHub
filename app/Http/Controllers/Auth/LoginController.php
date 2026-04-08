@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
+use Illuminate\Support\Facades\Http;
 
 class LoginController extends Controller
 {
@@ -46,8 +47,22 @@ class LoginController extends Controller
         $request->validate([
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
+            'recaptcha_token' => ['required', 'string'], // Require the token
             'role' => ['sometimes', 'string', 'in:student,organization,admin'],
         ]);
+
+        // Verify token with Google
+        $response = Http::asForm()->post('https://www.google.com/recaptcha/api/siteverify', [
+            'secret' => config('services.recaptcha.secret_key'),
+            'response' => $request->input('recaptcha_token'),
+            'remoteip' => $request->ip(),
+        ])->json();
+
+        if (!($response['success'] ?? false)) {
+            throw ValidationException::withMessages([
+                'recaptcha_token' => 'reCAPTCHA verification failed.',
+            ]);
+        }
 
         $role = $request->input('role', 'student');
         $guard = $role;
