@@ -34,7 +34,7 @@ class Student extends Authenticatable
         'year_level',
         'section',
         'course',
-        'email_verified_at'
+        'email_verified_at',
     ];
 
     /**
@@ -48,6 +48,8 @@ class Student extends Authenticatable
         'two_factor_recovery_codes',
         'remember_token',
     ];
+
+    protected $appends = ['role'];
 
     /**
      * Get the attributes that should be cast.

@@ -35,7 +35,7 @@ class Organization extends Authenticatable
         'description',
         'logo',
         'status',
-        'email_verified_at'
+        'email_verified_at',
     ];
 
     /**
@@ -49,6 +49,8 @@ class Organization extends Authenticatable
         'two_factor_recovery_codes',
         'remember_token',
     ];
+
+    protected $appends = ['role'];
 
     /**
      * Get the attributes that should be cast.

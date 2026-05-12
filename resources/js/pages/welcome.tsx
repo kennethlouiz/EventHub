@@ -1,8 +1,8 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { Calendar, Award, ShieldCheck, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { dashboard, login, register } from '@/routes';
+import { dashboard, login, register, home } from '@/routes';
 
 export default function Welcome({
     canRegister = true,
@@ -13,15 +13,15 @@ export default function Welcome({
 
     return (
         <div className="min-h-screen bg-background">
-            <Head title="Welcome to CSPC EventHub" />
+            {/* <Head title="Welcome to EventHub" /> */}
 
             {/* Navigation */}
             <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
                 <div className="container mx-auto flex h-16 items-center justify-between px-4">
-                    <div className="flex items-center gap-2">
+                    <Link href={home()} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
                         <img src="/logo.png" alt="CSPC EventHub" className="h-8 w-8 rounded object-contain" />
                         <span className="text-xl font-bold tracking-tight text-primary">EventHub</span>
-                    </div>
+                    </Link>
                     
                     <nav className="flex items-center gap-4">
                         {auth.user ? (
@@ -53,7 +53,7 @@ export default function Welcome({
                             <span className="text-primary text-blue-600 dark:text-blue-400">Campus Events</span> with Ease
                         </h1>
                         <p className="mx-auto max-w-2xl text-lg text-muted-foreground mb-10">
-                            The official event management platform for CSPC. Join thousands of students and organizations 
+                            The Official Event Management Platform for Camarines Sur Polytechnic Colleges - Student Organizations. Join thousands of students and organizations 
                             in hosting, registering, and documenting campus activities.
                         </p>
                         <div className="flex flex-wrap justify-center gap-4">
@@ -102,11 +102,11 @@ export default function Welcome({
                 <section className="bg-primary text-primary-foreground py-16">
                     <div className="container mx-auto px-4 flex flex-wrap justify-around text-center gap-8">
                         <div>
-                            <div className="text-4xl font-bold mb-2">50+</div>
+                            <div className="text-4xl font-bold mb-2">30+</div>
                             <div className="text-primary-foreground/80 uppercase text-sm tracking-widest">Active Orgs</div>
                         </div>
                         <div>
-                            <div className="text-4xl font-bold mb-2">200+</div>
+                            <div className="text-4xl font-bold mb-2">50+</div>
                             <div className="text-primary-foreground/80 uppercase text-sm tracking-widest">Events Monthly</div>
                         </div>
                         <div>
@@ -124,7 +124,7 @@ export default function Welcome({
                         <span className="font-semibold text-muted-foreground">CSPC EventHub</span>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                        &copy; {new Date().getFullYear()} Camarines Sur Polytechnic Colleges. All rights reserved.
+                        &copy; {new Date().getFullYear()} Team Entity Explorers. All rights reserved.
                     </p>
                 </div>
             </footer>

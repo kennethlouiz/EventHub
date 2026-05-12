@@ -5,7 +5,6 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
-use Inertia\Inertia;
 
 /*
 |--------------------------------------------------------------------------
@@ -88,6 +87,7 @@ Route::middleware(['role:student,organization,admin'])->group(function () {
         Route::inertia('attendance', 'organization/attendance')->name('attendance');
         Route::inertia('evaluations', 'organization/evaluations')->name('evaluations');
         Route::inertia('reports', 'organization/reports')->name('reports');
+        Route::inertia('sports', 'organization/sports')->name('sports'); // Added
     });
 
     // ─── Student Routes ────────────────────────────────────────
@@ -98,6 +98,7 @@ Route::middleware(['role:student,organization,admin'])->group(function () {
         Route::inertia('attendance', 'student/attendance')->name('attendance');
         Route::inertia('evaluations', 'student/evaluations')->name('evaluations');
         Route::inertia('certificates', 'student/certificates')->name('certificates');
+        Route::inertia('sports', 'student/sports')->name('sports');
     });
 });
 
