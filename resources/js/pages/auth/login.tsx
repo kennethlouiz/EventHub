@@ -50,7 +50,7 @@ function GoogleIcon({ className }: { className?: string }) {
     );
 }
 
-export default function Login({ status, canResetPassword, canRegister, errors: pageErrors }: Props) {
+export default function Login({ status, canResetPassword, canRegister, recaptchaSiteKey, errors: pageErrors }: Props) {
     const [selectedRole, setSelectedRole] = useState<string>('student');
     const captchaRef = useRef<ReCAPTCHA>(null);
 
@@ -182,7 +182,7 @@ export default function Login({ status, canResetPassword, canRegister, errors: p
                     <div className="grid gap-2">
                         <ReCAPTCHA
                             ref={captchaRef}
-                            sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY}
+                            sitekey={recaptchaSiteKey}
                             onChange={(token) => setData('recaptcha_token', token ?? '')}
                         />
                         <InputError message={errors.recaptcha_token} />
