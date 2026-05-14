@@ -15,6 +15,7 @@ type Props = {
     status?: string;
     canResetPassword: boolean;
     canRegister: boolean;
+    recaptchaSiteKey: string;
     errors?: {
         google?: string;
     };

@@ -41,6 +41,7 @@ const studentActivity = [
 
 export default function AdminDashboard() {
     return (
+         
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Admin Dashboard" />
 

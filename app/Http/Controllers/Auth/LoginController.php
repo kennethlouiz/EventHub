@@ -36,9 +36,9 @@ class LoginController extends Controller
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'canRegister' => Features::enabled(Features::registration()),
             'status' => $request->session()->get('status'),
+            'recaptchaSiteKey' => config('services.recaptcha.site_key'),
         ]);
     }
-
     /**
      * Handle a login request.
      */
