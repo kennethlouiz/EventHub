@@ -27,10 +27,7 @@ EventHub helps student organizations manage events from planning to participatio
 - **PHP** 8.4+
 - **Composer**
 - **Node.js** + npm
-- A database (default configuration uses **SQLite**)
-
-Optional:
-- **Laravel Sail** (Docker-based dev environment)
+- MySQL
 
 ---
 
@@ -60,22 +57,10 @@ php artisan key:generate
 
 ### 4) Configure the database
 
-By default, `.env.example` uses **SQLite**:
+By default, `.env.example` uses **MySQL**:
 
 ```dotenv
-DB_CONNECTION=sqlite
-```
-
-Create the SQLite database file if it does not exist:
-
-```bash
-touch database/database.sqlite
-```
-
-Then run migrations:
-
-```bash
-php artisan migrate
+DB_CONNECTION=MySQL
 ```
 
 ### 5) Install frontend dependencies
