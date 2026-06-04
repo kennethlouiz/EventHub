@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use Database\Factories\OrganizationFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
-class Organization extends Authenticatable
+class Organization extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<OrganizationFactory> */
     use HasFactory, Notifiable, TwoFactorAuthenticatable;
@@ -33,9 +35,11 @@ class Organization extends Authenticatable
         'organization_name',
         'acronym',
         'description',
+        'officers',
         'logo',
         'status',
         'email_verified_at',
+        'profile_completed_at',
     ];
 
     /**
@@ -61,8 +65,10 @@ class Organization extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'profile_completed_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'officers' => 'array',
         ];
     }
 
@@ -72,5 +78,18 @@ class Organization extends Authenticatable
     public function getRoleAttribute(): string
     {
         return 'organization';
+    }
+
+    /**
+     * Determine whether the organization has completed its profile.
+     */
+    public function hasCompletedProfile(): bool
+    {
+        return $this->profile_completed_at !== null;
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(Event::class);
     }
 }

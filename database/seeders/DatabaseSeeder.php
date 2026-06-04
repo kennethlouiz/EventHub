@@ -35,5 +35,12 @@ class DatabaseSeeder extends Seeder
             'department' => 'CCS',
             'student_number' => '2024-0001',
         ]);
+
+        // Additional accounts so directories, participant lists, and dashboards
+        // have realistic volume to display.
+        Organization::factory()->count(7)->create();
+        Student::factory()->count(40)->create();
+
+        $this->call(EventSeeder::class);
     }
 }

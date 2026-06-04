@@ -6,25 +6,59 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem, EventResource } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Organization', href: '/organization/dashboard' },
     { title: 'Dashboard', href: '/organization/dashboard' },
 ];
 
-const upcomingEvents = [
-    { id: 1, title: 'Sportsfest 2026', date: 'May 15', status: 'Planning', registered: 124 },
-    { id: 2, title: 'Tech Innovation Summit', date: 'April 28', status: 'Ongoing', registered: 85 },
-];
+interface RecentParticipant {
+    id: number;
+    name: string;
+    avatar: string | null;
+    event: string;
+    registered_at: string | null;
+}
 
-const recentParticipants = [
-    { id: 1, name: 'Peter', event: 'Sportsfest', time: '2 mins ago', avatar: '' },
-    { id: 2, name: 'John', event: 'Tech Innovation Summitt', time: '15 mins ago', avatar: '' },
-    { id: 3, name: 'Robert', event: 'TTech Innovation Summit', time: '1 hour ago', avatar: '' },
-];
+interface OrganizationDashboardProps {
+    stats: {
+        active_events: number;
+        total_events: number;
+        participants: number;
+        attendance_rate: number;
+    };
+    upcomingEvents: { data: EventResource[] };
+    recentParticipants: RecentParticipant[];
+}
 
-export default function OrganizationDashboard() {
+function relativeTime(iso: string | null): string {
+    if (!iso) {
+        return '';
+    }
+    const diffMs = Date.now() - new Date(iso).getTime();
+    const minutes = Math.round(diffMs / 60000);
+    if (minutes < 1) {
+        return 'just now';
+    }
+    if (minutes < 60) {
+        return `${minutes}m ago`;
+    }
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) {
+        return `${hours}h ago`;
+    }
+    return `${Math.round(hours / 24)}d ago`;
+}
+
+function eventDate(iso: string | null): string {
+    if (!iso) {
+        return 'TBA';
+    }
+    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export default function OrganizationDashboard({ stats, upcomingEvents, recentParticipants }: OrganizationDashboardProps) {
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
 
@@ -42,34 +76,27 @@ export default function OrganizationDashboard() {
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                     <DashboardCard
                         title="Active Events"
-                        value="3"
+                        value={String(stats.active_events)}
                         icon={CalendarPlus}
                         iconClassName={deptColors.className}
-                        // trend={{ value: 50, label: 'from last month' }}
-                        // description="from last month"
                     />
                     <DashboardCard
                         title="Registered Participants"
-                        value="659"
+                        value={String(stats.participants)}
                         icon={UserCheck}
                         iconClassName={deptColors.className}
-                        // trend={{ value: 12.5, label: 'from last event' }}
-                        // description="from last event"
                     />
                     <DashboardCard
                         title="Attendance Rate"
-                        value="92%"
+                        value={`${stats.attendance_rate}%`}
                         icon={ScanLine}
                         iconClassName={deptColors.className}
-                        // trend={{ value: 3.2, label: 'from last event' }}
-                        // description="from last event"
                     />
                     <DashboardCard
-                        title="Evaluation Summary"
-                        value="4.8/5"
+                        title="Total Events"
+                        value={String(stats.total_events)}
                         icon={ClipboardCheck}
                         iconClassName={deptColors.className}
-                        // description="Average rating"
                     />
                 </div>
 
@@ -88,25 +115,27 @@ export default function OrganizationDashboard() {
                             </Button>
                         </div>
                         <div className="flex flex-col gap-4">
-                            {upcomingEvents.map((event) => (
+                            {upcomingEvents.data.map((event) => (
                                 <div key={event.id} className="flex items-center justify-between p-4 rounded-lg border border-sidebar-border/50 hover:bg-muted/50 transition-colors">
                                     <div className="flex flex-col gap-1">
                                         <span className="font-medium">{event.title}</span>
                                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                            <span>{event.date}</span>
+                                            <span>{eventDate(event.start_datetime)}</span>
                                             <span>•</span>
-                                            <span>{event.registered} Registered</span>
+                                            <span>{event.registrations_count ?? 0} Registered</span>
                                         </div>
                                     </div>
-                                    <Badge variant={event.status === 'Ongoing' ? 'default' : 'secondary'}>
+                                    <Badge variant={event.status === 'ongoing' ? 'default' : 'secondary'} className="capitalize">
                                         {event.status}
                                     </Badge>
                                 </div>
                             ))}
-                            {upcomingEvents.length === 0 && (
+                            {upcomingEvents.data.length === 0 && (
                                 <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
                                     <p>No upcoming events scheduled.</p>
-                                    <Button variant="link" size="sm">Schedule one today</Button>
+                                    <Button variant="link" size="sm" asChild>
+                                        <Link href="/organization/events/create">Schedule one today</Link>
+                                    </Button>
                                 </div>
                             )}
                         </div>
@@ -129,16 +158,19 @@ export default function OrganizationDashboard() {
                             {recentParticipants.map((p) => (
                                 <div key={p.id} className="flex items-center gap-3">
                                     <Avatar className="h-9 w-9">
-                                        <AvatarImage src={p.avatar} />
+                                        <AvatarImage src={p.avatar ?? undefined} />
                                         <AvatarFallback>{p.name.charAt(0)}</AvatarFallback>
                                     </Avatar>
                                     <div className="flex flex-col flex-1 overflow-hidden">
                                         <span className="text-sm font-medium truncate">{p.name}</span>
                                         <span className="text-xs text-muted-foreground truncate">registered for {p.event}</span>
                                     </div>
-                                    <span className="text-[10px] text-muted-foreground whitespace-nowrap">{p.time}</span>
+                                    <span className="text-[10px] text-muted-foreground whitespace-nowrap">{relativeTime(p.registered_at)}</span>
                                 </div>
                             ))}
+                            {recentParticipants.length === 0 && (
+                                <p className="text-sm text-muted-foreground py-4 text-center">No participants yet.</p>
+                            )}
                         </div>
                     </div>
                 </div>

@@ -1,23 +1,19 @@
 import { Head } from '@inertiajs/react';
-import { 
-    Activity, 
-    Building2, 
-    CalendarDays, 
-    Users, 
-    // ShieldCheck, 
-    // Clock, 
+import {
+    Activity,
+    Building2,
+    CalendarDays,
+    Users,
     PlayCircle,
     XCircle,
     CheckCircle,
     UserPlus,
-    UserCheck,
-    CalendarPlus
+    CalendarPlus,
 } from 'lucide-react';
 import { DashboardCard } from '@/components/dashboard-card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -28,20 +24,48 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const navyIcon = 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300';
 
-const organizationActivity = [
-    { id: 1, action: 'New Event Created', target: 'Research Colloquium', user: 'CCS - SC', time: '10 mins ago', icon: CalendarPlus, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-    { id: 3, action: 'Profile Updated', target: '', user: 'CHS - SC', time: '5 hours ago', icon: Building2, color: 'text-purple-500', bg: 'bg-purple-500/10' },
-];
+interface RecentEvent {
+    id: number;
+    title: string;
+    organization: string;
+    created_at: string | null;
+}
 
-const studentActivity = [
-    { id: 1, action: 'New Registration', target: 'Tech Summit', user: 'John Doe', time: '5 mins ago', icon: UserPlus, color: 'text-orange-500', bg: 'bg-orange-500/10' },
-    { id: 2, action: 'Attendance Marked', target: 'Workshop', user: 'Jane Smith', time: '1 hour ago', icon: UserCheck, color: 'text-green-500', bg: 'bg-green-500/10' },
-    { id: 3, action: 'Evaluation Submitted', target: 'Sports Fest', user: 'Robert Brown', time: '3 hours ago', icon: Activity, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-];
+interface RecentRegistration {
+    id: number;
+    student: string;
+    event: string;
+    registered_at: string | null;
+}
 
-export default function AdminDashboard() {
+interface AdminDashboardProps {
+    stats: {
+        total_users: number;
+        total_organizations: number;
+        ongoing_events: number;
+        completed_events: number;
+        cancelled_events: number;
+        active_events: number;
+    };
+    recentEvents: RecentEvent[];
+    recentRegistrations: RecentRegistration[];
+}
+
+function relativeTime(iso: string | null): string {
+    if (!iso) {
+        return '';
+    }
+    const diffMs = Date.now() - new Date(iso).getTime();
+    const minutes = Math.round(diffMs / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    return `${Math.round(hours / 24)}d ago`;
+}
+
+export default function AdminDashboard({ stats, recentEvents, recentRegistrations }: AdminDashboardProps) {
     return (
-         
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Admin Dashboard" />
 
@@ -51,63 +75,31 @@ export default function AdminDashboard() {
                         <h2 className="text-2xl font-bold tracking-tight">System Overview</h2>
                         <p className="text-muted-foreground">Welcome to the central administration panel.</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                        {/* <Button variant="outline" className="rounded-xl gap-2">
-                            <Clock className="h-4 w-4" /> System Logs
-                        </Button>
-                        <Button className="rounded-xl gap-2 shadow-lg shadow-primary/20">
-                            <Activity className="h-4 w-4" /> Real-time Monitor
-                        </Button> */}
-                    </div>
                 </div>
 
                 {/* Stats Cards */}
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                    <DashboardCard
-                        title="Total Users"
-                        value="1,284"
-                        icon={Users}
-                        iconClassName={navyIcon}
-                        // trend={{ value: 12.5, label: 'from last month' }}
-                        // description="from last month"
-                    />
-                    <DashboardCard
-                        title="Total Organizations"
-                        value="42"
-                        icon={Building2}
-                        iconClassName={navyIcon}
-                        // trend={{ value: 4.2, label: 'from last month' }}
-                        // description="from last month"
-                    />
+                    <DashboardCard title="Total Users" value={String(stats.total_users)} icon={Users} iconClassName={navyIcon} />
+                    <DashboardCard title="Total Organizations" value={String(stats.total_organizations)} icon={Building2} iconClassName={navyIcon} />
                     <DashboardCard
                         title="Ongoing Events"
-                        value="8"
+                        value={String(stats.ongoing_events)}
                         icon={PlayCircle}
                         iconClassName="bg-green-500/10 text-green-600 dark:bg-green-400/20 dark:text-green-300"
-                        // description="Currently active"
                     />
                     <DashboardCard
                         title="Concluded Events"
-                        value="156"
+                        value={String(stats.completed_events)}
                         icon={CheckCircle}
                         iconClassName="bg-blue-500/10 text-blue-600 dark:bg-blue-400/20 dark:text-blue-300"
-                        // description="Successfully completed"
                     />
                     <DashboardCard
-                        title="Cancelled/Postponed"
-                        value="3"
+                        title="Cancelled Events"
+                        value={String(stats.cancelled_events)}
                         icon={XCircle}
                         iconClassName="bg-red-500/10 text-red-600 dark:bg-red-400/20 dark:text-red-300"
-                        // description="Requires attention"
                     />
-                    <DashboardCard
-                        title="Total Active Events"
-                        value="15"
-                        icon={CalendarDays}
-                        iconClassName={navyIcon}
-                        // trend={{ value: 8.1, label: 'from last week' }}
-                        // description="from last week"
-                    />
+                    <DashboardCard title="Active Events" value={String(stats.active_events)} icon={CalendarDays} iconClassName={navyIcon} />
                 </div>
 
                 <div className="grid gap-6">
@@ -116,61 +108,65 @@ export default function AdminDashboard() {
                         <CardHeader className="border-b py-4 flex flex-row items-center justify-between">
                             <div>
                                 <CardTitle className="text-md flex items-center gap-2">
-                                    <Activity className="h-5 w-5 text-primary" /> System Activity
+                                    <Activity className="h-5 w-5 text-primary" /> Recent Activity
                                 </CardTitle>
-                                <CardDescription>Real-time categorized logs.</CardDescription>
+                                <CardDescription>Latest events and registrations.</CardDescription>
                             </div>
-                            <Badge variant="outline" className="bg-primary/5 text-primary border-primary/10 animate-pulse">Live</Badge>
+                            <Badge variant="outline" className="bg-primary/5 text-primary border-primary/10">Live</Badge>
                         </CardHeader>
                         <CardContent className="p-6">
                             <Tabs defaultValue="organization" className="w-full">
                                 <TabsList className="grid w-full grid-cols-2 mb-6">
-                                    <TabsTrigger value="organization" className="text-xs">Organizations</TabsTrigger>
-                                    <TabsTrigger value="student" className="text-xs">Students</TabsTrigger>
+                                    <TabsTrigger value="organization" className="text-xs">New Events</TabsTrigger>
+                                    <TabsTrigger value="student" className="text-xs">Registrations</TabsTrigger>
                                 </TabsList>
-                                
+
                                 <TabsContent value="organization" className="space-y-6 mt-0">
-                                    {organizationActivity.map((item) => (
-                                        <div key={item.id} className="flex gap-4 relative">
-                                            <div className={`p-2 rounded-xl h-fit ${item.bg}`}>
-                                                <item.icon className={`h-4 w-4 ${item.color}`} />
-                                            </div>
-                                            <div className="flex-1 space-y-1">
-                                                <div className="flex items-center justify-between">
-                                                    <p className="text-sm font-bold leading-none">{item.action}</p>
-                                                    <span className="text-[10px] text-muted-foreground">{item.time}</span>
+                                    {recentEvents.length > 0 ? (
+                                        recentEvents.map((item) => (
+                                            <div key={item.id} className="flex gap-4 relative">
+                                                <div className="p-2 rounded-xl h-fit bg-blue-500/10">
+                                                    <CalendarPlus className="h-4 w-4 text-blue-500" />
                                                 </div>
-                                                <p className="text-xs text-muted-foreground">
-                                                    <span className="font-medium text-foreground">{item.target}</span> by {item.user}
-                                                </p>
+                                                <div className="flex-1 space-y-1">
+                                                    <div className="flex items-center justify-between">
+                                                        <p className="text-sm font-bold leading-none">New Event Created</p>
+                                                        <span className="text-[10px] text-muted-foreground">{relativeTime(item.created_at)}</span>
+                                                    </div>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        <span className="font-medium text-foreground">{item.title}</span> by {item.organization}
+                                                    </p>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
+                                        ))
+                                    ) : (
+                                        <p className="text-sm text-muted-foreground text-center py-4">No recent events.</p>
+                                    )}
                                 </TabsContent>
 
                                 <TabsContent value="student" className="space-y-6 mt-0">
-                                    {studentActivity.map((item) => (
-                                        <div key={item.id} className="flex gap-4 relative">
-                                            <div className={`p-2 rounded-xl h-fit ${item.bg}`}>
-                                                <item.icon className={`h-4 w-4 ${item.color}`} />
-                                            </div>
-                                            <div className="flex-1 space-y-1">
-                                                <div className="flex items-center justify-between">
-                                                    <p className="text-sm font-bold leading-none">{item.action}</p>
-                                                    <span className="text-[10px] text-muted-foreground">{item.time}</span>
+                                    {recentRegistrations.length > 0 ? (
+                                        recentRegistrations.map((item) => (
+                                            <div key={item.id} className="flex gap-4 relative">
+                                                <div className="p-2 rounded-xl h-fit bg-orange-500/10">
+                                                    <UserPlus className="h-4 w-4 text-orange-500" />
                                                 </div>
-                                                <p className="text-xs text-muted-foreground">
-                                                    <span className="font-medium text-foreground">{item.target}</span> by {item.user}
-                                                </p>
+                                                <div className="flex-1 space-y-1">
+                                                    <div className="flex items-center justify-between">
+                                                        <p className="text-sm font-bold leading-none">New Registration</p>
+                                                        <span className="text-[10px] text-muted-foreground">{relativeTime(item.registered_at)}</span>
+                                                    </div>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        <span className="font-medium text-foreground">{item.event}</span> by {item.student}
+                                                    </p>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
+                                        ))
+                                    ) : (
+                                        <p className="text-sm text-muted-foreground text-center py-4">No recent registrations.</p>
+                                    )}
                                 </TabsContent>
                             </Tabs>
-                            
-                            <Button variant="ghost" className="w-full mt-6 text-xs text-muted-foreground hover:text-primary rounded-xl border border-dashed">
-                                View full activity log
-                            </Button>
                         </CardContent>
                     </Card>
                 </div>

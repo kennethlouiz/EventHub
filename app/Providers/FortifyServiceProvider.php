@@ -55,7 +55,7 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::loginView(fn () => Inertia::render('auth/login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
-            'canRegister' => Features::enabled(Features::registration()),
+            'canRegister' => true,
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/register'));

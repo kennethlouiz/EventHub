@@ -1,13 +1,9 @@
 import { Head, useForm } from '@inertiajs/react';
-import type { FormEventHandler} from 'react';
 import { useState, useRef } from 'react';
 import ReCAPTCHA from 'react-google-recaptcha';
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 
 const roleOptions = [
@@ -42,28 +38,10 @@ export default function Register() {
     const [selectedRole, setSelectedRole] = useState<string>('student');
     const captchaRef = useRef<ReCAPTCHA>(null);
 
-    const { data, setData, post, processing, errors, reset } = useForm({
-        name: '',
-        email: '',
-        password: '',
-        password_confirmation: '',
+    const { data, setData, errors } = useForm({
         role: 'student',
-        department: '',
-        student_number: '',
-        organization_name: '',
-        acronym: '',
         recaptcha_token: '',
     });
-
-    const submit: FormEventHandler = (e) => {
-        e.preventDefault();
-        post('/register', {
-            onFinish: () => {
-                reset('password', 'password_confirmation');
-                captchaRef.current?.reset();
-            },
-        });
-    };
 
     const handleRoleChange = (role: string) => {
         setSelectedRole(role);
@@ -73,12 +51,12 @@ export default function Register() {
     return (
         <AuthLayout
             title="Create an account"
-            description="Select your role and fill in the details below"
+            description="Select your role and sign up with Google"
         >
             <Head title="Register" />
 
             {/* Role Selector Tabs */}
-            <div className="mb-2 flex rounded-lg border bg-muted/50 p-1">
+            <div className="mb-4 flex rounded-lg border bg-muted/50 p-1">
                 {roleOptions.map((role) => (
                     <button
                         key={role.value}
@@ -95,181 +73,10 @@ export default function Register() {
                 ))}
             </div>
 
-            {/* Google Sign-up Button */}
-            <div className="mb-2">
-                <a
-                    href={data.recaptcha_token ? `/auth/google/${selectedRole}/redirect` : '#'}
-                    onClick={(e) => !data.recaptcha_token && e.preventDefault()}
-                    className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
-                        data.recaptcha_token 
-                            ? 'hover:bg-accent' 
-                            : 'cursor-not-allowed opacity-50'
-                    }`}
-                >
-                    <GoogleIcon className="h-5 w-5" />
-                    Sign up with Google as {selectedRole === 'student' ? 'Student' : 'Organization'}
-                </a>
-            </div>
-
-            {/* Divider */}
-            <div className="relative mb-2">
-                <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t" />
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-background px-2 text-muted-foreground">
-                        Or register with email
-                    </span>
-                </div>
-            </div>
-
-            {/* Registration Form */}
-            <form onSubmit={submit} className="flex flex-col gap-6">
+            <div className="flex flex-col gap-6">
                 <div className="grid gap-6">
                     <div className="grid gap-2">
-                        <Label htmlFor="name">Full Name</Label>
-                        <Input
-                            id="name"
-                            type="text"
-                            name="name"
-                            value={data.name}
-                            onChange={(e) => setData('name', e.target.value)}
-                            required
-                            autoFocus
-                            tabIndex={1}
-                            autoComplete="name"
-                            placeholder="Full name"
-                        />
-                        <InputError message={errors.name} />
-                    </div>
-
-                    <div className="grid gap-2">
-                        <Label htmlFor="email">Email address</Label>
-                        <Input
-                            id="email"
-                            type="email"
-                            name="email"
-                            value={data.email}
-                            onChange={(e) => setData('email', e.target.value)}
-                            required
-                            tabIndex={2}
-                            autoComplete="email"
-                            placeholder="email@example.com"
-                        />
-                        <InputError message={errors.email} />
-                    </div>
-
-                    {/* Student-specific fields */}
-                    {selectedRole === 'student' && (
-                        <>
-                            <div className="grid gap-2">
-                                <Label htmlFor="student_number">Student Number</Label>
-                                <Input
-                                    id="student_number"
-                                    type="text"
-                                    name="student_number"
-                                    value={data.student_number}
-                                    onChange={(e) => setData('student_number', e.target.value)}
-                                    tabIndex={3}
-                                    placeholder="e.g. 2024-0001"
-                                />
-                                <InputError message={errors.student_number} />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="department">Department</Label>
-                                <Input
-                                    id="department"
-                                    type="text"
-                                    name="department"
-                                    value={data.department}
-                                    onChange={(e) => setData('department', e.target.value)}
-                                    tabIndex={4}
-                                    placeholder="e.g. CCS"
-                                />
-                                <InputError message={errors.department} />
-                            </div>
-                        </>
-                    )}
-
-                    {/* Organization-specific fields */}
-                    {selectedRole === 'organization' && (
-                        <>
-                            <div className="grid gap-2">
-                                <Label htmlFor="organization_name">Organization Name</Label>
-                                <Input
-                                    id="organization_name"
-                                    type="text"
-                                    name="organization_name"
-                                    value={data.organization_name}
-                                    onChange={(e) => setData('organization_name', e.target.value)}
-                                    required
-                                    tabIndex={3}
-                                    placeholder="e.g. Computer Science Society"
-                                />
-                                <InputError message={errors.organization_name} />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="acronym">Acronym</Label>
-                                <Input
-                                    id="acronym"
-                                    type="text"
-                                    name="acronym"
-                                    value={data.acronym}
-                                    onChange={(e) => setData('acronym', e.target.value)}
-                                    tabIndex={4}
-                                    placeholder="e.g. CSS"
-                                />
-                                <InputError message={errors.acronym} />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="department">Department</Label>
-                                <Input
-                                    id="department"
-                                    type="text"
-                                    name="department"
-                                    value={data.department}
-                                    onChange={(e) => setData('department', e.target.value)}
-                                    tabIndex={5}
-                                    placeholder="e.g. CCS"
-                                />
-                                <InputError message={errors.department} />
-                            </div>
-                        </>
-                    )}
-
-                    <div className="grid gap-2">
-                        <Label htmlFor="password">Password</Label>
-                        <Input
-                            id="password"
-                            type="password"
-                            name="password"
-                            value={data.password}
-                            onChange={(e) => setData('password', e.target.value)}
-                            required
-                            tabIndex={6}
-                            autoComplete="new-password"
-                            placeholder="Password"
-                        />
-                        <InputError message={errors.password} />
-                    </div>
-
-                    <div className="grid gap-2">
-                        <Label htmlFor="password_confirmation">Confirm password</Label>
-                        <Input
-                            id="password_confirmation"
-                            type="password"
-                            name="password_confirmation"
-                            value={data.password_confirmation}
-                            onChange={(e) => setData('password_confirmation', e.target.value)}
-                            required
-                            tabIndex={7}
-                            autoComplete="new-password"
-                            placeholder="Confirm password"
-                        />
-                        <InputError message={errors.password_confirmation} />
-                    </div>
-
-                    <div className="grid gap-2">
+                        <Label>Verification</Label>
                         <ReCAPTCHA
                             ref={captchaRef}
                             sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY}
@@ -278,14 +85,26 @@ export default function Register() {
                         <InputError message={errors.recaptcha_token} />
                     </div>
 
-                    <Button
-                        type="submit"
-                        className="mt-2 w-full"
-                        disabled={processing || !data.recaptcha_token}
-                    >
-                        {processing && <Spinner />}
-                        Create account
-                    </Button>
+                    {/* Google Sign-up Button */}
+                    <div className="mb-2">
+                        <a
+                            href={data.recaptcha_token ? `/auth/google/${selectedRole}/redirect` : '#'}
+                            onClick={(e) => !data.recaptcha_token && e.preventDefault()}
+                            className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
+                                data.recaptcha_token 
+                                    ? 'hover:bg-accent' 
+                                    : 'cursor-not-allowed opacity-50'
+                            }`}
+                        >
+                            <GoogleIcon className="h-5 w-5" />
+                            Sign up with Google as {selectedRole === 'student' ? 'Student' : 'Organization'}
+                        </a>
+                        {!data.recaptcha_token && (
+                            <p className="mt-2 text-center text-xs text-muted-foreground">
+                                Please complete the verification above to enable Google registration.
+                            </p>
+                        )}
+                    </div>
                 </div>
 
                 <div className="text-center text-sm text-muted-foreground">
@@ -294,7 +113,7 @@ export default function Register() {
                         Log in
                     </TextLink>
                 </div>
-            </form>
+            </div>
         </AuthLayout>
     );
 }

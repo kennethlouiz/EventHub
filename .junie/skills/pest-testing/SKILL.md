@@ -1,6 +1,6 @@
 ---
 name: pest-testing
-description: "Use this skill for Pest PHP testing in Laravel projects only. Trigger whenever any test is being written, edited, fixed, or refactored — including fixing tests that broke after a code change, adding assertions, converting PHPUnit to Pest, adding datasets, and TDD workflows. Always activate when the user asks how to write something in Pest, mentions test files or directories (tests/Feature, tests/Unit, tests/Browser), or needs browser testing, smoke testing multiple pages for JS errors, or architecture tests. Covers: it()/expect() syntax, datasets, mocking, browser testing (visit/click/fill), smoke testing, arch(), Livewire component tests, RefreshDatabase, and all Pest 4 features. Do not use for factories, seeders, migrations, controllers, models, or non-test PHP code."
+description: "Use this skill for Pest PHP feature testing in Laravel projects. Trigger when writing, editing, fixing, or refactoring tests in tests/Feature/ or tests/Browser/, when the user asks about Pest, feature tests, HTTP/auth flows, or needs browser/smoke/architecture tests. Covers test()/it()/expect() syntax, datasets, mocking, browser testing (visit/click/fill), smoke testing, arch(), Livewire component tests, RefreshDatabase, and Pest 4 features. Do NOT use for tests/Unit/ — activate phpunit-unit-testing for PHPUnit unit tests. Do not use for factories, seeders, migrations, controllers, models, or non-test PHP code."
 license: MIT
 metadata:
   author: laravel
@@ -16,15 +16,24 @@ Use `search-docs` for detailed Pest 4 patterns and documentation.
 
 ### Creating Tests
 
-All tests must be written using Pest. Use `php artisan make:test --pest {name}`.
+Feature tests must be written using Pest. Use `php artisan make:test --pest {name}`.
+
+Unit tests in `tests/Unit/` use PHPUnit — see the `phpunit-unit-testing` skill.
+
+The `{name}` argument should include only the test name, not the suite directory:
+- Incorrect: `php artisan make:test --pest Feature/SomeFeatureTest` → `tests/Feature/Feature/SomeFeatureTest.php`
+- Correct: `php artisan make:test --pest SomeControllerTest` → `tests/Feature/SomeControllerTest.php`
 
 ### Test Organization
 
-- Unit/Feature tests: `tests/Feature` and `tests/Unit` directories.
-- Browser tests: `tests/Browser/` directory.
+- Feature tests: `tests/Feature/` (Pest)
+- Unit tests: `tests/Unit/` (PHPUnit — not this skill)
+- Browser tests: `tests/Browser/` (Pest)
 - Do NOT remove tests without approval - these are core application code.
 
 ### Basic Test Structure
+
+Pest supports both `test()` and `it()` functions. Before writing new tests, check existing test files in the same directory to match the project's convention. Use `test()` if existing tests use `test()`, or `it()` if they use `it()`.
 
 <!-- Basic Pest Test Example -->
 ```php
@@ -155,3 +164,4 @@ arch('controllers')
 - Forgetting datasets for repetitive validation tests
 - Deleting tests without approval
 - Forgetting `assertNoJavaScriptErrors()` in browser tests
+- Prefixing `Feature/` or `Unit/` in `{name}` when using `make:test`

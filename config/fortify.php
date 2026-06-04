@@ -144,7 +144,8 @@ return [
     */
 
     'features' => [
-        Features::registration(),
+        // Registration is handled exclusively via Google OAuth, so Fortify's
+        // manual email/password registration routes are intentionally disabled.
         Features::resetPasswords(),
         Features::emailVerification(),
         Features::twoFactorAuthentication([

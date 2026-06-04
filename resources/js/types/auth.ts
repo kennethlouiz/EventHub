@@ -19,6 +19,7 @@ export type User = {
     organization_name?: string | null;
     acronym?: string | null;
     description?: string | null;
+    officers?: { name: string; role: string }[] | null;
     logo?: string | null;
     status?: string | null;
     created_at: string;

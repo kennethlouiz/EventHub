@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Controllers\Organization;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\CompleteProfileRequest;
+use App\Models\Organization;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ProfileCompletionController extends Controller
+{
+    /**
+     * Show the organization profile completion form.
+     */
+    public function show(Request $request): Response
+    {
+        $organization = $request->user('organization');
+
+        return Inertia::render('organization/complete-profile', [
+            'organization' => [
+                'name' => $organization->name,
+                'email' => $organization->email,
+                'organization_name' => $organization->organization_name,
+                'acronym' => $organization->acronym,
+                'department' => $organization->department,
+                'description' => $organization->description,
+            ],
+            'departments' => CompleteProfileRequest::DEPARTMENTS,
+        ]);
+    }
+
+    /**
+     * Persist the organization profile and mark it complete.
+     */
+    public function store(CompleteProfileRequest $request): RedirectResponse
+    {
+        /** @var Organization $organization */
+        $organization = $request->user('organization');
+
+        $organization->update([
+            ...$request->validated(),
+            'profile_completed_at' => now(),
+        ]);
+
+        return redirect()->route('organization.dashboard')
+            ->with('toast_success', 'Welcome! Your organization profile is all set.');
+    }
+}

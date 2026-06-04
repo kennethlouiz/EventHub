@@ -1,5 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Calendar, Award, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Calendar, Award, ShieldCheck } from 'lucide-react';
+import { AppearanceToggle } from '@/components/appearance-toggle';
+import FlashMessageListener from '@/components/flash-message-listener';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { dashboard, login, register, home } from '@/routes';
@@ -13,29 +15,37 @@ export default function Welcome({
 
     return (
         <div className="min-h-screen bg-background">
+            <FlashMessageListener />
             {/* <Head title="Welcome to EventHub" /> */}
 
             {/* Navigation */}
-            <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+            <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md border-border/50 transition-all">
                 <div className="container mx-auto flex h-16 items-center justify-between px-4">
                     <Link href={home()} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
                         <img src="/logo.png" alt="CSPC EventHub" className="h-8 w-8 rounded object-contain" />
                         <span className="text-xl font-bold tracking-tight text-primary">EventHub</span>
                     </Link>
                     
-                    <nav className="flex items-center gap-4">
+                    <nav className="flex items-center gap-3">
+                        <AppearanceToggle />
                         {auth.user ? (
                             <Link href={dashboard()}>
-                                <Button variant="default">Go to Dashboard</Button>
+                                <Button variant="default" className="font-semibold rounded-full px-6 shadow-md hover:shadow-lg transition-all duration-300">
+                                    Go to Dashboard
+                                </Button>
                             </Link>
                         ) : (
                             <>
                                 <Link href={login()}>
-                                    <Button variant="ghost">Log in</Button>
+                                    <Button variant="outline" className="font-semibold border-2 border-primary/20 bg-background/50 backdrop-blur-xs text-primary hover:border-primary hover:bg-primary/5 rounded-full px-6 transition-all duration-300">
+                                        Log in
+                                    </Button>
                                 </Link>
                                 {canRegister && (
                                     <Link href={register()}>
-                                        <Button variant="default">Get Started</Button>
+                                        <Button variant="default" className="font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded-full px-8 shadow-large shadow-primary/20 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all duration-300">
+                                            Register
+                                        </Button>
                                     </Link>
                                 )}
                             </>
@@ -46,34 +56,40 @@ export default function Welcome({
 
             <main>
                 {/* Hero Section */}
-                <section className="relative py-20 lg:py-32 overflow-hidden bg-slate-50 dark:bg-slate-950/20">
+                <section className="relative py-20 lg:py-40 overflow-hidden bg-slate-50 dark:bg-slate-950/20">
+                    {/* Background Image with Overlay */}
+                    <div className="absolute inset-0 z-0">
+                        <img 
+                            src="/cspc-bg.jpg" 
+                            alt="CSPC Background" 
+                            className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-b from-background/90 via-background/70 to-background/90 md:from-background/80 md:via-background/40 md:to-background/80" />
+                    </div>
+
                     <div className="container mx-auto px-4 relative z-10 text-center">
-                        <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl mb-6">
+                        <h1 className="text-4xl font-extrabold tracking-tight sm:text-7xl mb-6">
                             Manage and Discover <br />
-                            <span className="text-primary text-blue-600 dark:text-blue-400">Campus Events</span> with Ease
+                            <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-400">Campus Events</span> with Ease
                         </h1>
-                        <p className="mx-auto max-w-2xl text-lg text-muted-foreground mb-10">
+                        <p className="mx-auto max-w-2xl text-lg md:text-xl text-muted-foreground/90 font-medium mb-10">
                             The Official Event Management Platform for Camarines Sur Polytechnic Colleges - Student Organizations. Join thousands of students and organizations 
                             in hosting, registering, and documenting campus activities.
                         </p>
-                        <div className="flex flex-wrap justify-center gap-4">
+                        {/* <div className="flex flex-wrap justify-center gap-4">
                             {!auth.user && (
                                 <Link href={register()}>
-                                    <Button size="lg" className="px-8 h-12 text-base">
+                                    <Button size="lg" className="px-8 h-12 text-base shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all hover:-translate-y-0.5 active:translate-y-0">
                                         Join EventHub <ArrowRight className="ml-2 h-4 w-4" />
                                     </Button>
                                 </Link>
                             )}
                             <Link href={dashboard()}>
-                                <Button size="lg" variant="outline" className="px-8 h-12 text-base">
+                                <Button size="lg" variant="outline" className="px-8 h-12 text-base backdrop-blur-md bg-background/50 hover:bg-background/80 transition-all hover:-translate-y-0.5 active:translate-y-0">
                                     Browse Events
                                 </Button>
                             </Link>
-                        </div>
-                    </div>
-                    {/* Decorative Background Element */}
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full -z-10 opacity-10">
-                        <Calendar className="w-1/2 h-full mx-auto text-blue-500" />
+                        </div> */}
                     </div>
                 </section>
 

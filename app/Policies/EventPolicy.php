@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\Event;
+use App\Models\Organization;
+
+class EventPolicy
+{
+    /**
+     * Determine whether the organization can view its events list.
+     */
+    public function viewAny(Organization $organization): bool
+    {
+        return true;
+    }
+
+    /**
+     * Determine whether the organization can view the event.
+     */
+    public function view(Organization $organization, Event $event): bool
+    {
+        return $event->organization_id === $organization->id;
+    }
+
+    /**
+     * Determine whether the organization can create events.
+     */
+    public function create(Organization $organization): bool
+    {
+        return true;
+    }
+
+    /**
+     * Determine whether the organization can update the event.
+     */
+    public function update(Organization $organization, Event $event): bool
+    {
+        return $event->organization_id === $organization->id;
+    }
+
+    /**
+     * Determine whether the organization can delete the event.
+     */
+    public function delete(Organization $organization, Event $event): bool
+    {
+        return $event->organization_id === $organization->id;
+    }
+}

@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Event;
+use App\Models\Organization;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -10,15 +11,67 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class EventFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
+    protected $model = Event::class;
+
+    private static array $categories = ['academic', 'cultural', 'sports', 'seminar', 'workshop', 'competition'];
+
+    private static array $statuses = ['draft', 'published', 'ongoing', 'completed', 'cancelled'];
+
     public function definition(): array
     {
+        $start = fake()->dateTimeBetween('+1 week', '+3 months');
+        $end = (clone $start)->modify('+'.fake()->numberBetween(2, 8).' hours');
+        $deadline = (clone $start)->modify('-3 days');
+
         return [
-            //
+            'organization_id' => Organization::factory(),
+            'title' => fake()->sentence(4),
+            'description' => fake()->paragraphs(2, true),
+            'banner_image' => null,
+            'category' => fake()->randomElement(self::$categories),
+            'venue' => fake()->randomElement(['Main Auditorium', 'Gymnasium', 'Conference Room A', 'Open Grounds', 'CCS Building']),
+            'location_url' => null,
+            'start_datetime' => $start,
+            'end_datetime' => $end,
+            'registration_deadline' => $deadline,
+            'max_participants' => fake()->optional(0.7)->numberBetween(30, 500),
+            'status' => 'published',
+            'is_featured' => fake()->boolean(20),
         ];
+    }
+
+    public function draft(): static
+    {
+        return $this->state(fn () => ['status' => 'draft']);
+    }
+
+    public function published(): static
+    {
+        return $this->state(fn () => ['status' => 'published']);
+    }
+
+    public function completed(): static
+    {
+        return $this->state(function () {
+            $start = fake()->dateTimeBetween('-3 months', '-1 week');
+            $end = (clone $start)->modify('+4 hours');
+
+            return [
+                'status' => 'completed',
+                'start_datetime' => $start,
+                'end_datetime' => $end,
+                'registration_deadline' => (clone $start)->modify('-3 days'),
+            ];
+        });
+    }
+
+    public function sports(): static
+    {
+        return $this->state(fn () => ['category' => 'sports']);
+    }
+
+    public function featured(): static
+    {
+        return $this->state(fn () => ['is_featured' => true]);
     }
 }

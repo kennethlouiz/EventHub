@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\EventRegistration;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin EventRegistration
+ */
+class ParticipantResource extends JsonResource
+{
+    /**
+     * Transform the resource into an array.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'status' => $this->status,
+            'registered_at' => optional($this->registered_at)->toIso8601String(),
+            'has_attended' => (bool) ($this->has_attended ?? false),
+            'student' => new StudentResource($this->whenLoaded('student')),
+        ];
+    }
+}

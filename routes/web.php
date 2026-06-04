@@ -1,10 +1,25 @@
 <?php
 
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\EventController as AdminEventController;
+use App\Http\Controllers\Admin\OrganizationController as AdminOrganizationController;
+use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Organization\DashboardController as OrganizationDashboardController;
+use App\Http\Controllers\Organization\EventController as OrganizationEventController;
+use App\Http\Controllers\Organization\ParticipantController as OrganizationParticipantController;
+use App\Http\Controllers\Organization\ProfileCompletionController as OrganizationProfileCompletionController;
+use App\Http\Controllers\Organization\ProfileController as OrganizationProfileController;
+use App\Http\Controllers\Student\DashboardController as StudentDashboardController;
+use App\Http\Controllers\Student\EventController as StudentEventController;
+use App\Http\Controllers\Student\ProfileCompletionController as StudentProfileCompletionController;
+use App\Http\Controllers\Student\RegistrationController as StudentRegistrationController;
+use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Laravel\Fortify\Features;
+use Inertia\Inertia;
 
 /*
 |--------------------------------------------------------------------------
@@ -13,7 +28,7 @@ use Laravel\Fortify\Features;
 */
 
 Route::inertia('/', 'welcome', [
-    'canRegister' => Features::enabled(Features::registration()),
+    'canRegister' => true,
 ])->name('home');
 
 /*
@@ -27,9 +42,8 @@ Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('login', [LoginController::class, 'login']);
 
-    // Custom registration (multi-guard)
+    // Registration is Google-only; this page just presents the Google sign-up.
     Route::get('register', [RegisterController::class, 'showRegistrationForm'])->name('register');
-    Route::post('register', [RegisterController::class, 'register']);
 
     // Google OAuth
     Route::get('/auth/google/{role}/redirect', [GoogleController::class, 'redirect'])
@@ -42,6 +56,41 @@ Route::middleware('guest')->group(function () {
         ->name('google.callback');
 });
 
+/*
+|--------------------------------------------------------------------------
+| Email Verification Routes
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware('auth')->group(function () {
+    // Show email verification notice
+    Route::get('email/verify', function () {
+        return Inertia::render('auth/verify-email');
+    })->name('verification.notice');
+
+    // Verify email address via link
+    Route::get('email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
+        $request->fulfill();
+
+        return redirect('/dashboard')->with('status', 'Email verified successfully!');
+    })->middleware('signed')->name('verification.verify');
+
+    // Resend verification email
+    Route::post('email/verification-notification', function (Request $request) {
+        // Get the currently authenticated user from any guard
+        $user = auth('student')->user() ?? auth('organization')->user() ?? auth('admin')->user();
+
+        if ($user) {
+            if ($user->hasVerifiedEmail()) {
+                return redirect()->back()->with('status', 'Email already verified!');
+            }
+            $user->sendEmailVerificationNotification();
+        }
+
+        return back()->with('status', 'Verification link sent!');
+    })->middleware(['throttle:6,1'])->name('verification.send');
+});
+
 // Logout (requires auth)
 Route::post('logout', [LoginController::class, 'logout'])
     ->name('logout')
@@ -49,11 +98,27 @@ Route::post('logout', [LoginController::class, 'logout'])
 
 /*
 |--------------------------------------------------------------------------
+| Profile Completion Routes (auth required, NOT profile-gated)
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware('role:student')->group(function () {
+    Route::get('student/complete-profile', [StudentProfileCompletionController::class, 'show'])->name('student.profile.complete');
+    Route::post('student/complete-profile', [StudentProfileCompletionController::class, 'store'])->name('student.profile.complete.store');
+});
+
+Route::middleware('role:organization')->group(function () {
+    Route::get('organization/complete-profile', [OrganizationProfileCompletionController::class, 'show'])->name('organization.profile.complete');
+    Route::post('organization/complete-profile', [OrganizationProfileCompletionController::class, 'store'])->name('organization.profile.complete.store');
+});
+
+/*
+|--------------------------------------------------------------------------
 | Authenticated & Verified Routes
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['role:student,organization,admin'])->group(function () {
+Route::middleware(['role:student,organization,admin', 'profile.complete'])->group(function () {
 
     // Dashboard redirect — sends user to their role-specific dashboard
     Route::get('dashboard', function () {
@@ -70,20 +135,30 @@ Route::middleware(['role:student,organization,admin'])->group(function () {
 
     // ─── Admin Routes ──────────────────────────────────────────
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
-        Route::inertia('dashboard', 'admin/dashboard')->name('dashboard');
-        Route::inertia('organizations', 'admin/organizations')->name('organizations');
-        Route::inertia('users', 'admin/users')->name('users');
-        Route::inertia('events', 'admin/events')->name('events');
+        Route::get('dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('organizations', [AdminOrganizationController::class, 'index'])->name('organizations');
+        Route::patch('organizations/{organization}', [AdminOrganizationController::class, 'update'])->name('organizations.update');
+        Route::delete('organizations/{organization}', [AdminOrganizationController::class, 'destroy'])->name('organizations.destroy');
+
+        Route::get('users', [AdminUserController::class, 'index'])->name('users');
+        Route::delete('users/{type}/{id}', [AdminUserController::class, 'destroy'])->name('users.destroy');
+
+        Route::get('events', [AdminEventController::class, 'index'])->name('events');
+        Route::patch('events/{event}', [AdminEventController::class, 'update'])->name('events.update');
+        Route::delete('events/{event}', [AdminEventController::class, 'destroy'])->name('events.destroy');
+
         Route::inertia('reports', 'admin/reports')->name('reports');
         Route::inertia('settings', 'admin/settings')->name('settings');
     });
 
     // ─── Organization Routes ───────────────────────────────────
     Route::middleware('role:organization')->prefix('organization')->name('organization.')->group(function () {
-        Route::inertia('dashboard', 'organization/dashboard')->name('dashboard');
-        Route::inertia('profile', 'organization/profile')->name('profile');
-        Route::inertia('events', 'organization/events')->name('events');
-        Route::inertia('participants', 'organization/participants')->name('participants');
+        Route::get('dashboard', [OrganizationDashboardController::class, 'index'])->name('dashboard');
+        Route::get('profile', [OrganizationProfileController::class, 'edit'])->name('profile');
+        Route::patch('profile', [OrganizationProfileController::class, 'update'])->name('profile.update');
+        Route::resource('events', OrganizationEventController::class)->except(['show']);
+        Route::get('participants', [OrganizationParticipantController::class, 'index'])->name('participants');
         Route::inertia('attendance', 'organization/attendance')->name('attendance');
         Route::inertia('evaluations', 'organization/evaluations')->name('evaluations');
         Route::inertia('reports', 'organization/reports')->name('reports');
@@ -92,9 +167,11 @@ Route::middleware(['role:student,organization,admin'])->group(function () {
 
     // ─── Student Routes ────────────────────────────────────────
     Route::middleware('role:student')->prefix('student')->name('student.')->group(function () {
-        Route::inertia('dashboard', 'student/dashboard')->name('dashboard');
-        Route::inertia('events', 'student/events')->name('events');
-        Route::inertia('my-events', 'student/my-events')->name('my-events');
+        Route::get('dashboard', [StudentDashboardController::class, 'index'])->name('dashboard');
+        Route::get('events', [StudentEventController::class, 'index'])->name('events');
+        Route::get('my-events', [StudentEventController::class, 'myEvents'])->name('my-events');
+        Route::post('events/{event}/register', [StudentRegistrationController::class, 'store'])->name('events.register');
+        Route::delete('events/{event}/register', [StudentRegistrationController::class, 'destroy'])->name('events.cancel');
         Route::inertia('attendance', 'student/attendance')->name('attendance');
         Route::inertia('evaluations', 'student/evaluations')->name('evaluations');
         Route::inertia('certificates', 'student/certificates')->name('certificates');

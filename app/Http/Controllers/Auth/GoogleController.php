@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\Admin;
 use App\Models\Organization;
 use App\Models\Student;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Socialite\Contracts\User;
 use Laravel\Socialite\Facades\Socialite;
 
 class GoogleController extends Controller
@@ -55,7 +55,14 @@ class GoogleController extends Controller
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
             ]);
+
             return redirect()->route('login')->withErrors(['google' => 'Google authentication failed. Please try again.']);
+        }
+
+        // Validate institutional email domain
+        $emailValidation = $this->validateInstitutionalEmail($googleUser->getEmail(), $role);
+        if (! $emailValidation['valid']) {
+            return redirect()->route('login')->withErrors(['google' => $emailValidation['message']]);
         }
 
         try {
@@ -67,6 +74,7 @@ class GoogleController extends Controller
         Auth::guard($role)->login($user, remember: true);
 
         $request->session()->regenerate();
+        $request->session()->put('toast_success', 'Logged in successfully!');
 
         return redirect()->intended($this->getDashboardUrl($role));
     }
@@ -75,7 +83,7 @@ class GoogleController extends Controller
      * Find an existing user by Google ID or email, or create a new one.
      */
     private function findOrCreateUser(
-        \Laravel\Socialite\Contracts\User $googleUser,
+        User $googleUser,
         string $role
     ): Student|Organization {
         $model = $this->getModelForRole($role);
@@ -86,6 +94,7 @@ class GoogleController extends Controller
         if ($user) {
             // Update avatar on each login
             $user->update(['avatar' => $googleUser->getAvatar()]);
+
             return $user;
         }
 
@@ -93,7 +102,7 @@ class GoogleController extends Controller
         if ($role === 'student' && Organization::where('email', $googleUser->getEmail())->exists()) {
             throw new \Exception('This email is already registered as an Organization. Please log in with the correct role.');
         }
-        
+
         if ($role === 'organization' && Student::where('email', $googleUser->getEmail())->exists()) {
             throw new \Exception('This email is already registered as a Student. Please log in with the correct role.');
         }
@@ -106,6 +115,7 @@ class GoogleController extends Controller
                 'google_id' => $googleUser->getId(),
                 'avatar' => $googleUser->getAvatar(),
             ]);
+
             return $user;
         }
 
@@ -117,6 +127,35 @@ class GoogleController extends Controller
             'avatar' => $googleUser->getAvatar(),
             'email_verified_at' => now(), // Google emails are pre-verified
         ]);
+    }
+
+    /**
+     * Validate that the email matches the institutional domain for the role.
+     *
+     * @return array<string, bool|string>
+     */
+    private function validateInstitutionalEmail(string $email, string $role): array
+    {
+        $allowedDomain = match ($role) {
+            'student' => '@my.cspc.edu.ph',
+            'organization' => '@cspc.edu.ph',
+            default => null,
+        };
+
+        if ($allowedDomain === null) {
+            return ['valid' => false, 'message' => 'Invalid role specified.'];
+        }
+
+        if (! str_ends_with($email, $allowedDomain)) {
+            $displayDomain = str_replace('@', '', $allowedDomain);
+
+            return [
+                'valid' => false,
+                'message' => "Google authentication is restricted to institutional email accounts ({$allowedDomain}) for {$role}s. Your account ({$email}) doesn't match.",
+            ];
+        }
+
+        return ['valid' => true];
     }
 
     /**

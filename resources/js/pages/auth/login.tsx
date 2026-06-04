@@ -2,18 +2,14 @@ import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { useRef } from 'react';
 import ReCAPTCHA from 'react-google-recaptcha';
+import { toast } from 'sonner';
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 
 type Props = {
     status?: string;
-    canResetPassword: boolean;
     canRegister: boolean;
     recaptchaSiteKey: string;
     errors?: {
@@ -50,11 +46,11 @@ function GoogleIcon({ className }: { className?: string }) {
     );
 }
 
-export default function Login({ status, canResetPassword, canRegister, recaptchaSiteKey, errors: pageErrors }: Props) {
+export default function Login({ status, canRegister, recaptchaSiteKey, errors: pageErrors }: Props) {
     const [selectedRole, setSelectedRole] = useState<string>('student');
     const captchaRef = useRef<ReCAPTCHA>(null);
 
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const { data, setData, errors, post, processing } = useForm({
         email: '',
         password: '',
         remember: false,
@@ -62,30 +58,40 @@ export default function Login({ status, canResetPassword, canRegister, recaptcha
         recaptcha_token: '',
     });
 
-    const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+
         post('/login', {
-            onFinish: () => {
-                reset('password');
-                captchaRef.current?.reset(); // Reset captcha on finish
+            onError: (errors) => {
+                if (errors.email || errors.password || errors.recaptcha_token) {
+                    toast.error('Login failed. Please check your credentials.');
+                }
+
+                setData('password', '');
+                setData('recaptcha_token', '');
+                captchaRef.current?.reset();
             },
         });
     };
 
+    const roleLabel = selectedRole === 'student' ? 'Student' : selectedRole === 'organization' ? 'Organization' : 'Admin';
+
     const handleRoleChange = (role: string) => {
         setSelectedRole(role);
         setData('role', role);
+        setData('recaptcha_token', '');
+        captchaRef.current?.reset();
     };
 
     return (
         <AuthLayout
             title="Log in to your account"
-            description="Select your role and sign in below"
+            description="Select your role and sign in"
         >
             <Head title="Log in" />
 
             {/* Role Selector Tabs */}
-            <div className="mb-2 flex rounded-lg border bg-muted/50 p-1">
+            <div className="mb-4 flex rounded-lg border bg-muted/50 p-1">
                 {roles.map((role) => (
                     <button
                         key={role.value}
@@ -102,84 +108,11 @@ export default function Login({ status, canResetPassword, canRegister, recaptcha
                 ))}
             </div>
 
-            {/* Google Sign-in Buttons */}
-            {selectedRole !== 'admin' && (
-                <div className="mb-2">
-                    <a
-                        href={data.recaptcha_token ? `/auth/google/${selectedRole}/redirect` : '#'}
-                        onClick={(e) => !data.recaptcha_token && e.preventDefault()}
-                        className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
-                            data.recaptcha_token 
-                                ? 'hover:bg-accent' 
-                                : 'cursor-not-allowed opacity-50'
-                        }`}
-                    >
-                        <GoogleIcon className="h-5 w-5" />
-                        Sign in with Google as {selectedRole === 'student' ? 'Student' : 'Organization'}
-                    </a>
-                </div>
-            )}
-
-            {/* Divider */}
-            <div className="relative mb-2">
-                <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t" />
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-background px-2 text-muted-foreground">
-                        Or continue with email
-                    </span>
-                </div>
-            </div>
-
-            {/* Email/Password Form */}
-            <form onSubmit={submit} className="flex flex-col gap-6">
-                <div className="grid gap-6">
+            <div className="flex flex-col gap-6">
+                {/* Email / Password Sign-in (all roles) */}
+                <form onSubmit={handleSubmit} autoComplete="off" className="grid gap-4">
                     <div className="grid gap-2">
-                        <Label htmlFor="email">Email address</Label>
-                        <Input
-                            id="email"
-                            type="email"
-                            name="email"
-                            value={data.email}
-                            onChange={(e) => setData('email', e.target.value)}
-                            required
-                            autoFocus
-                            tabIndex={1}
-                            autoComplete="off"
-                            placeholder="email@cspc.edu.ph"
-                        />
-                        <InputError message={errors.email} />
-                    </div>
-
-                    <div className="grid gap-2">
-                        <div className="flex items-center">
-                            <Label htmlFor="password">Password</Label>
-                            {canResetPassword && (
-                                <TextLink
-                                    href="/forgot-password"
-                                    className="ml-auto text-sm"
-                                    tabIndex={5}
-                                >
-                                    Forgot password?
-                                </TextLink>
-                            )}
-                        </div>
-                        <Input
-                            id="password"
-                            type="password"
-                            name="password"
-                            value={data.password}
-                            onChange={(e) => setData('password', e.target.value)}
-                            required
-                            tabIndex={2}
-                            autoComplete="new-password"
-                            placeholder="Password"
-                        />
-                        <InputError message={errors.password} />
-                    </div>
-
-                    <div className="grid gap-2">
+                        <Label>Verification</Label>
                         <ReCAPTCHA
                             ref={captchaRef}
                             sitekey={recaptchaSiteKey}
@@ -188,29 +121,88 @@ export default function Login({ status, canResetPassword, canRegister, recaptcha
                         <InputError message={errors.recaptcha_token} />
                     </div>
 
-                    <div className="flex items-center space-x-3">
-                        <Checkbox
-                            id="remember"
-                            name="remember"
-                            checked={data.remember}
-                            onCheckedChange={(checked) =>
-                                setData('remember', checked === true)
-                            }
-                            tabIndex={3}
+                    <div className="grid gap-2">
+                        <Label htmlFor="email">Email Address</Label>
+                        <input
+                            id="email"
+                            type="email"
+                            required
+                            value={data.email}
+                            onChange={(e) => setData('email', e.target.value)}
+                            autoComplete="off"
+                            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            placeholder="you@example.com"
                         />
-                        <Label htmlFor="remember">Remember me</Label>
+                        <InputError message={errors.email} />
                     </div>
 
-                    <Button
+                    <div className="grid gap-2">
+                        <Label htmlFor="password">Password</Label>
+                        <input
+                            id="password"
+                            type="password"
+                            required
+                            value={data.password}
+                            onChange={(e) => setData('password', e.target.value)}
+                            autoComplete="new-password"
+                            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            placeholder="••••••••"
+                        />
+                        <InputError message={errors.password} />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <input
+                            id="remember"
+                            type="checkbox"
+                            checked={data.remember}
+                            onChange={(e) => setData('remember', e.target.checked)}
+                            className="rounded border border-input"
+                        />
+                        <Label htmlFor="remember" className="text-sm font-normal cursor-pointer">
+                            Remember me
+                        </Label>
+                    </div>
+
+                    <button
                         type="submit"
-                        className="mt-4 w-full"
-                        tabIndex={4}
-                        disabled={processing || !data.recaptcha_token} // Disable until captcha is filled
+                        disabled={processing || !data.recaptcha_token}
+                        className="w-full rounded-md bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                        {processing && <Spinner />}
-                        Log in
-                    </Button>
-                </div>
+                        {processing ? 'Signing in...' : `Sign in as ${roleLabel}`}
+                    </button>
+                </form>
+
+                {/* Google Sign-in (students & organizations only) */}
+                {selectedRole !== 'admin' && (
+                    <div className="grid gap-4">
+                        <div className="relative flex items-center">
+                            <div className="flex-grow border-t border-border" />
+                            <span className="mx-3 text-xs uppercase text-muted-foreground">Or</span>
+                            <div className="flex-grow border-t border-border" />
+                        </div>
+
+                        <div>
+                            <a
+                                href={data.recaptcha_token ? `/auth/google/${selectedRole}/redirect` : '#'}
+                                onClick={(e) => !data.recaptcha_token && e.preventDefault()}
+                                className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
+                                    data.recaptcha_token
+                                        ? 'hover:bg-accent'
+                                        : 'cursor-not-allowed opacity-50'
+                                }`}
+                            >
+                                <GoogleIcon className="h-5 w-5" />
+                                Sign in with Google as {roleLabel}
+                            </a>
+                            {!data.recaptcha_token && (
+                                <p className="mt-2 text-center text-xs text-muted-foreground">
+                                    Complete the verification above to enable Google sign-in.
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {/* Google auth error */}
                 {pageErrors?.google && (
@@ -227,13 +219,13 @@ export default function Login({ status, canResetPassword, canRegister, recaptcha
                         </TextLink>
                     </div>
                 )}
-            </form>
+            </div>
 
-            {status && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
+            {/* {status && (
+                <div className="mt-4 text-center text-sm font-medium text-green-600">
                     {status}
                 </div>
-            )}
+            )} */}
         </AuthLayout>
     );
 }

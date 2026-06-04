@@ -25,8 +25,8 @@ import { Label } from '@/components/ui/label';
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { getDepartmentLabel } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
-import SettingsLayout from '@/layouts/settings/layout';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { BreadcrumbItem } from '@/types';
@@ -38,34 +38,25 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-interface StudentProfile {
-    studentNumber: string;
-    department: string;
-    course: string;
-    yearLevel: string;
-    eventsAttended: number;
-    attendanceRate: string;
+interface StudentStats {
+    registered: number;
+    attended: number;
     certificates: number;
 }
-
-const DUMMY_STUDENT: StudentProfile = {
-    studentNumber: "221001164",
-    department: "College of Computer Studies",
-    course: "Bachelor of Science in Information Technology",
-    yearLevel: "3rd Year",
-    eventsAttended: 12,
-    attendanceRate: "92%",
-    certificates: 8
-};
 
 export default function Profile({
     mustVerifyEmail,
     status,
+    studentStats,
 }: {
     mustVerifyEmail: boolean;
     status?: string;
+    studentStats?: StudentStats | null;
 }) {
     const { auth } = usePage().props;
+    const isStudent = auth.user.role === 'student';
+    const departmentLabel = getDepartmentLabel(auth.user.department);
+    const stats = studentStats ?? { registered: 0, attended: 0, certificates: 0 };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -99,40 +90,41 @@ export default function Profile({
                                 </Badge>
                             </div>
                             <div className="flex items-center gap-4 text-muted-foreground font-medium text-sm">
-                                <span className="flex items-center gap-1"><GraduationCap className="h-4 w-4" /> {DUMMY_STUDENT.course}</span>
-                                <span className="hidden md:flex items-center gap-1"><Calendar className="h-4 w-4" /> Joined Feb 2026</span>
+                                <span className="flex items-center gap-1"><GraduationCap className="h-4 w-4" /> {auth.user.course || departmentLabel}</span>
+                                {auth.user.student_number && (
+                                    <span className="hidden md:flex items-center gap-1"><Calendar className="h-4 w-4" /> {auth.user.student_number}</span>
+                                )}
                             </div>
-                        </div>
-                        <div className="flex gap-2 pb-2">
-                            <Button variant="outline" size="sm" className="rounded-xl">Edit Background</Button>
-                            <Button size="sm" className="rounded-xl shadow-lg shadow-primary/20">Update Avatar</Button>
                         </div>
                     </div>
                 </div>
 
                 {/* Stats Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {[
-                        { label: "Total Events", value: DUMMY_STUDENT.eventsAttended, icon: Calendar, color: "text-blue-500", bg: "bg-blue-500/10" },
-                        { label: "Attendance", value: DUMMY_STUDENT.attendanceRate, icon: CheckCircle2, color: "text-green-500", bg: "bg-green-500/10" },
-                        { label: "Certificates", value: DUMMY_STUDENT.certificates, icon: Award, color: "text-purple-500", bg: "bg-purple-500/10" },
-                    ].map((stat, i) => (
-                        <Card key={i} className="border-sidebar-border shadow-sm hover:shadow-md transition-shadow">
-                            <CardContent className="p-6 flex items-center gap-4">
-                                <div className={`p-3 rounded-2xl ${stat.bg}`}>
-                                    <stat.icon className={`h-6 w-6 ${stat.color}`} />
-                                </div>
-                                <div>
-                                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{stat.label}</p>
-                                    <p className="text-2xl font-black">{stat.value}</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
+                {isStudent && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {[
+                            { label: "Registered", value: stats.registered, icon: Calendar, color: "text-blue-500", bg: "bg-blue-500/10" },
+                            { label: "Attended", value: stats.attended, icon: CheckCircle2, color: "text-green-500", bg: "bg-green-500/10" },
+                            { label: "Certificates", value: stats.certificates, icon: Award, color: "text-purple-500", bg: "bg-purple-500/10" },
+                        ].map((stat, i) => (
+                            <Card key={i} className="border-sidebar-border shadow-sm hover:shadow-md transition-shadow">
+                                <CardContent className="p-6 flex items-center gap-4">
+                                    <div className={`p-3 rounded-2xl ${stat.bg}`}>
+                                        <stat.icon className={`h-6 w-6 ${stat.color}`} />
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{stat.label}</p>
+                                        <p className="text-2xl font-black">{stat.value}</p>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+                )}
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     {/* Left Column: Academic & Quick Links */}
+                    {isStudent && (
                     <div className="space-y-8">
                         <Card className="border-sidebar-border shadow-sm overflow-hidden">
                             <CardHeader className="bg-muted/30 border-b py-4">
@@ -144,25 +136,24 @@ export default function Profile({
                                 <div className="space-y-1">
                                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Student Number</p>
                                     <p className="font-bold flex items-center justify-between">
-                                        {DUMMY_STUDENT.studentNumber}
+                                        {auth.user.student_number || 'Not set'}
                                         <Badge variant="outline" className="text-[10px] h-5">Official</Badge>
                                     </p>
                                 </div>
                                 <div className="space-y-1">
                                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Department</p>
-                                    <p className="font-semibold text-sm">{DUMMY_STUDENT.department}</p>
+                                    <p className="font-semibold text-sm">{departmentLabel}</p>
                                 </div>
                                 <div className="space-y-1">
-                                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Year Level</p>
-                                    <p className="font-semibold text-sm">{DUMMY_STUDENT.yearLevel}</p>
+                                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Course</p>
+                                    <p className="font-semibold text-sm">{auth.user.course || 'Not set'}</p>
                                 </div>
-                                
-                                {/* <div className="pt-4 border-t flex items-center gap-2">
-                                    <Info className="h-4 w-4 text-muted-foreground" />
-                                    <p className="text-[10px] text-muted-foreground leading-tight italic">
-                                        Academic details are synced from the University Portal. Contact the registrar if there are errors.
+                                <div className="space-y-1">
+                                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Year Level &amp; Section</p>
+                                    <p className="font-semibold text-sm">
+                                        {[auth.user.year_level, auth.user.section].filter(Boolean).join(' - ') || 'Not set'}
                                     </p>
-                                </div> */}
+                                </div>
                             </CardContent>
                         </Card>
 
@@ -186,6 +177,7 @@ export default function Profile({
                             </Card>
                         </Link>
                     </div>
+                    )}
 
                     {/* Right Column: Dynamic Form Fields */}
                     <div className="lg:col-span-2">

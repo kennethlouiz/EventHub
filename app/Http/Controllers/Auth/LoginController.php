@@ -10,11 +10,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
-use Illuminate\Support\Facades\Http;
 
 class LoginController extends Controller
 {
@@ -34,37 +34,40 @@ class LoginController extends Controller
     {
         return Inertia::render('auth/login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
-            'canRegister' => Features::enabled(Features::registration()),
+            'canRegister' => true,
             'status' => $request->session()->get('status'),
             'recaptchaSiteKey' => config('services.recaptcha.site_key'),
         ]);
     }
+
     /**
      * Handle a login request.
      */
     public function login(Request $request): RedirectResponse
     {
+        $role = $request->input('role', 'student');
+
+        // Validate all fields including reCAPTCHA
         $request->validate([
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
-            'recaptcha_token' => ['required', 'string'], // Require the token
+            'recaptcha_token' => ['required', 'string'],
             'role' => ['sometimes', 'string', 'in:student,organization,admin'],
         ]);
 
-        // Verify token with Google
+        // Verify reCAPTCHA token
         $response = Http::asForm()->post('https://www.google.com/recaptcha/api/siteverify', [
             'secret' => config('services.recaptcha.secret_key'),
             'response' => $request->input('recaptcha_token'),
             'remoteip' => $request->ip(),
         ])->json();
 
-        if (!($response['success'] ?? false)) {
+        if (! ($response['success'] ?? false)) {
             throw ValidationException::withMessages([
                 'recaptcha_token' => 'reCAPTCHA verification failed.',
             ]);
         }
 
-        $role = $request->input('role', 'student');
         $guard = $role;
 
         // Resolve user manually so we can check 2FA before logging in
@@ -88,8 +91,9 @@ class LoginController extends Controller
 
         Auth::guard($guard)->login($user, $request->boolean('remember'));
         $request->session()->regenerate();
+        $request->session()->put('toast_success', 'Logged in successfully!');
 
-        return redirect()->intended($this->getDashboardUrl($role));
+        return redirect($this->getDashboardUrl($role));
     }
 
     /**

@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use Database\Factories\StudentFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
-class Student extends Authenticatable
+class Student extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<StudentFactory> */
     use HasFactory, Notifiable, TwoFactorAuthenticatable;
@@ -35,6 +38,7 @@ class Student extends Authenticatable
         'section',
         'course',
         'email_verified_at',
+        'profile_completed_at',
     ];
 
     /**
@@ -60,6 +64,7 @@ class Student extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'profile_completed_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
         ];
@@ -71,5 +76,38 @@ class Student extends Authenticatable
     public function getRoleAttribute(): string
     {
         return 'student';
+    }
+
+    /**
+     * Determine whether the student has completed their profile.
+     */
+    public function hasCompletedProfile(): bool
+    {
+        return $this->profile_completed_at !== null;
+    }
+
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(EventRegistration::class);
+    }
+
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(Attendance::class);
+    }
+
+    public function evaluationResponses(): HasMany
+    {
+        return $this->hasMany(EvaluationResponse::class);
+    }
+
+    public function certificates(): HasMany
+    {
+        return $this->hasMany(Certificate::class);
+    }
+
+    public function sportTeams(): BelongsToMany
+    {
+        return $this->belongsToMany(SportTeam::class, 'sport_team_members');
     }
 }

@@ -1,0 +1,116 @@
+<?php
+
+use App\Models\Event;
+use App\Models\EventRegistration;
+use App\Models\Organization;
+use App\Models\Student;
+
+test('student can browse published events', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
+    Event::factory()->count(3)->published()->create(['organization_id' => $organization->id]);
+    Event::factory()->draft()->create(['organization_id' => $organization->id]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.events'))
+        ->assertOk();
+});
+
+test('student can register for a published event', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create([
+        'registration_deadline' => now()->addWeek(),
+        'start_datetime' => now()->addWeeks(2),
+        'end_datetime' => now()->addWeeks(2)->addHours(3),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+});
+
+test('student cannot register twice for the same event', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create([
+        'registration_deadline' => now()->addWeek(),
+    ]);
+
+    $this->actingAs($student, 'student')->post(route('student.events.register', $event));
+    $this->actingAs($student, 'student')->post(route('student.events.register', $event));
+
+    expect(EventRegistration::where('event_id', $event->id)->where('student_id', $student->id)->count())->toBe(1);
+});
+
+test('student cannot register for a full event', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create([
+        'max_participants' => 1,
+        'registration_deadline' => now()->addWeek(),
+    ]);
+
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => Student::factory()->create()->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertSessionHas('toast_error');
+
+    $this->assertDatabaseMissing('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+    ]);
+});
+
+test('student cannot register after the deadline', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create([
+        'registration_deadline' => now()->subDay(),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertSessionHas('toast_error');
+});
+
+test('student can cancel a registration', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->delete(route('student.events.cancel', $event))
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'cancelled',
+    ]);
+});
+
+test('student can view my events', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.my-events'))
+        ->assertOk();
+});

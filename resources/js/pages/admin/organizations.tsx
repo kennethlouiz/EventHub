@@ -1,71 +1,81 @@
-import { Head } from '@inertiajs/react';
-import { 
-    Building2, 
-    ShieldCheck, 
-    Users, 
-    Search, 
-    Filter, 
-    MoreHorizontal, 
-    CheckCircle2, 
+import { Head, router } from '@inertiajs/react';
+import {
+    Building2,
+    ShieldCheck,
+    Clock,
+    Search,
+    MoreHorizontal,
+    CheckCircle2,
     XCircle,
-    ArrowUpRight,
-    Plus,
+    Trash2,
     Building,
-    GraduationCap
+    GraduationCap,
 } from 'lucide-react';
-import AppLayout from '@/layouts/app-layout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
+import { useState } from 'react';
+
+import { update as updateOrg, destroy as destroyOrg } from '@/actions/App/Http/Controllers/Admin/OrganizationController';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { departments, getAllDepartments, getDepartmentColors } from '@/config/department-colors';
-import { 
-    Table, 
-    TableBody, 
-    TableCell, 
-    TableHead, 
-    TableHeader, 
-    TableRow 
-} from "@/components/ui/table";
-import { 
-    DropdownMenu, 
-    DropdownMenuContent, 
-    DropdownMenuItem, 
-    DropdownMenuLabel, 
-    DropdownMenuSeparator, 
-    DropdownMenuTrigger 
-} from "@/components/ui/dropdown-menu";
-import type { BreadcrumbItem } from '@/types';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Pagination } from '@/components/pagination';
+import { getAllDepartments, getDepartmentColors } from '@/config/department-colors';
+import AppLayout from '@/layouts/app-layout';
+import type { BreadcrumbItem, OrganizationResource, PaginatedResponse } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Admin', href: '/admin/dashboard' },
     { title: 'Organizations', href: '/admin/organizations' },
 ];
 
-const mockOrganizations = [
-    { id: 1, name: 'Junior Philippine Computer Society', acronym: 'JPCS', department: 'CCS', status: 'Active', email: 'jpcs@cspc.edu.ph', events: 12, logo: '', isUnderCouncil: true },
-    { id: 2, name: 'College of Engineering and Architecture - Student Council', acronym: 'CEA - SC', department: 'CEA', status: 'Verified', email: 'ceasc@cspc.edu.ph', events: 0, logo: '', isUnderCouncil: true },
-    { id: 3, name: 'College of Compuer Studies - Student Council', acronym: 'CCS - SC', department: 'CAS', status: 'Active', email: 'ccssc@cspc.edu.ph', events: 8, logo: '', isUnderCouncil: false },
-    { id: 4, name: 'College of Health and Sciences - Student Council', acronym: 'CHS - SC', department: 'CHS', status: 'Active', email: 'chssc@cspc.edu.ph', events: 0, logo: '', isUnderCouncil: true },
-    { id: 5, name: 'College of Arts and Sciences - Student Council', acronym: 'CAS - SC', department: 'CTHBM', status: 'Active', email: 'cassc@cspc.edu.ph', events: 5, logo: '', isUnderCouncil: false },
-];
+interface OrganizationsProps {
+    organizations: PaginatedResponse<OrganizationResource>;
+    stats: { total: number; approved: number; pending: number };
+    departmentCounts: Record<string, number>;
+    filters: { search: string };
+}
 
-export default function Organizations() {
+const STATUS_STYLES: Record<string, string> = {
+    approved: 'bg-green-500/10 text-green-600 border-green-500/20',
+    pending: 'bg-yellow-500/10 text-yellow-600 border-yellow-500/20',
+    rejected: 'bg-red-500/10 text-red-600 border-red-500/20',
+};
+
+export default function Organizations({ organizations, stats, departmentCounts, filters }: OrganizationsProps) {
+    const [search, setSearch] = useState(filters.search ?? '');
+
+    const submitSearch = (e: React.FormEvent) => {
+        e.preventDefault();
+        router.get('/admin/organizations', { search }, { preserveState: true, preserveScroll: true });
+    };
+
+    const setStatus = (org: OrganizationResource, status: string) => {
+        router.patch(updateOrg.url(org.id), { status }, { preserveScroll: true });
+    };
+
+    const remove = (org: OrganizationResource) => {
+        router.delete(destroyOrg.url(org.id), { preserveScroll: true });
+    };
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Organizations Management" />
-            
+
             <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                         <h2 className="text-2xl font-bold tracking-tight">Organizations Management</h2>
                         <p className="text-muted-foreground">Approve, verify, and manage all student organizations.</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        {/* <Button className="rounded-xl gap-2 shadow-lg shadow-primary/20">
-                            <Plus className="h-4 w-4" /> Register New Org
-                        </Button> */}
                     </div>
                 </div>
 
@@ -78,18 +88,18 @@ export default function Organizations() {
                             </div>
                             <div>
                                 <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Organizations</p>
-                                <p className="text-2xl font-black">42</p>
+                                <p className="text-2xl font-black">{stats.total}</p>
                             </div>
                         </CardContent>
                     </Card>
                     <Card className="border-sidebar-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
-                            <div className="p-3 rounded-2xl bg-orange-500/10 text-orange-600">
-                                <Users className="h-6 w-6" />
+                            <div className="p-3 rounded-2xl bg-yellow-500/10 text-yellow-600">
+                                <Clock className="h-6 w-6" />
                             </div>
                             <div>
-                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Under Student Council</p>
-                                <p className="text-2xl font-black">7</p>
+                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Pending Approval</p>
+                                <p className="text-2xl font-black">{stats.pending}</p>
                             </div>
                         </CardContent>
                     </Card>
@@ -99,8 +109,8 @@ export default function Organizations() {
                                 <ShieldCheck className="h-6 w-6" />
                             </div>
                             <div>
-                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Active</p>
-                                <p className="text-2xl font-black">40</p>
+                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Approved</p>
+                                <p className="text-2xl font-black">{stats.approved}</p>
                             </div>
                         </CardContent>
                     </Card>
@@ -111,22 +121,14 @@ export default function Organizations() {
                     {getAllDepartments().map((dept) => {
                         const colors = getDepartmentColors(dept.code);
                         return (
-                            <Card key={dept.code} className="border-sidebar-border shadow-sm hover:shadow-md transition-all cursor-pointer group">
+                            <Card key={dept.code} className="border-sidebar-border shadow-sm hover:shadow-md transition-all group">
                                 <CardContent className="p-3 flex flex-col items-center text-center gap-2">
                                     <div className={`p-2 rounded-xl ${colors.className} group-hover:scale-110 transition-transform`}>
                                         <GraduationCap className="h-4 w-4" />
                                     </div>
                                     <div className="space-y-0.5">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{dept.code === 'BUHI' ? 'BUHI' : dept.code}</p>
-                                        <p className="text-lg font-black leading-none">
-                                            {/* Mock counts for now */}
-                                            {dept.code === 'CCS' ? 8 : 
-                                             dept.code === 'CEA' ? 12 : 
-                                             dept.code === 'CAS' ? 6 : 
-                                             dept.code === 'CHS' ? 4 : 
-                                             dept.code === 'CTHBM' ? 5 : 
-                                             dept.code === 'CTDE' ? 4 : 3}
-                                        </p>
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{dept.code}</p>
+                                        <p className="text-lg font-black leading-none">{departmentCounts[dept.code] ?? 0}</p>
                                     </div>
                                 </CardContent>
                             </Card>
@@ -144,15 +146,17 @@ export default function Organizations() {
                                 </CardTitle>
                                 <CardDescription>A complete list of registered student organizations.</CardDescription>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <form onSubmit={submitSearch} className="flex items-center gap-2">
                                 <div className="relative w-full md:w-64">
                                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                    <Input className="pl-9 h-10 rounded-xl" placeholder="Search organizations..." />
+                                    <Input
+                                        className="pl-9 h-10 rounded-xl"
+                                        placeholder="Search organizations..."
+                                        value={search}
+                                        onChange={(e) => setSearch(e.target.value)}
+                                    />
                                 </div>
-                                <Button variant="outline" size="icon" className="rounded-xl h-10 w-10">
-                                    <Filter className="h-4 w-4" />
-                                </Button>
-                            </div>
+                            </form>
                         </div>
                     </CardHeader>
                     <CardContent className="p-0">
@@ -168,39 +172,29 @@ export default function Organizations() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {mockOrganizations.map((org) => (
+                                {organizations.data.map((org) => (
                                     <TableRow key={org.id} className="hover:bg-muted/50 transition-colors">
                                         <TableCell>
                                             <div className="flex items-center gap-3">
                                                 <Avatar className="h-9 w-9 rounded-lg border">
-                                                    <AvatarImage src={org.logo} />
+                                                    <AvatarImage src={org.logo ?? undefined} />
                                                     <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
-                                                        {org.acronym}
+                                                        {(org.acronym || org.organization_name || org.name).substring(0, 2)}
                                                     </AvatarFallback>
                                                 </Avatar>
                                                 <div className="flex flex-col">
-                                                    <span className="font-bold text-sm">{org.name}</span>
-                                                    <span className="text-[10px] text-muted-foreground uppercase tracking-widest">{org.acronym}</span>
+                                                    <span className="font-bold text-sm">{org.organization_name || org.name}</span>
+                                                    <span className="text-[10px] text-muted-foreground uppercase tracking-widest">{org.acronym ?? '—'}</span>
                                                 </div>
                                             </div>
                                         </TableCell>
-                                        <TableCell className="text-sm text-muted-foreground">
-                                            {org.email}
-                                        </TableCell>
+                                        <TableCell className="text-sm text-muted-foreground">{org.email}</TableCell>
                                         <TableCell>
-                                            <Badge variant="outline" className="text-[10px]">{org.department}</Badge>
+                                            <Badge variant="outline" className="text-[10px]">{org.department ?? 'N/A'}</Badge>
                                         </TableCell>
-                                        <TableCell className="text-center text-sm font-medium">
-                                            {org.events}
-                                        </TableCell>
+                                        <TableCell className="text-center text-sm font-medium">{org.events_count ?? 0}</TableCell>
                                         <TableCell>
-                                            <Badge 
-                                                variant={org.status === 'Verified' ? 'default' : 'secondary'}
-                                                className={
-                                                    org.status === 'Verified' ? 'bg-green-500/10 text-green-600 border-green-500/20' : 
-                                                    'bg-red-500/10 text-red-600 border-red-500/20'
-                                                }
-                                            >
+                                            <Badge variant="secondary" className={`capitalize ${STATUS_STYLES[org.status] ?? ''}`}>
                                                 {org.status}
                                             </Badge>
                                         </TableCell>
@@ -214,25 +208,32 @@ export default function Organizations() {
                                                 <DropdownMenuContent align="end" className="w-48 rounded-xl">
                                                     <DropdownMenuLabel>Actions</DropdownMenuLabel>
                                                     <DropdownMenuSeparator />
-                                                    <DropdownMenuItem className="gap-2 cursor-pointer">
-                                                        <ArrowUpRight className="h-4 w-4" /> View Profile
+                                                    <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => setStatus(org, 'approved')}>
+                                                        <CheckCircle2 className="h-4 w-4" /> Approve
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem className="gap-2 cursor-pointer text-destructive">
-                                                        <XCircle className="h-4 w-4" /> Suspend Account
+                                                    <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => setStatus(org, 'rejected')}>
+                                                        <XCircle className="h-4 w-4" /> Reject
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuSeparator />
+                                                    <DropdownMenuItem className="gap-2 cursor-pointer text-destructive" onClick={() => remove(org)}>
+                                                        <Trash2 className="h-4 w-4" /> Delete
                                                     </DropdownMenuItem>
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
                                         </TableCell>
                                     </TableRow>
                                 ))}
+                                {organizations.data.length === 0 && (
+                                    <TableRow>
+                                        <TableCell colSpan={6} className="text-center text-muted-foreground py-10">
+                                            No organizations found.
+                                        </TableCell>
+                                    </TableRow>
+                                )}
                             </TableBody>
                         </Table>
-                        <div className="p-4 border-t flex items-center justify-between text-xs text-muted-foreground">
-                            <span>Showing 5 of 42 organizations</span>
-                            <div className="flex items-center gap-2">
-                                <Button variant="outline" size="sm" disabled className="h-8 rounded-lg">Previous</Button>
-                                <Button variant="outline" size="sm" className="h-8 rounded-lg">Next</Button>
-                            </div>
+                        <div className="p-4 border-t">
+                            <Pagination meta={organizations.meta} />
                         </div>
                     </CardContent>
                 </Card>
