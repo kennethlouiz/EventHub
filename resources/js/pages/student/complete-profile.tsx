@@ -1,6 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { GraduationCap, LogOut } from 'lucide-react';
-
 import { store } from '@/actions/App/Http/Controllers/Student/ProfileCompletionController';
 import { AppearanceToggle } from '@/components/appearance-toggle';
 import InputError from '@/components/input-error';

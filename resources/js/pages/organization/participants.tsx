@@ -58,7 +58,7 @@ export default function Participants({ events, selectedEventId, participants }: 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Event Participants" />
-            <div className="flex flex-1 flex-col gap-4 p-6">
+            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 <div className="flex flex-col gap-1">
                     <h2 className="text-2xl font-bold tracking-tight">Event Participants</h2>
                     <div className="flex items-center gap-2 text-muted-foreground">

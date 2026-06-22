@@ -43,7 +43,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     }
 
     return (
-        <div className="px-4 py-6">
+        <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
             <Heading
                 title="Settings"
                 description="Manage your profile and account settings"

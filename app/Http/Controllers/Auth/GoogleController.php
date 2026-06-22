@@ -71,7 +71,7 @@ class GoogleController extends Controller
             return redirect()->route('login')->withErrors(['google' => $e->getMessage()]);
         }
 
-        Auth::guard($role)->login($user, remember: true);
+        Auth::guard($role)->login($user, remember: false);
 
         $request->session()->regenerate();
         $request->session()->put('toast_success', 'Logged in successfully!');

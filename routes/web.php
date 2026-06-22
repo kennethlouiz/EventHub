@@ -31,6 +31,8 @@ Route::inertia('/', 'welcome', [
     'canRegister' => true,
 ])->name('home');
 
+Route::get('/keep-alive', fn () => response()->json(['status' => 'ok']))->name('keep-alive');
+
 /*
 |--------------------------------------------------------------------------
 | Guest Auth Routes (Login, Register, Google OAuth)

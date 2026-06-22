@@ -92,7 +92,7 @@ export default function Sports() {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={selectedTournament ? `${selectedTournament.name} - Manager` : "Tournament Manager"} />
             
-            <div className="flex flex-1 flex-col gap-8 p-6 max-w-7xl mx-auto w-full">
+            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 {!selectedTournamentId ? (
                     <>
                         {/* Selection View Header */}

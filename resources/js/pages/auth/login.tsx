@@ -151,19 +151,6 @@ export default function Login({ status, canRegister, recaptchaSiteKey, errors: p
                         <InputError message={errors.password} />
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <input
-                            id="remember"
-                            type="checkbox"
-                            checked={data.remember}
-                            onChange={(e) => setData('remember', e.target.checked)}
-                            className="rounded border border-input"
-                        />
-                        <Label htmlFor="remember" className="text-sm font-normal cursor-pointer">
-                            Remember me
-                        </Label>
-                    </div>
-
                     <button
                         type="submit"
                         disabled={processing || !data.recaptcha_token}

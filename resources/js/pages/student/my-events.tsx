@@ -1,7 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Calendar, Clock, MapPin, ChevronRight, CheckCircle2, History, QrCode, XCircle, Star, Timer } from 'lucide-react';
-import { useMemo, useState } from 'react';
-
+import { useMemo, useState, useEffect } from 'react';
 import { destroy as cancelEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -175,6 +174,18 @@ export default function MyEvents({ events }: MyEventsProps) {
             ? events.data.filter((e) => e.my_status === 'upcoming')
             : events.data.filter((e) => e.my_status !== 'upcoming');
     }, [activeTab, events.data]);
+
+    useEffect(() => {
+        const interval = setInterval(() => {
+            router.reload({ 
+                only: ['events'],
+                preserveScroll: true,
+                preserveState: true,
+            });
+        }, 3000);
+
+        return () => clearInterval(interval);
+    }, []);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>

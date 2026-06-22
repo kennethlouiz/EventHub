@@ -83,7 +83,7 @@ export default function Events({ events }: EventsProps) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Events Management" />
-            <div className="flex flex-1 flex-col gap-8 p-6 max-w-7xl mx-auto w-full">
+            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-sidebar-border pb-8">
                     <div>
                         <h2 className="text-3xl font-bold tracking-tight">Events Management</h2>

@@ -1,5 +1,5 @@
-import AuthLayoutTemplate from '@/layouts/auth/auth-simple-layout';
 import FlashMessageListener from '@/components/flash-message-listener';
+import AuthLayoutTemplate from '@/layouts/auth/auth-simple-layout';
 
 export default function AuthLayout({
     children,

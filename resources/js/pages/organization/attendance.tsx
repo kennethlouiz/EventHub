@@ -21,7 +21,7 @@ export default function Attendance() {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="QR Attendance" />
-            <div className="flex flex-1 flex-col gap-6 p-6 max-w-5xl mx-auto w-full">
+            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                     <div className="flex flex-col gap-1">
                         <h2 className="text-2xl font-bold tracking-tight">QR Attendance</h2>

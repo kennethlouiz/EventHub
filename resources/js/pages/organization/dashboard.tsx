@@ -1,9 +1,10 @@
 import { Head, usePage, Link } from '@inertiajs/react';
-import { CalendarPlus, ClipboardCheck, ScanLine, UserCheck, ArrowUpRight, Users, Calendar, ArrowRight } from 'lucide-react';
+import { CalendarPlus, ClipboardCheck, ScanLine, UserCheck, ArrowUpRight, Users, Calendar, ArrowRight, Clock, Building2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
 import { DashboardCard } from '@/components/dashboard-card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem, EventResource } from '@/types';
@@ -61,15 +62,96 @@ function eventDate(iso: string | null): string {
 export default function OrganizationDashboard({ stats, upcomingEvents, recentParticipants }: OrganizationDashboardProps) {
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
+    const [currentTime, setCurrentTime] = useState(new Date());
+
+    useEffect(() => {
+        const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+        return () => clearInterval(timer);
+    }, []);
+
+    const greeting = () => {
+        const hour = currentTime.getHours();
+        if (hour < 12) return 'Good Morning';
+        if (hour < 18) return 'Good Afternoon';
+        return 'Good Evening';
+    };
+
+    const organizationName = auth.user.organization_name || 'Your Organization';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Organization Dashboard" />
 
-            <div className="flex flex-1 flex-col gap-6 p-6">
-                <div>
-                    <h2 className="text-2xl font-bold tracking-tight">Welcome back, {auth.user.name.split(' ')[0]}!</h2>
-                    <p className="text-muted-foreground">Here's what's happening with your organization today.</p>
+            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
+                {/* Hero Greeting */}
+                <div className="relative overflow-hidden p-8 rounded-[2.5rem] bg-zinc-950 text-white shadow-2xl">
+                    <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-primary/20 rounded-full blur-3xl opacity-50" />
+                    <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl opacity-50" />
+
+                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                        <div className="space-y-4">
+                            <div className="flex items-center gap-2">
+                                <Badge variant="secondary" className="bg-blue-500/20 text-blue-200 border-blue-500/20 font-bold uppercase tracking-widest px-3 py-1">
+                                    Organization
+                                </Badge>
+                                <span className="text-zinc-500 text-sm font-medium">
+                                    {currentTime.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                                </span>
+                            </div>
+                            <div className="space-y-1">
+                                <h1 className="text-4xl md:text-5xl font-black tracking-tight">
+                                    {greeting()}, <br className="md:hidden" />
+                                    <span className="text-primary italic">{auth.user.name.split(' ')[0]}!</span>
+                                </h1>
+                                <p className="text-zinc-400 font-medium max-w-md">
+                                    <span className="text-white font-bold">{organizationName}</span> has{' '}
+                                    <span className="text-white font-bold">{stats.active_events} active event{stats.active_events === 1 ? '' : 's'}</span> and{' '}
+                                    <span className="text-white font-bold">{stats.participants} participant{stats.participants === 1 ? '' : 's'}</span> registered.
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap gap-3 pt-4">
+                                <Link href="/organization/events/create">
+                                    <Button size="lg" className="rounded-full shadow-lg shadow-primary/30 font-black tracking-wide px-8">
+                                        Create Event
+                                    </Button>
+                                </Link>
+                                <Link href="/organization/events">
+                                    <Button variant="outline" size="lg" className="rounded-full bg-white/5 border-white/10 backdrop-blur-sm hover:bg-white/10 font-bold">
+                                        <Building2 className="mr-2 size-5" /> Manage Events
+                                    </Button>
+                                </Link>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-8 bg-black/20 p-6 rounded-3xl backdrop-blur-sm border border-white/5 shadow-inner">
+                            <div className="text-center sm:text-left xl:text-center border-b sm:border-b-0 sm:border-r lg:border-b lg:border-r-0 xl:border-b-0 xl:border-r border-white/10 pb-6 sm:pb-0 sm:pr-8 lg:pb-6 lg:pr-0 xl:pb-0 xl:pr-8">
+                                <p className="text-5xl md:text-6xl font-black text-white tabular-nums tracking-tighter">
+                                    {currentTime.toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                        second: '2-digit',
+                                    }).replace(/(AM|PM)/i, '').trim()}
+                                    <span className="text-2xl text-zinc-500 ml-1">
+                                        {currentTime.toLocaleTimeString([], { hour12: true }).slice(-2)}
+                                    </span>
+                                </p>
+                                <p className="text-xs uppercase tracking-widest text-primary font-black mt-1 flex items-center justify-center sm:justify-start xl:justify-center gap-1">
+                                    <Clock className="size-3" /> Philippine Standard Time
+                                </p>
+                            </div>
+
+                            <div className="flex items-center gap-8 text-center">
+                                <div className="space-y-1">
+                                    <p className="text-4xl font-black text-white">{stats.active_events}</p>
+                                    <p className="text-xs uppercase tracking-widest text-zinc-500 font-bold">Active</p>
+                                </div>
+                                <div className="space-y-1">
+                                    <p className="text-4xl font-black text-white">{stats.participants}</p>
+                                    <p className="text-xs uppercase tracking-widest text-zinc-500 font-bold">Participants</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 {/* Stats Cards */}

@@ -84,12 +84,12 @@ class LoginController extends Controller
         if ($user->two_factor_secret && $user->two_factor_confirmed_at) {
             $request->session()->put('login.id', $user->getKey());
             $request->session()->put('login.guard', $guard);
-            $request->session()->put('login.remember', $request->boolean('remember'));
+            $request->session()->put('login.remember', false);
 
             return redirect()->route('two-factor.login');
         }
 
-        Auth::guard($guard)->login($user, $request->boolean('remember'));
+        Auth::guard($guard)->login($user, false);
         $request->session()->regenerate();
         $request->session()->put('toast_success', 'Logged in successfully!');
 

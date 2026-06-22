@@ -87,7 +87,7 @@ export default function Sports() {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Sports & Tournaments" />
             
-            <div className="flex flex-1 flex-col gap-8 p-4 md:p-8 max-w-7xl mx-auto w-full">
+            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="space-y-1">
                         <h2 className="text-3xl font-bold tracking-tight">Sports & Tournaments</h2>

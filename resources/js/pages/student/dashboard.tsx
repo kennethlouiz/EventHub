@@ -53,6 +53,17 @@ export default function StudentDashboard({ stats, upcomingEvents, recommendedEve
         return () => clearInterval(timer);
     }, []);
 
+        useEffect(() => {
+        const interval = setInterval(() => {
+            router.reload({ 
+                only: ['upcomingEvents', 'recommendedEvents', 'stats'],
+                preserveUrl: true,
+            });
+        }, 3000);
+
+        return () => clearInterval(interval);
+    }, []);
+
     const greeting = () => {
         const hour = currentTime.getHours();
         if (hour < 12) return 'Good Morning';
@@ -129,7 +140,7 @@ export default function StudentDashboard({ stats, upcomingEvents, recommendedEve
                                     </span>
                                 </p>
                                 <p className="text-xs uppercase tracking-widest text-primary font-black mt-1 flex items-center justify-center sm:justify-start xl:justify-center gap-1">
-                                    <Clock className="size-3" /> Current Time
+                                    <Clock className="size-3" /> Philippine Standard Time
                                 </p>
                             </div>
 

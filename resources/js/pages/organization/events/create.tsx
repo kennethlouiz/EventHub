@@ -48,7 +48,7 @@ export default function CreateEvent({ categories, statuses }: CreateEventProps) 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Create Event" />
-            <div className="flex flex-1 flex-col gap-6 p-6 max-w-3xl mx-auto w-full">
+            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 <div className="flex items-center gap-4">
                     <Button variant="ghost" size="icon" asChild>
                         <Link href={index.url()}>

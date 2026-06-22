@@ -51,6 +51,7 @@ class HandleInertiaRequests extends Middleware
                 'warning' => $request->session()->pull('toast_warning') ?? $request->session()->get('warning'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'inactivityTimeoutMinutes' => config('inactivity.timeout_minutes'),
         ];
     }
 

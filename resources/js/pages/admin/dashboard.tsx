@@ -69,7 +69,7 @@ export default function AdminDashboard({ stats, recentEvents, recentRegistration
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Admin Dashboard" />
 
-            <div className="flex flex-1 flex-col gap-6 p-6">
+            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                         <h2 className="text-2xl font-bold tracking-tight">System Overview</h2>
