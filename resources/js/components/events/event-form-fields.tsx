@@ -14,6 +14,7 @@ export interface EventFormData {
     title: string;
     description: string;
     category: string;
+    competition_kind: string;
     status: string;
     venue: string;
     location_url: string;
@@ -22,6 +23,12 @@ export interface EventFormData {
     registration_deadline: string;
     max_participants: string;
     is_featured: boolean;
+    attendance_required: boolean;
+    has_fee: boolean;
+    fee: string;
+    is_sport_event: boolean;
+    sport_type: string;
+    sport_format: 'individual' | 'team';
     banner_image: File | null;
 }
 
@@ -31,6 +38,9 @@ interface EventFormFieldsProps {
     errors: Partial<Record<keyof EventFormData, string>>;
     categories: string[];
     statuses: string[];
+    sportTypes: string[];
+    competitionKinds: string[];
+    competitionKindLabels: Record<string, string>;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -41,7 +51,7 @@ function FieldError({ message }: { message?: string }) {
     return <p className="text-sm text-destructive">{message}</p>;
 }
 
-export function EventFormFields({ data, setData, errors, categories, statuses }: EventFormFieldsProps) {
+export function EventFormFields({ data, setData, errors, categories, statuses, sportTypes, competitionKinds, competitionKindLabels }: EventFormFieldsProps) {
     return (
         <div className="grid gap-6">
             <div className="grid gap-2">
@@ -58,14 +68,24 @@ export function EventFormFields({ data, setData, errors, categories, statuses }:
             <div className="grid gap-2 md:grid-cols-2 md:gap-4">
                 <div className="grid gap-2">
                     <Label htmlFor="category">Category</Label>
-                    <Select value={data.category} onValueChange={(value) => setData('category', value)}>
+                    <Select
+                        value={data.category}
+                        onValueChange={(value) => {
+                            setData('category', value);
+                            if (value !== 'competition') {
+                                setData('competition_kind', '');
+                            } else if (!data.competition_kind && competitionKinds.length > 0) {
+                                setData('competition_kind', competitionKinds[0]);
+                            }
+                        }}
+                    >
                         <SelectTrigger id="category" className="w-full">
                             <SelectValue placeholder="Select category" />
                         </SelectTrigger>
                         <SelectContent>
                             {categories.map((category) => (
                                 <SelectItem key={category} value={category} className="capitalize">
-                                    {category}
+                                    {category === 'competition' ? 'Competition' : category}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -90,6 +110,28 @@ export function EventFormFields({ data, setData, errors, categories, statuses }:
                     <FieldError message={errors.status} />
                 </div>
             </div>
+
+            {data.category === 'competition' && (
+                <div className="grid gap-2">
+                    <Label htmlFor="competition_kind">Competition Type</Label>
+                    <Select
+                        value={data.competition_kind}
+                        onValueChange={(value) => setData('competition_kind', value)}
+                    >
+                        <SelectTrigger id="competition_kind" className="w-full md:max-w-md">
+                            <SelectValue placeholder="Select competition type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {competitionKinds.map((kind) => (
+                                <SelectItem key={kind} value={kind}>
+                                    {competitionKindLabels[kind] ?? kind}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <FieldError message={errors.competition_kind} />
+                </div>
+            )}
 
             <div className="grid gap-2">
                 <Label htmlFor="description">Description</Label>
@@ -186,6 +228,118 @@ export function EventFormFields({ data, setData, errors, categories, statuses }:
                     />
                     <FieldError message={errors.banner_image} />
                 </div>
+            </div>
+
+            <label className="flex items-start gap-3 rounded-lg border border-sidebar-border p-4">
+                <Checkbox
+                    checked={data.attendance_required}
+                    onCheckedChange={(checked) => setData('attendance_required', checked === true)}
+                    className="mt-0.5"
+                />
+                <div className="space-y-1">
+                    <span className="text-sm font-medium">Attendance is required</span>
+                    <p className="text-xs text-muted-foreground">Enable QR attendance tracking for this event.</p>
+                </div>
+            </label>
+
+            <div className="space-y-4 rounded-lg border border-sidebar-border p-4">
+                <label className="flex items-start gap-3">
+                    <Checkbox
+                        checked={data.has_fee}
+                        onCheckedChange={(checked) => {
+                            const enabled = checked === true;
+                            setData('has_fee', enabled);
+                            if (!enabled) {
+                                setData('fee', '');
+                            }
+                        }}
+                        className="mt-0.5"
+                    />
+                    <div className="space-y-1">
+                        <span className="text-sm font-medium">This event has a fee</span>
+                        <p className="text-xs text-muted-foreground">Leave off for free events.</p>
+                    </div>
+                </label>
+
+                {data.has_fee && (
+                    <div className="grid gap-2 pl-7">
+                        <Label htmlFor="fee">Event Fee</Label>
+                        <div className="relative max-w-xs">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">₱</span>
+                            <Input
+                                id="fee"
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={data.fee}
+                                onChange={(e) => setData('fee', e.target.value)}
+                                placeholder="0.00"
+                                className="pl-8"
+                            />
+                        </div>
+                        <FieldError message={errors.fee} />
+                    </div>
+                )}
+            </div>
+
+            <div className="space-y-4 rounded-lg border border-sidebar-border p-4">
+                <label className="flex items-start gap-3">
+                    <Checkbox
+                        checked={data.is_sport_event}
+                        onCheckedChange={(checked) => {
+                            const enabled = checked === true;
+                            setData('is_sport_event', enabled);
+                            if (!enabled) {
+                                setData('sport_type', '');
+                            } else if (!data.sport_type && sportTypes.length > 0) {
+                                setData('sport_type', sportTypes[0]);
+                            }
+                        }}
+                        className="mt-0.5"
+                    />
+                    <div className="space-y-1">
+                        <span className="text-sm font-medium">Sports / competition event</span>
+                        <p className="text-xs text-muted-foreground">Shows in Sports &amp; Tournaments for students.</p>
+                    </div>
+                </label>
+
+                {data.is_sport_event && (
+                    <div className="grid gap-4 pl-7 md:grid-cols-2">
+                        <div className="grid gap-2">
+                            <Label htmlFor="sport_type">Sport Type</Label>
+                            <Select value={data.sport_type} onValueChange={(value) => setData('sport_type', value)}>
+                                <SelectTrigger id="sport_type" className="w-full">
+                                    <SelectValue placeholder="Select sport type" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {sportTypes.map((sportType) => (
+                                        <SelectItem key={sportType} value={sportType}>
+                                            {sportType}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <FieldError message={errors.sport_type} />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="sport_format">Format</Label>
+                            <Select
+                                value={data.sport_format}
+                                onValueChange={(value) => setData('sport_format', value as EventFormData['sport_format'])}
+                            >
+                                <SelectTrigger id="sport_format" className="w-full">
+                                    <SelectValue placeholder="Select format" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="team">Team</SelectItem>
+                                    <SelectItem value="individual">Individual</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <FieldError message={errors.sport_format} />
+                        </div>
+                    </div>
+                )}
             </div>
 
             <label className="flex items-center gap-3 rounded-lg border border-sidebar-border p-4">

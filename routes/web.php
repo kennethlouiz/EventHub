@@ -3,6 +3,8 @@
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\OrganizationController as AdminOrganizationController;
+use App\Http\Controllers\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
@@ -12,10 +14,13 @@ use App\Http\Controllers\Organization\EventController as OrganizationEventContro
 use App\Http\Controllers\Organization\ParticipantController as OrganizationParticipantController;
 use App\Http\Controllers\Organization\ProfileCompletionController as OrganizationProfileCompletionController;
 use App\Http\Controllers\Organization\ProfileController as OrganizationProfileController;
+use App\Http\Controllers\Student\AttendanceQrController as StudentAttendanceQrController;
 use App\Http\Controllers\Student\DashboardController as StudentDashboardController;
 use App\Http\Controllers\Student\EventController as StudentEventController;
 use App\Http\Controllers\Student\ProfileCompletionController as StudentProfileCompletionController;
+use App\Http\Controllers\Student\ReceiptController as StudentReceiptController;
 use App\Http\Controllers\Student\RegistrationController as StudentRegistrationController;
+use App\Http\Controllers\Student\SportController as StudentSportController;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -150,8 +155,9 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::patch('events/{event}', [AdminEventController::class, 'update'])->name('events.update');
         Route::delete('events/{event}', [AdminEventController::class, 'destroy'])->name('events.destroy');
 
-        Route::inertia('reports', 'admin/reports')->name('reports');
-        Route::inertia('settings', 'admin/settings')->name('settings');
+        Route::get('reports', [AdminReportController::class, 'index'])->name('reports');
+        Route::get('settings', [AdminSettingsController::class, 'edit'])->name('settings');
+        Route::patch('settings', [AdminSettingsController::class, 'update'])->name('settings.update');
     });
 
     // ─── Organization Routes ───────────────────────────────────
@@ -161,6 +167,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::patch('profile', [OrganizationProfileController::class, 'update'])->name('profile.update');
         Route::resource('events', OrganizationEventController::class)->except(['show']);
         Route::get('participants', [OrganizationParticipantController::class, 'index'])->name('participants');
+        Route::patch('events/{event}/registrations/{registration}/payment', [OrganizationParticipantController::class, 'updatePayment'])->name('registrations.payment');
         Route::inertia('attendance', 'organization/attendance')->name('attendance');
         Route::inertia('evaluations', 'organization/evaluations')->name('evaluations');
         Route::inertia('reports', 'organization/reports')->name('reports');
@@ -172,12 +179,12 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('dashboard', [StudentDashboardController::class, 'index'])->name('dashboard');
         Route::get('events', [StudentEventController::class, 'index'])->name('events');
         Route::get('my-events', [StudentEventController::class, 'myEvents'])->name('my-events');
+        Route::get('events/{event}/attendance-qr', [StudentAttendanceQrController::class, 'show'])->name('events.attendance-qr');
         Route::post('events/{event}/register', [StudentRegistrationController::class, 'store'])->name('events.register');
-        Route::delete('events/{event}/register', [StudentRegistrationController::class, 'destroy'])->name('events.cancel');
-        Route::inertia('attendance', 'student/attendance')->name('attendance');
+        Route::get('receipts', [StudentReceiptController::class, 'index'])->name('receipts');
         Route::inertia('evaluations', 'student/evaluations')->name('evaluations');
         Route::inertia('certificates', 'student/certificates')->name('certificates');
-        Route::inertia('sports', 'student/sports')->name('sports');
+        Route::get('sports', [StudentSportController::class, 'index'])->name('sports');
     });
 });
 

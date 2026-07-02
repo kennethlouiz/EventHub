@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\EventResource;
 use App\Http\Resources\ParticipantResource;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -48,6 +50,41 @@ class ParticipantController extends Controller
             'selectedEventId' => $selectedEvent?->id,
             'participants' => ParticipantResource::collection($participants),
         ]);
+    }
+
+    /**
+     * Mark or undo fee payment for a participant registration.
+     */
+    public function updatePayment(Request $request, Event $event, EventRegistration $registration): RedirectResponse
+    {
+        /** @var Organization $organization */
+        $organization = $request->user('organization');
+
+        if ($event->organization_id !== $organization->id) {
+            abort(403);
+        }
+
+        if ($registration->event_id !== $event->id) {
+            abort(404);
+        }
+
+        if ($event->fee === null || (float) $event->fee <= 0) {
+            return back()->with('toast_error', 'This event does not have a registration fee.');
+        }
+
+        if (! in_array($registration->status, ['registered', 'waitlisted'], true)) {
+            return back()->with('toast_error', 'Payment can only be updated for active registrations.');
+        }
+
+        if ($registration->fee_paid_at !== null) {
+            $registration->update(['fee_paid_at' => null]);
+
+            return back()->with('toast_success', 'Payment status cleared for '.$registration->student()->value('name').'.');
+        }
+
+        $registration->update(['fee_paid_at' => now()]);
+
+        return back()->with('toast_success', 'Payment confirmed for '.$registration->student()->value('name').'.');
     }
 
     /**

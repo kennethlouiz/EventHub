@@ -1,8 +1,8 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Search, Calendar, MapPin, Clock, Users, Filter, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Search, Calendar, MapPin, Clock, Users, Filter, CheckCircle2 } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
 
-import { store as registerEvent, destroy as cancelEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
+import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,13 +16,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
+import { isRegistrationClosed } from '@/lib/event-registration';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
 interface EventsProps {
     events: { data: EventResource[] };
 }
 
-type ModalView = 'details' | 'confirm-register' | 'confirm-cancel';
+type ModalView = 'details' | 'confirm-register';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student', href: '/student/dashboard' },
@@ -90,6 +91,37 @@ function StudentInfoCard() {
     );
 }
 
+function EventSummaryCard({ event }: { event: EventResource }) {
+    return (
+        <div className="rounded-xl border border-sidebar-border bg-muted/30 p-4 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <h4 className="font-semibold text-base leading-snug">{event.title}</h4>
+                <Badge className="capitalize shrink-0">{event.category_label ?? event.category}</Badge>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div className="flex items-center gap-2 text-muted-foreground">
+                    <Calendar className="h-4 w-4 shrink-0 text-primary" />
+                    <span>{formatDate(event.start_datetime)}</span>
+                </div>
+                <div className="flex items-center gap-2 text-muted-foreground">
+                    <Clock className="h-4 w-4 shrink-0 text-primary" />
+                    <span>{formatTimeRange(event.start_datetime, event.end_datetime)}</span>
+                </div>
+                <div className="flex items-center gap-2 text-muted-foreground sm:col-span-2">
+                    <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                    <span>{event.venue ?? 'Venue TBA'}</span>
+                </div>
+                {event.fee != null && event.fee > 0 && (
+                    <div className="flex items-center gap-2 text-muted-foreground sm:col-span-2">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-foreground">Fee</span>
+                        <span className="font-semibold text-foreground">₱{event.fee.toFixed(2)}</span>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
 export default function Events({ events }: EventsProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
@@ -134,15 +166,6 @@ export default function Events({ events }: EventsProps) {
     const handleRegister = (event: EventResource) => {
         setIsSubmitting(true);
         router.post(registerEvent.url(event.id), {}, {
-            preserveScroll: true,
-            onSuccess: () => closeModal(),
-            onFinish: () => setIsSubmitting(false),
-        });
-    };
-
-    const handleCancel = (event: EventResource) => {
-        setIsSubmitting(true);
-        router.delete(cancelEvent.url(event.id), {
             preserveScroll: true,
             onSuccess: () => closeModal(),
             onFinish: () => setIsSubmitting(false),
@@ -211,7 +234,7 @@ export default function Events({ events }: EventsProps) {
                                         alt={event.title}
                                         className="object-cover w-full h-full"
                                     />
-                                    <Badge className="absolute top-2 right-2 shadow-sm capitalize">{event.category}</Badge>
+                                    <Badge className="absolute top-2 right-2 shadow-sm capitalize">{event.category_label ?? event.category}</Badge>
                                     {event.is_registered && (
                                         <Badge className="absolute top-2 left-2 bg-green-500/90 text-white border-none shadow-sm">
                                             <CheckCircle2 className="mr-1 size-3" /> Registered
@@ -263,76 +286,110 @@ export default function Events({ events }: EventsProps) {
             </div>
 
             <Dialog open={selectedEvent !== null} onOpenChange={handleDialogOpenChange}>
-                <DialogContent className="sm:max-w-[600px] overflow-hidden">
+                <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden flex flex-col max-h-[95vh] sm:max-h-[90vh]">
                     {selectedEvent && modalView === 'details' && (
                         <>
-                            <DialogHeader>
-                                <div className="aspect-video w-full rounded-lg overflow-hidden mb-4">
-                                    <img
-                                        src={selectedEvent.banner_image || FALLBACK_IMAGE}
-                                        alt={selectedEvent.title}
-                                        className="w-full h-full object-cover"
-                                    />
+                            {/* Wrap content in a scrollable div */}
+                            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                                <DialogHeader className="text-left">
+                                    <div className="aspect-video w-full rounded-lg overflow-hidden mb-4 bg-muted">
+                                        <img
+                                            src={selectedEvent.banner_image || FALLBACK_IMAGE}
+                                            alt={selectedEvent.title}
+                                            className="w-full h-full object-cover transition-all hover:scale-105"
+                                        />
+                                    </div>
+                                    <Badge className="w-fit mb-2 capitalize">{selectedEvent.category_label ?? selectedEvent.category}</Badge>
+                                    <DialogTitle className="text-2xl sm:text-3xl leading-tight font-bold">
+                                        {selectedEvent.title}
+                                    </DialogTitle>
+                                    <DialogDescription className="text-base font-medium text-primary">
+                                        Hosted by {organizationName(selectedEvent)}
+                                    </DialogDescription>
+                                </DialogHeader>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-muted/30 p-4 rounded-xl border border-sidebar-border">
+                                    <div className="flex items-center gap-3 text-sm">
+                                        <div className="p-2 rounded-md bg-background border border-sidebar-border">
+                                            <Calendar className="h-4 w-4 text-primary" />
+                                        </div>
+                                        <div className="flex flex-col">
+                                            <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Date</span>
+                                            <span className="font-medium">{formatDate(selectedEvent.start_datetime)}</span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-3 text-sm">
+                                        <div className="p-2 rounded-md bg-background border border-sidebar-border">
+                                            <Clock className="h-4 w-4 text-primary" />
+                                        </div>
+                                        <div className="flex flex-col">
+                                            <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Time</span>
+                                            <span className="font-medium">{formatTimeRange(selectedEvent.start_datetime, selectedEvent.end_datetime)}</span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-3 text-sm">
+                                        <div className="p-2 rounded-md bg-background border border-sidebar-border">
+                                            <MapPin className="h-4 w-4 text-primary" />
+                                        </div>
+                                        <div className="flex flex-col">
+                                            <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Location</span>
+                                            <span className="font-medium underline decoration-primary/30 underline-offset-4">{selectedEvent.venue ?? 'Venue TBA'}</span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-3 text-sm">
+                                        <div className="p-2 rounded-md bg-background border border-sidebar-border">
+                                            <Users className="h-4 w-4 text-primary" />
+                                        </div>
+                                        <div className="flex flex-col">
+                                            <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Attendance</span>
+                                            <span className="font-medium">
+                                                {selectedEvent.registrations_count ?? 0}
+                                                {selectedEvent.max_participants ? ` / ${selectedEvent.max_participants}` : ''} Registered
+                                            </span>
+                                        </div>
+                                    </div>
+                                    {selectedEvent.registration_deadline && (
+                                        <div className="flex items-center gap-3 text-sm sm:col-span-2">
+                                            <div className="p-2 rounded-md bg-background border border-sidebar-border">
+                                                <Clock className="h-4 w-4 text-primary" />
+                                            </div>
+                                            <div className="flex flex-col">
+                                                <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Registration Deadline</span>
+                                                <span className="font-medium">{formatDate(selectedEvent.registration_deadline)}</span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
-                                <Badge className="w-fit mb-2 capitalize">{selectedEvent.category}</Badge>
-                                <DialogTitle className="text-2xl">{selectedEvent.title}</DialogTitle>
-                                <DialogDescription className="text-base font-medium text-primary">
-                                    Hosted by {organizationName(selectedEvent)}
-                                </DialogDescription>
-                            </DialogHeader>
 
-                            <div className="space-y-4 py-4">
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="flex items-center gap-2 text-sm">
-                                        <Calendar className="h-4 w-4 text-muted-foreground" />
-                                        <span>{formatDate(selectedEvent.start_datetime)}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-sm">
-                                        <Clock className="h-4 w-4 text-muted-foreground" />
-                                        <span>{formatTimeRange(selectedEvent.start_datetime, selectedEvent.end_datetime)}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-sm">
-                                        <MapPin className="h-4 w-4 text-muted-foreground" />
-                                        <span>{selectedEvent.venue ?? 'Venue TBA'}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-sm">
-                                        <Users className="h-4 w-4 text-muted-foreground" />
-                                        <span>
-                                            {selectedEvent.registrations_count ?? 0}
-                                            {selectedEvent.max_participants ? ` / ${selectedEvent.max_participants}` : ''} Registered
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className="h-px bg-sidebar-border my-2" />
-
-                                <div>
-                                    <h4 className="font-semibold mb-2">About this event</h4>
-                                    <p className="text-muted-foreground leading-relaxed">
+                                <div className="space-y-3">
+                                    <h4 className="font-bold text-lg border-b pb-2 border-sidebar-border">About this event</h4>
+                                    <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
                                         {selectedEvent.description || 'No description provided.'}
                                     </p>
                                 </div>
                             </div>
 
-                            <DialogFooter className="flex-col sm:flex-row gap-2">
-                                <Button variant="outline" className="sm:flex-1" onClick={closeModal}>
+                            {/* Fixed footer with shadow for separation */}
+                            <DialogFooter className="p-6 border-t bg-background/80 backdrop-blur-sm sm:flex-row gap-3">
+                                <Button variant="outline" className="flex-1 order-2 sm:order-1 h-11" onClick={closeModal}>
                                     Close
                                 </Button>
-                                {selectedEvent.is_registered ? (
-                                    <Button
-                                        variant="destructive"
-                                        className="sm:flex-1"
-                                        onClick={() => setModalView('confirm-cancel')}
-                                    >
-                                        Cancel Registration
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        className="sm:flex-1"
-                                        onClick={() => setModalView('confirm-register')}
-                                    >
-                                        Register for Event
-                                    </Button>
+                                {!selectedEvent.is_registered && (
+                                    isRegistrationClosed(selectedEvent) ? (
+                                        <Button
+                                            className="flex-1 order-1 sm:order-2 h-11 font-bold"
+                                            disabled
+                                        >
+                                            Event Registration Ended
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            className="flex-1 order-1 sm:order-2 h-11 shadow-sm shadow-primary/20 font-bold"
+                                            onClick={() => setModalView('confirm-register')}
+                                        >
+                                            Register for Event
+                                        </Button>
+                                    )
                                 )}
                             </DialogFooter>
                         </>
@@ -340,88 +397,37 @@ export default function Events({ events }: EventsProps) {
 
                     {selectedEvent && modalView === 'confirm-register' && (
                         <>
-                            <DialogHeader>
-                                <DialogTitle className="text-2xl">Confirm Registration</DialogTitle>
-                                <DialogDescription>
-                                    Review your information before registering for this event.
-                                </DialogDescription>
-                            </DialogHeader>
+                            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                                <DialogHeader className="text-left">
+                                    <DialogTitle className="text-2xl">Confirm Registration</DialogTitle>
+                                    <DialogDescription>
+                                        Review your information before registering for this event.
+                                    </DialogDescription>
+                                </DialogHeader>
 
-                            <div className="space-y-4 py-4">
-                                <div className="rounded-lg border border-sidebar-border p-4 space-y-2">
-                                    <h4 className="font-semibold">{selectedEvent.title}</h4>
-                                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                                        <span className="flex items-center gap-1">
-                                            <Calendar className="h-3.5 w-3.5" />
-                                            {formatDate(selectedEvent.start_datetime)}
-                                        </span>
-                                        <span className="flex items-center gap-1">
-                                            <MapPin className="h-3.5 w-3.5" />
-                                            {selectedEvent.venue ?? 'Venue TBA'}
-                                        </span>
-                                    </div>
+                                <EventSummaryCard event={selectedEvent} />
+
+                                <div className="space-y-3">
+                                    <h4 className="font-semibold text-sm">Confirm your details</h4>
+                                    <StudentInfoCard />
                                 </div>
-
-                                <StudentInfoCard />
                             </div>
 
-                            <DialogFooter className="flex-col sm:flex-row gap-2">
+                            <DialogFooter className="p-6 border-t bg-background/80 backdrop-blur-sm grid grid-cols-2 gap-3 w-full sm:justify-stretch">
                                 <Button
                                     variant="outline"
-                                    className="sm:flex-1"
+                                    className="h-11"
                                     onClick={() => setModalView('details')}
                                     disabled={isSubmitting}
                                 >
                                     Back
                                 </Button>
                                 <Button
-                                    className="sm:flex-1"
+                                    className="h-11 shadow-sm shadow-primary/20 font-bold"
                                     onClick={() => handleRegister(selectedEvent)}
                                     disabled={isSubmitting}
                                 >
                                     {isSubmitting ? 'Registering...' : 'Confirm Registration'}
-                                </Button>
-                            </DialogFooter>
-                        </>
-                    )}
-
-                    {selectedEvent && modalView === 'confirm-cancel' && (
-                        <>
-                            <DialogHeader>
-                                <DialogTitle className="text-2xl">Cancel Registration</DialogTitle>
-                                <DialogDescription>
-                                    Are you sure you want to cancel your registration for this event?
-                                </DialogDescription>
-                            </DialogHeader>
-
-                            <div className="space-y-4 py-4">
-                                <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-                                    <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
-                                    <p className="text-sm text-muted-foreground">
-                                        Your spot for <span className="font-semibold text-foreground">{selectedEvent.title}</span> will
-                                        be released. You may need to register again if you change your mind.
-                                    </p>
-                                </div>
-
-                                <StudentInfoCard />
-                            </div>
-
-                            <DialogFooter className="flex-col sm:flex-row gap-2">
-                                <Button
-                                    variant="outline"
-                                    className="sm:flex-1"
-                                    onClick={() => setModalView('details')}
-                                    disabled={isSubmitting}
-                                >
-                                    Back
-                                </Button>
-                                <Button
-                                    variant="destructive"
-                                    className="sm:flex-1"
-                                    onClick={() => handleCancel(selectedEvent)}
-                                    disabled={isSubmitting}
-                                >
-                                    {isSubmitting ? 'Cancelling...' : 'Confirm Cancel'}
                                 </Button>
                             </DialogFooter>
                         </>

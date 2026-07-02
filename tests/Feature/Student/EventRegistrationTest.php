@@ -16,6 +16,31 @@ test('student can browse published events', function () {
         ->assertOk();
 });
 
+test('browse events includes registration_closed flag', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
+
+    $openEvent = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'registration_deadline' => now()->addWeek(),
+    ]);
+
+    $closedEvent = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'registration_deadline' => now()->subDay(),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.events'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/events')
+            ->has('events.data', 2)
+            ->where('events.data', fn ($events) => collect($events)->contains(fn ($event) => $event['id'] === $openEvent->id && $event['registration_closed'] === false)
+                && collect($events)->contains(fn ($event) => $event['id'] === $closedEvent->id && $event['registration_closed'] === true))
+        );
+});
+
 test('student can register for a published event', function () {
     $student = Student::factory()->create();
     $event = Event::factory()->published()->create([
@@ -79,26 +104,6 @@ test('student cannot register after the deadline', function () {
     $this->actingAs($student, 'student')
         ->post(route('student.events.register', $event))
         ->assertSessionHas('toast_error');
-});
-
-test('student can cancel a registration', function () {
-    $student = Student::factory()->create();
-    $event = Event::factory()->published()->create();
-    EventRegistration::factory()->create([
-        'event_id' => $event->id,
-        'student_id' => $student->id,
-        'status' => 'registered',
-    ]);
-
-    $this->actingAs($student, 'student')
-        ->delete(route('student.events.cancel', $event))
-        ->assertRedirect();
-
-    $this->assertDatabaseHas('event_registrations', [
-        'event_id' => $event->id,
-        'student_id' => $student->id,
-        'status' => 'cancelled',
-    ]);
 });
 
 test('student can view my events', function () {

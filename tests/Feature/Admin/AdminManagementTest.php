@@ -106,3 +106,81 @@ test('non-admin cannot access admin pages', function () {
         ->get(route('admin.dashboard'))
         ->assertForbidden();
 });
+
+test('admin can view reports with dynamic analytics', function () {
+    $admin = Admin::factory()->create();
+    Organization::factory()->count(2)->create(['status' => 'approved']);
+    Student::factory()->count(3)->create(['department' => 'CCS']);
+    Event::factory()->count(2)->create();
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.reports'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/reports')
+            ->has('summary', fn ($summary) => $summary
+                ->has('total_students')
+                ->has('total_organizations')
+                ->has('total_events')
+                ->has('total_registrations')
+                ->has('avg_participation_rate')
+                ->has('active_orgs_rate')
+            )
+            ->has('registrationGrowth')
+            ->has('studentsByDepartment')
+            ->has('topOrganizations')
+        );
+});
+
+test('admin can view platform settings', function () {
+    $admin = Admin::factory()->create();
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.settings'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/settings')
+            ->has('settings', fn ($settings) => $settings
+                ->has('site_name')
+                ->has('support_email')
+                ->has('academic_year')
+                ->has('semester')
+                ->has('public_registration_enabled')
+                ->has('event_auto_approval_enabled')
+                ->has('max_registration_days')
+                ->has('facebook_page_url')
+                ->has('timezone')
+            )
+        );
+});
+
+test('admin can update platform settings', function () {
+    $admin = Admin::factory()->create();
+
+    $payload = [
+        'site_name' => 'EventHub Pro',
+        'support_email' => 'help@cspc.edu.ph',
+        'academic_year' => '2026-2027',
+        'semester' => '1st',
+        'public_registration_enabled' => false,
+        'event_auto_approval_enabled' => true,
+        'max_registration_days' => 14,
+        'facebook_page_url' => 'https://facebook.com/eventhub',
+        'timezone' => 'Asia/Manila',
+    ];
+
+    $this->actingAs($admin, 'admin')
+        ->patch(route('admin.settings.update'), $payload)
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('platform_settings', [
+        'site_name' => 'EventHub Pro',
+        'support_email' => 'help@cspc.edu.ph',
+        'academic_year' => '2026-2027',
+        'semester' => '1st',
+        'public_registration_enabled' => false,
+        'event_auto_approval_enabled' => true,
+        'max_registration_days' => 14,
+        'timezone' => 'Asia/Manila',
+    ]);
+});

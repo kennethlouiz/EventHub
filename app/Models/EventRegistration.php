@@ -20,6 +20,7 @@ class EventRegistration extends Model
         'student_id',
         'status',
         'registered_at',
+        'fee_paid_at',
     ];
 
     /**
@@ -29,7 +30,14 @@ class EventRegistration extends Model
     {
         return [
             'registered_at' => 'datetime',
+            'fee_paid_at' => 'datetime',
         ];
+    }
+
+    /** Scope for registrations with confirmed fee payment. */
+    public function scopeFeePaid($query): void
+    {
+        $query->whereNotNull('fee_paid_at');
     }
 
     public function event(): BelongsTo

@@ -45,6 +45,9 @@ class EventController extends Controller
         return Inertia::render('organization/events/create', [
             'categories' => StoreEventRequest::CATEGORIES,
             'statuses' => StoreEventRequest::STATUSES,
+            'sportTypes' => StoreEventRequest::SPORT_TYPES,
+            'competitionKinds' => StoreEventRequest::COMPETITION_KINDS,
+            'competitionKindLabels' => StoreEventRequest::COMPETITION_KIND_LABELS,
         ]);
     }
 
@@ -57,8 +60,14 @@ class EventController extends Controller
 
         $data = $request->validated();
         $data['banner_image'] = $this->storeBannerImage($request);
+        unset($data['is_sport_event'], $data['sport_type'], $data['sport_format']);
 
-        $organization->events()->create($data);
+        if (($data['category'] ?? null) !== 'competition') {
+            $data['competition_kind'] = null;
+        }
+
+        $event = $organization->events()->create($data);
+        $this->syncSportEvent($event, $request->validated());
 
         return to_route('organization.events.index')
             ->with('toast_success', 'Event created successfully.');
@@ -72,9 +81,12 @@ class EventController extends Controller
         Gate::forUser($this->organization($request))->authorize('update', $event);
 
         return Inertia::render('organization/events/edit', [
-            'event' => new EventResource($event),
+            'event' => new EventResource($event->load('sportEvent')),
             'categories' => StoreEventRequest::CATEGORIES,
             'statuses' => StoreEventRequest::STATUSES,
+            'sportTypes' => StoreEventRequest::SPORT_TYPES,
+            'competitionKinds' => StoreEventRequest::COMPETITION_KINDS,
+            'competitionKindLabels' => StoreEventRequest::COMPETITION_KIND_LABELS,
         ]);
     }
 
@@ -93,7 +105,14 @@ class EventController extends Controller
             unset($data['banner_image']);
         }
 
+        unset($data['is_sport_event'], $data['sport_type'], $data['sport_format']);
+
+        if (($data['category'] ?? null) !== 'competition') {
+            $data['competition_kind'] = null;
+        }
+
         $event->update($data);
+        $this->syncSportEvent($event, $request->validated());
 
         return to_route('organization.events.index')
             ->with('toast_success', 'Event updated successfully.');
@@ -124,6 +143,30 @@ class EventController extends Controller
         $path = $request->file('banner_image')->store('event-banners', 'public');
 
         return Storage::disk('public')->url($path);
+    }
+
+    /**
+     * Create, update, or remove the sport event record for an event.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function syncSportEvent(Event $event, array $validated): void
+    {
+        $isSportEvent = filter_var($validated['is_sport_event'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        if (! $isSportEvent) {
+            $event->sportEvent?->delete();
+
+            return;
+        }
+
+        $event->sportEvent()->updateOrCreate(
+            ['event_id' => $event->id],
+            [
+                'sport_type' => $validated['sport_type'],
+                'format' => $validated['sport_format'],
+            ],
+        );
     }
 
     /**

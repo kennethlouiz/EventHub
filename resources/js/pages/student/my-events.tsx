@@ -1,7 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Calendar, Clock, MapPin, ChevronRight, CheckCircle2, History, QrCode, XCircle, Star, Timer } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
-import { destroy as cancelEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
+import { EventQrTicket } from '@/components/events/event-qr-ticket';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -72,10 +72,6 @@ function statusBadge(status: EventResource['my_status']) {
 export default function MyEvents({ events }: MyEventsProps) {
     const [activeTab, setActiveTab] = useState<'upcoming' | 'history'>('upcoming');
 
-    const cancelRegistration = (event: EventResource) => {
-        router.delete(cancelEvent.url(event.id), { preserveScroll: true });
-    };
-
     const EventCard = ({ event }: { event: EventResource }) => (
         <Card className="overflow-hidden transition-all hover:shadow-md border-sidebar-border h-full flex flex-col">
             <div className="relative h-40 w-full">
@@ -104,46 +100,27 @@ export default function MyEvents({ events }: MyEventsProps) {
             </CardContent>
 
             <CardFooter className="flex flex-wrap gap-2 border-t pt-4 bg-muted/30">
-                {event.my_status === 'upcoming' && (
-                    <>
-                        <Dialog>
-                            <DialogTrigger asChild>
-                                <Button variant="outline" size="sm" className="flex-1">
-                                    <QrCode className="mr-2 size-4" /> Ticket
-                                </Button>
-                            </DialogTrigger>
-                            <DialogContent className="sm:max-w-md">
-                                <DialogHeader>
-                                    <DialogTitle>Entry QR Code</DialogTitle>
-                                    <DialogDescription>
-                                        Present this QR code at the event entrance for verification.
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <div className="flex flex-col items-center justify-center space-y-4 py-8">
-                                    <div className="bg-white p-4 rounded-xl border-4 border-dashed border-black">
-                                        <QrCode className="size-48 text-black opacity-80" />
-                                        <div className="mt-2 text-center font-mono text-sm font-bold text-black">
-                                            REG-{event.id}
-                                        </div>
-                                    </div>
-                                    <div className="text-center">
-                                        <p className="font-bold text-lg">{event.title}</p>
-                                        <p className="text-muted-foreground">
-                                            {formatDate(event.start_datetime)} • {formatTimeRange(event.start_datetime, event.end_datetime)}
-                                        </p>
-                                    </div>
-                                </div>
-                            </DialogContent>
-                        </Dialog>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => cancelRegistration(event)}
-                        >
-                            Cancel
-                        </Button>
-                    </>
+                {event.my_status === 'upcoming' && event.attendance_required && (
+                    <Dialog>
+                        <DialogTrigger asChild>
+                            <Button variant="outline" size="sm" className="flex-1">
+                                <QrCode className="mr-2 size-4" /> Attendance
+                            </Button>
+                        </DialogTrigger>
+                        <DialogContent className="sm:max-w-md">
+                            <DialogHeader>
+                                <DialogTitle>Attendance QR Code</DialogTitle>
+                                <DialogDescription>
+                                    Present this QR code at the event entrance for verification.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <EventQrTicket
+                                eventId={event.id}
+                                eventTitle={event.title}
+                                eventSchedule={`${formatDate(event.start_datetime)} • ${formatTimeRange(event.start_datetime, event.end_datetime)}`}
+                            />
+                        </DialogContent>
+                    </Dialog>
                 )}
 
                 {event.my_status === 'attended' && (

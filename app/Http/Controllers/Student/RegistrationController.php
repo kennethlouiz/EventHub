@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Models\Event;
-use App\Models\EventRegistration;
 use App\Models\Student;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,27 +39,6 @@ class RegistrationController extends Controller
         );
 
         return back()->with('toast_success', 'You have registered for '.$event->title.'.');
-    }
-
-    /**
-     * Cancel the authenticated student's registration for an event.
-     */
-    public function destroy(Request $request, Event $event): RedirectResponse
-    {
-        $student = $request->user('student');
-
-        /** @var EventRegistration|null $registration */
-        $registration = $event->registrations()
-            ->where('student_id', $student->id)
-            ->first();
-
-        if ($registration === null) {
-            return back()->with('toast_info', 'You are not registered for this event.');
-        }
-
-        $registration->update(['status' => 'cancelled']);
-
-        return back()->with('toast_success', 'Your registration has been cancelled.');
     }
 
     private function isAlreadyRegistered(Student $student, Event $event): bool

@@ -18,6 +18,9 @@ interface EditEventProps {
     event: { data: EventResource };
     categories: string[];
     statuses: string[];
+    sportTypes: string[];
+    competitionKinds: string[];
+    competitionKindLabels: Record<string, string>;
 }
 
 function toDateTimeLocal(value: string | null): string {
@@ -34,13 +37,14 @@ function toDateTimeLocal(value: string | null): string {
     return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }
 
-export default function EditEvent({ event, categories, statuses }: EditEventProps) {
+export default function EditEvent({ event, categories, statuses, sportTypes, competitionKinds, competitionKindLabels }: EditEventProps) {
     const current = event.data;
 
     const { data, setData, post, processing, errors, transform } = useForm<EventFormData>({
         title: current.title ?? '',
         description: current.description ?? '',
         category: current.category ?? categories[0] ?? 'academic',
+        competition_kind: current.competition_kind ?? '',
         status: current.status ?? 'draft',
         venue: current.venue ?? '',
         location_url: current.location_url ?? '',
@@ -49,12 +53,24 @@ export default function EditEvent({ event, categories, statuses }: EditEventProp
         registration_deadline: toDateTimeLocal(current.registration_deadline),
         max_participants: current.max_participants ? String(current.max_participants) : '',
         is_featured: current.is_featured,
+        attendance_required: current.attendance_required ?? true,
+        has_fee: current.fee != null && current.fee > 0,
+        fee: current.fee != null && current.fee > 0 ? String(current.fee) : '',
+        is_sport_event: current.is_sport_event ?? false,
+        sport_type: current.sport_event?.sport_type ?? sportTypes[0] ?? '',
+        sport_format: current.sport_event?.format ?? 'team',
         banner_image: null,
     });
 
     transform((data) => ({
         ...data,
         is_featured: data.is_featured ? '1' : '0',
+        attendance_required: data.attendance_required ? '1' : '0',
+        is_sport_event: data.is_sport_event ? '1' : '0',
+        sport_type: data.is_sport_event ? data.sport_type : '',
+        sport_format: data.is_sport_event ? data.sport_format : '',
+        competition_kind: data.category === 'competition' ? data.competition_kind : '',
+        fee: data.has_fee && data.fee !== '' ? data.fee : '',
         _method: 'put',
     }));
 
@@ -91,6 +107,9 @@ export default function EditEvent({ event, categories, statuses }: EditEventProp
                                 errors={errors}
                                 categories={categories}
                                 statuses={statuses}
+                                sportTypes={sportTypes}
+                                competitionKinds={competitionKinds}
+                                competitionKindLabels={competitionKindLabels}
                             />
                             <div className="flex justify-end gap-3 border-t border-sidebar-border pt-6">
                                 <Button type="button" variant="outline" asChild>

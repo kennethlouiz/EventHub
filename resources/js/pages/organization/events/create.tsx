@@ -17,13 +17,17 @@ const breadcrumbs: BreadcrumbItem[] = [
 interface CreateEventProps {
     categories: string[];
     statuses: string[];
+    sportTypes: string[];
+    competitionKinds: string[];
+    competitionKindLabels: Record<string, string>;
 }
 
-export default function CreateEvent({ categories, statuses }: CreateEventProps) {
+export default function CreateEvent({ categories, statuses, sportTypes, competitionKinds, competitionKindLabels }: CreateEventProps) {
     const { data, setData, post, processing, errors, transform } = useForm<EventFormData>({
         title: '',
         description: '',
         category: categories[0] ?? 'academic',
+        competition_kind: '',
         status: 'draft',
         venue: '',
         location_url: '',
@@ -32,12 +36,24 @@ export default function CreateEvent({ categories, statuses }: CreateEventProps) 
         registration_deadline: '',
         max_participants: '',
         is_featured: false,
+        attendance_required: true,
+        has_fee: false,
+        fee: '',
+        is_sport_event: false,
+        sport_type: sportTypes[0] ?? '',
+        sport_format: 'team',
         banner_image: null,
     });
 
     transform((data) => ({
         ...data,
         is_featured: data.is_featured ? '1' : '0',
+        attendance_required: data.attendance_required ? '1' : '0',
+        is_sport_event: data.is_sport_event ? '1' : '0',
+        sport_type: data.is_sport_event ? data.sport_type : '',
+        sport_format: data.is_sport_event ? data.sport_format : '',
+        competition_kind: data.category === 'competition' ? data.competition_kind : '',
+        fee: data.has_fee && data.fee !== '' ? data.fee : '',
     }));
 
     const submit = (e: React.FormEvent) => {
@@ -73,6 +89,9 @@ export default function CreateEvent({ categories, statuses }: CreateEventProps) 
                                 errors={errors}
                                 categories={categories}
                                 statuses={statuses}
+                                sportTypes={sportTypes}
+                                competitionKinds={competitionKinds}
+                                competitionKindLabels={competitionKindLabels}
                             />
                             <div className="flex justify-end gap-3 border-t border-sidebar-border pt-6">
                                 <Button type="button" variant="outline" asChild>

@@ -13,7 +13,7 @@ class EventFactory extends Factory
 {
     protected $model = Event::class;
 
-    private static array $categories = ['academic', 'cultural', 'sports', 'seminar', 'workshop', 'competition'];
+    private static array $categories = ['academic', 'seminar', 'workshop', 'competition'];
 
     private static array $statuses = ['draft', 'published', 'ongoing', 'completed', 'cancelled'];
 
@@ -23,12 +23,17 @@ class EventFactory extends Factory
         $end = (clone $start)->modify('+'.fake()->numberBetween(2, 8).' hours');
         $deadline = (clone $start)->modify('-3 days');
 
+        $category = fake()->randomElement(self::$categories);
+
         return [
             'organization_id' => Organization::factory(),
             'title' => fake()->sentence(4),
             'description' => fake()->paragraphs(2, true),
             'banner_image' => null,
-            'category' => fake()->randomElement(self::$categories),
+            'category' => $category,
+            'competition_kind' => $category === 'competition'
+                ? fake()->randomElement(['sports', 'cultural', 'sports_and_cultural'])
+                : null,
             'venue' => fake()->randomElement(['Main Auditorium', 'Gymnasium', 'Conference Room A', 'Open Grounds', 'CCS Building']),
             'location_url' => null,
             'start_datetime' => $start,
@@ -37,6 +42,8 @@ class EventFactory extends Factory
             'max_participants' => fake()->optional(0.7)->numberBetween(30, 500),
             'status' => 'published',
             'is_featured' => fake()->boolean(20),
+            'attendance_required' => true,
+            'fee' => fake()->optional(0.2)->randomFloat(2, 50, 500),
         ];
     }
 
@@ -67,7 +74,18 @@ class EventFactory extends Factory
 
     public function sports(): static
     {
-        return $this->state(fn () => ['category' => 'sports']);
+        return $this->state(fn () => [
+            'category' => 'competition',
+            'competition_kind' => 'sports',
+        ]);
+    }
+
+    public function competition(string $kind = 'sports'): static
+    {
+        return $this->state(fn () => [
+            'category' => 'competition',
+            'competition_kind' => $kind,
+        ]);
     }
 
     public function featured(): static

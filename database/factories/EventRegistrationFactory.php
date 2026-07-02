@@ -33,4 +33,9 @@ class EventRegistrationFactory extends Factory
     {
         return $this->state(fn () => ['status' => 'cancelled']);
     }
+
+    public function feePaid(): static
+    {
+        return $this->state(fn () => ['fee_paid_at' => now()]);
+    }
 }

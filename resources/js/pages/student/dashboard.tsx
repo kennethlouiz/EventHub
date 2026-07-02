@@ -4,7 +4,6 @@ import {
     Clock,
     Zap,
     Star,
-    QrCode,
     ChevronRight,
     Trophy,
     ArrowUpRight,
@@ -12,6 +11,7 @@ import {
     Award,
     Bell,
     CheckCircle2,
+    Receipt,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 
@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
+import { isRegistrationClosed } from '@/lib/event-registration';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Student Dashboard', href: '/student/dashboard' }];
@@ -75,6 +76,10 @@ export default function StudentDashboard({ stats, upcomingEvents, recommendedEve
     const deptColors = getDepartmentColors(department);
 
     const handleRegister = (event: EventResource) => {
+        if (isRegistrationClosed(event)) {
+            return;
+        }
+
         router.post(registerEvent.url(event.id), {}, { preserveScroll: true });
     };
 
@@ -202,9 +207,20 @@ export default function StudentDashboard({ stats, upcomingEvents, recommendedEve
                                                 </div>
                                                 <span className="text-sm font-bold text-muted-foreground">{eventDate(event.start_datetime)}</span>
                                             </div>
-                                            <Button variant="secondary" size="sm" className="rounded-xl font-bold" onClick={() => handleRegister(event)}>
-                                                Join Event
-                                            </Button>
+                                            {isRegistrationClosed(event) ? (
+                                                <Button variant="secondary" size="sm" className="rounded-xl font-bold" disabled>
+                                                    Event Registration Ended
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    className="rounded-xl font-bold"
+                                                    onClick={() => handleRegister(event)}
+                                                >
+                                                    Join Event
+                                                </Button>
+                                            )}
                                         </CardContent>
                                     </Card>
                                 ))}
@@ -270,7 +286,7 @@ export default function StudentDashboard({ stats, upcomingEvents, recommendedEve
                         <div className="grid grid-cols-2 gap-4">
                             {[
                                 { label: 'Sports Events', icon: Trophy, color: 'bg-orange-500', href: '/student/sports' },
-                                { label: 'My QR Codes', icon: QrCode, color: 'bg-purple-500', href: '/student/attendance' },
+                                { label: 'Receipts', icon: Receipt, color: 'bg-purple-500', href: '/student/receipts' },
                                 { label: 'Evaluations', icon: Star, color: 'bg-blue-500', href: '/student/evaluations' },
                                 { label: 'Certificates', icon: Award, color: 'bg-rose-500', href: '/student/certificates' },
                             ].map((action, i) => (

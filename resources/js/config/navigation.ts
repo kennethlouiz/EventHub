@@ -10,6 +10,7 @@ import {
     ClipboardList,
     LayoutGrid,
     QrCode,
+    Receipt,
     Search,
     Settings,
     Trophy,
@@ -32,12 +33,12 @@ const adminNavItems: NavItem[] = [
 // ─── Organization Navigation ───────────────────────────────────
 const organizationNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/organization/dashboard', icon: LayoutGrid },
-    { title: 'My Organization', href: '/organization/profile', icon: Building },
     { title: 'Events Management', href: '/organization/events', icon: CalendarPlus },
     { title: 'Sports & Tournaments', href: '/organization/sports', icon: Trophy },
     { title: 'QR Attendance', href: '/organization/attendance', icon: QrCode },
     { title: 'Evaluation Results', href: '/organization/evaluations', icon: ClipboardCheck },
     { title: 'Reports', href: '/organization/reports', icon: BarChart3 },
+    { title: 'My Organization', href: '/organization/profile', icon: Building },
 ];
 
 // ─── Student Navigation ────────────────────────────────────────
@@ -46,7 +47,7 @@ const studentNavItems: NavItem[] = [
     { title: 'Browse Events', href: '/student/events', icon: Search },
     { title: 'My Events', href: '/student/my-events', icon: CalendarHeart },
     { title: 'Sports & Tournaments', href: '/student/sports', icon: Trophy },
-    { title: 'QR Attendance', href: '/student/attendance', icon: QrCode },
+    { title: 'Receipts', href: '/student/receipts', icon: Receipt },
     { title: 'Evaluations', href: '/student/evaluations', icon: ClipboardList },
     { title: 'Certificates', href: '/student/certificates', icon: Award },
     { title: 'Profile', href: '/settings/profile', icon: UserCircle },

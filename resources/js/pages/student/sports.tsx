@@ -1,17 +1,15 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { 
     Trophy, 
-    // Users, 
-    // Calendar, 
     MapPin, 
     ChevronRight, 
     Medal, 
-    // Timer, 
     Activity,
     Search,
     Filter,
     Table as TableIcon,
-    LayoutDashboard
+    LayoutDashboard,
+    Calendar,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -27,13 +25,36 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import AppLayout from '@/layouts/app-layout';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem, EventResource } from '@/types';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: "Student", href: "/student/dashboard" },
     { title: "Sports & Tournaments", href: "/student/sports" },
 ];
+
+const FALLBACK_IMAGE =
+    'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&q=80&w=800';
+
+interface SportsProps {
+    events: { data: EventResource[] };
+}
+
+function organizationName(event: EventResource): string {
+    return event.organization?.organization_name || event.organization?.name || 'CSPC Organization';
+}
+
+function formatDate(iso: string | null): string {
+    if (!iso) {
+        return 'TBA';
+    }
+
+    return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+function formatLabel(format: string | undefined): string {
+    return format === 'individual' ? 'Individual' : 'Team';
+}
 
 interface Match {
     id: string;
@@ -80,7 +101,7 @@ const LEADERBOARD = [
     { rank: 5, team: "CTHBM Verde", w: 0, l: 5, pts: 0 },
 ];
 
-export default function Sports() {
+export default function Sports({ events }: SportsProps) {
     const [view, setView] = useState("overview");
 
     return (
@@ -173,25 +194,69 @@ export default function Sports() {
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                             <Card className="lg:col-span-2 border-sidebar-border shadow-sm">
                                 <CardHeader>
-                                    <CardTitle>Tournament News</CardTitle>
+                                    <CardTitle>Competitions</CardTitle>
+                                    <CardDescription>Published sports and tournament events from campus organizations.</CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
-                                    <div className="flex gap-4 p-3 rounded-xl hover:bg-muted/50 transition-colors cursor-pointer">
-                                        <div className="size-20 rounded-lg bg-muted flex-shrink-0" />
-                                        <div className="space-y-1">
-                                            <Badge variant="outline" className="text-[10px]">Announcement</Badge>
-                                            <h4 className="font-bold line-clamp-1">Sportsfest 2026 Registration Now Open</h4>
-                                            <p className="text-xs text-muted-foreground line-clamp-2">Sign up your college teams for the upcoming Sportsfest happening this June.</p>
+                                    {events.data.length > 0 ? (
+                                        events.data.map((event) => (
+                                            <div
+                                                key={event.id}
+                                                className="flex gap-4 p-3 rounded-xl border border-sidebar-border/50 hover:bg-muted/50 transition-colors"
+                                            >
+                                                <div className="size-20 rounded-lg bg-muted flex-shrink-0 overflow-hidden">
+                                                    <img
+                                                        src={event.banner_image || FALLBACK_IMAGE}
+                                                        alt={event.title}
+                                                        className="h-full w-full object-cover"
+                                                    />
+                                                </div>
+                                                <div className="flex-1 space-y-2 min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        {event.sport_event?.sport_type && (
+                                                            <Badge variant="outline" className="text-[10px]">
+                                                                {event.sport_event.sport_type}
+                                                            </Badge>
+                                                        )}
+                                                        <Badge variant="secondary" className="text-[10px] capitalize">
+                                                            {formatLabel(event.sport_event?.format)}
+                                                        </Badge>
+                                                        <Badge className="text-[10px] capitalize">{event.category_label ?? event.category}</Badge>
+                                                    </div>
+                                                    <h4 className="font-bold line-clamp-1">{event.title}</h4>
+                                                    <p className="text-xs text-muted-foreground line-clamp-1">
+                                                        {organizationName(event)}
+                                                    </p>
+                                                    <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                                                        <span className="flex items-center gap-1">
+                                                            <Calendar className="size-3" />
+                                                            {formatDate(event.start_datetime)}
+                                                        </span>
+                                                        <span className="flex items-center gap-1">
+                                                            <MapPin className="size-3" />
+                                                            {event.venue ?? 'Venue TBA'}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <Button variant="ghost" size="sm" className="shrink-0 self-center" asChild>
+                                                    <Link href="/student/events">
+                                                        View <ChevronRight className="size-4 ml-1" />
+                                                    </Link>
+                                                </Button>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="flex flex-col items-center justify-center py-12 text-center">
+                                            <Trophy className="h-10 w-10 text-muted-foreground/40 mb-3" />
+                                            <p className="font-semibold">No competitions yet</p>
+                                            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+                                                Sports and tournament events will appear here once organizations publish them.
+                                            </p>
+                                            <Button variant="outline" size="sm" className="mt-4" asChild>
+                                                <Link href="/student/events">Browse Events</Link>
+                                            </Button>
                                         </div>
-                                    </div>
-                                    <div className="flex gap-4 p-3 rounded-xl hover:bg-muted/50 transition-colors cursor-pointer">
-                                        <div className="size-20 rounded-lg bg-muted flex-shrink-0" />
-                                        <div className="space-y-1">
-                                            <Badge variant="outline" className="text-[10px]">Results</Badge>
-                                            <h4 className="font-bold line-clamp-1">CEAT Dominates Swimming Finals</h4>
-                                            <p className="text-xs text-muted-foreground line-clamp-2">Engineering students sweep 5 gold medals in the inter-college meet.</p>
-                                        </div>
-                                    </div>
+                                    )}
                                 </CardContent>
                             </Card>
 

@@ -68,7 +68,7 @@ export default function Welcome({
                     </div>
 
                     <div className="container mx-auto px-4 relative z-10 text-center">
-                        <h1 className="text-4xl font-extrabold tracking-tight sm:text-7xl mb-6">
+                        <h1 className="text-4xl font-extrabold tracking-tight sm:text-7xl mb-6" style={{ fontFamily: "'Bitcount Prop Single'" }}>
                             Manage and Discover <br />
                             <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-400">Campus Events</span> with Ease
                         </h1>

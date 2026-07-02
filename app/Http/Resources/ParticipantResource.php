@@ -22,6 +22,8 @@ class ParticipantResource extends JsonResource
             'id' => $this->id,
             'status' => $this->status,
             'registered_at' => optional($this->registered_at)->toIso8601String(),
+            'fee_paid_at' => optional($this->fee_paid_at)->toIso8601String(),
+            'is_fee_paid' => $this->fee_paid_at !== null,
             'has_attended' => (bool) ($this->has_attended ?? false),
             'student' => new StudentResource($this->whenLoaded('student')),
         ];

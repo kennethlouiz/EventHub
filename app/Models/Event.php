@@ -23,6 +23,7 @@ class Event extends Model
         'description',
         'banner_image',
         'category',
+        'competition_kind',
         'venue',
         'location_url',
         'start_datetime',
@@ -31,6 +32,8 @@ class Event extends Model
         'max_participants',
         'status',
         'is_featured',
+        'attendance_required',
+        'fee',
     ];
 
     /**
@@ -43,6 +46,8 @@ class Event extends Model
             'end_datetime' => 'datetime',
             'registration_deadline' => 'datetime',
             'is_featured' => 'boolean',
+            'attendance_required' => 'boolean',
+            'fee' => 'decimal:2',
             'max_participants' => 'integer',
         ];
     }

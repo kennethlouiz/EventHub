@@ -1,6 +1,5 @@
 import { Transition } from '@headlessui/react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import { 
     User, 
     Mail, 
@@ -8,23 +7,22 @@ import {
     BookOpen, 
     Calendar, 
     ShieldCheck, 
-    Trophy, 
     Award,
-    QrCode,
+    Receipt,
     ChevronRight,
     Camera,
     Info,
     CheckCircle2
 } from "lucide-react";
+import { update } from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
-import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { getDepartmentLabel } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import { edit } from '@/routes/profile';
@@ -86,7 +84,7 @@ export default function Profile({
                             <div className="flex flex-wrap items-center gap-2">
                                 <h2 className="text-2xl md:text-3xl font-black tracking-tight">{auth.user.name}</h2>
                                 <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 flex items-center gap-1">
-                                    <ShieldCheck className="h-3 w-3" /> Verified Student
+                                    <ShieldCheck className="h-3 w-3" /> Student
                                 </Badge>
                             </div>
                             <div className="flex items-center gap-4 text-muted-foreground font-medium text-sm">
@@ -157,19 +155,19 @@ export default function Profile({
                             </CardContent>
                         </Card>
 
-                        <Link href="/student/attendance">
+                        <Link href="/student/receipts">
                             <Card className="border-primary/20 bg-primary/5 shadow-sm hover:shadow-md transition-all group overflow-hidden relative">
                                 <div className="absolute -right-4 -bottom-4 opacity-10 group-hover:scale-110 transition-transform duration-500">
-                                    <QrCode className="h-32 w-32" />
+                                    <Receipt className="h-32 w-32" />
                                 </div>
                                 <CardContent className="p-6">
                                     <div className="flex items-center gap-4">
                                         <div className="p-3 bg-primary rounded-xl shadow-lg shadow-primary/20">
-                                            <QrCode className="h-6 w-6 text-primary-foreground" />
+                                            <Receipt className="h-6 w-6 text-primary-foreground" />
                                         </div>
                                         <div className="flex-1">
-                                            <h4 className="font-bold text-lg">My Entry Ticket</h4>
-                                            <p className="text-sm text-muted-foreground">Quick access to your attendance QR code.</p>
+                                            <h4 className="font-bold text-lg">My Receipts</h4>
+                                            <p className="text-sm text-muted-foreground">View payment receipts for paid events.</p>
                                         </div>
                                         <ChevronRight className="h-5 w-5 text-primary" />
                                     </div>
@@ -190,7 +188,8 @@ export default function Profile({
                             </CardHeader>
                             <CardContent className="p-8">
                                 <Form
-                                    {...ProfileController.update.form()}
+                                    action={update.url()}
+                                    method="patch"
                                     options={{
                                         preserveScroll: true,
                                     }}

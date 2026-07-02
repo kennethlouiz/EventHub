@@ -1,10 +1,11 @@
 import { Head, router } from '@inertiajs/react';
-import { Search, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { Search, CheckCircle2, XCircle, Clock, Banknote } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { index as participantsIndex } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import { index as participantsIndex, updatePayment } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -55,6 +56,20 @@ export default function Participants({ events, selectedEventId, participants }: 
         router.get(participantsIndex.url({ query: { event: value } }), {}, { preserveState: true, preserveScroll: true });
     };
 
+    const hasEventFee = selectedEvent?.fee != null && selectedEvent.fee > 0;
+
+    const togglePayment = (participantId: number) => {
+        if (!selectedEventId) {
+            return;
+        }
+
+        router.patch(
+            updatePayment.url({ event: selectedEventId, registration: participantId }),
+            {},
+            { preserveScroll: true },
+        );
+    };
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Event Participants" />
@@ -103,6 +118,7 @@ export default function Participants({ events, selectedEventId, participants }: 
                                 <TableHead>Department</TableHead>
                                 <TableHead>Reg. Date</TableHead>
                                 <TableHead>Status</TableHead>
+                                {hasEventFee && <TableHead>Payment</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -145,11 +161,33 @@ export default function Participants({ events, selectedEventId, participants }: 
                                             )}
                                         </div>
                                     </TableCell>
+                                    {hasEventFee && (
+                                        <TableCell>
+                                            <div className="flex items-center gap-2">
+                                                {participant.is_fee_paid ? (
+                                                    <Badge className="bg-green-500 hover:bg-green-600">Paid</Badge>
+                                                ) : (
+                                                    <Badge variant="outline" className="text-amber-600 border-amber-300">
+                                                        Unpaid
+                                                    </Badge>
+                                                )}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-8 px-2"
+                                                    onClick={() => togglePayment(participant.id)}
+                                                >
+                                                    <Banknote className="h-4 w-4 mr-1" />
+                                                    {participant.is_fee_paid ? 'Undo' : 'Mark Paid'}
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                    )}
                                 </TableRow>
                             ))}
                             {filtered.length === 0 && (
                                 <TableRow>
-                                    <TableCell colSpan={5} className="text-center text-muted-foreground py-10">
+                                    <TableCell colSpan={hasEventFee ? 6 : 5} className="text-center text-muted-foreground py-10">
                                         {events.data.length === 0
                                             ? 'Create an event to start tracking participants.'
                                             : 'No participants found for this event.'}
