@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\RegistrationQuestionFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class RegistrationQuestion extends Model
+{
+    /** @use HasFactory<RegistrationQuestionFactory> */
+    use HasFactory;
+
+    public const TYPE_TEXT = 'text';
+
+    public const TYPE_MULTIPLE_CHOICE = 'multiple_choice';
+
+    /**
+     * @var list<string>
+     */
+    public const TYPES = [
+        self::TYPE_TEXT,
+        self::TYPE_MULTIPLE_CHOICE,
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'event_id',
+        'question_text',
+        'type',
+        'options',
+        'is_required',
+        'order',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'options' => 'array',
+            'is_required' => 'boolean',
+            'order' => 'integer',
+        ];
+    }
+
+    public function event(): BelongsTo
+    {
+        return $this->belongsTo(Event::class);
+    }
+
+    public function answers(): HasMany
+    {
+        return $this->hasMany(RegistrationAnswer::class);
+    }
+}

@@ -27,14 +27,13 @@ class OrganizationFactory extends Factory
         $orgName = fake()->company();
 
         return [
-            'name' => fake()->name(),
+            'name' => $orgName,
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'profile_completed_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
             'department' => fake()->randomElement($departments),
-            'organization_name' => $orgName,
             'acronym' => strtoupper(Str::substr($orgName, 0, 3)),
             'description' => fake()->sentence(),
             'logo' => null,

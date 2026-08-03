@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Http\Controllers\Organization;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\StoreAttendanceScanRequest;
+use App\Models\Attendance;
+use App\Models\AttendanceSession;
+use App\Models\Event;
+use App\Models\EventRegistration;
+use App\Models\Organization;
+use App\Models\Student;
+use App\Services\AttendanceQrService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Gate;
+
+class AttendanceScanController extends Controller
+{
+    /**
+     * Record attendance from a scanned QR token.
+     */
+    public function store(
+        StoreAttendanceScanRequest $request,
+        AttendanceQrService $attendanceQr,
+    ): JsonResponse {
+        /** @var Organization $organization */
+        $organization = $request->user('organization');
+
+        $event = Event::query()->findOrFail($request->validated('event_id'));
+
+        Gate::forUser($organization)->authorize('update', $event);
+
+        abort_unless($event->attendance_required, 403, 'Attendance is not required for this event.');
+
+        $payload = $attendanceQr->validate($request->validated('token'));
+
+        if ($payload === null) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'invalid_token',
+                'message' => 'QR code is invalid or expired. Ask the student to refresh.',
+            ], 422);
+        }
+
+        if ((int) ($payload['event_id'] ?? 0) !== $event->id) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'wrong_event',
+                'message' => 'This QR code belongs to a different event.',
+            ], 422);
+        }
+
+        $sessionId = (int) ($payload['attendance_session_id'] ?? 0);
+        $session = AttendanceSession::query()
+            ->where('event_id', $event->id)
+            ->whereKey($sessionId)
+            ->first();
+
+        if ($session === null || ! $session->isOpen()) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'session_closed',
+                'message' => 'There is no open attendance session for this QR code.',
+            ], 422);
+        }
+
+        $studentId = (int) ($payload['student_id'] ?? 0);
+        $registrationId = (int) ($payload['registration_id'] ?? 0);
+
+        $registration = EventRegistration::query()
+            ->whereKey($registrationId)
+            ->where('event_id', $event->id)
+            ->where('student_id', $studentId)
+            ->whereIn('status', ['registered', 'waitlisted'])
+            ->first();
+
+        if ($registration === null) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'not_registered',
+                'message' => 'Student is not registered for this event.',
+            ], 422);
+        }
+
+        /** @var Student|null $student */
+        $student = Student::query()->find($studentId);
+
+        if ($student === null) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'student_missing',
+                'message' => 'Student record was not found.',
+            ], 422);
+        }
+
+        $existing = Attendance::query()
+            ->where('attendance_session_id', $session->id)
+            ->where('student_id', $student->id)
+            ->first();
+
+        if ($existing !== null) {
+            return response()->json([
+                'ok' => true,
+                'already_checked_in' => true,
+                'code' => 'already_checked_in',
+                'message' => "{$student->name} is already checked in for {$session->name}.",
+                'attendance' => [
+                    'id' => $existing->id,
+                    'checked_in_at' => optional($existing->checked_in_at)->toIso8601String(),
+                    'session' => [
+                        'id' => $session->id,
+                        'name' => $session->name,
+                    ],
+                    'student' => [
+                        'id' => $student->id,
+                        'name' => $student->name,
+                        'student_number' => $student->student_number,
+                        'department' => $student->department,
+                    ],
+                ],
+            ]);
+        }
+
+        $attendance = Attendance::query()->create([
+            'event_id' => $event->id,
+            'attendance_session_id' => $session->id,
+            'student_id' => $student->id,
+            'checked_in_at' => now(),
+            'method' => 'qr_code',
+            'checked_in_by_type' => $organization->getMorphClass(),
+            'checked_in_by_id' => $organization->id,
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'already_checked_in' => false,
+            'code' => 'checked_in',
+            'message' => "{$student->name} checked in for {$session->name}.",
+            'attendance' => [
+                'id' => $attendance->id,
+                'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
+                'session' => [
+                    'id' => $session->id,
+                    'name' => $session->name,
+                ],
+                'student' => [
+                    'id' => $student->id,
+                    'name' => $student->name,
+                    'student_number' => $student->student_number,
+                    'department' => $student->department,
+                ],
+            ],
+        ], 201);
+    }
+}

@@ -20,6 +20,10 @@ class SportEvent extends Model
         'event_id',
         'sport_type',
         'format',
+        'sport_venue',
+        'schedule',
+        'officials',
+        'bracket_format',
     ];
 
     public function event(): BelongsTo
@@ -30,5 +34,10 @@ class SportEvent extends Model
     public function teams(): HasMany
     {
         return $this->hasMany(SportTeam::class);
+    }
+
+    public function matches(): HasMany
+    {
+        return $this->hasMany(SportMatch::class);
     }
 }

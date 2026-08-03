@@ -6,6 +6,7 @@ use Database\Factories\EventRegistrationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class EventRegistration extends Model
 {
@@ -48,6 +49,11 @@ class EventRegistration extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
+    }
+
+    public function answers(): HasMany
+    {
+        return $this->hasMany(RegistrationAnswer::class);
     }
 
     /** Scope for active (non-cancelled) registrations. */

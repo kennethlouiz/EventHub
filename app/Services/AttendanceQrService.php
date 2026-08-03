@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AttendanceSession;
 use App\Models\EventRegistration;
 
 class AttendanceQrService
@@ -11,13 +12,14 @@ class AttendanceQrService
     /**
      * @return array{token: string, expires_in: int, window_seconds: int}
      */
-    public function generate(EventRegistration $registration): array
+    public function generate(EventRegistration $registration, AttendanceSession $session): array
     {
         $window = $this->currentWindow();
         $payload = [
             'registration_id' => $registration->id,
             'event_id' => $registration->event_id,
             'student_id' => $registration->student_id,
+            'attendance_session_id' => $session->id,
             'window' => $window,
         ];
 

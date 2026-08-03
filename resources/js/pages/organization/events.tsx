@@ -2,7 +2,8 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Plus, Search, Users, Pencil, Trash2, Calendar, MapPin, Clock } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { create, destroy, edit } from '@/actions/App/Http/Controllers/Organization/EventController';
+import { create, destroy, edit, show } from '@/actions/App/Http/Controllers/Organization/EventController';
+import { showForEvent as eventParticipants } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
 import { Pagination } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
+import { formatEventDateRange, formatEventTimeRange } from '@/lib/event-datetime';
 import type { BreadcrumbItem, EventResource, PaginatedResponse } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -36,25 +38,6 @@ const STATUS_STYLES: Record<string, string> = {
     completed: 'bg-slate-500/90 text-white border-none',
     cancelled: 'bg-destructive text-destructive-foreground border-none',
 };
-
-function formatDate(iso: string | null): string {
-    if (!iso) {
-        return 'TBA';
-    }
-    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
-}
-
-function formatTimeRange(start: string | null, end: string | null): string {
-    if (!start) {
-        return '';
-    }
-    const options: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
-    const startLabel = new Date(start).toLocaleTimeString('en-US', options);
-    if (!end) {
-        return startLabel;
-    }
-    return `${startLabel} - ${new Date(end).toLocaleTimeString('en-US', options)}`;
-}
 
 export default function Events({ events }: EventsProps) {
     const { auth } = usePage().props;
@@ -135,70 +118,74 @@ export default function Events({ events }: EventsProps) {
 
                             return (
                                 <Card key={event.id} className="overflow-hidden flex flex-col group border-sidebar-border/70 hover:border-primary/50 transition-all duration-300">
-                                    <div className="relative h-48 w-full overflow-hidden bg-muted">
-                                        {event.banner_image ? (
-                                            <img
-                                                src={event.banner_image}
-                                                className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
-                                                alt={event.title}
-                                            />
-                                        ) : (
-                                            <div className={`flex h-full w-full items-center justify-center ${deptColors?.className ?? 'bg-primary'} opacity-90`}>
-                                                <Calendar className="h-12 w-12 text-white/80" />
-                                            </div>
-                                        )}
-                                        <div className="absolute top-4 right-4">
-                                            <Badge className={STATUS_STYLES[event.status] ?? ''}>
-                                                <span className="capitalize">{event.status}</span>
-                                            </Badge>
-                                        </div>
-                                        <div className="absolute top-4 left-4">
-                                            <Badge variant="outline" className="bg-background/80 backdrop-blur-sm capitalize">
-                                                {event.category}
-                                            </Badge>
-                                        </div>
-                                    </div>
-
-                                    <CardHeader className="p-5 pb-2">
-                                        <CardTitle className="text-xl line-clamp-1">{event.title}</CardTitle>
-                                    </CardHeader>
-
-                                    <CardContent className="p-5 pt-2 flex-1 flex flex-col gap-4">
-                                        <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-                                            <div className="flex items-center gap-2">
-                                                <Calendar className="h-4 w-4 text-primary" />
-                                                <span>{formatDate(event.start_datetime)}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <Clock className="h-4 w-4 text-primary" />
-                                                <span>{formatTimeRange(event.start_datetime, event.end_datetime)}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <MapPin className="h-4 w-4 text-primary" />
-                                                <span>{event.venue ?? 'Venue TBA'}</span>
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-auto pt-4 flex flex-col gap-2">
-                                            <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                                                <span>Registered</span>
-                                                <span>
-                                                    {registered}
-                                                    {capacity > 0 ? ` / ${capacity}` : ''}
-                                                </span>
-                                            </div>
-                                            <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                                                <div
-                                                    className={`h-full ${deptColors?.className || 'bg-primary'}`}
-                                                    style={{ width: `${progress}%` }}
+                                    <Link href={show.url(event.id)} className="flex flex-1 flex-col">
+                                        <div className="relative h-48 w-full overflow-hidden bg-muted">
+                                            {event.banner_image ? (
+                                                <img
+                                                    src={event.banner_image}
+                                                    className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
+                                                    alt={event.title}
                                                 />
+                                            ) : (
+                                                <div className={`flex h-full w-full items-center justify-center ${deptColors?.className ?? 'bg-primary'} opacity-90`}>
+                                                    <Calendar className="h-12 w-12 text-white/80" />
+                                                </div>
+                                            )}
+                                            <div className="absolute top-4 right-4">
+                                                <Badge className={STATUS_STYLES[event.status] ?? ''}>
+                                                    <span className="capitalize">
+                                                        {event.status === 'completed' ? 'Completed' : event.status}
+                                                    </span>
+                                                </Badge>
+                                            </div>
+                                            <div className="absolute top-4 left-4">
+                                                <Badge variant="outline" className="bg-background/80 backdrop-blur-sm capitalize">
+                                                    {event.category}
+                                                </Badge>
                                             </div>
                                         </div>
-                                    </CardContent>
+
+                                        <CardHeader className="p-5 pb-2">
+                                            <CardTitle className="text-xl line-clamp-1">{event.title}</CardTitle>
+                                        </CardHeader>
+
+                                        <CardContent className="p-5 pt-2 flex-1 flex flex-col gap-4">
+                                            <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+                                                <div className="flex items-center gap-2">
+                                                    <Calendar className="h-4 w-4 text-primary" />
+                                                    <span>{formatEventDateRange(event.start_datetime, event.end_datetime)}</span>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <Clock className="h-4 w-4 text-primary" />
+                                                    <span>{formatEventTimeRange(event.start_datetime, event.end_datetime)}</span>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <MapPin className="h-4 w-4 text-primary" />
+                                                    <span>{event.venue ?? 'Venue TBA'}</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="mt-auto pt-4 flex flex-col gap-2">
+                                                <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                                                    <span>Registered</span>
+                                                    <span>
+                                                        {registered}
+                                                        {capacity > 0 ? ` / ${capacity}` : ''}
+                                                    </span>
+                                                </div>
+                                                <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                                                    <div
+                                                        className={`h-full ${deptColors?.className || 'bg-primary'}`}
+                                                        style={{ width: `${progress}%` }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </CardContent>
+                                    </Link>
 
                                     <CardFooter className="p-4 border-t border-sidebar-border/50 bg-muted/20 gap-2">
                                         <Button variant="outline" size="sm" className="flex-1" asChild>
-                                            <Link href={`/organization/participants?event=${event.id}`}>
+                                            <Link href={eventParticipants.url(event.id)}>
                                                 <Users className="mr-2 h-4 w-4" />
                                                 Participants
                                             </Link>

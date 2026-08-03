@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Organization;
 
+use App\Support\Departments;
+use App\Support\EventCompetitionSections;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -13,6 +15,11 @@ class UpdateEventRequest extends FormRequest
         return $this->user('organization') !== null;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->replace(EventCompetitionSections::stripInactiveInput($this->all()));
+    }
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -22,7 +29,7 @@ class UpdateEventRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'category' => ['required', 'string', Rule::in(StoreEventRequest::CATEGORIES)],
-            'competition_kind' => ['nullable', 'required_if:category,competition', Rule::in(StoreEventRequest::COMPETITION_KINDS)],
+            'competition_kind' => ['prohibited'],
             'venue' => ['nullable', 'string', 'max:255'],
             'location_url' => ['nullable', 'url', 'max:2048'],
             'start_datetime' => ['required', 'date'],
@@ -33,10 +40,19 @@ class UpdateEventRequest extends FormRequest
             'is_featured' => ['boolean'],
             'attendance_required' => ['boolean'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
-            'is_sport_event' => ['boolean'],
-            'sport_type' => ['nullable', 'required_if:is_sport_event,true', 'string', Rule::in(StoreEventRequest::SPORT_TYPES)],
-            'sport_format' => ['nullable', 'required_if:is_sport_event,true', Rule::in(StoreEventRequest::SPORT_FORMATS)],
             'banner_image' => ['nullable', 'image', 'max:4096'],
+            'restrict_departments' => ['boolean'],
+            'allowed_departments' => [
+                'nullable',
+                'array',
+                Rule::requiredIf(fn () => $this->boolean('restrict_departments')),
+                Rule::when($this->boolean('restrict_departments'), ['min:1']),
+            ],
+            'allowed_departments.*' => ['string', Rule::in(Departments::CODES)],
+            ...collect([
+                ...EventCompetitionSections::sportRequestKeys(),
+                ...EventCompetitionSections::culturalRequestKeys(),
+            ])->mapWithKeys(fn (string $key) => [$key => ['prohibited']])->all(),
         ];
     }
 }

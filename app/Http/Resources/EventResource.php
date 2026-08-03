@@ -4,6 +4,9 @@ namespace App\Http\Resources;
 
 use App\Http\Requests\Organization\StoreEventRequest;
 use App\Models\Event;
+use App\Support\AppDateTime;
+use App\Support\Departments;
+use App\Support\PublicStoragePath;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,7 +26,7 @@ class EventResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'description' => $this->description,
-            'banner_image' => $this->banner_image,
+            'banner_image' => PublicStoragePath::toUrl($this->banner_image),
             'category' => $this->category,
             'competition_kind' => $this->competition_kind,
             'category_label' => $this->category === 'competition' && $this->competition_kind
@@ -31,19 +34,61 @@ class EventResource extends JsonResource
                 : ucfirst($this->category),
             'venue' => $this->venue,
             'location_url' => $this->location_url,
-            'start_datetime' => optional($this->start_datetime)->toIso8601String(),
-            'end_datetime' => optional($this->end_datetime)->toIso8601String(),
-            'registration_deadline' => optional($this->registration_deadline)->toIso8601String(),
+            'start_datetime' => AppDateTime::toAppString($this->start_datetime),
+            'end_datetime' => AppDateTime::toAppString($this->end_datetime),
+            'registration_deadline' => AppDateTime::toAppString($this->registration_deadline),
             'registration_closed' => $this->registration_deadline !== null && $this->registration_deadline->isPast(),
             'max_participants' => $this->max_participants,
             'status' => $this->status,
             'is_featured' => (bool) $this->is_featured,
             'attendance_required' => (bool) $this->attendance_required,
             'fee' => $this->fee !== null ? (float) $this->fee : null,
-            'is_sport_event' => $this->relationLoaded('sportEvent')
-                ? $this->sportEvent !== null
-                : $this->sportEvent()->exists(),
-            'sport_event' => new SportEventResource($this->whenLoaded('sportEvent')),
+            'allowed_departments' => $this->allowed_departments ?? [],
+            'allowed_department_labels' => Departments::labelsFor($this->allowed_departments ?? []),
+            'is_open_to_all_departments' => $this->isOpenToAllDepartments(),
+            'can_register' => $this->when(isset($this->can_register), fn () => (bool) $this->can_register),
+            'registration_blocked_reason' => $this->when(isset($this->registration_blocked_reason), fn () => $this->registration_blocked_reason),
+            'is_sport_event' => $this->relationLoaded('sportEvents')
+                ? $this->sportEvents->isNotEmpty()
+                : ($this->relationLoaded('sportEvent')
+                    ? $this->sportEvent !== null
+                    : $this->sportEvents()->exists()),
+            'sport_event' => $this->when(
+                $this->relationLoaded('sportEvents') || $this->relationLoaded('sportEvent'),
+                function () {
+                    $sport = $this->relationLoaded('sportEvents')
+                        ? $this->sportEvents->first()
+                        : $this->sportEvent;
+
+                    return $sport ? new SportEventResource($sport) : null;
+                },
+            ),
+            'sport_events' => $this->whenLoaded(
+                'sportEvents',
+                fn () => SportEventResource::collection($this->sportEvents)->resolve(),
+            ),
+            'cultural_event' => $this->when(
+                $this->relationLoaded('culturalEvents') || $this->relationLoaded('culturalEvent'),
+                function () {
+                    $cultural = $this->relationLoaded('culturalEvents')
+                        ? $this->culturalEvents->first()
+                        : $this->culturalEvent;
+
+                    return $cultural ? new CulturalEventResource($cultural) : null;
+                },
+            ),
+            'cultural_events' => $this->whenLoaded(
+                'culturalEvents',
+                fn () => CulturalEventResource::collection($this->culturalEvents)->resolve(),
+            ),
+            'registration_questions' => $this->whenLoaded(
+                'registrationQuestions',
+                fn () => RegistrationQuestionResource::collection($this->registrationQuestions)->resolve(),
+            ),
+            'has_registration_questions' => $this->when(
+                $this->relationLoaded('registrationQuestions'),
+                fn () => $this->registrationQuestions->isNotEmpty(),
+            ),
             'organization' => new OrganizationResource($this->whenLoaded('organization')),
             'registrations_count' => $this->whenCounted('registrations'),
             'attendances_count' => $this->whenCounted('attendances'),
@@ -52,6 +97,16 @@ class EventResource extends JsonResource
             'has_attended' => $this->when(isset($this->has_attended), fn () => (bool) $this->has_attended),
             'is_evaluated' => $this->when(isset($this->is_evaluated), fn () => (bool) $this->is_evaluated),
             'my_status' => $this->when(isset($this->my_status), fn () => $this->my_status),
+            'attendance_sessions' => $this->whenLoaded(
+                'attendanceSessions',
+                fn () => AttendanceSessionResource::collection($this->attendanceSessions)->resolve(),
+            ),
+            'open_attendance_session' => $this->when(
+                $this->relationLoaded('openAttendanceSession'),
+                fn () => $this->openAttendanceSession
+                    ? (new AttendanceSessionResource($this->openAttendanceSession))->resolve()
+                    : null,
+            ),
             'created_at' => optional($this->created_at)->toIso8601String(),
             'updated_at' => optional($this->updated_at)->toIso8601String(),
         ];

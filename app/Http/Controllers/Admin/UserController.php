@@ -37,14 +37,13 @@ class UserController extends Controller
         $organizations = Organization::query()
             ->when($search !== '', fn ($query) => $query->where(function ($inner) use ($search) {
                 $inner->where('name', 'like', "%{$search}%")
-                    ->orWhere('organization_name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%");
             }))
             ->get()
             ->map(fn (Organization $organization) => [
                 'id' => $organization->id,
                 'type' => 'organization',
-                'name' => $organization->organization_name ?? $organization->name,
+                'name' => $organization->name,
                 'email' => $organization->email,
                 'role' => 'Organizer',
                 'department' => $organization->department,

@@ -14,6 +14,7 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
+import { formatEventDateRange, formatEventTimeRange } from '@/lib/event-datetime';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -29,23 +30,7 @@ interface MyEventsProps {
 }
 
 function organizationName(event: EventResource): string {
-    return event.organization?.organization_name || event.organization?.name || 'CSPC Organization';
-}
-
-function formatDate(iso: string | null): string {
-    if (!iso) {
-        return 'TBA';
-    }
-    return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-}
-
-function formatTimeRange(start: string | null, end: string | null): string {
-    if (!start) {
-        return 'TBA';
-    }
-    const options: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
-    const startLabel = new Date(start).toLocaleTimeString('en-US', options);
-    return end ? `${startLabel} - ${new Date(end).toLocaleTimeString('en-US', options)}` : startLabel;
+    return event.organization?.name || 'CSPC Organization';
 }
 
 function statusBadge(status: EventResource['my_status']) {
@@ -87,11 +72,11 @@ export default function MyEvents({ events }: MyEventsProps) {
             <CardContent className="flex-1 space-y-2">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Calendar className="h-4 w-4" />
-                    {formatDate(event.start_datetime)}
+                    {formatEventDateRange(event.start_datetime, event.end_datetime)}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Clock className="h-4 w-4" />
-                    {formatTimeRange(event.start_datetime, event.end_datetime)}
+                    {formatEventTimeRange(event.start_datetime, event.end_datetime)}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground line-clamp-1">
                     <MapPin className="h-4 w-4" />
@@ -111,13 +96,15 @@ export default function MyEvents({ events }: MyEventsProps) {
                             <DialogHeader>
                                 <DialogTitle>Attendance QR Code</DialogTitle>
                                 <DialogDescription>
-                                    Present this QR code at the event entrance for verification.
+                                    Your QR appears only while the organization has an attendance
+                                    session open (for example Morning, Noon, or Afternoon).
                                 </DialogDescription>
                             </DialogHeader>
                             <EventQrTicket
                                 eventId={event.id}
                                 eventTitle={event.title}
-                                eventSchedule={`${formatDate(event.start_datetime)} • ${formatTimeRange(event.start_datetime, event.end_datetime)}`}
+                                eventSchedule={`${formatEventDateRange(event.start_datetime, event.end_datetime)} • ${formatEventTimeRange(event.start_datetime, event.end_datetime)}`}
+                                initialSessions={event.attendance_sessions ?? []}
                             />
                         </DialogContent>
                     </Dialog>

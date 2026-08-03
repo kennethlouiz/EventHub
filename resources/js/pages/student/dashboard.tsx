@@ -16,12 +16,13 @@ import {
 import { useState, useEffect } from 'react';
 
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
+import { index as studentEvents } from '@/actions/App/Http/Controllers/Student/EventController';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
-import { isRegistrationClosed } from '@/lib/event-registration';
+import { getRegistrationBlockedReason, isDepartmentEligible, isRegistrationClosed } from '@/lib/event-registration';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Student Dashboard', href: '/student/dashboard' }];
@@ -77,6 +78,12 @@ export default function StudentDashboard({ stats, upcomingEvents, recommendedEve
 
     const handleRegister = (event: EventResource) => {
         if (isRegistrationClosed(event)) {
+            return;
+        }
+
+        if (event.has_registration_questions || (event.registration_questions?.length ?? 0) > 0) {
+            router.visit(studentEvents.url());
+
             return;
         }
 
@@ -210,6 +217,16 @@ export default function StudentDashboard({ stats, upcomingEvents, recommendedEve
                                             {isRegistrationClosed(event) ? (
                                                 <Button variant="secondary" size="sm" className="rounded-xl font-bold" disabled>
                                                     Event Registration Ended
+                                                </Button>
+                                            ) : !isDepartmentEligible(event) ? (
+                                                <Button
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    className="rounded-xl font-bold"
+                                                    disabled
+                                                    title={getRegistrationBlockedReason(event) ?? undefined}
+                                                >
+                                                    Not Available
                                                 </Button>
                                             ) : (
                                                 <Button

@@ -108,7 +108,6 @@ class ReportController extends Controller
             ->map(fn (Organization $organization) => [
                 'id' => $organization->id,
                 'name' => $organization->acronym
-                    ?? $organization->organization_name
                     ?? $organization->name,
                 'events_count' => $organization->events_count,
             ])

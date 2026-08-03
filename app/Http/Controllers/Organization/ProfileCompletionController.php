@@ -23,7 +23,6 @@ class ProfileCompletionController extends Controller
             'organization' => [
                 'name' => $organization->name,
                 'email' => $organization->email,
-                'organization_name' => $organization->organization_name,
                 'acronym' => $organization->acronym,
                 'department' => $organization->department,
                 'description' => $organization->description,

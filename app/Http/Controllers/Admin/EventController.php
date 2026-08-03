@@ -18,6 +18,8 @@ class EventController extends Controller
      */
     public function index(Request $request): Response
     {
+        Event::syncLifecycleStatuses();
+
         $events = Event::query()
             ->with('organization')
             ->withCount('registrations')

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\AttendanceSessionResource;
+use App\Models\AttendanceSession;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Services\AttendanceQrService;
@@ -12,7 +14,7 @@ use Illuminate\Http\Request;
 class AttendanceQrController extends Controller
 {
     /**
-     * Return a signed, time-windowed QR token for event check-in.
+     * Return a signed, time-windowed QR token for the open attendance session.
      */
     public function show(Request $request, Event $event, AttendanceQrService $attendanceQr): JsonResponse
     {
@@ -36,12 +38,57 @@ class AttendanceQrController extends Controller
             abort(403, 'You are not registered for this event.');
         }
 
-        $qr = $attendanceQr->generate($registration);
+        /** @var AttendanceSession|null $session */
+        $session = $event->openAttendanceSession()->first();
+
+        if ($session === null) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'no_open_session',
+                'message' => 'No attendance session is open right now.',
+                'sessions' => $this->sessionSummaries($event, $student->id),
+            ], 403);
+        }
+
+        $alreadyCheckedIn = $session->attendances()
+            ->where('student_id', $student->id)
+            ->exists();
+
+        if ($alreadyCheckedIn) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'already_checked_in',
+                'message' => "You are already checked in for {$session->name}.",
+                'session' => (new AttendanceSessionResource($session))->resolve(),
+                'sessions' => $this->sessionSummaries($event, $student->id),
+            ], 403);
+        }
+
+        $qr = $attendanceQr->generate($registration, $session);
 
         return response()->json([
+            'ok' => true,
             ...$qr,
             'event_title' => $event->title,
             'student_name' => $student->name,
+            'session' => (new AttendanceSessionResource($session))->resolve(),
+            'sessions' => $this->sessionSummaries($event, $student->id),
         ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function sessionSummaries(Event $event, int $studentId): array
+    {
+        $sessions = $event->attendanceSessions()
+            ->withExists(['attendances as has_checked_in' => fn ($query) => $query->where('student_id', $studentId)])
+            ->get();
+
+        return $sessions->map(function (AttendanceSession $session) {
+            $session->has_checked_in = (bool) $session->has_checked_in;
+
+            return (new AttendanceSessionResource($session))->resolve();
+        })->values()->all();
     }
 }

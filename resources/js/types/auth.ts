@@ -16,10 +16,8 @@ export type User = {
     section?: string | null;
     course?: string | null;
     // Organization-specific fields
-    organization_name?: string | null;
     acronym?: string | null;
     description?: string | null;
-    officers?: { name: string; role: string }[] | null;
     logo?: string | null;
     status?: string | null;
     created_at: string;
@@ -27,8 +25,17 @@ export type User = {
     [key: string]: unknown;
 };
 
+export type OfficerOrganization = {
+    id: number;
+    name: string;
+    acronym: string | null;
+    position: string;
+    logo?: string | null;
+};
+
 export type Auth = {
     user: User;
+    officer_organizations?: OfficerOrganization[];
 };
 
 export type TwoFactorSetupData = {

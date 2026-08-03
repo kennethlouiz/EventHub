@@ -1,11 +1,14 @@
 <?php
 
+use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
+use App\Models\SportMatch;
+use App\Models\SportTeam;
 use App\Models\Student;
 
-test('student sports page lists published sport events only', function () {
+test('student sports page lists published sport events', function () {
     $student = Student::factory()->create();
     $organization = Organization::factory()->create();
 
@@ -39,6 +42,44 @@ test('student sports page lists published sport events only', function () {
             ->where('events.data.0.id', $sportEvent->id)
             ->where('events.data.0.title', 'Campus Basketball Finals')
             ->where('events.data.0.sport_event.sport_type', 'Basketball')
+            ->has('liveMatches')
+            ->has('upcomingMatches')
+            ->has('recentMatches')
+            ->has('tournaments', 1)
+        );
+});
+
+test('student sports page lists cultural-only published competitions', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
+
+    $culturalCompetition = Event::factory()->published()->competition('cultural')->create([
+        'organization_id' => $organization->id,
+        'title' => 'Campus Cultural Night',
+    ]);
+
+    CulturalEvent::factory()->create([
+        'event_id' => $culturalCompetition->id,
+        'cultural_type' => 'Dance',
+    ]);
+
+    Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Academic Workshop',
+        'category' => 'academic',
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.sports'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/sports')
+            ->has('events.data', 1)
+            ->where('events.data.0.id', $culturalCompetition->id)
+            ->where('events.data.0.title', 'Campus Cultural Night')
+            ->has('events.data.0.cultural_events', 1)
+            ->where('events.data.0.cultural_events.0.cultural_type', 'Dance')
+            ->has('tournaments', 0)
         );
 });
 
@@ -58,5 +99,70 @@ test('student sports page excludes non-sport published events', function () {
         ->assertInertia(fn ($page) => $page
             ->component('student/sports')
             ->has('events.data', 0)
+            ->has('liveMatches', 0)
+            ->has('tournaments', 0)
+        );
+});
+
+test('student sports page includes live matches and standings from real tournament data', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
+
+    $event = Event::factory()->published()->competition('sports')->create([
+        'organization_id' => $organization->id,
+        'title' => 'Intramurals',
+    ]);
+
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Basketball',
+        'format' => 'team',
+        'bracket_format' => 'single_elimination',
+    ]);
+
+    $home = SportTeam::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'name' => 'CCS Giallo',
+        'department' => 'CCS',
+    ]);
+    $away = SportTeam::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'name' => 'CEA Argento',
+        'department' => 'CEA',
+    ]);
+
+    SportMatch::factory()->inProgress(12, 8)->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+        'round' => 1,
+        'venue' => 'CSPC Gymnasium',
+    ]);
+
+    SportMatch::factory()->completed(20, 15)->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+        'round' => 1,
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.sports'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/sports')
+            ->has('liveMatches', 1)
+            ->where('liveMatches.0.home_team.name', 'CCS Giallo')
+            ->where('liveMatches.0.away_team.name', 'CEA Argento')
+            ->where('liveMatches.0.sport_type', 'Basketball')
+            ->where('liveMatches.0.event_title', 'Intramurals')
+            ->has('recentMatches', 1)
+            ->has('tournaments', 1)
+            ->where('tournaments.0.sport_type', 'Basketball')
+            ->has('tournaments.0.matches', 2)
+            ->has('tournaments.0.standings', 2)
+            ->where('tournaments.0.standings.0.team', 'CCS Giallo')
+            ->where('tournaments.0.standings.0.wins', 1)
+            ->where('tournaments.0.standings.0.points', 3)
         );
 });

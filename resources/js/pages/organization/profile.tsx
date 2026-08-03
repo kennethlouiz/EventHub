@@ -1,4 +1,4 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     Building2,
     Mail,
@@ -14,10 +14,19 @@ import {
     Trash2,
     UserPlus,
     UserCog,
+    Pencil,
+    Search,
+    Loader2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { update } from '@/actions/App/Http/Controllers/Organization/ProfileController';
+import {
+    destroy as destroyOfficer,
+    searchStudents,
+    store as storeOfficer,
+    update as updateOfficer,
+} from '@/actions/App/Http/Controllers/Organization/OfficerController';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -43,62 +52,186 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'My Organization', href: '/organization/profile' },
 ];
 
-interface Officer {
+interface OfficerStudent {
+    id: number;
     name: string;
-    role: string;
+    email: string;
+    avatar: string | null;
+    student_number: string | null;
+    department: string | null;
+}
+
+interface Officer {
+    id: number;
+    position: string;
+    student: OfficerStudent;
 }
 
 interface OrganizationProfileProps {
     stats: {
         events: number;
         participants: number;
+        officers: number;
     };
-}
-
-interface ProfileFormData {
-    organization_name: string;
-    acronym: string;
-    description: string;
     officers: Officer[];
 }
 
-export default function OrganizationProfile({ stats }: OrganizationProfileProps) {
+interface ProfileFormData {
+    name: string;
+    acronym: string;
+    description: string;
+}
+
+interface StudentSearchResult {
+    id: number;
+    name: string;
+    email: string;
+    avatar: string | null;
+    student_number: string | null;
+    department: string | null;
+}
+
+export default function OrganizationProfile({ stats, officers }: OrganizationProfileProps) {
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
     const deptLabel = getDepartmentLabel(auth.user.department);
 
     const { data, setData, patch, processing, recentlySuccessful, errors } = useForm<ProfileFormData>({
-        organization_name: auth.user.organization_name || auth.user.name,
+        name: auth.user.name,
         acronym: auth.user.acronym ?? '',
         description: auth.user.description ?? '',
-        officers: auth.user.officers ?? [],
     });
 
-    const [newOfficer, setNewOfficer] = useState<Officer>({ name: '', role: '' });
-    const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState<StudentSearchResult[]>([]);
+    const [isSearching, setIsSearching] = useState(false);
+    const [selectedStudent, setSelectedStudent] = useState<StudentSearchResult | null>(null);
+    const [newPosition, setNewPosition] = useState('');
+    const [addErrors, setAddErrors] = useState<Record<string, string>>({});
+    const [isAdding, setIsAdding] = useState(false);
+
+    const [editingOfficer, setEditingOfficer] = useState<Officer | null>(null);
+    const [editPosition, setEditPosition] = useState('');
+    const [isUpdating, setIsUpdating] = useState(false);
+
+    useEffect(() => {
+        if (!isAddDialogOpen) {
+            return;
+        }
+
+        const query = searchQuery.trim();
+
+        if (query.length < 2) {
+            setSearchResults([]);
+            setIsSearching(false);
+
+            return;
+        }
+
+        const timer = window.setTimeout(async () => {
+            setIsSearching(true);
+
+            try {
+                const response = await fetch(searchStudents.url({ query: { q: query } }), {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+
+                if (!response.ok) {
+                    throw new Error('Search failed');
+                }
+
+                const payload = (await response.json()) as { data: StudentSearchResult[] };
+                setSearchResults(payload.data);
+            } catch {
+                setSearchResults([]);
+            } finally {
+                setIsSearching(false);
+            }
+        }, 300);
+
+        return () => window.clearTimeout(timer);
+    }, [searchQuery, isAddDialogOpen]);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         patch(update.url(), { preserveScroll: true });
     };
 
-    const addOfficer = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (newOfficer.name && newOfficer.role) {
-            setData('officers', [...data.officers, { ...newOfficer }]);
-            setNewOfficer({ name: '', role: '' });
-            setIsDialogOpen(false);
-        }
+    const resetAddDialog = () => {
+        setSearchQuery('');
+        setSearchResults([]);
+        setSelectedStudent(null);
+        setNewPosition('');
+        setAddErrors({});
+        setIsSearching(false);
     };
 
-    const removeOfficer = (index: number) => {
-        setData('officers', data.officers.filter((_, i) => i !== index));
+    const handleAddOfficer = (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (!selectedStudent) {
+            setAddErrors({ student_id: 'Select a student to add.' });
+
+            return;
+        }
+
+        setIsAdding(true);
+        setAddErrors({});
+
+        router.post(
+            storeOfficer.url(),
+            {
+                student_id: selectedStudent.id,
+                position: newPosition,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setIsAddDialogOpen(false);
+                    resetAddDialog();
+                },
+                onError: (formErrors) => {
+                    setAddErrors(formErrors as Record<string, string>);
+                },
+                onFinish: () => setIsAdding(false),
+            },
+        );
+    };
+
+    const handleRemoveOfficer = (officer: Officer) => {
+        if (!window.confirm(`Remove ${officer.student.name} as an officer?`)) {
+            return;
+        }
+
+        router.delete(destroyOfficer.url(officer.id), { preserveScroll: true });
+    };
+
+    const handleUpdatePosition = (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (!editingOfficer) {
+            return;
+        }
+
+        setIsUpdating(true);
+
+        router.patch(
+            updateOfficer.url(editingOfficer.id),
+            { position: editPosition },
+            {
+                preserveScroll: true,
+                onSuccess: () => setEditingOfficer(null),
+                onFinish: () => setIsUpdating(false),
+            },
+        );
     };
 
     const statCards = [
         { label: 'Total Events', value: String(stats.events), icon: Calendar, color: 'text-blue-500', bg: 'bg-blue-500/10' },
         { label: 'Participants', value: String(stats.participants), icon: Users, color: 'text-green-500', bg: 'bg-green-500/10' },
-        { label: 'Officers', value: String(data.officers.length), icon: UserCog, color: 'text-purple-500', bg: 'bg-purple-500/10' },
+        { label: 'Officers', value: String(stats.officers), icon: UserCog, color: 'text-purple-500', bg: 'bg-purple-500/10' },
     ];
 
     return (
@@ -106,7 +239,6 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
             <Head title="My Organization" />
 
             <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-                {/* Header Section */}
                 <div className="relative group">
                     <div className={`h-32 md:h-30 w-full rounded-3xl overflow-hidden border border-primary/10 relative ${deptColors.iconBg}`}>
                         <div className="absolute inset-0 bg-grid-white/5" />
@@ -117,7 +249,7 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
                             <Avatar className="h-24 w-24 md:h-32 md:w-32 border-4 border-background shadow-2xl rounded-2xl bg-background">
                                 <AvatarImage src={auth.user.avatar} />
                                 <AvatarFallback className={`${deptColors.className} text-3xl font-bold`}>
-                                    {auth.user.organization_name?.substring(0, 1) || auth.user.name.substring(0, 1)}
+                                    {auth.user.name.substring(0, 1)}
                                 </AvatarFallback>
                             </Avatar>
                             <Button size="icon" variant="secondary" className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full shadow-lg border border-sidebar-border">
@@ -127,7 +259,7 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
                         <div className="flex-1 pb-2 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <h2 className="text-2xl md:text-3xl font-black tracking-tight">
-                                    {data.organization_name || auth.user.name}
+                                    {data.name}
                                 </h2>
                                 <Badge variant="secondary" className={`${deptColors.className} border-current/20 flex items-center gap-1`}>
                                     <ShieldCheck className="h-3 w-3" /> Verified Organization
@@ -141,7 +273,6 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
                     </div>
                 </div>
 
-                {/* Stats Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {statCards.map((stat, i) => (
                         <Card key={i} className="border-sidebar-border shadow-sm hover:shadow-md transition-shadow">
@@ -159,7 +290,6 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
                 </div>
 
                 <form onSubmit={submit} className="space-y-12">
-                    {/* Organization Details Section */}
                     <section className="scroll-mt-24">
                         <Card className="border-sidebar-border shadow-sm">
                             <CardHeader className="border-b py-4">
@@ -176,11 +306,11 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
                                             <Input
                                                 id="org_name"
                                                 className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
-                                                value={data.organization_name}
-                                                onChange={(e) => setData('organization_name', e.target.value)}
+                                                value={data.name}
+                                                onChange={(e) => setData('name', e.target.value)}
                                                 placeholder="Enter full organization name"
                                             />
-                                            {errors.organization_name && <p className="text-sm text-destructive">{errors.organization_name}</p>}
+                                            {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
                                         </div>
 
                                         <div className="grid gap-2">
@@ -221,7 +351,6 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
                         </Card>
                     </section>
 
-                    {/* About Section */}
                     <section className="scroll-mt-24">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                             <Card className="border-sidebar-border shadow-sm overflow-hidden">
@@ -233,7 +362,7 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
                                 <CardContent className="p-6 space-y-6">
                                     <div className="space-y-1">
                                         <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Official Name</p>
-                                        <p className="font-semibold text-sm">{data.organization_name || auth.user.name}</p>
+                                        <p className="font-semibold text-sm">{data.name}</p>
                                     </div>
                                     <div className="space-y-1">
                                         <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Department</p>
@@ -278,129 +407,277 @@ export default function OrganizationProfile({ stats }: OrganizationProfileProps)
                             </Card>
                         </div>
                     </section>
+                </form>
 
-                    {/* Officers Section */}
-                    <section className="scroll-mt-24">
-                        <Card className="border-sidebar-border shadow-sm">
-                            <CardHeader className="border-b py-4 flex flex-row items-center justify-between">
-                                <div>
-                                    <CardTitle className="text-md flex items-center gap-2">
-                                        <Users className="h-5 w-5 text-primary" /> Organization Officers
-                                    </CardTitle>
-                                    <CardDescription>Manage your organization's leadership team. Remember to save changes.</CardDescription>
-                                </div>
-                                <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                                    <DialogTrigger asChild>
-                                        <Button type="button" size="sm" className="rounded-xl gap-2">
-                                            <UserPlus className="h-4 w-4" /> Add Officer
-                                        </Button>
-                                    </DialogTrigger>
-                                    <DialogContent className="sm:max-w-[425px] rounded-2xl">
-                                        <form onSubmit={addOfficer}>
-                                            <DialogHeader>
-                                                <DialogTitle>Add New Officer</DialogTitle>
-                                                <DialogDescription>Enter the details of the new organization officer.</DialogDescription>
-                                            </DialogHeader>
-                                            <div className="grid gap-4 py-6">
-                                                <div className="grid gap-2">
-                                                    <Label htmlFor="name" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Full Name</Label>
+                <section className="scroll-mt-24">
+                    <Card className="border-sidebar-border shadow-sm">
+                        <CardHeader className="border-b py-4 flex flex-row items-center justify-between">
+                            <div>
+                                <CardTitle className="text-md flex items-center gap-2">
+                                    <Users className="h-5 w-5 text-primary" /> Organization Officers
+                                </CardTitle>
+                                <CardDescription>
+                                    Link student accounts as officers with their position in the organization.
+                                </CardDescription>
+                            </div>
+                            <Dialog
+                                open={isAddDialogOpen}
+                                onOpenChange={(open) => {
+                                    setIsAddDialogOpen(open);
+                                    if (!open) {
+                                        resetAddDialog();
+                                    }
+                                }}
+                            >
+                                <DialogTrigger asChild>
+                                    <Button type="button" size="sm" className="rounded-xl gap-2">
+                                        <UserPlus className="h-4 w-4" /> Add Officer
+                                    </Button>
+                                </DialogTrigger>
+                                <DialogContent className="sm:max-w-[480px] rounded-2xl">
+                                    <form onSubmit={handleAddOfficer}>
+                                        <DialogHeader>
+                                            <DialogTitle>Add Officer</DialogTitle>
+                                            <DialogDescription>
+                                                Search for a student by name, email, or student number, then set their position.
+                                            </DialogDescription>
+                                        </DialogHeader>
+                                        <div className="grid gap-4 py-6">
+                                            <div className="grid gap-2">
+                                                <Label htmlFor="student-search" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                                    Search Students
+                                                </Label>
+                                                <div className="relative">
+                                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                                                     <Input
-                                                        id="name"
-                                                        value={newOfficer.name}
-                                                        onChange={(e) => setNewOfficer({ ...newOfficer, name: e.target.value })}
-                                                        placeholder="e.g. John Doe"
-                                                        className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
-                                                        required
+                                                        id="student-search"
+                                                        value={searchQuery}
+                                                        onChange={(e) => {
+                                                            setSearchQuery(e.target.value);
+                                                            setSelectedStudent(null);
+                                                        }}
+                                                        placeholder="Type at least 2 characters..."
+                                                        className="h-11 pl-9 bg-muted/30 focus-visible:ring-primary shadow-xs"
                                                     />
+                                                    {isSearching && (
+                                                        <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                                                    )}
                                                 </div>
-                                                <div className="grid gap-2">
-                                                    <Label htmlFor="role" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Position / Role</Label>
-                                                    <Input
-                                                        id="role"
-                                                        value={newOfficer.role}
-                                                        onChange={(e) => setNewOfficer({ ...newOfficer, role: e.target.value })}
-                                                        placeholder="e.g. Public Information Officer"
-                                                        className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
-                                                        required
-                                                    />
-                                                </div>
+                                                {addErrors.student_id && (
+                                                    <p className="text-sm text-destructive">{addErrors.student_id}</p>
+                                                )}
                                             </div>
-                                            <DialogFooter>
-                                                <Button type="submit" className="w-full h-11 rounded-xl shadow-lg shadow-primary/20">Add Officer</Button>
-                                            </DialogFooter>
-                                        </form>
-                                    </DialogContent>
-                                </Dialog>
-                            </CardHeader>
-                            <CardContent className="p-6">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {data.officers.map((officer, index) => (
-                                        <div key={index} className="flex items-center justify-between p-3 rounded-xl border border-sidebar-border/50 hover:bg-muted/30 transition-colors">
-                                            <div className="flex items-center gap-3">
-                                                <Avatar className="h-10 w-10 rounded-lg border">
-                                                    <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
-                                                        {officer.name.substring(0, 1)}
-                                                    </AvatarFallback>
-                                                </Avatar>
-                                                <div>
-                                                    <p className="text-sm font-bold leading-none">{officer.name}</p>
-                                                    <p className="text-xs text-muted-foreground mt-1">{officer.role}</p>
+
+                                            {selectedStudent ? (
+                                                <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/5 p-3">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <Avatar className="h-9 w-9 rounded-lg border">
+                                                            <AvatarImage src={selectedStudent.avatar ?? undefined} />
+                                                            <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
+                                                                {selectedStudent.name.substring(0, 1)}
+                                                            </AvatarFallback>
+                                                        </Avatar>
+                                                        <div className="min-w-0">
+                                                            <p className="text-sm font-bold truncate">{selectedStudent.name}</p>
+                                                            <p className="text-xs text-muted-foreground truncate">{selectedStudent.email}</p>
+                                                        </div>
+                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => setSelectedStudent(null)}
+                                                    >
+                                                        Change
+                                                    </Button>
                                                 </div>
+                                            ) : (
+                                                searchQuery.trim().length >= 2 && (
+                                                    <div className="max-h-48 overflow-y-auto rounded-xl border border-sidebar-border divide-y">
+                                                        {searchResults.length === 0 && !isSearching ? (
+                                                            <p className="p-4 text-sm text-muted-foreground text-center">
+                                                                No matching students found.
+                                                            </p>
+                                                        ) : (
+                                                            searchResults.map((student) => (
+                                                                <button
+                                                                    key={student.id}
+                                                                    type="button"
+                                                                    className="w-full flex items-center gap-3 p-3 text-left hover:bg-muted/50 transition-colors"
+                                                                    onClick={() => setSelectedStudent(student)}
+                                                                >
+                                                                    <Avatar className="h-9 w-9 rounded-lg border">
+                                                                        <AvatarImage src={student.avatar ?? undefined} />
+                                                                        <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
+                                                                            {student.name.substring(0, 1)}
+                                                                        </AvatarFallback>
+                                                                    </Avatar>
+                                                                    <div className="min-w-0">
+                                                                        <p className="text-sm font-bold truncate">{student.name}</p>
+                                                                        <p className="text-xs text-muted-foreground truncate">
+                                                                            {student.email}
+                                                                            {student.student_number ? ` · ${student.student_number}` : ''}
+                                                                        </p>
+                                                                    </div>
+                                                                </button>
+                                                            ))
+                                                        )}
+                                                    </div>
+                                                )
+                                            )}
+
+                                            <div className="grid gap-2">
+                                                <Label htmlFor="position" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                                    Position
+                                                </Label>
+                                                <Input
+                                                    id="position"
+                                                    value={newPosition}
+                                                    onChange={(e) => setNewPosition(e.target.value)}
+                                                    placeholder="e.g. President"
+                                                    className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
+                                                    required
+                                                />
+                                                {addErrors.position && (
+                                                    <p className="text-sm text-destructive">{addErrors.position}</p>
+                                                )}
                                             </div>
+                                        </div>
+                                        <DialogFooter>
+                                            <Button
+                                                type="submit"
+                                                disabled={isAdding || !selectedStudent}
+                                                className="w-full h-11 rounded-xl shadow-lg shadow-primary/20"
+                                            >
+                                                {isAdding ? 'Adding...' : 'Add Officer'}
+                                            </Button>
+                                        </DialogFooter>
+                                    </form>
+                                </DialogContent>
+                            </Dialog>
+                        </CardHeader>
+                        <CardContent className="p-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {officers.map((officer) => (
+                                    <div
+                                        key={officer.id}
+                                        className="flex items-center justify-between gap-2 p-3 rounded-xl border border-sidebar-border/50 hover:bg-muted/30 transition-colors"
+                                    >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <Avatar className="h-10 w-10 rounded-lg border">
+                                                <AvatarImage src={officer.student.avatar ?? undefined} />
+                                                <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
+                                                    {officer.student.name.substring(0, 1)}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold leading-none truncate">{officer.student.name}</p>
+                                                <p className="text-xs text-muted-foreground mt-1 truncate">{officer.position}</p>
+                                                <p className="text-[11px] text-muted-foreground/80 truncate">{officer.student.email}</p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-8 w-8 rounded-lg"
+                                                onClick={() => {
+                                                    setEditingOfficer(officer);
+                                                    setEditPosition(officer.position);
+                                                }}
+                                            >
+                                                <Pencil className="h-4 w-4" />
+                                            </Button>
                                             <Button
                                                 type="button"
                                                 variant="ghost"
                                                 size="icon"
                                                 className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10 rounded-lg"
-                                                onClick={() => removeOfficer(index)}
+                                                onClick={() => handleRemoveOfficer(officer)}
                                             >
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
                                         </div>
-                                    ))}
-                                    {data.officers.length === 0 && (
-                                        <div className="col-span-full py-8 text-center border-2 border-dashed rounded-2xl border-sidebar-border">
-                                            <Users className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
-                                            <p className="text-sm text-muted-foreground font-medium">No officers added yet.</p>
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="flex justify-end pt-6">
-                                    <Button type="submit" disabled={processing} className="h-11 rounded-xl">
-                                        {processing ? 'Saving...' : 'Save Officers'}
-                                    </Button>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </section>
-
-                    {/* Account Settings Section */}
-                    <section className="scroll-mt-24 pb-12">
-                        <Card className="border-sidebar-border shadow-sm">
-                            <CardHeader className="border-b py-4">
-                                <CardTitle className="text-md flex items-center gap-2">
-                                    <Mail className="h-5 w-5 text-primary" /> Account Settings
-                                </CardTitle>
-                                <CardDescription>Manage your organization's credentials.</CardDescription>
-                            </CardHeader>
-                            <CardContent className="p-8">
-                                <div className="grid gap-6">
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="email" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Email Address</Label>
-                                        <Input
-                                            id="email"
-                                            type="email"
-                                            className="h-11 bg-muted/10 border-dashed cursor-not-allowed opacity-70 shadow-xs"
-                                            defaultValue={auth.user.email}
-                                            disabled
-                                        />
-                                        <p className="text-[10px] text-muted-foreground italic">Contact administrator to change your registered email.</p>
                                     </div>
+                                ))}
+                                {officers.length === 0 && (
+                                    <div className="col-span-full py-8 text-center border-2 border-dashed rounded-2xl border-sidebar-border">
+                                        <Users className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
+                                        <p className="text-sm text-muted-foreground font-medium">No officers added yet.</p>
+                                    </div>
+                                )}
+                            </div>
+                        </CardContent>
+                    </Card>
+                </section>
+
+                <Dialog
+                    open={editingOfficer !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setEditingOfficer(null);
+                        }
+                    }}
+                >
+                    <DialogContent className="sm:max-w-[425px] rounded-2xl">
+                        <form onSubmit={handleUpdatePosition}>
+                            <DialogHeader>
+                                <DialogTitle>Update Position</DialogTitle>
+                                <DialogDescription>
+                                    {editingOfficer
+                                        ? `Change ${editingOfficer.student.name}'s position in your organization.`
+                                        : 'Update officer position.'}
+                                </DialogDescription>
+                            </DialogHeader>
+                            <div className="grid gap-4 py-6">
+                                <div className="grid gap-2">
+                                    <Label htmlFor="edit-position" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                        Position
+                                    </Label>
+                                    <Input
+                                        id="edit-position"
+                                        value={editPosition}
+                                        onChange={(e) => setEditPosition(e.target.value)}
+                                        className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
+                                        required
+                                    />
                                 </div>
-                            </CardContent>
-                        </Card>
-                    </section>
-                </form>
+                            </div>
+                            <DialogFooter>
+                                <Button type="submit" disabled={isUpdating} className="w-full h-11 rounded-xl">
+                                    {isUpdating ? 'Saving...' : 'Save Position'}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </DialogContent>
+                </Dialog>
+
+                <section className="scroll-mt-24 pb-12">
+                    <Card className="border-sidebar-border shadow-sm">
+                        <CardHeader className="border-b py-4">
+                            <CardTitle className="text-md flex items-center gap-2">
+                                <Mail className="h-5 w-5 text-primary" /> Account Settings
+                            </CardTitle>
+                            <CardDescription>Manage your organization's credentials.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-8">
+                            <div className="grid gap-6">
+                                <div className="grid gap-2">
+                                    <Label htmlFor="email" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Email Address</Label>
+                                    <Input
+                                        id="email"
+                                        type="email"
+                                        className="h-11 bg-muted/10 border-dashed cursor-not-allowed opacity-70 shadow-xs"
+                                        defaultValue={auth.user.email}
+                                        disabled
+                                    />
+                                    <p className="text-[10px] text-muted-foreground italic">Contact administrator to change your registered email.</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </section>
             </div>
         </AppLayout>
     );

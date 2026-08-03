@@ -1,28 +1,60 @@
-import { RefreshCcw } from 'lucide-react';
-import QRCode from 'react-qr-code';
+import { CheckCircle2, RefreshCcw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import QRCode from 'react-qr-code';
 
 import { show as attendanceQr } from '@/actions/App/Http/Controllers/Student/AttendanceQrController';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import type { AttendanceSessionResource } from '@/types';
 
 interface QrResponse {
-    token: string;
-    expires_in: number;
-    window_seconds: number;
-    event_title: string;
-    student_name: string;
+    ok?: boolean;
+    token?: string;
+    expires_in?: number;
+    window_seconds?: number;
+    event_title?: string;
+    student_name?: string;
+    message?: string;
+    code?: string;
+    session?: AttendanceSessionResource;
+    sessions?: AttendanceSessionResource[];
 }
 
 interface EventQrTicketProps {
     eventId: number;
     eventTitle: string;
     eventSchedule: string;
+    initialSessions?: AttendanceSessionResource[];
 }
 
-export function EventQrTicket({ eventId, eventTitle, eventSchedule }: EventQrTicketProps) {
+function sessionBadge(session: AttendanceSessionResource) {
+    if (session.has_checked_in) {
+        return <Badge className="border-none bg-green-500/90 text-white">Checked in</Badge>;
+    }
+
+    if (session.status === 'open') {
+        return <Badge className="border-none bg-blue-500/90 text-white">Open now</Badge>;
+    }
+
+    if (session.status === 'closed') {
+        return <Badge variant="secondary">Closed</Badge>;
+    }
+
+    return <Badge variant="outline">Waiting</Badge>;
+}
+
+export function EventQrTicket({
+    eventId,
+    eventTitle,
+    eventSchedule,
+    initialSessions = [],
+}: EventQrTicketProps) {
     const [token, setToken] = useState<string | null>(null);
     const [timeLeft, setTimeLeft] = useState(20);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [activeSession, setActiveSession] = useState<AttendanceSessionResource | null>(null);
+    const [sessions, setSessions] = useState<AttendanceSessionResource[]>(initialSessions);
 
     const fetchQr = useCallback(async () => {
         setIsLoading(true);
@@ -34,13 +66,22 @@ export function EventQrTicket({ eventId, eventTitle, eventSchedule }: EventQrTic
                 credentials: 'same-origin',
             });
 
-            if (!response.ok) {
-                throw new Error('Unable to load QR code.');
+            const data: QrResponse = await response.json();
+
+            if (data.sessions) {
+                setSessions(data.sessions);
             }
 
-            const data: QrResponse = await response.json();
+            if (!response.ok || !data.token) {
+                setToken(null);
+                setActiveSession(data.session ?? null);
+                setError(data.message ?? 'Unable to load QR code.');
+                return;
+            }
+
             setToken(data.token);
-            setTimeLeft(data.expires_in);
+            setTimeLeft(data.expires_in ?? 20);
+            setActiveSession(data.session ?? null);
         } catch {
             setError('Unable to load QR code. Please try again.');
             setToken(null);
@@ -50,45 +91,102 @@ export function EventQrTicket({ eventId, eventTitle, eventSchedule }: EventQrTic
     }, [eventId]);
 
     useEffect(() => {
-        fetchQr();
+        void fetchQr();
     }, [fetchQr]);
 
     useEffect(() => {
+        if (!token) {
+            return;
+        }
+
         if (timeLeft <= 0) {
-            fetchQr();
+            void fetchQr();
             return;
         }
 
         const timer = setTimeout(() => setTimeLeft((current) => current - 1), 1000);
 
         return () => clearTimeout(timer);
-    }, [timeLeft, fetchQr]);
+    }, [timeLeft, fetchQr, token]);
+
+    useEffect(() => {
+        if (token) {
+            return;
+        }
+
+        const poll = setInterval(() => {
+            void fetchQr();
+        }, 8000);
+
+        return () => clearInterval(poll);
+    }, [token, fetchQr]);
 
     return (
         <div className="flex flex-col items-center justify-center space-y-4 py-4">
-            <div className="bg-white p-4 rounded-xl border-4 border-dashed border-black">
-                {isLoading && !token ? (
-                    <div className="size-48 flex items-center justify-center bg-muted animate-pulse rounded-lg" />
-                ) : error ? (
-                    <div className="size-48 flex items-center justify-center text-center px-4 text-sm text-muted-foreground">
-                        {error}
+            {token ? (
+                <>
+                    <div className="rounded-xl border-4 border-dashed border-black bg-white p-4">
+                        {isLoading && !token ? (
+                            <div className="flex size-48 animate-pulse items-center justify-center rounded-lg bg-muted" />
+                        ) : (
+                            <QRCode value={token} size={192} bgColor="#ffffff" fgColor="#000000" />
+                        )}
                     </div>
-                ) : token ? (
-                    <QRCode value={token} size={192} bgColor="#ffffff" fgColor="#000000" />
-                ) : null}
-            </div>
 
-            <div className="flex items-center gap-2 bg-muted/50 px-4 py-1.5 rounded-full border border-sidebar-border text-[11px] font-medium">
-                <RefreshCcw className={`h-3 w-3 text-primary ${timeLeft <= 3 ? 'animate-spin' : ''}`} />
-                <span className="text-muted-foreground">
-                    Refreshing in <span className="text-primary font-bold">{timeLeft}s</span>
-                </span>
-            </div>
+                    <div className="flex items-center gap-2 rounded-full border border-sidebar-border bg-muted/50 px-4 py-1.5 text-[11px] font-medium">
+                        <RefreshCcw className={`h-3 w-3 text-primary ${timeLeft <= 3 ? 'animate-spin' : ''}`} />
+                        <span className="text-muted-foreground">
+                            Refreshing in <span className="font-bold text-primary">{timeLeft}s</span>
+                        </span>
+                    </div>
+
+                    {activeSession && (
+                        <Badge className="border-none bg-blue-500/90 text-white">
+                            Showing QR for {activeSession.name}
+                        </Badge>
+                    )}
+                </>
+            ) : (
+                <div className="w-full space-y-3 rounded-xl border bg-muted/30 p-4 text-center">
+                    {isLoading ? (
+                        <div className="mx-auto size-24 animate-pulse rounded-lg bg-muted" />
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            {error ?? 'No attendance session is open right now.'}
+                        </p>
+                    )}
+                    <Button type="button" variant="outline" size="sm" onClick={() => void fetchQr()}>
+                        <RefreshCcw className="mr-2 size-3.5" /> Refresh
+                    </Button>
+                </div>
+            )}
 
             <div className="text-center">
-                <p className="font-bold text-lg">{eventTitle}</p>
-                <p className="text-muted-foreground text-sm">{eventSchedule}</p>
+                <p className="text-lg font-bold">{eventTitle}</p>
+                <p className="text-sm text-muted-foreground">{eventSchedule}</p>
             </div>
+
+            {sessions.length > 0 && (
+                <div className="w-full space-y-2">
+                    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                        Sessions
+                    </p>
+                    {sessions.map((session) => (
+                        <div
+                            key={session.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                {session.has_checked_in && (
+                                    <CheckCircle2 className="size-4 shrink-0 text-green-600" />
+                                )}
+                                <span className="truncate font-medium">{session.name}</span>
+                            </div>
+                            {sessionBadge(session)}
+                        </div>
+                    ))}
+                </div>
+            )}
         </div>
     );
 }

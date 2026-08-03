@@ -11,40 +11,33 @@ test('organization can view its profile page', function () {
         ->assertOk();
 });
 
-test('organization can update its profile and officers', function () {
+test('organization can update its profile without officers payload', function () {
     $organization = Organization::factory()->create();
 
     $this->actingAs($organization, 'organization')
         ->patch(route('organization.profile.update'), [
-            'organization_name' => 'Updated Org Name',
+            'name' => 'Updated Org Name',
             'acronym' => 'UON',
             'description' => 'We do great things.',
-            'officers' => [
-                ['name' => 'Alice', 'role' => 'President'],
-                ['name' => 'Bob', 'role' => 'Secretary'],
-            ],
         ])
         ->assertRedirect();
 
     $organization->refresh();
 
-    expect($organization->organization_name)->toBe('Updated Org Name');
+    expect($organization->name)->toBe('Updated Org Name');
     expect($organization->acronym)->toBe('UON');
-    expect($organization->officers)->toHaveCount(2);
-    expect($organization->officers[0]['name'])->toBe('Alice');
+    expect($organization->description)->toBe('We do great things.');
 });
 
-test('organization profile update validates officers', function () {
+test('organization profile update validates required name', function () {
     $organization = Organization::factory()->create();
 
     $this->actingAs($organization, 'organization')
         ->patch(route('organization.profile.update'), [
-            'organization_name' => 'Valid Name',
-            'officers' => [
-                ['name' => '', 'role' => 'President'],
-            ],
+            'name' => '',
+            'acronym' => 'OK',
         ])
-        ->assertSessionHasErrors('officers.0.name');
+        ->assertSessionHasErrors('name');
 });
 
 test('organization can view participants for its event', function () {

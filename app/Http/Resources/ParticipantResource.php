@@ -26,6 +26,18 @@ class ParticipantResource extends JsonResource
             'is_fee_paid' => $this->fee_paid_at !== null,
             'has_attended' => (bool) ($this->has_attended ?? false),
             'student' => new StudentResource($this->whenLoaded('student')),
+            'answers' => $this->whenLoaded('answers', function () {
+                return $this->answers
+                    ->sortBy(fn ($answer) => $answer->question?->order ?? 0)
+                    ->values()
+                    ->map(fn ($answer) => [
+                        'question_id' => $answer->registration_question_id,
+                        'question_text' => $answer->question?->question_text ?? 'Question',
+                        'type' => $answer->question?->type ?? 'text',
+                        'answer_text' => $answer->answer_text,
+                    ])
+                    ->all();
+            }),
         ];
     }
 }

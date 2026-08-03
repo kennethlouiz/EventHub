@@ -21,10 +21,9 @@ class DatabaseSeeder extends Seeder
         ]);
 
         Organization::factory()->create([
-            'name' => 'Organization User',
+            'name' => 'Computer Science Society',
             'email' => 'organization@eventhub.test',
             'department' => 'CCS',
-            'organization_name' => 'Computer Science Society',
             'acronym' => 'CSS',
             'status' => 'approved',
         ]);

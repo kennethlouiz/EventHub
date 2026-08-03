@@ -34,7 +34,7 @@ const adminNavItems: NavItem[] = [
 const organizationNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/organization/dashboard', icon: LayoutGrid },
     { title: 'Events Management', href: '/organization/events', icon: CalendarPlus },
-    { title: 'Sports & Tournaments', href: '/organization/sports', icon: Trophy },
+    { title: 'Sports and Cultural', href: '/organization/sports', icon: Trophy },
     { title: 'QR Attendance', href: '/organization/attendance', icon: QrCode },
     { title: 'Evaluation Results', href: '/organization/evaluations', icon: ClipboardCheck },
     { title: 'Reports', href: '/organization/reports', icon: BarChart3 },
@@ -46,25 +46,48 @@ const studentNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/student/dashboard', icon: LayoutGrid },
     { title: 'Browse Events', href: '/student/events', icon: Search },
     { title: 'My Events', href: '/student/my-events', icon: CalendarHeart },
-    { title: 'Sports & Tournaments', href: '/student/sports', icon: Trophy },
+    { title: 'Sports and Cultural', href: '/student/sports', icon: Trophy },
     { title: 'Receipts', href: '/student/receipts', icon: Receipt },
     { title: 'Evaluations', href: '/student/evaluations', icon: ClipboardList },
     { title: 'Certificates', href: '/student/certificates', icon: Award },
     { title: 'Profile', href: '/settings/profile', icon: UserCircle },
 ];
 
+type NavOptions = {
+    isOrganizationOfficer?: boolean;
+};
+
 /**
  * Get the sidebar navigation items for the given user role.
  */
-export function getRoleNavItems(role: UserRole): NavItem[] {
+export function getRoleNavItems(role: UserRole, options: NavOptions = {}): NavItem[] {
     switch (role) {
         case 'admin':
             return adminNavItems;
         case 'organization':
             return organizationNavItems;
         case 'student':
-        default:
-            return studentNavItems;
+        default: {
+            if (!options.isOrganizationOfficer) {
+                return studentNavItems;
+            }
+
+            const items = [...studentNavItems];
+            const profileIndex = items.findIndex((item) => item.title === 'Profile');
+            const myOrganization: NavItem = {
+                title: 'My Organization',
+                href: '/student/organizations',
+                icon: Building2,
+            };
+
+            if (profileIndex === -1) {
+                items.push(myOrganization);
+            } else {
+                items.splice(profileIndex, 0, myOrganization);
+            }
+
+            return items;
+        }
     }
 }
 

@@ -23,11 +23,15 @@ test('browse events includes registration_closed flag', function () {
     $openEvent = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'registration_deadline' => now()->addWeek(),
+        'start_datetime' => now()->addWeeks(2),
+        'end_datetime' => now()->addWeeks(2)->addHours(3),
     ]);
 
     $closedEvent = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'registration_deadline' => now()->subDay(),
+        'start_datetime' => now()->addWeeks(2),
+        'end_datetime' => now()->addWeeks(2)->addHours(3),
     ]);
 
     $this->actingAs($student, 'student')
@@ -39,6 +43,30 @@ test('browse events includes registration_closed flag', function () {
             ->where('events.data', fn ($events) => collect($events)->contains(fn ($event) => $event['id'] === $openEvent->id && $event['registration_closed'] === false)
                 && collect($events)->contains(fn ($event) => $event['id'] === $closedEvent->id && $event['registration_closed'] === true))
         );
+});
+
+test('past events are marked completed on student browse', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
+
+    $pastEvent = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'start_datetime' => now()->subDays(2),
+        'end_datetime' => now()->subDay(),
+        'registration_deadline' => now()->subDays(3),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.events'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/events')
+            ->where('events.data', fn ($events) => collect($events)->contains(
+                fn ($event) => $event['id'] === $pastEvent->id && $event['status'] === 'completed'
+            ))
+        );
+
+    expect($pastEvent->fresh()->status)->toBe('completed');
 });
 
 test('student can register for a published event', function () {
@@ -104,6 +132,62 @@ test('student cannot register after the deadline', function () {
     $this->actingAs($student, 'student')
         ->post(route('student.events.register', $event))
         ->assertSessionHas('toast_error');
+});
+
+test('student can register for department-restricted event in allowed department', function () {
+    $student = Student::factory()->create(['department' => 'College of Computer Studies (CCS)']);
+    $event = Event::factory()->published()->create([
+        'allowed_departments' => ['CCS'],
+        'registration_deadline' => now()->addWeek(),
+        'start_datetime' => now()->addWeeks(2),
+        'end_datetime' => now()->addWeeks(2)->addHours(3),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+});
+
+test('student cannot register for department-restricted event outside allowed department', function () {
+    $student = Student::factory()->create(['department' => 'CHS']);
+    $event = Event::factory()->published()->create([
+        'allowed_departments' => ['CCS'],
+        'registration_deadline' => now()->addWeek(),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertSessionHas('toast_error');
+
+    $this->assertDatabaseMissing('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+    ]);
+});
+
+test('student can register when event is open to all departments', function () {
+    $student = Student::factory()->create(['department' => 'CEA']);
+    $event = Event::factory()->published()->create([
+        'allowed_departments' => null,
+        'registration_deadline' => now()->addWeek(),
+        'start_datetime' => now()->addWeeks(2),
+        'end_datetime' => now()->addWeeks(2)->addHours(3),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+    ]);
 });
 
 test('student can view my events', function () {

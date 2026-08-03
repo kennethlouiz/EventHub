@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\OrganizationFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -32,10 +33,8 @@ class Organization extends Authenticatable implements MustVerifyEmail
         'google_id',
         'avatar',
         'department',
-        'organization_name',
         'acronym',
         'description',
-        'officers',
         'logo',
         'status',
         'email_verified_at',
@@ -68,7 +67,6 @@ class Organization extends Authenticatable implements MustVerifyEmail
             'profile_completed_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
-            'officers' => 'array',
         ];
     }
 
@@ -91,5 +89,17 @@ class Organization extends Authenticatable implements MustVerifyEmail
     public function events(): HasMany
     {
         return $this->hasMany(Event::class);
+    }
+
+    public function officerMemberships(): HasMany
+    {
+        return $this->hasMany(OrganizationOfficer::class);
+    }
+
+    public function officers(): BelongsToMany
+    {
+        return $this->belongsToMany(Student::class, 'organization_officers')
+            ->withPivot(['id', 'position'])
+            ->withTimestamps();
     }
 }

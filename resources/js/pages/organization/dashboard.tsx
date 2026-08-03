@@ -76,7 +76,7 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
         return 'Good Evening';
     };
 
-    const organizationName = auth.user.organization_name || 'Your Organization';
+    const organizationName = auth.user.name || 'Your Organization';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -89,7 +89,7 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
                     <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl opacity-50" />
 
                     <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-                        <div className="space-y-4">
+                        <div className="space-y-4 flex-1 min-w-0">
                             <div className="flex items-center gap-2">
                                 <Badge variant="secondary" className="bg-blue-500/20 text-blue-200 border-blue-500/20 font-bold uppercase tracking-widest px-3 py-1">
                                     Organization
@@ -99,11 +99,11 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
                                 </span>
                             </div>
                             <div className="space-y-1">
-                                <h1 className="text-4xl md:text-5xl font-black tracking-tight">
-                                    {greeting()}, <br className="md:hidden" />
-                                    <span className="text-primary italic">{auth.user.name.split(' ')[0]}!</span>
+                                <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight">
+                                    {greeting()},{' '}
+                                    <span className="text-primary italic">{organizationName}!</span>
                                 </h1>
-                                <p className="text-zinc-400 font-medium max-w-md">
+                                <p className="text-zinc-400 font-medium max-w-2xl">
                                     <span className="text-white font-bold">{organizationName}</span> has{' '}
                                     <span className="text-white font-bold">{stats.active_events} active event{stats.active_events === 1 ? '' : 's'}</span> and{' '}
                                     <span className="text-white font-bold">{stats.participants} participant{stats.participants === 1 ? '' : 's'}</span> registered.
@@ -123,30 +123,30 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
                             </div>
                         </div>
 
-                        <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-8 bg-black/20 p-6 rounded-3xl backdrop-blur-sm border border-white/5 shadow-inner">
-                            <div className="text-center sm:text-left xl:text-center border-b sm:border-b-0 sm:border-r lg:border-b lg:border-r-0 xl:border-b-0 xl:border-r border-white/10 pb-6 sm:pb-0 sm:pr-8 lg:pb-6 lg:pr-0 xl:pb-0 xl:pr-8">
-                                <p className="text-5xl md:text-6xl font-black text-white tabular-nums tracking-tighter">
+                        <div className="flex w-full shrink-0 flex-col items-center gap-6 bg-black/20 p-6 rounded-3xl backdrop-blur-sm border border-white/5 shadow-inner sm:w-auto lg:min-w-[14rem]">
+                            <div className="text-center w-full">
+                                <p className="text-4xl sm:text-5xl md:text-6xl font-black text-white tabular-nums tracking-tighter">
                                     {currentTime.toLocaleTimeString([], {
                                         hour: '2-digit',
                                         minute: '2-digit',
                                         second: '2-digit',
                                     }).replace(/(AM|PM)/i, '').trim()}
-                                    <span className="text-2xl text-zinc-500 ml-1">
+                                    <span className="text-xl sm:text-2xl text-zinc-500 ml-1">
                                         {currentTime.toLocaleTimeString([], { hour12: true }).slice(-2)}
                                     </span>
                                 </p>
-                                <p className="text-xs uppercase tracking-widest text-primary font-black mt-1 flex items-center justify-center sm:justify-start xl:justify-center gap-1">
+                                <p className="text-xs uppercase tracking-widest text-primary font-black mt-1 flex items-center justify-center gap-1">
                                     <Clock className="size-3" /> Philippine Standard Time
                                 </p>
                             </div>
 
-                            <div className="flex items-center gap-8 text-center">
+                            <div className="flex w-full items-center justify-center gap-8 border-t border-white/10 pt-6 text-center">
                                 <div className="space-y-1">
-                                    <p className="text-4xl font-black text-white">{stats.active_events}</p>
+                                    <p className="text-3xl sm:text-4xl font-black text-white">{stats.active_events}</p>
                                     <p className="text-xs uppercase tracking-widest text-zinc-500 font-bold">Active</p>
                                 </div>
                                 <div className="space-y-1">
-                                    <p className="text-4xl font-black text-white">{stats.participants}</p>
+                                    <p className="text-3xl sm:text-4xl font-black text-white">{stats.participants}</p>
                                     <p className="text-xs uppercase tracking-widest text-zinc-500 font-bold">Participants</p>
                                 </div>
                             </div>

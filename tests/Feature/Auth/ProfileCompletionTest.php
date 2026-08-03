@@ -89,7 +89,7 @@ test('organization can complete its profile and gain access', function () {
 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.profile.complete.store'), [
-            'organization_name' => 'Computer Science Society',
+            'name' => 'Computer Science Society',
             'acronym' => 'CSS',
             'department' => 'CCS',
             'description' => 'We build things.',
@@ -99,7 +99,7 @@ test('organization can complete its profile and gain access', function () {
     $organization->refresh();
 
     expect($organization->profile_completed_at)->not->toBeNull();
-    expect($organization->organization_name)->toBe('Computer Science Society');
+    expect($organization->name)->toBe('Computer Science Society');
     expect($organization->acronym)->toBe('CSS');
 });
 
@@ -108,7 +108,7 @@ test('organization profile completion requires core fields', function () {
 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.profile.complete.store'), [])
-        ->assertSessionHasErrors(['organization_name', 'acronym', 'department']);
+        ->assertSessionHasErrors(['name', 'acronym', 'department']);
 
     expect($organization->fresh()->profile_completed_at)->toBeNull();
 });

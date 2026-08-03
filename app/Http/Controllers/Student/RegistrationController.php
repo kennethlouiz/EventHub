@@ -3,26 +3,31 @@
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Student\StoreRegistrationRequest;
 use App\Models\Event;
 use App\Models\Student;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class RegistrationController extends Controller
 {
     /**
      * Register the authenticated student for an event.
      */
-    public function store(Request $request, Event $event): RedirectResponse
+    public function store(StoreRegistrationRequest $request, Event $event): RedirectResponse
     {
         $student = $request->user('student');
 
-        if ($event->status !== 'published') {
+        if (! in_array($event->status, ['published', 'ongoing'], true)) {
             return back()->with('toast_error', 'Registration is not open for this event.');
         }
 
         if ($event->registration_deadline !== null && $event->registration_deadline->isPast()) {
             return back()->with('toast_error', 'The registration deadline has passed.');
+        }
+
+        if (! $event->allowsStudent($student)) {
+            return back()->with('toast_error', $event->registrationBlockedReasonFor($student) ?? 'This event is not open to your department.');
         }
 
         if ($this->isAlreadyRegistered($student, $event)) {
@@ -33,10 +38,23 @@ class RegistrationController extends Controller
             return back()->with('toast_error', 'This event has reached full capacity.');
         }
 
-        $event->registrations()->updateOrCreate(
-            ['student_id' => $student->id],
-            ['status' => 'registered', 'registered_at' => now()],
-        );
+        $answers = $request->normalizedAnswers();
+
+        DB::transaction(function () use ($event, $student, $answers): void {
+            $registration = $event->registrations()->updateOrCreate(
+                ['student_id' => $student->id],
+                ['status' => 'registered', 'registered_at' => now()],
+            );
+
+            $registration->answers()->delete();
+
+            foreach ($answers as $questionId => $answerText) {
+                $registration->answers()->create([
+                    'registration_question_id' => $questionId,
+                    'answer_text' => $answerText,
+                ]);
+            }
+        });
 
         return back()->with('toast_success', 'You have registered for '.$event->title.'.');
     }
@@ -55,10 +73,8 @@ class RegistrationController extends Controller
             return false;
         }
 
-        $activeCount = $event->registrations()
+        return $event->registrations()
             ->whereIn('status', ['registered', 'waitlisted'])
-            ->count();
-
-        return $activeCount >= $event->max_participants;
+            ->count() >= $event->max_participants;
     }
 }

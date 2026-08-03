@@ -12,15 +12,21 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class SportEventResource extends JsonResource
 {
     /**
-     * Transform the resource into an array.
-     *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
         return [
+            'id' => $this->id,
+            'event_id' => $this->event_id,
             'sport_type' => $this->sport_type,
             'format' => $this->format,
+            'sport_venue' => $this->sport_venue,
+            'schedule' => $this->schedule,
+            'officials' => $this->officials,
+            'bracket_format' => $this->bracket_format,
+            'teams_count' => $this->whenCounted('teams'),
+            'matches_count' => $this->whenCounted('matches'),
         ];
     }
 }

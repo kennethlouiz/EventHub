@@ -2,10 +2,13 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 
 import { index, store } from '@/actions/App/Http/Controllers/Organization/EventController';
-import { EventFormFields, type EventFormData } from '@/components/events/event-form-fields';
+import AlertError from '@/components/alert-error';
+import { EventFormFields } from '@/components/events/event-form-fields';
+import type { EventFormData } from '@/components/events/event-form-fields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/app-layout';
+import { stripInactiveFormFields } from '@/lib/event-form-sections';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -17,12 +20,11 @@ const breadcrumbs: BreadcrumbItem[] = [
 interface CreateEventProps {
     categories: string[];
     statuses: string[];
-    sportTypes: string[];
-    competitionKinds: string[];
-    competitionKindLabels: Record<string, string>;
+    departments: Array<{ code: string; label: string }>;
+    venues: string[];
 }
 
-export default function CreateEvent({ categories, statuses, sportTypes, competitionKinds, competitionKindLabels }: CreateEventProps) {
+export default function CreateEvent({ categories, statuses, departments, venues }: CreateEventProps) {
     const { data, setData, post, processing, errors, transform } = useForm<EventFormData>({
         title: '',
         description: '',
@@ -39,22 +41,31 @@ export default function CreateEvent({ categories, statuses, sportTypes, competit
         attendance_required: true,
         has_fee: false,
         fee: '',
-        is_sport_event: false,
-        sport_type: sportTypes[0] ?? '',
-        sport_format: 'team',
+        sports: [],
+        culturals: [],
+        restrict_departments: false,
+        allowed_departments: [],
         banner_image: null,
     });
 
-    transform((data) => ({
-        ...data,
-        is_featured: data.is_featured ? '1' : '0',
-        attendance_required: data.attendance_required ? '1' : '0',
-        is_sport_event: data.is_sport_event ? '1' : '0',
-        sport_type: data.is_sport_event ? data.sport_type : '',
-        sport_format: data.is_sport_event ? data.sport_format : '',
-        competition_kind: data.category === 'competition' ? data.competition_kind : '',
-        fee: data.has_fee && data.fee !== '' ? data.fee : '',
-    }));
+    const setDataMany = (patch: Partial<EventFormData>) => {
+        Object.entries(patch).forEach(([key, value]) => {
+            setData(key as keyof EventFormData, value as EventFormData[keyof EventFormData]);
+        });
+    };
+
+    transform((formData) => {
+        const stripped = stripInactiveFormFields(formData);
+
+        return {
+            ...stripped,
+            is_featured: stripped.is_featured ? '1' : '0',
+            attendance_required: stripped.attendance_required ? '1' : '0',
+            restrict_departments: stripped.restrict_departments ? '1' : '0',
+            allowed_departments: stripped.restrict_departments ? stripped.allowed_departments : [],
+            fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
+        };
+    });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -64,7 +75,7 @@ export default function CreateEvent({ categories, statuses, sportTypes, competit
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Create Event" />
-            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
+            <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 <div className="flex items-center gap-4">
                     <Button variant="ghost" size="icon" asChild>
                         <Link href={index.url()}>
@@ -73,7 +84,9 @@ export default function CreateEvent({ categories, statuses, sportTypes, competit
                     </Button>
                     <div>
                         <h2 className="text-3xl font-bold tracking-tight">Create Event</h2>
-                        <p className="text-muted-foreground">Fill out the details to publish a new event.</p>
+                        <p className="text-muted-foreground">
+                            Fill out the details to publish a new academic, seminar, or workshop event.
+                        </p>
                     </div>
                 </div>
 
@@ -83,15 +96,29 @@ export default function CreateEvent({ categories, statuses, sportTypes, competit
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={submit} className="grid gap-6">
+                            {Object.keys(errors).length > 0 && (
+                                <AlertError
+                                    title="Please fix the highlighted fields."
+                                    errors={Object.values(errors).filter(
+                                        (message): message is string => typeof message === 'string',
+                                    )}
+                                />
+                            )}
                             <EventFormFields
                                 data={data}
                                 setData={setData}
+                                setDataMany={setDataMany}
                                 errors={errors}
                                 categories={categories}
                                 statuses={statuses}
-                                sportTypes={sportTypes}
-                                competitionKinds={competitionKinds}
-                                competitionKindLabels={competitionKindLabels}
+                                sportTypes={[]}
+                                culturalTypes={[]}
+                                competitionKinds={[]}
+                                competitionKindLabels={{}}
+                                bracketFormats={[]}
+                                bracketFormatLabels={{}}
+                                departments={departments}
+                                venues={venues}
                             />
                             <div className="flex justify-end gap-3 border-t border-sidebar-border pt-6">
                                 <Button type="button" variant="outline" asChild>

@@ -20,32 +20,39 @@ class DashboardController extends Controller
         /** @var Student $student */
         $student = $request->user('student');
 
+        Event::syncLifecycleStatuses();
+
         $registeredEventIds = $student->registrations()
             ->whereIn('status', ['registered', 'waitlisted'])
-            ->pluck('event_id');
+            ->whereHas('event')
+            ->pluck('event_id')
+            ->unique()
+            ->values();
 
         $upcomingEvents = Event::query()
             ->whereIn('id', $registeredEventIds)
             ->where('start_datetime', '>=', now())
+            ->whereNotIn('status', ['completed', 'cancelled'])
             ->with('organization')
             ->orderBy('start_datetime')
             ->take(4)
             ->get();
 
         $recommendedEvents = Event::query()
-            ->where('status', 'published')
+            ->whereIn('status', ['published', 'ongoing'])
             ->where('start_datetime', '>=', now())
             ->whereNotIn('id', $registeredEventIds)
-            ->with('organization')
+            ->with(['organization', 'registrationQuestions'])
             ->withCount('registrations')
             ->orderBy('start_datetime')
             ->take(4)
-            ->get();
+            ->get()
+            ->each(fn (Event $event) => $event->applyStudentRegistrationContext($student));
 
         return Inertia::render('student/dashboard', [
             'stats' => [
                 'registered' => $registeredEventIds->count(),
-                'attended' => $student->attendances()->count(),
+                'attended' => $student->attendances()->whereHas('event')->count(),
                 'certificates' => $student->certificates()->count(),
             ],
             'upcomingEvents' => EventResource::collection($upcomingEvents),

@@ -179,11 +179,11 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                                                 <Avatar className="h-9 w-9 rounded-lg border">
                                                     <AvatarImage src={org.logo ?? undefined} />
                                                     <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
-                                                        {(org.acronym || org.organization_name || org.name).substring(0, 2)}
+                                                        {(org.acronym || org.name).substring(0, 2)}
                                                     </AvatarFallback>
                                                 </Avatar>
                                                 <div className="flex flex-col">
-                                                    <span className="font-bold text-sm">{org.organization_name || org.name}</span>
+                                                    <span className="font-bold text-sm">{org.name}</span>
                                                     <span className="text-[10px] text-muted-foreground uppercase tracking-widest">{org.acronym ?? '—'}</span>
                                                 </div>
                                             </div>

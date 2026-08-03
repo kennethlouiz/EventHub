@@ -11,6 +11,7 @@ use App\Models\Organization;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,21 +35,32 @@ class ParticipantController extends Controller
         $participants = collect();
 
         if ($selectedEvent !== null) {
-            $attendedStudentIds = $selectedEvent->attendances()->pluck('student_id');
-
-            $participants = $selectedEvent->registrations()
-                ->with('student')
-                ->orderByDesc('registered_at')
-                ->get()
-                ->each(function ($registration) use ($attendedStudentIds) {
-                    $registration->has_attended = $attendedStudentIds->contains($registration->student_id);
-                });
+            $participants = $this->participantsForEvent($selectedEvent);
         }
 
         return Inertia::render('organization/participants', [
             'events' => EventResource::collection($events),
             'selectedEventId' => $selectedEvent?->id,
             'participants' => ParticipantResource::collection($participants),
+        ]);
+    }
+
+    /**
+     * Show participants for a specific event inside the event workspace.
+     */
+    public function showForEvent(Request $request, Event $event): Response
+    {
+        /** @var Organization $organization */
+        $organization = $request->user('organization');
+
+        Gate::forUser($organization)->authorize('view', $event);
+
+        $event->load(['sportEvents', 'culturalEvents'])
+            ->loadCount(['registrations', 'attendances']);
+
+        return Inertia::render('organization/events/participants', [
+            'event' => new EventResource($event),
+            'participants' => ParticipantResource::collection($this->participantsForEvent($event)),
         ]);
     }
 
@@ -85,6 +97,22 @@ class ParticipantController extends Controller
         $registration->update(['fee_paid_at' => now()]);
 
         return back()->with('toast_success', 'Payment confirmed for '.$registration->student()->value('name').'.');
+    }
+
+    /**
+     * @return Collection<int, EventRegistration>
+     */
+    private function participantsForEvent(Event $event): Collection
+    {
+        $attendedStudentIds = $event->attendances()->pluck('student_id');
+
+        return $event->registrations()
+            ->with(['student', 'answers.question'])
+            ->orderByDesc('registered_at')
+            ->get()
+            ->each(function (EventRegistration $registration) use ($attendedStudentIds): void {
+                $registration->has_attended = $attendedStudentIds->contains($registration->student_id);
+            });
     }
 
     /**

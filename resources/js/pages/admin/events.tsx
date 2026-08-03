@@ -59,7 +59,7 @@ function formatDate(iso: string | null): string {
 }
 
 function organizationLabel(event: EventResource): string {
-    return event.organization?.acronym || event.organization?.organization_name || event.organization?.name || 'Unknown';
+    return event.organization?.acronym || event.organization?.name || 'Unknown';
 }
 
 export default function AllEvents({ events, stats, filters }: EventsProps) {
@@ -204,7 +204,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
                                         </TableCell>
                                         <TableCell>
                                             <Badge variant="secondary" className={`capitalize ${STATUS_STYLES[event.status] ?? ''}`}>
-                                                {event.status}
+                                                {event.status === 'completed' ? 'Completed' : event.status}
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="text-right">

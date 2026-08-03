@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Student;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
@@ -43,6 +44,7 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $user,
+                'officer_organizations' => fn () => $this->officerOrganizations($user),
             ],
             'flash' => fn () => [
                 'success' => $request->session()->pull('toast_success') ?? $request->session()->get('success'),
@@ -68,5 +70,28 @@ class HandleInertiaRequests extends Middleware
         }
 
         return null;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function officerOrganizations(mixed $user): array
+    {
+        if (! $user instanceof Student) {
+            return [];
+        }
+
+        return $user->organizationsAsOfficer()
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($organization) => [
+                'id' => $organization->id,
+                'name' => $organization->name,
+                'acronym' => $organization->acronym,
+                'position' => $organization->pivot->position,
+                'logo' => $organization->logo ?? $organization->avatar,
+            ])
+            ->values()
+            ->all();
     }
 }

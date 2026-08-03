@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Organization;
 
+use App\Support\Departments;
+use App\Support\EventCompetitionSections;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -9,11 +11,11 @@ use Illuminate\Validation\Rule;
 class StoreEventRequest extends FormRequest
 {
     /**
-     * Allowed event categories.
+     * Allowed event categories for Events Management (non-competition).
      *
      * @var list<string>
      */
-    public const CATEGORIES = ['academic', 'seminar', 'workshop', 'competition'];
+    public const CATEGORIES = ['academic', 'seminar', 'workshop'];
 
     /**
      * Competition kinds when category is competition.
@@ -28,9 +30,9 @@ class StoreEventRequest extends FormRequest
      * @var array<string, string>
      */
     public const COMPETITION_KIND_LABELS = [
-        'sports' => 'Competition – Sports',
-        'cultural' => 'Competition – Cultural',
-        'sports_and_cultural' => 'Competition – Sports and Cultural',
+        'sports' => 'Sports',
+        'cultural' => 'Cultural',
+        'sports_and_cultural' => 'Sports & Cultural',
     ];
 
     /**
@@ -55,15 +57,52 @@ class StoreEventRequest extends FormRequest
     ];
 
     /**
+     * Allowed cultural contest types for cultural competitions.
+     *
+     * @var list<string>
+     */
+    public const CULTURAL_TYPES = [
+        'Dance',
+        'Vocal Solo',
+        'Band',
+        'Cheerdance',
+        'Spoken Word',
+        'Theatrical Play',
+    ];
+
+    /**
      * Allowed sport event formats.
      *
      * @var list<string>
      */
     public const SPORT_FORMATS = ['individual', 'team'];
 
+    /**
+     * Allowed bracket formats for sports events.
+     *
+     * @var list<string>
+     */
+    public const BRACKET_FORMATS = ['none', 'single_elimination', 'round_robin'];
+
+    /**
+     * Human-readable labels for bracket formats.
+     *
+     * @var array<string, string>
+     */
+    public const BRACKET_FORMAT_LABELS = [
+        'none' => 'None',
+        'single_elimination' => 'Single Elimination',
+        'round_robin' => 'Round Robin',
+    ];
+
     public function authorize(): bool
     {
         return $this->user('organization') !== null;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->replace(EventCompetitionSections::stripInactiveInput($this->all()));
     }
 
     /**
@@ -75,7 +114,7 @@ class StoreEventRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'category' => ['required', 'string', Rule::in(self::CATEGORIES)],
-            'competition_kind' => ['nullable', 'required_if:category,competition', Rule::in(self::COMPETITION_KINDS)],
+            'competition_kind' => ['prohibited'],
             'venue' => ['nullable', 'string', 'max:255'],
             'location_url' => ['nullable', 'url', 'max:2048'],
             'start_datetime' => ['required', 'date'],
@@ -86,10 +125,19 @@ class StoreEventRequest extends FormRequest
             'is_featured' => ['boolean'],
             'attendance_required' => ['boolean'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
-            'is_sport_event' => ['boolean'],
-            'sport_type' => ['nullable', 'required_if:is_sport_event,true', 'string', Rule::in(self::SPORT_TYPES)],
-            'sport_format' => ['nullable', 'required_if:is_sport_event,true', Rule::in(self::SPORT_FORMATS)],
             'banner_image' => ['nullable', 'image', 'max:4096'],
+            'restrict_departments' => ['boolean'],
+            'allowed_departments' => [
+                'nullable',
+                'array',
+                Rule::requiredIf(fn () => $this->boolean('restrict_departments')),
+                Rule::when($this->boolean('restrict_departments'), ['min:1']),
+            ],
+            'allowed_departments.*' => ['string', Rule::in(Departments::CODES)],
+            ...collect([
+                ...EventCompetitionSections::sportRequestKeys(),
+                ...EventCompetitionSections::culturalRequestKeys(),
+            ])->mapWithKeys(fn (string $key) => [$key => ['prohibited']])->all(),
         ];
     }
 }

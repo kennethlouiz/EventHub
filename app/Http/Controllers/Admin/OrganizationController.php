@@ -23,12 +23,11 @@ class OrganizationController extends Controller
             ->when($request->string('search')->isNotEmpty(), function ($query) use ($request) {
                 $search = $request->string('search')->toString();
                 $query->where(function ($inner) use ($search) {
-                    $inner->where('organization_name', 'like', "%{$search}%")
-                        ->orWhere('name', 'like', "%{$search}%")
+                    $inner->where('name', 'like', "%{$search}%")
                         ->orWhere('acronym', 'like', "%{$search}%");
                 });
             })
-            ->orderBy('organization_name')
+            ->orderBy('name')
             ->paginate(10)
             ->withQueryString();
 

@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Event;
 use App\Models\Organization;
+use App\Support\Venues;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -13,7 +14,7 @@ class EventFactory extends Factory
 {
     protected $model = Event::class;
 
-    private static array $categories = ['academic', 'seminar', 'workshop', 'competition'];
+    private static array $categories = ['academic', 'seminar', 'workshop'];
 
     private static array $statuses = ['draft', 'published', 'ongoing', 'completed', 'cancelled'];
 
@@ -34,7 +35,7 @@ class EventFactory extends Factory
             'competition_kind' => $category === 'competition'
                 ? fake()->randomElement(['sports', 'cultural', 'sports_and_cultural'])
                 : null,
-            'venue' => fake()->randomElement(['Main Auditorium', 'Gymnasium', 'Conference Room A', 'Open Grounds', 'CCS Building']),
+            'venue' => fake()->randomElement(Venues::OPTIONS),
             'location_url' => null,
             'start_datetime' => $start,
             'end_datetime' => $end,
@@ -85,6 +86,7 @@ class EventFactory extends Factory
         return $this->state(fn () => [
             'category' => 'competition',
             'competition_kind' => $kind,
+            'registration_deadline' => null,
         ]);
     }
 

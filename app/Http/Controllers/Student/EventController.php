@@ -20,17 +20,20 @@ class EventController extends Controller
     {
         $student = $request->user('student');
 
+        Event::syncLifecycleStatuses();
+
         $registrations = $this->registrationStatuses($student);
 
         $events = Event::query()
-            ->where('status', 'published')
-            ->with('organization')
+            ->whereIn('status', ['published', 'ongoing', 'completed'])
+            ->with(['organization', 'registrationQuestions'])
             ->withCount('registrations')
             ->orderBy('start_datetime')
             ->get()
-            ->each(function (Event $event) use ($registrations) {
+            ->each(function (Event $event) use ($registrations, $student) {
                 $event->is_registered = $registrations->has($event->id);
                 $event->registration_status = $registrations->get($event->id);
+                $event->applyStudentRegistrationContext($student);
             });
 
         return Inertia::render('student/events', [
@@ -45,7 +48,7 @@ class EventController extends Controller
     {
         $student = $request->user('student');
 
-        $attendedEventIds = $student->attendances()->pluck('event_id');
+        $attendedEventIds = $student->attendances()->pluck('event_id')->unique();
         $evaluatedEventIds = $this->evaluatedEventIds($student);
 
         $events = Event::query()
@@ -53,12 +56,21 @@ class EventController extends Controller
                 $query->where('student_id', $student->id)
                     ->whereIn('status', ['registered', 'waitlisted']);
             })
-            ->with('organization')
+            ->with([
+                'organization',
+                'openAttendanceSession',
+                'attendanceSessions' => fn ($query) => $query
+                    ->withExists(['attendances as has_checked_in' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)]),
+            ])
             ->orderBy('start_datetime', 'desc')
             ->get()
             ->each(function (Event $event) use ($attendedEventIds, $evaluatedEventIds) {
                 $hasEnded = $event->end_datetime !== null && $event->end_datetime->isPast();
                 $attended = $attendedEventIds->contains($event->id);
+
+                $event->attendanceSessions->each(function ($session) {
+                    $session->has_checked_in = (bool) $session->has_checked_in;
+                });
 
                 $event->is_registered = true;
                 $event->has_attended = $attended;

@@ -21,7 +21,18 @@ class SportTeam extends Model
         'sport_event_id',
         'name',
         'department',
+        'seed',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'seed' => 'integer',
+        ];
+    }
 
     public function sportEvent(): BelongsTo
     {

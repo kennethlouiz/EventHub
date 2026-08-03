@@ -21,7 +21,6 @@ import { logout } from '@/routes';
 interface OrganizationData {
     name: string;
     email: string;
-    organization_name: string | null;
     acronym: string | null;
     department: string | null;
     description: string | null;
@@ -34,7 +33,7 @@ interface CompleteProfileProps {
 
 export default function CompleteOrganizationProfile({ organization, departments }: CompleteProfileProps) {
     const { data, setData, post, processing, errors } = useForm({
-        organization_name: organization.organization_name ?? '',
+        name: organization.name ?? '',
         acronym: organization.acronym ?? '',
         department: organization.department ?? '',
         description: organization.description ?? '',
@@ -77,14 +76,14 @@ export default function CompleteOrganizationProfile({ organization, departments 
 
                         <div className="grid gap-5 md:grid-cols-2">
                             <div className="grid gap-2">
-                                <Label htmlFor="organization_name">Organization Name</Label>
+                                <Label htmlFor="name">Organization Name</Label>
                                 <Input
-                                    id="organization_name"
-                                    value={data.organization_name}
-                                    onChange={(e) => setData('organization_name', e.target.value)}
+                                    id="name"
+                                    value={data.name}
+                                    onChange={(e) => setData('name', e.target.value)}
                                     placeholder="e.g. Computer Science Society"
                                 />
-                                <InputError message={errors.organization_name} />
+                                <InputError message={errors.name} />
                             </div>
 
                             <div className="grid gap-2">

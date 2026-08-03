@@ -1,0 +1,181 @@
+import type { CompetitionKind, SportEventFormat } from '@/types/models';
+
+export type EventFormSection = 'sports' | 'cultural';
+
+export interface EventFormSportEntry {
+    id: number | null;
+    sport_type: string;
+    format: SportEventFormat | '';
+    sport_venue: string;
+    schedule: string;
+    officials: string;
+    bracket_format: string;
+}
+
+export interface EventFormCulturalEntry {
+    id: number | null;
+    cultural_type: string;
+    venue: string;
+    schedule: string;
+}
+
+export interface EventFormData {
+    title: string;
+    description: string;
+    category: string;
+    competition_kind: string;
+    status: string;
+    venue: string;
+    location_url: string;
+    start_datetime: string;
+    end_datetime: string;
+    registration_deadline: string;
+    max_participants: string;
+    is_featured: boolean;
+    attendance_required: boolean;
+    has_fee: boolean;
+    fee: string;
+    sports: EventFormSportEntry[];
+    culturals: EventFormCulturalEntry[];
+    restrict_departments: boolean;
+    allowed_departments: string[];
+    banner_image: File | null;
+}
+
+export interface EventFormContext {
+    showCompetitionType: boolean;
+    visibleSections: EventFormSection[];
+}
+
+const SPORTS_KINDS: CompetitionKind[] = ['sports', 'sports_and_cultural'];
+const CULTURAL_KINDS: CompetitionKind[] = ['cultural', 'sports_and_cultural'];
+
+export function createEmptySportEntry(sportType = ''): EventFormSportEntry {
+    return {
+        id: null,
+        sport_type: sportType,
+        format: 'team',
+        sport_venue: '',
+        schedule: '',
+        officials: '',
+        bracket_format: '',
+    };
+}
+
+export function createEmptyCulturalEntry(culturalType = ''): EventFormCulturalEntry {
+    return {
+        id: null,
+        cultural_type: culturalType,
+        venue: '',
+        schedule: '',
+    };
+}
+
+export function includesSportsSection(category: string, competitionKind: string): boolean {
+    return category === 'competition' && SPORTS_KINDS.includes(competitionKind as CompetitionKind);
+}
+
+export function includesCulturalSection(category: string, competitionKind: string): boolean {
+    return category === 'competition' && CULTURAL_KINDS.includes(competitionKind as CompetitionKind);
+}
+
+export function resolveFormContext(category: string, competitionKind: string): EventFormContext {
+    return {
+        showCompetitionType: category === 'competition',
+        visibleSections: [
+            ...(includesSportsSection(category, competitionKind) ? (['sports'] as const) : []),
+            ...(includesCulturalSection(category, competitionKind) ? (['cultural'] as const) : []),
+        ],
+    };
+}
+
+export function clearInactiveSectionFields(
+    data: EventFormData,
+    context: EventFormContext,
+): Partial<EventFormData> {
+    const patch: Partial<EventFormData> = {};
+
+    if (!context.visibleSections.includes('sports')) {
+        patch.sports = [];
+    }
+
+    if (!context.visibleSections.includes('cultural')) {
+        patch.culturals = [];
+    }
+
+    return patch;
+}
+
+/**
+ * Prepare form data for submit: drop sport/cultural keys that do not apply
+ * so Laravel `prohibited` rules are not tripped by leftover defaults.
+ */
+export function stripInactiveFormFields(data: EventFormData): Record<string, unknown> {
+    const context = resolveFormContext(data.category, data.competition_kind);
+    const payload: Record<string, unknown> = {
+        ...data,
+        competition_kind: data.category === 'competition' ? data.competition_kind : '',
+    };
+
+    if (data.category === 'competition') {
+        delete payload.registration_deadline;
+    }
+
+    if (!context.visibleSections.includes('sports')) {
+        delete payload.sports;
+    } else {
+        payload.sports = data.sports.map((sport) => ({
+            id: sport.id,
+            sport_type: sport.sport_type,
+            format: sport.format,
+            sport_venue: sport.sport_venue || null,
+            schedule: sport.schedule || null,
+            officials: sport.officials || null,
+            bracket_format: sport.bracket_format || null,
+        }));
+    }
+
+    if (!context.visibleSections.includes('cultural')) {
+        delete payload.culturals;
+    } else {
+        payload.culturals = data.culturals.map((cultural) => ({
+            id: cultural.id,
+            cultural_type: cultural.cultural_type,
+            venue: cultural.venue || null,
+            schedule: cultural.schedule || null,
+        }));
+    }
+
+    return payload;
+}
+
+export function fieldsToClearOnContextChange(
+    previousContext: EventFormContext,
+    nextContext: EventFormContext,
+    defaultSportType = '',
+    defaultCulturalType = '',
+): Partial<EventFormData> {
+    const patch: Partial<EventFormData> = {};
+
+    if (previousContext.visibleSections.includes('sports') && !nextContext.visibleSections.includes('sports')) {
+        patch.sports = [];
+    }
+
+    if (previousContext.visibleSections.includes('cultural') && !nextContext.visibleSections.includes('cultural')) {
+        patch.culturals = [];
+    }
+
+    if (!previousContext.visibleSections.includes('sports') && nextContext.visibleSections.includes('sports')) {
+        patch.sports = [createEmptySportEntry(defaultSportType)];
+    }
+
+    if (!previousContext.visibleSections.includes('cultural') && nextContext.visibleSections.includes('cultural')) {
+        patch.culturals = [createEmptyCulturalEntry(defaultCulturalType)];
+    }
+
+    if (!nextContext.showCompetitionType) {
+        Object.assign(patch, { competition_kind: '', sports: [], culturals: [] });
+    }
+
+    return patch;
+}

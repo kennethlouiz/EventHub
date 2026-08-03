@@ -22,7 +22,6 @@ class OrganizationResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
-            'organization_name' => $this->organization_name,
             'acronym' => $this->acronym,
             'department' => $this->department,
             'description' => $this->description,

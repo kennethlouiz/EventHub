@@ -17,6 +17,7 @@ class ProfileController extends Controller
      */
     public function edit(Request $request): Response
     {
+        /** @var Organization $organization */
         $organization = $request->user('organization');
 
         $eventsCount = $organization->events()->count();
@@ -28,11 +29,30 @@ class ProfileController extends Controller
             ->get()
             ->sum('registrations_count');
 
+        $officers = $organization->officerMemberships()
+            ->with('student:id,name,email,avatar,student_number,department')
+            ->orderBy('position')
+            ->get()
+            ->map(fn ($membership) => [
+                'id' => $membership->id,
+                'position' => $membership->position,
+                'student' => [
+                    'id' => $membership->student->id,
+                    'name' => $membership->student->name,
+                    'email' => $membership->student->email,
+                    'avatar' => $membership->student->avatar,
+                    'student_number' => $membership->student->student_number,
+                    'department' => $membership->student->department,
+                ],
+            ]);
+
         return Inertia::render('organization/profile', [
             'stats' => [
                 'events' => $eventsCount,
                 'participants' => $participantsCount,
+                'officers' => $officers->count(),
             ],
+            'officers' => $officers,
         ]);
     }
 
@@ -47,10 +67,9 @@ class ProfileController extends Controller
         $validated = $request->validated();
 
         $organization->update([
-            'organization_name' => $validated['organization_name'],
+            'name' => $validated['name'],
             'acronym' => $validated['acronym'] ?? null,
             'description' => $validated['description'] ?? null,
-            'officers' => array_values($validated['officers'] ?? []),
         ]);
 
         return back()->with('toast_success', 'Organization profile updated.');

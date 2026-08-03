@@ -46,7 +46,7 @@ function GoogleIcon({ className }: { className?: string }) {
     );
 }
 
-export default function Login({ status, canRegister, recaptchaSiteKey, errors: pageErrors }: Props) {
+export default function Login({ canRegister, recaptchaSiteKey, errors: pageErrors }: Props) {
     const [selectedRole, setSelectedRole] = useState<string>('student');
     const captchaRef = useRef<ReCAPTCHA>(null);
 
@@ -111,7 +111,7 @@ export default function Login({ status, canRegister, recaptchaSiteKey, errors: p
             <div className="flex flex-col gap-6">
                 {/* Email / Password Sign-in (all roles) */}
                 <form onSubmit={handleSubmit} autoComplete="off" className="grid gap-4">
-                    <div className="grid gap-2">
+                    {/* <div className="grid gap-2">
                         <Label>Verification</Label>
                         <ReCAPTCHA
                             ref={captchaRef}
@@ -119,7 +119,7 @@ export default function Login({ status, canRegister, recaptchaSiteKey, errors: p
                             onChange={(token) => setData('recaptcha_token', token ?? '')}
                         />
                         <InputError message={errors.recaptcha_token} />
-                    </div>
+                    </div> */}
 
                     <div className="grid gap-2">
                         <Label htmlFor="email">Email Address</Label>
@@ -180,13 +180,22 @@ export default function Login({ status, canRegister, recaptchaSiteKey, errors: p
                                 }`}
                             >
                                 <GoogleIcon className="h-5 w-5" />
-                                Sign in with Google as {roleLabel}
+                                CSPC Email
                             </a>
                             {!data.recaptcha_token && (
                                 <p className="mt-2 text-center text-xs text-muted-foreground">
-                                    Complete the verification above to enable Google sign-in.
+                                    Complete the reCAPTCHA to enable login.
                                 </p>
                             )}
+                        </div>
+                            <div className="grid gap-2">
+                            <Label>Verification</Label>
+                            <ReCAPTCHA
+                                ref={captchaRef}
+                                sitekey={recaptchaSiteKey}
+                                onChange={(token) => setData('recaptcha_token', token ?? '')}
+                            />
+                            <InputError message={errors.recaptcha_token} />
                         </div>
                     </div>
                 )}

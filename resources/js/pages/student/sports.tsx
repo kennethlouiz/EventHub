@@ -1,133 +1,306 @@
 import { Head, Link } from '@inertiajs/react';
-import { 
-    Trophy, 
-    MapPin, 
-    ChevronRight, 
-    Medal, 
+import {
     Activity,
-    Search,
-    Filter,
-    Table as TableIcon,
-    LayoutDashboard,
     Calendar,
-} from "lucide-react";
-import { useState } from "react";
+    ChevronRight,
+    Clock,
+    Filter,
+    LayoutDashboard,
+    MapPin,
+    Music2,
+    Table as TableIcon,
+    Trophy,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Card,
     CardContent,
     CardDescription,
+    CardFooter,
     CardHeader,
     CardTitle,
-    CardFooter
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+} from '@/components/ui/card';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
-import type { BreadcrumbItem, EventResource } from '@/types';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatEventDateRange, formatEventTimeRange } from '@/lib/event-datetime';
+import type {
+    BreadcrumbItem,
+    CulturalEventResource,
+    EventResource,
+    SportEventResource,
+    SportMatchResource,
+    SportTeamResource,
+} from '@/types';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: "Student", href: "/student/dashboard" },
-    { title: "Sports & Tournaments", href: "/student/sports" },
+    { title: 'Student', href: '/student/dashboard' },
+    { title: 'Sports and Cultural', href: '/student/sports' },
 ];
 
 const FALLBACK_IMAGE =
     'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&q=80&w=800';
 
+interface StudentMatchCard extends SportMatchResource {
+    sport_type?: string | null;
+    event_title?: string | null;
+    organization_name?: string | null;
+    display_venue?: string | null;
+    home_team?: SportTeamResource | null;
+    away_team?: SportTeamResource | null;
+}
+
+interface StandingRow {
+    rank: number;
+    team_id: number;
+    team: string;
+    department: string | null;
+    wins: number;
+    losses: number;
+    draws: number;
+    points: number;
+}
+
+interface TournamentCard {
+    id: number;
+    event_id: number;
+    sport_type: string;
+    format: string;
+    bracket_format: string | null;
+    sport_venue: string | null;
+    event: {
+        id: number | null;
+        title: string | null;
+        status: string | null;
+        organization_name: string | null;
+    };
+    teams: SportTeamResource[];
+    matches: SportMatchResource[];
+    standings: StandingRow[];
+}
+
 interface SportsProps {
     events: { data: EventResource[] };
+    liveMatches: StudentMatchCard[];
+    upcomingMatches: StudentMatchCard[];
+    recentMatches: StudentMatchCard[];
+    tournaments: TournamentCard[];
 }
 
 function organizationName(event: EventResource): string {
-    return event.organization?.organization_name || event.organization?.name || 'CSPC Organization';
+    return event.organization?.name || 'CSPC Organization';
 }
 
-function formatDate(iso: string | null): string {
+function formatDateTime(iso: string | null | undefined): string {
     if (!iso) {
         return 'TBA';
     }
 
-    return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    return new Date(iso).toLocaleString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    });
 }
 
-function formatLabel(format: string | undefined): string {
-    return format === 'individual' ? 'Individual' : 'Team';
+function teamName(team: SportTeamResource | null | undefined, fallback = 'TBD'): string {
+    return team?.name || fallback;
 }
 
-interface Match {
-    id: string;
-    teamA: string;
-    teamB: string;
-    scoreA: number;
-    scoreB: number;
-    status: 'live' | 'upcoming' | 'finished';
-    time: string;
-    venue: string;
-    tournament: string;
+function teamInitial(name: string): string {
+    return name.charAt(0).toUpperCase() || '?';
 }
 
-const LIVE_MATCHES: Match[] = [
-    {
-        id: "m1",
-        teamA: "CCS Giallo",
-        teamB: "CEA Argento",
-        scoreA: 85,
-        scoreB: 72,
-        status: 'live',
-        time: "4th Quarter - 0:00",
-        venue: "CSPC Gymnasium",
-        tournament: "Intramurals 2025"
-    },
-    {
-        id: "m2",
-        teamA: "CHS Viola",
-        teamB: "CAS Rosso",
-        scoreA: 2,
-        scoreB: 1,
-        status: 'live',
-        time: "Set 3",
-        venue: "NNHS Gymnasium",
-        tournament: "Intramurals 2025"
+function matchStatusBadge(status: string) {
+    if (status === 'in_progress') {
+        return (
+            <Badge variant="destructive" className="h-5 animate-pulse px-2 py-0">
+                LIVE
+            </Badge>
+        );
     }
-];
 
-const LEADERBOARD = [
-    { rank: 1, team: "CCS Giallo", w: 5, l: 0, pts: 15 },
-    { rank: 2, team: "CHS Viola", w: 4, l: 1, pts: 12 },
-    { rank: 3, team: "CAS Rosso", w: 3, l: 2, pts: 9 },
-    { rank: 4, team: "CEA Argento", w: 2, l: 3, pts: 6 },
-    { rank: 5, team: "CTHBM Verde", w: 0, l: 5, pts: 0 },
-];
+    if (status === 'completed') {
+        return <Badge variant="secondary">Final</Badge>;
+    }
 
-export default function Sports({ events }: SportsProps) {
-    const [view, setView] = useState("overview");
+    return <Badge variant="outline">Scheduled</Badge>;
+}
+
+function MatchCard({ match }: { match: StudentMatchCard }) {
+    const home = teamName(match.home_team);
+    const away = teamName(match.away_team);
+
+    return (
+        <Card className="overflow-hidden border-sidebar-border bg-sidebar shadow-md transition-shadow hover:shadow-lg">
+            <CardHeader className="border-b bg-muted/30 px-4 py-3">
+                <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
+                    <span className="truncate">
+                        {[match.event_title, match.sport_type].filter(Boolean).join(' · ') || 'Match'}
+                    </span>
+                    {matchStatusBadge(match.status)}
+                </div>
+            </CardHeader>
+            <CardContent className="p-6">
+                <div className="flex items-center justify-between gap-4">
+                    <div className="flex flex-1 flex-col items-center space-y-2">
+                        <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 font-bold text-primary">
+                            {teamInitial(home)}
+                        </div>
+                        <span className="line-clamp-1 text-center text-sm font-bold">{home}</span>
+                    </div>
+                    <div className="flex flex-col items-center">
+                        <div className="flex items-center gap-3 text-3xl font-black tracking-tighter">
+                            <span>{match.home_score ?? '—'}</span>
+                            <span className="text-xl text-muted-foreground/30">-</span>
+                            <span>{match.away_score ?? '—'}</span>
+                        </div>
+                        <Badge
+                            variant="outline"
+                            className="mt-2 border-primary/20 bg-primary/5 font-mono text-[10px]"
+                        >
+                            {match.status === 'in_progress'
+                                ? 'In progress'
+                                : formatDateTime(match.scheduled_at)}
+                        </Badge>
+                    </div>
+                    <div className="flex flex-1 flex-col items-center space-y-2">
+                        <div className="flex size-12 items-center justify-center rounded-full bg-secondary/20 font-bold text-secondary-foreground">
+                            {teamInitial(away)}
+                        </div>
+                        <span className="line-clamp-1 text-center text-sm font-bold">{away}</span>
+                    </div>
+                </div>
+            </CardContent>
+            <CardFooter className="flex justify-between border-t bg-muted/10 px-4 py-2 text-[11px] font-medium text-muted-foreground">
+                <span className="flex items-center gap-1">
+                    <MapPin className="size-3" /> {match.display_venue ?? 'Venue TBA'}
+                </span>
+                {match.round ? <span>Round {match.round}</span> : null}
+            </CardFooter>
+        </Card>
+    );
+}
+
+function competitionTags(event: EventResource): string[] {
+    const sports = (event.sport_events ?? [])
+        .map((sport: SportEventResource) => sport.sport_type)
+        .filter(Boolean);
+    const culturals = (event.cultural_events ?? [])
+        .map((cultural: CulturalEventResource) => cultural.cultural_type)
+        .filter(Boolean);
+
+    if (sports.length === 0 && event.sport_event?.sport_type) {
+        sports.push(event.sport_event.sport_type);
+    }
+
+    return [...new Set([...sports, ...culturals])];
+}
+
+export default function Sports({
+    events,
+    liveMatches,
+    upcomingMatches,
+    recentMatches,
+    tournaments,
+}: SportsProps) {
+    const [filter, setFilter] = useState<string>('all');
+    const [bracketTournamentId, setBracketTournamentId] = useState<string>(
+        tournaments[0] ? String(tournaments[0].id) : '',
+    );
+    const [standingsTournamentId, setStandingsTournamentId] = useState<string>(
+        tournaments[0] ? String(tournaments[0].id) : '',
+    );
+
+    const filterOptions = useMemo(() => {
+        const types = new Set<string>();
+
+        events.data.forEach((event) => {
+            competitionTags(event).forEach((tag) => types.add(tag));
+        });
+
+        return Array.from(types).sort();
+    }, [events.data]);
+
+    const filteredEvents = useMemo(() => {
+        if (filter === 'all') {
+            return events.data;
+        }
+
+        return events.data.filter((event) => competitionTags(event).includes(filter));
+    }, [events.data, filter]);
+
+    const bracketTournament =
+        tournaments.find((tournament) => String(tournament.id) === bracketTournamentId) ??
+        tournaments[0] ??
+        null;
+
+    const standingsTournament =
+        tournaments.find((tournament) => String(tournament.id) === standingsTournamentId) ??
+        tournaments[0] ??
+        null;
+
+    const bracketRounds = useMemo(() => {
+        if (!bracketTournament) {
+            return [];
+        }
+
+        const grouped = new Map<number, SportMatchResource[]>();
+
+        bracketTournament.matches.forEach((match) => {
+            const round = match.round ?? 1;
+            const existing = grouped.get(round) ?? [];
+            existing.push(match);
+            grouped.set(round, existing);
+        });
+
+        return Array.from(grouped.entries())
+            .sort(([a], [b]) => a - b)
+            .map(([round, matches]) => ({ round, matches }));
+    }, [bracketTournament]);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Sports & Tournaments" />
-            
-            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <Head title="Sports and Cultural" />
+
+            <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
+                <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                     <div className="space-y-1">
-                        <h2 className="text-3xl font-bold tracking-tight">Sports & Tournaments</h2>
-                        <p className="text-muted-foreground font-medium">
-                            Track live scores, brackets, and standings for campus sports events.
+                        <h2 className="text-3xl font-bold tracking-tight">Sports and Cultural</h2>
+                        <p className="font-medium text-muted-foreground">
+                            Track live scores, brackets, standings, and cultural competitions.
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm">
-                            <Filter className="mr-2 h-4 w-4" /> Filter Sport
-                        </Button>
-                        {/* <Button size="sm" className="bg-primary shadow-lg shadow-primary/20">
-                            <Trophy className="mr-2 h-4 w-4" /> My Team
-                        </Button> */}
+                        <Filter className="size-4 text-muted-foreground" />
+                        <Select value={filter} onValueChange={setFilter}>
+                            <SelectTrigger className="w-[200px]">
+                                <SelectValue placeholder="Filter type" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All types</SelectItem>
+                                {filterOptions.map((option) => (
+                                    <SelectItem key={option} value={option}>
+                                        {option}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </div>
                 </div>
 
-                <Tabs defaultValue="overview" className="w-full" onValueChange={setView}>
-                    <TabsList className="grid w-full grid-cols-3 max-w-md mb-8">
+                <Tabs defaultValue="overview" className="w-full">
+                    <TabsList className="mb-8 grid w-full max-w-md grid-cols-3">
                         <TabsTrigger value="overview" className="flex items-center gap-2">
                             <LayoutDashboard className="h-4 w-4" /> Overview
                         </TabsTrigger>
@@ -139,118 +312,142 @@ export default function Sports({ events }: SportsProps) {
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="overview" className="space-y-8 animate-in fade-in duration-500">
-                        {/* Live Score Section */}
+                    <TabsContent value="overview" className="animate-in fade-in space-y-8 duration-500">
                         <section className="space-y-4">
                             <div className="flex items-center gap-2">
-                                <div className="size-2 bg-red-500 rounded-full animate-pulse" />
-                                <h3 className="font-bold text-lg uppercase tracking-wider">Live Now</h3>
+                                <div className="size-2 animate-pulse rounded-full bg-red-500" />
+                                <h3 className="text-lg font-bold tracking-wider uppercase">Live Now</h3>
                             </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {LIVE_MATCHES.map((match) => (
-                                    <Card key={match.id} className="border-sidebar-border overflow-hidden bg-sidebar shadow-md hover:shadow-lg transition-shadow">
-                                        <CardHeader className="py-3 px-4 bg-muted/30 border-b">
-                                            <div className="flex justify-between items-center text-xs font-bold text-muted-foreground">
-                                                <span>{match.tournament}</span>
-                                                <Badge variant="destructive" className="animate-pulse px-2 py-0 h-5">LIVE</Badge>
-                                            </div>
-                                        </CardHeader>
-                                        <CardContent className="p-6">
-                                            <div className="flex items-center justify-between gap-4">
-                                                <div className="flex flex-col items-center flex-1 space-y-2">
-                                                    <div className="size-12 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
-                                                        {match.teamA.charAt(0)}
-                                                    </div>
-                                                    <span className="font-bold text-sm text-center line-clamp-1">{match.teamA}</span>
-                                                </div>
-                                                <div className="flex flex-col items-center">
-                                                    <div className="text-3xl font-black tracking-tighter flex items-center gap-3">
-                                                        <span>{match.scoreA}</span>
-                                                        <span className="text-muted-foreground/30 text-xl">-</span>
-                                                        <span>{match.scoreB}</span>
-                                                    </div>
-                                                    <Badge variant="outline" className="mt-2 text-[10px] font-mono border-primary/20 bg-primary/5">
-                                                        {match.time}
-                                                    </Badge>
-                                                </div>
-                                                <div className="flex flex-col items-center flex-1 space-y-2">
-                                                    <div className="size-12 rounded-full bg-secondary/20 flex items-center justify-center font-bold text-secondary-foreground">
-                                                        {match.teamB.charAt(0)}
-                                                    </div>
-                                                    <span className="font-bold text-sm text-center line-clamp-1">{match.teamB}</span>
-                                                </div>
-                                            </div>
-                                        </CardContent>
-                                        <CardFooter className="py-2 px-4 bg-muted/10 border-t flex justify-between text-[11px] text-muted-foreground font-medium">
-                                            <span className="flex items-center gap-1"><MapPin className="size-3" /> {match.venue}</span>
-                                            <Button variant="link" size="sm" className="h-4 p-0 text-[11px] font-bold">Match Details <ChevronRight className="size-3 ml-1" /></Button>
-                                        </CardFooter>
-                                    </Card>
-                                ))}
-                            </div>
+                            {liveMatches.length > 0 ? (
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                    {liveMatches.map((match) => (
+                                        <MatchCard key={match.id} match={match} />
+                                    ))}
+                                </div>
+                            ) : (
+                                <Card>
+                                    <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                                        No matches are live right now. Check upcoming fixtures below.
+                                    </CardContent>
+                                </Card>
+                            )}
                         </section>
 
-                        {/* Recent & Upcoming News */}
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                            <Card className="lg:col-span-2 border-sidebar-border shadow-sm">
+                        {upcomingMatches.length > 0 && (
+                            <section className="space-y-4">
+                                <div className="flex items-center gap-2">
+                                    <Clock className="size-4 text-muted-foreground" />
+                                    <h3 className="text-lg font-bold tracking-wider uppercase">
+                                        Upcoming
+                                    </h3>
+                                </div>
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                    {upcomingMatches.slice(0, 4).map((match) => (
+                                        <MatchCard key={match.id} match={match} />
+                                    ))}
+                                </div>
+                            </section>
+                        )}
+
+                        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+                            <Card className="border-sidebar-border shadow-sm lg:col-span-2">
                                 <CardHeader>
                                     <CardTitle>Competitions</CardTitle>
-                                    <CardDescription>Published sports and tournament events from campus organizations.</CardDescription>
+                                    <CardDescription>
+                                        Published sports and cultural competitions from campus
+                                        organizations.
+                                    </CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
-                                    {events.data.length > 0 ? (
-                                        events.data.map((event) => (
-                                            <div
-                                                key={event.id}
-                                                className="flex gap-4 p-3 rounded-xl border border-sidebar-border/50 hover:bg-muted/50 transition-colors"
-                                            >
-                                                <div className="size-20 rounded-lg bg-muted flex-shrink-0 overflow-hidden">
-                                                    <img
-                                                        src={event.banner_image || FALLBACK_IMAGE}
-                                                        alt={event.title}
-                                                        className="h-full w-full object-cover"
-                                                    />
-                                                </div>
-                                                <div className="flex-1 space-y-2 min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        {event.sport_event?.sport_type && (
-                                                            <Badge variant="outline" className="text-[10px]">
-                                                                {event.sport_event.sport_type}
+                                    {filteredEvents.length > 0 ? (
+                                        filteredEvents.map((event) => {
+                                            const tags = competitionTags(event);
+                                            const hasCultural = (event.cultural_events?.length ?? 0) > 0;
+                                            const hasSports =
+                                                (event.sport_events?.length ?? 0) > 0 ||
+                                                Boolean(event.sport_event);
+
+                                            return (
+                                                <div
+                                                    key={event.id}
+                                                    className="flex gap-4 rounded-xl border border-sidebar-border/50 p-3 transition-colors hover:bg-muted/50"
+                                                >
+                                                    <div className="size-20 flex-shrink-0 overflow-hidden rounded-lg bg-muted">
+                                                        <img
+                                                            src={event.banner_image || FALLBACK_IMAGE}
+                                                            alt={event.title}
+                                                            className="h-full w-full object-cover"
+                                                        />
+                                                    </div>
+                                                    <div className="min-w-0 flex-1 space-y-2">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            {tags.slice(0, 4).map((tag) => (
+                                                                <Badge
+                                                                    key={tag}
+                                                                    variant="outline"
+                                                                    className="text-[10px]"
+                                                                >
+                                                                    {tag}
+                                                                </Badge>
+                                                            ))}
+                                                            {hasSports && (
+                                                                <Badge
+                                                                    variant="secondary"
+                                                                    className="text-[10px]"
+                                                                >
+                                                                    Sports
+                                                                </Badge>
+                                                            )}
+                                                            {hasCultural && (
+                                                                <Badge
+                                                                    variant="secondary"
+                                                                    className="text-[10px]"
+                                                                >
+                                                                    <Music2 className="mr-1 size-3" />
+                                                                    Cultural
+                                                                </Badge>
+                                                            )}
+                                                            <Badge className="text-[10px] capitalize">
+                                                                {event.category_label ?? event.category}
                                                             </Badge>
-                                                        )}
-                                                        <Badge variant="secondary" className="text-[10px] capitalize">
-                                                            {formatLabel(event.sport_event?.format)}
-                                                        </Badge>
-                                                        <Badge className="text-[10px] capitalize">{event.category_label ?? event.category}</Badge>
+                                                        </div>
+                                                        <h4 className="line-clamp-1 font-bold">
+                                                            {event.title}
+                                                        </h4>
+                                                        <p className="line-clamp-1 text-xs text-muted-foreground">
+                                                            {organizationName(event)}
+                                                        </p>
+                                                        <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                                                            <span className="flex items-center gap-1">
+                                                                <Calendar className="size-3" />
+                                                                {formatEventDateRange(event.start_datetime, event.end_datetime)}
+                                                            </span>
+                                                            <span className="flex items-center gap-1">
+                                                                <MapPin className="size-3" />
+                                                                {event.venue ?? 'Venue TBA'}
+                                                            </span>
+                                                        </div>
                                                     </div>
-                                                    <h4 className="font-bold line-clamp-1">{event.title}</h4>
-                                                    <p className="text-xs text-muted-foreground line-clamp-1">
-                                                        {organizationName(event)}
-                                                    </p>
-                                                    <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-                                                        <span className="flex items-center gap-1">
-                                                            <Calendar className="size-3" />
-                                                            {formatDate(event.start_datetime)}
-                                                        </span>
-                                                        <span className="flex items-center gap-1">
-                                                            <MapPin className="size-3" />
-                                                            {event.venue ?? 'Venue TBA'}
-                                                        </span>
-                                                    </div>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="shrink-0 self-center"
+                                                        asChild
+                                                    >
+                                                        <Link href="/student/events">
+                                                            View <ChevronRight className="ml-1 size-4" />
+                                                        </Link>
+                                                    </Button>
                                                 </div>
-                                                <Button variant="ghost" size="sm" className="shrink-0 self-center" asChild>
-                                                    <Link href="/student/events">
-                                                        View <ChevronRight className="size-4 ml-1" />
-                                                    </Link>
-                                                </Button>
-                                            </div>
-                                        ))
+                                            );
+                                        })
                                     ) : (
                                         <div className="flex flex-col items-center justify-center py-12 text-center">
-                                            <Trophy className="h-10 w-10 text-muted-foreground/40 mb-3" />
+                                            <Trophy className="mb-3 h-10 w-10 text-muted-foreground/40" />
                                             <p className="font-semibold">No competitions yet</p>
-                                            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                                                Sports and tournament events will appear here once organizations publish them.
+                                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                                                Sports and cultural competitions will appear here once
+                                                organizations publish them.
                                             </p>
                                             <Button variant="outline" size="sm" className="mt-4" asChild>
                                                 <Link href="/student/events">Browse Events</Link>
@@ -260,148 +457,270 @@ export default function Sports({ events }: SportsProps) {
                                 </CardContent>
                             </Card>
 
-                            <Card className="border-sidebar-border shadow-sm bg-primary/5 border-primary/10">
+                            <Card className="border-sidebar-border border-primary/10 bg-primary/5 shadow-sm">
                                 <CardHeader>
-                                    <CardTitle className="text-lg flex items-center gap-2">
-                                        <Medal className="h-5 w-5 text-primary" /> Medals Tally
+                                    <CardTitle className="flex items-center gap-2 text-lg">
+                                        <Trophy className="h-5 w-5 text-primary" /> Recent Results
                                     </CardTitle>
+                                    <CardDescription>Latest completed matches</CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
-                                    {[
-                                        { college: "Engineering", g: 12, s: 8, b: 5 },
-                                        { college: "Computer Science", g: 10, s: 4, b: 7 },
-                                        { college: "Education", g: 5, s: 12, b: 3 },
-                                    ].map((c, i) => (
-                                        <div key={i} className="flex items-center justify-between">
-                                            <span className="text-sm font-bold">{c.college}</span>
-                                            <div className="flex gap-3">
-                                                <div className="flex items-center gap-1"><span className="size-2 bg-yellow-500 rounded-full" /> {c.g}</div>
-                                                <div className="flex items-center gap-1"><span className="size-2 bg-slate-400 rounded-full" /> {c.s}</div>
-                                                <div className="flex items-center gap-1"><span className="size-2 bg-amber-700 rounded-full" /> {c.b}</div>
+                                    {recentMatches.length > 0 ? (
+                                        recentMatches.slice(0, 6).map((match) => (
+                                            <div
+                                                key={match.id}
+                                                className="space-y-1 border-b border-border/50 pb-3 last:border-0 last:pb-0"
+                                            >
+                                                <p className="text-[11px] font-medium text-muted-foreground">
+                                                    {[match.sport_type, match.event_title]
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </p>
+                                                <div className="flex items-center justify-between gap-2 text-sm font-bold">
+                                                    <span className="truncate">
+                                                        {teamName(match.home_team)}
+                                                    </span>
+                                                    <span className="shrink-0 font-mono">
+                                                        {match.home_score ?? 0}-{match.away_score ?? 0}
+                                                    </span>
+                                                    <span className="truncate text-right">
+                                                        {teamName(match.away_team)}
+                                                    </span>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
-                                    <Button variant="outline" className="w-full mt-4 text-xs font-bold" size="sm">Full Standing</Button>
+                                        ))
+                                    ) : (
+                                        <p className="text-sm text-muted-foreground">
+                                            Completed match results will show up here.
+                                        </p>
+                                    )}
                                 </CardContent>
                             </Card>
                         </div>
                     </TabsContent>
 
                     <TabsContent value="brackets" className="animate-in slide-in-from-left duration-500">
-                        <Card className="border-sidebar-border shadow-md overflow-hidden p-8 bg-stone-50 dark:bg-zinc-900/50 min-h-[500px]">
-                            <div className="flex flex-col items-center space-y-12">
-                                <div className="text-center space-y-2">
-                                    <Badge className="bg-primary/10 text-primary border-primary/20">Single Elimination</Badge>
-                                    <h3 className="text-2xl font-black tracking-tight">Men's Basketball - Finals Path</h3>
+                        <Card className="min-h-[500px] border-sidebar-border shadow-md">
+                            <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="space-y-1">
+                                    <CardTitle>Tournament brackets</CardTitle>
+                                    <CardDescription>
+                                        Fixtures grouped by round for each sport tournament.
+                                    </CardDescription>
                                 </div>
-
-                                {/* Mock Bracket Visual */}
-                                <div className="flex items-center gap-8 justify-center w-full overflow-x-auto pb-8">
-                                    {/* Semi Finals */}
-                                    <div className="flex flex-col gap-16">
-                                        <div className="space-y-2">
-                                            <div className="w-48 p-3 bg-card border rounded-lg shadow-sm font-bold text-sm flex justify-between">
-                                                <span>CCS Giallo</span> <span>85</span>
-                                            </div>
-                                            <div className="w-48 p-3 bg-card border rounded-lg shadow-sm font-bold text-sm text-muted-foreground flex justify-between">
-                                                <span>CEA Argento</span> <span>72</span>
-                                            </div>
-                                        </div>
-                                        <div className="space-y-2">
-                                            <div className="w-48 p-3 bg-card border rounded-lg shadow-sm font-bold text-sm text-muted-foreground flex justify-between">
-                                                <span>CAS Rosso</span> <span>64</span>
-                                            </div>
-                                            <div className="w-48 p-3 bg-card border rounded-lg shadow-sm font-bold text-sm flex justify-between">
-                                                <span>CHS Viola</span> <span>91</span>
-                                            </div>
-                                        </div>
+                                {tournaments.length > 0 && (
+                                    <Select
+                                        value={
+                                            bracketTournament
+                                                ? String(bracketTournament.id)
+                                                : undefined
+                                        }
+                                        onValueChange={setBracketTournamentId}
+                                    >
+                                        <SelectTrigger className="w-full sm:w-[280px]">
+                                            <SelectValue placeholder="Select tournament" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {tournaments.map((tournament) => (
+                                                <SelectItem
+                                                    key={tournament.id}
+                                                    value={String(tournament.id)}
+                                                >
+                                                    {tournament.sport_type}
+                                                    {tournament.event.title
+                                                        ? ` · ${tournament.event.title}`
+                                                        : ''}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            </CardHeader>
+                            <CardContent className="space-y-6">
+                                {!bracketTournament || bracketRounds.length === 0 ? (
+                                    <div className="flex flex-col items-center justify-center py-16 text-center">
+                                        <Activity className="mb-3 size-10 text-muted-foreground/40" />
+                                        <p className="font-semibold">No bracket fixtures yet</p>
+                                        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                                            When organizations generate tournament matches, they will
+                                            appear here by round.
+                                        </p>
                                     </div>
-
-                                    {/* Lines */}
-                                    <div className="flex flex-col gap-32 py-10">
-                                        <div className="w-8 h-20 border-y-2 border-r-2 border-primary/20 rounded-r-xl" />
-                                    </div>
-
-                                    {/* Finals */}
-                                    <div className="flex flex-col justify-center">
-                                        <Card className="w-64 border-2 border-primary shadow-xl bg-primary/5 overflow-hidden">
-                                            <div className="bg-primary text-primary-foreground text-[10px] font-bold text-center py-1 uppercase tracking-tighter">Grand Finals</div>
-                                            <CardContent className="p-4 space-y-4">
-                                                <div className="flex justify-between items-center font-black italic">
-                                                    <span>CCS Giallo</span>
-                                                    <span className="text-2xl text-primary"></span>
+                                ) : (
+                                    <>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Badge className="border-primary/20 bg-primary/10 text-primary capitalize">
+                                                {(bracketTournament.bracket_format ?? 'fixtures').replaceAll(
+                                                    '_',
+                                                    ' ',
+                                                )}
+                                            </Badge>
+                                            <h3 className="text-xl font-bold tracking-tight">
+                                                {bracketTournament.sport_type}
+                                                {bracketTournament.event.title
+                                                    ? ` — ${bracketTournament.event.title}`
+                                                    : ''}
+                                            </h3>
+                                        </div>
+                                        {bracketRounds.map(({ round, matches }) => (
+                                            <div key={round} className="space-y-3">
+                                                <h4 className="text-sm font-bold tracking-wide text-muted-foreground uppercase">
+                                                    Round {round}
+                                                </h4>
+                                                <div className="grid gap-3 md:grid-cols-2">
+                                                    {matches.map((match) => (
+                                                        <div
+                                                            key={match.id}
+                                                            className="rounded-xl border bg-card p-4 shadow-sm"
+                                                        >
+                                                            <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
+                                                                {matchStatusBadge(match.status)}
+                                                                <span>
+                                                                    {formatDateTime(match.scheduled_at)}
+                                                                </span>
+                                                            </div>
+                                                            <div className="space-y-2">
+                                                                <div className="flex items-center justify-between font-semibold">
+                                                                    <span className="truncate">
+                                                                        {teamName(match.home_team)}
+                                                                    </span>
+                                                                    <span className="font-mono">
+                                                                        {match.home_score ?? '—'}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="flex items-center justify-between font-semibold text-muted-foreground">
+                                                                    <span className="truncate">
+                                                                        {teamName(match.away_team)}
+                                                                    </span>
+                                                                    <span className="font-mono">
+                                                                        {match.away_score ?? '—'}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                            {match.venue && (
+                                                                <p className="mt-3 flex items-center gap-1 text-xs text-muted-foreground">
+                                                                    <MapPin className="size-3" />{' '}
+                                                                    {match.venue}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    ))}
                                                 </div>
-                                                <div className="text-center text-xs text-muted-foreground font-bold">VS</div>
-                                                <div className="flex justify-between items-center font-black italic">
-                                                    <span>CHS Viola</span>
-                                                    <span className="text-2xl opacity-20">0</span>
-                                                </div>
-                                            </CardContent>
-                                        </Card>
-                                    </div>
-
-                                    <div className="flex items-center justify-center pl-8">
-                                        <div className="flex flex-col items-center">
-                                            <Trophy className="size-20 text-yellow-500 animate-bounce mb-2" />
-                                            <span className="text-xs font-black uppercase tracking-widest text-yellow-600">Champion</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <p className="text-xs text-muted-foreground italic tracking-wide">Interactive Zoom & Pan Brackets Coming Soon</p>
-                            </div>
+                                            </div>
+                                        ))}
+                                    </>
+                                )}
+                            </CardContent>
                         </Card>
                     </TabsContent>
 
-                    <TabsContent value="standings" className="animate-in slide-in-from-right duration-500">
+                    <TabsContent
+                        value="standings"
+                        className="animate-in slide-in-from-right duration-500"
+                    >
                         <Card className="border-sidebar-border shadow-sm">
-                            <CardHeader className="flex flex-row items-center justify-between">
+                            <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="space-y-1">
                                     <CardTitle>Team Standings</CardTitle>
-                                    <CardDescription>Round Robin Stage - Group A</CardDescription>
+                                    <CardDescription>
+                                        Wins, losses, and points from completed matches.
+                                    </CardDescription>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                    <Search className="h-4 w-4 text-muted-foreground absolute ml-3" />
-                                    <Input placeholder="Search Team..." className="pl-9 h-9 w-48 text-xs" />
-                                </div>
+                                {tournaments.length > 0 && (
+                                    <Select
+                                        value={
+                                            standingsTournament
+                                                ? String(standingsTournament.id)
+                                                : undefined
+                                        }
+                                        onValueChange={setStandingsTournamentId}
+                                    >
+                                        <SelectTrigger className="w-full sm:w-[280px]">
+                                            <SelectValue placeholder="Select tournament" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {tournaments.map((tournament) => (
+                                                <SelectItem
+                                                    key={tournament.id}
+                                                    value={String(tournament.id)}
+                                                >
+                                                    {tournament.sport_type}
+                                                    {tournament.event.title
+                                                        ? ` · ${tournament.event.title}`
+                                                        : ''}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
                             </CardHeader>
                             <CardContent>
-                                <div className="rounded-xl border border-sidebar-border overflow-hidden">
-                                    <table className="w-full text-sm">
-                                        <thead className="bg-muted/50 border-b">
-                                            <tr className="text-xs uppercase font-black text-muted-foreground tracking-tighter">
-                                                <th className="px-4 py-3 text-left">Rank</th>
-                                                <th className="px-4 py-3 text-left">Team Name</th>
-                                                <th className="px-4 py-3 text-center">W</th>
-                                                <th className="px-4 py-3 text-center">L</th>
-                                                <th className="px-4 py-3 text-center">Points</th>
-                                                <th className="px-4 py-3 text-right">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y">
-                                            {LEADERBOARD.map((item) => (
-                                                <tr key={item.team} className="group hover:bg-primary/5 transition-colors">
-                                                    <td className="px-4 py-4 font-black text-lg text-muted-foreground/30">{item.rank}</td>
-                                                    <td className="px-4 py-4 font-bold flex items-center gap-3">
-                                                        <div className="size-8 rounded bg-muted flex items-center justify-center font-bold text-xs uppercase">
-                                                            {item.team.substring(0,2)}
-                                                        </div>
-                                                        {item.team}
-                                                    </td>
-                                                    <td className="px-4 py-4 text-center font-medium text-green-600 dark:text-green-400">{item.w}</td>
-                                                    <td className="px-4 py-4 text-center font-medium text-red-600 dark:text-red-400">{item.l}</td>
-                                                    <td className="px-4 py-4 text-center">
-                                                        <Badge variant="secondary" className="font-bold">{item.pts} Pts</Badge>
-                                                    </td>
-                                                    <td className="px-4 py-4 text-right">
-                                                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                                                            <ChevronRight className="h-4 w-4" />
-                                                        </Button>
-                                                    </td>
+                                {!standingsTournament || standingsTournament.standings.length === 0 ? (
+                                    <div className="flex flex-col items-center justify-center py-16 text-center">
+                                        <TableIcon className="mb-3 size-10 text-muted-foreground/40" />
+                                        <p className="font-semibold">No standings yet</p>
+                                        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                                            Standings appear after teams play completed matches in a
+                                            tournament.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="overflow-hidden rounded-xl border border-sidebar-border">
+                                        <table className="w-full text-sm">
+                                            <thead className="border-b bg-muted/50">
+                                                <tr className="text-xs font-black tracking-tighter text-muted-foreground uppercase">
+                                                    <th className="px-4 py-3 text-left">Rank</th>
+                                                    <th className="px-4 py-3 text-left">Team</th>
+                                                    <th className="px-4 py-3 text-center">W</th>
+                                                    <th className="px-4 py-3 text-center">L</th>
+                                                    <th className="px-4 py-3 text-center">D</th>
+                                                    <th className="px-4 py-3 text-center">Points</th>
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                            </thead>
+                                            <tbody className="divide-y">
+                                                {standingsTournament.standings.map((item) => (
+                                                    <tr
+                                                        key={item.team_id}
+                                                        className="transition-colors hover:bg-primary/5"
+                                                    >
+                                                        <td className="px-4 py-4 text-lg font-black text-muted-foreground/30">
+                                                            {item.rank}
+                                                        </td>
+                                                        <td className="px-4 py-4">
+                                                            <div className="flex items-center gap-3 font-bold">
+                                                                <div className="flex size-8 items-center justify-center rounded bg-muted text-xs font-bold uppercase">
+                                                                    {item.team.substring(0, 2)}
+                                                                </div>
+                                                                <div>
+                                                                    <div>{item.team}</div>
+                                                                    {item.department && (
+                                                                        <div className="text-xs font-normal text-muted-foreground">
+                                                                            {item.department}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-4 py-4 text-center font-medium text-green-600 dark:text-green-400">
+                                                            {item.wins}
+                                                        </td>
+                                                        <td className="px-4 py-4 text-center font-medium text-red-600 dark:text-red-400">
+                                                            {item.losses}
+                                                        </td>
+                                                        <td className="px-4 py-4 text-center font-medium">
+                                                            {item.draws}
+                                                        </td>
+                                                        <td className="px-4 py-4 text-center">
+                                                            <Badge variant="secondary" className="font-bold">
+                                                                {item.points} Pts
+                                                            </Badge>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
                     </TabsContent>
@@ -410,4 +729,3 @@ export default function Sports({ events }: SportsProps) {
         </AppLayout>
     );
 }
-

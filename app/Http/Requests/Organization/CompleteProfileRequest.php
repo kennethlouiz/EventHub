@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Organization;
 
+use App\Support\Departments;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -13,7 +14,7 @@ class CompleteProfileRequest extends FormRequest
      *
      * @var list<string>
      */
-    public const DEPARTMENTS = ['CEA', 'CHS', 'CCS', 'CTHBM', 'CTDE', 'CAS', 'BUHI'];
+    public const DEPARTMENTS = Departments::CODES;
 
     public function authorize(): bool
     {
@@ -26,7 +27,7 @@ class CompleteProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'organization_name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
             'acronym' => ['required', 'string', 'max:50'],
             'department' => ['required', 'string', Rule::in(self::DEPARTMENTS)],
             'description' => ['nullable', 'string', 'max:2000'],

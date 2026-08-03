@@ -32,7 +32,7 @@ class DashboardController extends Controller
         $published = (int) ($eventStatusCounts['published'] ?? 0);
 
         $recentEvents = Event::query()
-            ->with('organization:id,organization_name,acronym,name')
+            ->with('organization:id,acronym,name')
             ->latest()
             ->take(5)
             ->get()
@@ -40,7 +40,7 @@ class DashboardController extends Controller
                 'id' => $event->id,
                 'title' => $event->title,
                 'organization' => $event->organization?->acronym
-                    ?? $event->organization?->organization_name
+                    ?? $event->organization?->name
                     ?? 'Unknown',
                 'created_at' => optional($event->created_at)->toIso8601String(),
             ]);

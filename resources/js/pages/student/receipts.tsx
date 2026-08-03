@@ -43,7 +43,7 @@ interface ReceiptsProps {
 }
 
 function organizationName(receipt: ReceiptResource): string {
-    return receipt.event.organization?.organization_name || receipt.event.organization?.name || 'CSPC Organization';
+    return receipt.event.organization?.name || 'CSPC Organization';
 }
 
 function formatDate(iso: string | null): string {

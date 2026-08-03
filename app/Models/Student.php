@@ -110,4 +110,16 @@ class Student extends Authenticatable implements MustVerifyEmail
     {
         return $this->belongsToMany(SportTeam::class, 'sport_team_members');
     }
+
+    public function officerMemberships(): HasMany
+    {
+        return $this->hasMany(OrganizationOfficer::class);
+    }
+
+    public function organizationsAsOfficer(): BelongsToMany
+    {
+        return $this->belongsToMany(Organization::class, 'organization_officers')
+            ->withPivot(['id', 'position'])
+            ->withTimestamps();
+    }
 }

@@ -23,6 +23,7 @@ class SportTeamFactory extends Factory
             'sport_event_id' => SportEvent::factory(),
             'name' => "{$department} Team",
             'department' => $department,
+            'seed' => null,
         ];
     }
 }

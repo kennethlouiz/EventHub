@@ -27,7 +27,9 @@ const footerNavItems: NavItem[] = [
 export function AppSidebar() {
     const { auth } = usePage().props;
     const role = (auth.user.role as UserRole) ?? 'student';
-    const mainNavItems = getRoleNavItems(role);
+    const isOrganizationOfficer =
+        role === 'student' && (auth.officer_organizations?.length ?? 0) > 0;
+    const mainNavItems = getRoleNavItems(role, { isOrganizationOfficer });
     const groupLabel = getRoleLabel(role);
 
     return (
