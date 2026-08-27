@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\HasLastActor;
 use Database\Factories\AttendanceSessionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class AttendanceSession extends Model
 {
     /** @use HasFactory<AttendanceSessionFactory> */
-    use HasFactory;
+    use HasFactory, HasLastActor;
 
     public const STATUS_SCHEDULED = 'scheduled';
 

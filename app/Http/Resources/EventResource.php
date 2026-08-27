@@ -85,17 +85,26 @@ class EventResource extends JsonResource
                 'registrationQuestions',
                 fn () => RegistrationQuestionResource::collection($this->registrationQuestions)->resolve(),
             ),
+            'announcements' => $this->whenLoaded(
+                'announcements',
+                fn () => AnnouncementResource::collection($this->announcements)->resolve(),
+            ),
             'has_registration_questions' => $this->when(
                 $this->relationLoaded('registrationQuestions'),
                 fn () => $this->registrationQuestions->isNotEmpty(),
             ),
             'organization' => new OrganizationResource($this->whenLoaded('organization')),
+            'collaborators' => $this->whenLoaded(
+                'collaborators',
+                fn () => OrganizationResource::collection($this->collaborators)->resolve(),
+            ),
             'registrations_count' => $this->whenCounted('registrations'),
             'attendances_count' => $this->whenCounted('attendances'),
             'is_registered' => $this->when(isset($this->is_registered), fn () => (bool) $this->is_registered),
             'registration_status' => $this->when(isset($this->registration_status), fn () => $this->registration_status),
             'has_attended' => $this->when(isset($this->has_attended), fn () => (bool) $this->has_attended),
             'is_evaluated' => $this->when(isset($this->is_evaluated), fn () => (bool) $this->is_evaluated),
+            'has_pending_evaluation' => $this->when(isset($this->has_pending_evaluation), fn () => (bool) $this->has_pending_evaluation),
             'my_status' => $this->when(isset($this->my_status), fn () => $this->my_status),
             'attendance_sessions' => $this->whenLoaded(
                 'attendanceSessions',
@@ -107,8 +116,12 @@ class EventResource extends JsonResource
                     ? (new AttendanceSessionResource($this->openAttendanceSession))->resolve()
                     : null,
             ),
+            'certificate_template' => PublicStoragePath::toUrl($this->certificate_template),
+            'certificate_name_offset_y' => (int) ($this->certificate_name_offset_y ?? 48),
+            'certificate_name_font_size' => (int) ($this->certificate_name_font_size ?? 48),
             'created_at' => optional($this->created_at)->toIso8601String(),
             'updated_at' => optional($this->updated_at)->toIso8601String(),
+            'last_actor' => $this->lastActorPayload(),
         ];
     }
 }

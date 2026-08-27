@@ -11,7 +11,8 @@ import AuthLayout from '@/layouts/auth-layout';
 type Props = {
     status?: string;
     canRegister: boolean;
-    recaptchaSiteKey: string;
+    recaptchaEnabled: boolean;
+    recaptchaSiteKey: string | null;
     errors?: {
         google?: string;
     };
@@ -46,7 +47,7 @@ function GoogleIcon({ className }: { className?: string }) {
     );
 }
 
-export default function Login({ canRegister, recaptchaSiteKey, errors: pageErrors }: Props) {
+export default function Login({ canRegister, recaptchaEnabled, recaptchaSiteKey, errors: pageErrors }: Props) {
     const [selectedRole, setSelectedRole] = useState<string>('student');
     const captchaRef = useRef<ReCAPTCHA>(null);
 
@@ -75,6 +76,8 @@ export default function Login({ canRegister, recaptchaSiteKey, errors: pageError
     };
 
     const roleLabel = selectedRole === 'student' ? 'Student' : selectedRole === 'organization' ? 'Organization' : 'Admin';
+    const requiresRecaptcha = recaptchaEnabled && recaptchaSiteKey !== null;
+    const canSubmit = !requiresRecaptcha || Boolean(data.recaptcha_token);
 
     const handleRoleChange = (role: string) => {
         setSelectedRole(role);
@@ -111,15 +114,17 @@ export default function Login({ canRegister, recaptchaSiteKey, errors: pageError
             <div className="flex flex-col gap-6">
                 {/* Email / Password Sign-in (all roles) */}
                 <form onSubmit={handleSubmit} autoComplete="off" className="grid gap-4">
-                    {/* <div className="grid gap-2">
-                        <Label>Verification</Label>
-                        <ReCAPTCHA
-                            ref={captchaRef}
-                            sitekey={recaptchaSiteKey}
-                            onChange={(token) => setData('recaptcha_token', token ?? '')}
-                        />
-                        <InputError message={errors.recaptcha_token} />
-                    </div> */}
+                    {requiresRecaptcha && (
+                        <div className="grid gap-2">
+                            <Label>Verification</Label>
+                            <ReCAPTCHA
+                                ref={captchaRef}
+                                sitekey={recaptchaSiteKey}
+                                onChange={(token) => setData('recaptcha_token', token ?? '')}
+                            />
+                            <InputError message={errors.recaptcha_token} />
+                        </div>
+                    )}
 
                     <div className="grid gap-2">
                         <Label htmlFor="email">Email Address</Label>
@@ -153,7 +158,7 @@ export default function Login({ canRegister, recaptchaSiteKey, errors: pageError
 
                     <button
                         type="submit"
-                        disabled={processing || !data.recaptcha_token}
+                        disabled={processing || !canSubmit}
                         className="w-full rounded-md bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {processing ? 'Signing in...' : `Sign in as ${roleLabel}`}
@@ -171,10 +176,10 @@ export default function Login({ canRegister, recaptchaSiteKey, errors: pageError
 
                         <div>
                             <a
-                                href={data.recaptcha_token ? `/auth/google/${selectedRole}/redirect` : '#'}
-                                onClick={(e) => !data.recaptcha_token && e.preventDefault()}
+                                href={canSubmit ? `/auth/google/${selectedRole}/redirect` : '#'}
+                                onClick={(e) => !canSubmit && e.preventDefault()}
                                 className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
-                                    data.recaptcha_token
+                                    canSubmit
                                         ? 'hover:bg-accent'
                                         : 'cursor-not-allowed opacity-50'
                                 }`}
@@ -182,20 +187,11 @@ export default function Login({ canRegister, recaptchaSiteKey, errors: pageError
                                 <GoogleIcon className="h-5 w-5" />
                                 CSPC Email
                             </a>
-                            {!data.recaptcha_token && (
+                            {requiresRecaptcha && !data.recaptcha_token && (
                                 <p className="mt-2 text-center text-xs text-muted-foreground">
-                                    Complete the reCAPTCHA to enable login.
+                                    Complete the reCAPTCHA above to enable Google sign-in.
                                 </p>
                             )}
-                        </div>
-                            <div className="grid gap-2">
-                            <Label>Verification</Label>
-                            <ReCAPTCHA
-                                ref={captchaRef}
-                                sitekey={recaptchaSiteKey}
-                                onChange={(token) => setData('recaptcha_token', token ?? '')}
-                            />
-                            <InputError message={errors.recaptcha_token} />
                         </div>
                     </div>
                 )}

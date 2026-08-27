@@ -21,6 +21,7 @@ class SportTeamResource extends JsonResource
             'name' => $this->name,
             'department' => $this->department,
             'seed' => $this->seed,
+            'qualification_status' => $this->qualification_status,
             'members_count' => $this->when(
                 isset($this->students_count) || $this->relationLoaded('students'),
                 fn () => (int) ($this->students_count ?? $this->students->count()),
@@ -29,6 +30,11 @@ class SportTeamResource extends JsonResource
                 $this->relationLoaded('students'),
                 fn () => $this->students->pluck('id')->values()->all(),
             ),
+            'member_names' => $this->when(
+                $this->relationLoaded('students'),
+                fn () => $this->students->pluck('name')->values()->all(),
+            ),
+            'last_actor' => $this->lastActorPayload(),
         ];
     }
 }

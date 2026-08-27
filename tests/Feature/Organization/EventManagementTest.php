@@ -84,6 +84,7 @@ test('organization can view its events index', function () {
 
 test('organization event create form includes venue presets', function () {
     $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
 
     $this->actingAs($organization, 'organization')
         ->get(route('organization.events.create'))
@@ -91,7 +92,80 @@ test('organization event create form includes venue presets', function () {
         ->assertInertia(fn ($page) => $page
             ->component('organization/events/create')
             ->where('venues', Venues::options())
+            ->where('organizations.0.id', $collaborator->id)
         );
+});
+
+test('organization can create an event with collaborators', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Collaborative Workshop',
+            'category' => 'workshop',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'collaborator_ids' => [$collaborator->id],
+        ])
+        ->assertRedirect(route('organization.events.index'));
+
+    $event = Event::query()->where('title', 'Collaborative Workshop')->firstOrFail();
+
+    expect($event->collaborators()->pluck('organizations.id')->all())
+        ->toBe([$collaborator->id]);
+});
+
+test('collaborator can view and manage a shared event', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $organization->id]);
+    $event->collaborators()->attach($collaborator);
+
+    $this->actingAs($collaborator, 'organization')
+        ->get(route('organization.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('event.data.collaborators.0.id', $collaborator->id)
+        );
+
+    $this->actingAs($collaborator, 'organization')
+        ->get(route('organization.events.participants', $event))
+        ->assertOk();
+
+    $this->actingAs($collaborator, 'organization')
+        ->get(route('organization.events.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('events.data.0.id', $event->id)
+        );
+});
+
+test('collaborator cannot change the collaboration roster', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+    $other = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $organization->id]);
+    $event->collaborators()->attach($collaborator);
+
+    $this->actingAs($collaborator, 'organization')
+        ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
+            'collaborator_ids' => [$collaborator->id],
+            'title' => 'Updated by Collaborator',
+        ]))
+        ->assertRedirect(route('organization.events.show', $event));
+
+    $this->actingAs($collaborator, 'organization')
+        ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
+            'collaborator_ids' => [$other->id],
+        ]))
+        ->assertForbidden();
+
+    expect($event->fresh()->collaborators()->pluck('organizations.id')->all())
+        ->toBe([$collaborator->id]);
 });
 
 test('organization can create an event with a custom venue', function () {

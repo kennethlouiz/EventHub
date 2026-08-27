@@ -30,12 +30,23 @@ export type OfficerOrganization = {
     name: string;
     acronym: string | null;
     position: string;
+    duties?: string[];
     logo?: string | null;
+};
+
+export type OfficerWorkspace = {
+    id: number;
+    name: string;
+    acronym: string | null;
+    department: string | null;
+    position: string;
+    duties: string[];
 };
 
 export type Auth = {
     user: User;
     officer_organizations?: OfficerOrganization[];
+    workspace?: OfficerWorkspace | null;
 };
 
 export type TwoFactorSetupData = {

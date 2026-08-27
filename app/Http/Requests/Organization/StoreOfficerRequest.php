@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Organization;
 
+use App\Support\OfficerDuties;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -29,6 +30,8 @@ class StoreOfficerRequest extends FormRequest
                     ->where(fn ($query) => $query->where('organization_id', $organization->id)),
             ],
             'position' => ['required', 'string', 'max:255'],
+            'duties' => ['nullable', 'array'],
+            'duties.*' => ['string', Rule::in(OfficerDuties::ALL)],
         ];
     }
 

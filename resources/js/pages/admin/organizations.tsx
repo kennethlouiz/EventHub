@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 
 import { update as updateOrg, destroy as destroyOrg } from '@/actions/App/Http/Controllers/Admin/OrganizationController';
+import { Pagination } from '@/components/pagination';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,7 +29,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Pagination } from '@/components/pagination';
 import { getAllDepartments, getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem, OrganizationResource, PaginatedResponse } from '@/types';
@@ -81,7 +81,7 @@ export default function Organizations({ organizations, stats, departmentCounts, 
 
                 {/* Stats Row */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300">
                                 <Building2 className="h-6 w-6" />
@@ -92,7 +92,7 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-yellow-500/10 text-yellow-600">
                                 <Clock className="h-6 w-6" />
@@ -103,7 +103,7 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-green-500/10 text-green-600">
                                 <ShieldCheck className="h-6 w-6" />
@@ -121,7 +121,7 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                     {getAllDepartments().map((dept) => {
                         const colors = getDepartmentColors(dept.code);
                         return (
-                            <Card key={dept.code} className="border-sidebar-border shadow-sm hover:shadow-md transition-all group">
+                            <Card key={dept.code} className="border-border shadow-sm hover:shadow-md transition-all group">
                                 <CardContent className="p-3 flex flex-col items-center text-center gap-2">
                                     <div className={`p-2 rounded-xl ${colors.className} group-hover:scale-110 transition-transform`}>
                                         <GraduationCap className="h-4 w-4" />
@@ -137,7 +137,7 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                 </div>
 
                 {/* Main Table Card */}
-                <Card className="border-sidebar-border shadow-sm overflow-hidden">
+                <Card className="border-border shadow-sm overflow-hidden">
                     <CardHeader className="border-b py-4 space-y-4">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div>

@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\UpdateProfileRequest;
+use App\Models\Event;
 use App\Models\Organization;
+use App\Support\OfficerDuties;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,9 +22,10 @@ class ProfileController extends Controller
         /** @var Organization $organization */
         $organization = $request->user('organization');
 
-        $eventsCount = $organization->events()->count();
+        $eventsCount = Event::query()->accessibleTo($organization)->count();
 
-        $participantsCount = $organization->events()
+        $participantsCount = Event::query()
+            ->accessibleTo($organization)
             ->withCount(['registrations' => function ($query) {
                 $query->whereIn('status', ['registered', 'waitlisted']);
             }])
@@ -36,6 +39,7 @@ class ProfileController extends Controller
             ->map(fn ($membership) => [
                 'id' => $membership->id,
                 'position' => $membership->position,
+                'duties' => $membership->assignedDuties(),
                 'student' => [
                     'id' => $membership->student->id,
                     'name' => $membership->student->name,
@@ -53,6 +57,7 @@ class ProfileController extends Controller
                 'officers' => $officers->count(),
             ],
             'officers' => $officers,
+            'duty_options' => OfficerDuties::options(),
         ]);
     }
 

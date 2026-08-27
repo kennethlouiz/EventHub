@@ -20,7 +20,7 @@ class EventPolicy
      */
     public function view(Organization $organization, Event $event): bool
     {
-        return $event->organization_id === $organization->id;
+        return $event->isManagedBy($organization);
     }
 
     /**
@@ -36,13 +36,21 @@ class EventPolicy
      */
     public function update(Organization $organization, Event $event): bool
     {
-        return $event->organization_id === $organization->id;
+        return $event->isManagedBy($organization);
     }
 
     /**
      * Determine whether the organization can delete the event.
      */
     public function delete(Organization $organization, Event $event): bool
+    {
+        return $event->organization_id === $organization->id;
+    }
+
+    /**
+     * Determine whether the organization can manage collaborators.
+     */
+    public function manageCollaborators(Organization $organization, Event $event): bool
     {
         return $event->organization_id === $organization->id;
     }

@@ -11,10 +11,10 @@ import {
     Activity,
     Building2,
 } from 'lucide-react';
-import AppLayout from '@/layouts/app-layout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -124,25 +124,25 @@ export default function AdminReports({
 
                 {/* Summary stats */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-5">
                             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Students</p>
                             <p className="text-2xl font-black mt-1">{summary.total_students}</p>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-5">
                             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Organizations</p>
                             <p className="text-2xl font-black mt-1">{summary.total_organizations}</p>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-5">
                             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Events</p>
                             <p className="text-2xl font-black mt-1">{summary.total_events}</p>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-5">
                             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Registrations</p>
                             <p className="text-2xl font-black mt-1">{summary.total_registrations}</p>
@@ -153,7 +153,7 @@ export default function AdminReports({
                 {/* Report Generation Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                     {reportTypes.map((report) => (
-                        <Card key={report.id} className="border-sidebar-border shadow-sm hover:shadow-md transition-all group overflow-hidden">
+                        <Card key={report.id} className="border-border shadow-sm hover:shadow-md transition-all group overflow-hidden">
                             <CardContent className="p-6 space-y-4">
                                 <div className={`p-3 rounded-2xl w-fit ${report.bg} group-hover:scale-110 transition-transform`}>
                                     <report.icon className={`h-6 w-6 ${report.color}`} />
@@ -176,7 +176,7 @@ export default function AdminReports({
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     {/* Registration growth chart */}
                     <div className="lg:col-span-2 space-y-6">
-                        <Card className="border-sidebar-border shadow-sm overflow-hidden">
+                        <Card className="border-border shadow-sm overflow-hidden">
                             <CardHeader className="bg-muted/30 border-b py-4 flex flex-row items-center justify-between">
                                 <div>
                                     <CardTitle className="text-sm flex items-center gap-2">
@@ -214,7 +214,7 @@ export default function AdminReports({
                         </Card>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <Card className="border-sidebar-border shadow-sm">
+                            <Card className="border-border shadow-sm">
                                 <CardContent className="p-6 flex items-center gap-4">
                                     <div className="p-3 rounded-2xl bg-blue-500/10 text-blue-600">
                                         <Users className="h-6 w-6" />
@@ -225,7 +225,7 @@ export default function AdminReports({
                                     </div>
                                 </CardContent>
                             </Card>
-                            <Card className="border-sidebar-border shadow-sm">
+                            <Card className="border-border shadow-sm">
                                 <CardContent className="p-6 flex items-center gap-4">
                                     <div className="p-3 rounded-2xl bg-orange-500/10 text-orange-600">
                                         <PieChart className="h-6 w-6" />
@@ -241,7 +241,7 @@ export default function AdminReports({
 
                     {/* Right column */}
                     <div className="space-y-6">
-                        <Card className="border-sidebar-border shadow-sm">
+                        <Card className="border-border shadow-sm">
                             <CardHeader className="border-b py-4">
                                 <CardTitle className="text-md flex items-center gap-2">
                                     <Building2 className="h-5 w-5 text-primary" /> Top Organizations
@@ -266,7 +266,7 @@ export default function AdminReports({
                             </CardContent>
                         </Card>
 
-                        <Card className="border-sidebar-border shadow-sm">
+                        <Card className="border-border shadow-sm">
                             <CardHeader className="border-b py-4">
                                 <CardTitle className="text-md flex items-center gap-2">
                                     <Calendar className="h-5 w-5 text-primary" /> Students by Department

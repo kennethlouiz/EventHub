@@ -1,0 +1,331 @@
+<?php
+
+use App\Models\Attendance;
+use App\Models\CulturalEvent;
+use App\Models\EvaluationAnswer;
+use App\Models\EvaluationForm;
+use App\Models\EvaluationQuestion;
+use App\Models\EvaluationResponse;
+use App\Models\Event;
+use App\Models\EventRegistration;
+use App\Models\Organization;
+use App\Models\SportEvent;
+use App\Models\SportMatch;
+use App\Models\SportTeam;
+use App\Models\Student;
+use Illuminate\Support\Carbon;
+
+test('dashboard computes metrics from real records', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+    $students = Student::factory()->count(4)->create(['department' => 'CCS']);
+
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $students[0]->id,
+        'status' => 'registered',
+    ]);
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $students[1]->id,
+        'status' => 'registered',
+    ]);
+    EventRegistration::factory()->waitlisted()->create([
+        'event_id' => $event->id,
+        'student_id' => $students[2]->id,
+    ]);
+    EventRegistration::factory()->cancelled()->create([
+        'event_id' => $event->id,
+        'student_id' => $students[3]->id,
+    ]);
+
+    Attendance::factory()->create(['event_id' => $event->id, 'student_id' => $students[0]->id]);
+    Attendance::factory()->create(['event_id' => $event->id, 'student_id' => $students[1]->id]);
+
+    $form = EvaluationForm::factory()->create(['event_id' => $event->id]);
+    $question = EvaluationQuestion::factory()->rating()->create([
+        'evaluation_form_id' => $form->id,
+        'question_text' => 'Overall rating',
+    ]);
+    $firstResponse = EvaluationResponse::factory()->create([
+        'evaluation_form_id' => $form->id,
+        'student_id' => $students[0]->id,
+    ]);
+    EvaluationAnswer::factory()->create([
+        'evaluation_response_id' => $firstResponse->id,
+        'evaluation_question_id' => $question->id,
+        'answer_rating' => 4,
+    ]);
+    $secondResponse = EvaluationResponse::factory()->create([
+        'evaluation_form_id' => $form->id,
+        'student_id' => $students[1]->id,
+    ]);
+    EvaluationAnswer::factory()->create([
+        'evaluation_response_id' => $secondResponse->id,
+        'evaluation_question_id' => $question->id,
+        'answer_rating' => 5,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports'))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/reports')
+            ->where('filters.event_id', null)
+            ->where('filters.category', null)
+            ->where('filters.status', null)
+            ->where('filters.sort', 'start_datetime')
+            ->where('filters.direction', 'desc')
+            ->where('filters.page', 1)
+            ->where('summary.managed_events', 1)
+            ->where('summary.total_registrations', 4)
+            ->where('summary.confirmed_registrations', 2)
+            ->where('summary.eligible_registrations', 3)
+            ->where('summary.distinct_attendees', 2)
+            ->where('summary.attendance_rate', 66.7)
+            ->where('registration.total', 4)
+            ->where('registration.confirmed', 2)
+            ->where('registration.waitlisted', 1)
+            ->where('registration.cancelled', 1)
+            ->where('registration.attended', 2)
+            ->where('evaluation.responses', 2)
+            ->where('evaluation.response_rate', 66.7)
+            ->where('evaluation.average_rating', 4.5)
+            ->has('eventPerformance.data', 1)
+            ->where('eventPerformance.data.0.registrations', 4)
+            ->where('eventPerformance.data.0.attendance_rate', 66.7)
+            ->where('eventPerformance.data.0.evaluation_response_rate', 66.7)
+            ->where('eventPerformance.data.0.average_rating', 4.5)
+        );
+});
+
+test('dashboard limits participant data to the organization department', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+    $ccsStudent = Student::factory()->create(['department' => 'CCS']);
+    $ceaStudent = Student::factory()->create(['department' => 'CEA']);
+
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $ccsStudent->id,
+        'status' => 'registered',
+    ]);
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $ceaStudent->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports'))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.department', 'CCS')
+            ->where('summary.total_registrations', 1)
+            ->where('registration.total', 1)
+            ->where('registration.departments.0.label', 'CCS')
+            ->where('eventPerformance.data.0.registrations', 1)
+        );
+});
+
+test('dashboard returns zero percentages when denominators are zero', function () {
+    $organization = Organization::factory()->create();
+    Event::factory()->create(['organization_id' => $organization->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports'))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->where('summary.eligible_registrations', 0)
+            ->where('summary.attendance_rate', 0)
+            ->where('evaluation.response_rate', 0)
+            ->where('evaluation.average_rating', null)
+            ->where('eventPerformance.data.0.attendance_rate', 0)
+            ->where('eventPerformance.data.0.average_rating', null)
+        );
+});
+
+test('dashboard is scoped to owned and collaborated events only', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+    $otherOrganization = Organization::factory()->create();
+
+    $ownEvent = Event::factory()->create(['organization_id' => $organization->id]);
+    $otherEvent = Event::factory()->create(['organization_id' => $otherOrganization->id]);
+    $student = Student::factory()->create(['department' => 'CCS']);
+
+    EventRegistration::factory()->create(['event_id' => $ownEvent->id, 'student_id' => $student->id, 'status' => 'registered']);
+    EventRegistration::factory()->create(['event_id' => $otherEvent->id, 'student_id' => $student->id, 'status' => 'registered']);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports'))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->where('summary.managed_events', 1)
+            ->where('summary.total_registrations', 1)
+            ->has('eventOptions', 1)
+        );
+
+    $otherEvent->collaborators()->attach($organization->id);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports'))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page->where('summary.managed_events', 2));
+});
+
+test('dashboard filters by category, status, search, and date range', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+
+    $academic = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'academic',
+        'title' => 'Research Colloquium',
+        'start_datetime' => Carbon::parse('2026-03-10 09:00'),
+        'end_datetime' => Carbon::parse('2026-03-10 17:00'),
+    ]);
+    $summit = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'seminar',
+        'title' => 'Leadership Summit',
+        'status' => 'draft',
+        'start_datetime' => Carbon::parse('2026-06-01 09:00'),
+        'end_datetime' => Carbon::parse('2026-06-02 17:00'),
+    ]);
+    Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'workshop',
+        'title' => 'Coding Workshop',
+        'status' => 'cancelled',
+        'start_datetime' => Carbon::parse('2026-07-15 09:00'),
+        'end_datetime' => Carbon::parse('2026-07-16 17:00'),
+    ]);
+
+    $visit = fn (?string $category = null, ?string $status = null, ?string $search = null, ?string $from = null) => $this
+        ->actingAs($organization, 'organization')
+        ->get(route('organization.reports', array_filter([
+            'category' => $category,
+            'status' => $status,
+            'search' => $search,
+            'date_from' => $from,
+        ])));
+
+    $visit(category: 'seminar')->assertInertia(
+        fn ($page) => $page
+            ->where('filters.category', 'seminar')
+            ->where('summary.managed_events', 1)
+            ->where('eventPerformance.data.0.title', $summit->title),
+    );
+
+    $visit(status: 'draft')->assertInertia(
+        fn ($page) => $page->where('summary.managed_events', 1)->where('eventPerformance.data.0.id', $summit->id),
+    );
+
+    $visit(search: 'Leadership')->assertInertia(
+        fn ($page) => $page->where('summary.managed_events', 1)->where('eventPerformance.data.0.id', $summit->id),
+    );
+
+    $visit(from: '2026-05-01')->assertInertia(fn ($page) => $page->where('summary.managed_events', 2));
+
+    expect(Event::query()->find($academic->id))->not->toBeNull();
+});
+
+test('dashboard sorts by title and paginates results', function () {
+    $organization = Organization::factory()->create();
+
+    Event::factory()->create(['organization_id' => $organization->id, 'title' => 'Alpha Event']);
+    Event::factory()->create(['organization_id' => $organization->id, 'title' => 'Beta Event']);
+    Student::factory()->count(10)->create()->each(function (Student $student) use ($organization) {
+        $event = Event::factory()->create(['organization_id' => $organization->id, 'title' => 'Filler '.$student->id]);
+
+        EventRegistration::factory()->create([
+            'event_id' => $event->id,
+            'student_id' => $student->id,
+            'status' => 'registered',
+        ]);
+    });
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports', ['sort' => 'title', 'direction' => 'asc']))
+        ->assertInertia(fn ($page) => $page
+            ->where('eventPerformance.data.0.title', 'Alpha Event')
+            ->where('eventPerformance.per_page', 10)
+            ->where('eventPerformance.last_page', 2)
+            ->where('eventPerformance.total', 12)
+        );
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports', ['sort' => 'title', 'direction' => 'desc', 'page' => 2]))
+        ->assertInertia(fn ($page) => $page->where('eventPerformance.current_page', 2));
+});
+
+test('event report page shows full breakdown including sports and cultural sections', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+    $event = Event::factory()->sports()->create(['organization_id' => $organization->id]);
+
+    $studentA = Student::factory()->create(['department' => 'CCS']);
+    $studentB = Student::factory()->create(['department' => 'CEA']);
+
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $studentA->id,
+        'status' => 'registered',
+    ]);
+    EventRegistration::factory()->waitlisted()->create([
+        'event_id' => $event->id,
+        'student_id' => $studentB->id,
+    ]);
+
+    $sport = SportEvent::factory()->team()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'basketball',
+        'format' => 'team',
+    ]);
+    $homeTeam = SportTeam::factory()->create(['sport_event_id' => $sport->id, 'name' => 'CCS Kings']);
+    $awayTeam = SportTeam::factory()->create(['sport_event_id' => $sport->id, 'name' => 'CEA Lions']);
+    $homeTeam->students()->attach($studentA->id);
+    $awayTeam->students()->attach($studentB->id);
+
+    SportMatch::factory()->completed(12, 8)->create([
+        'sport_event_id' => $sport->id,
+        'home_team_id' => $homeTeam->id,
+        'away_team_id' => $awayTeam->id,
+    ]);
+    SportMatch::factory()->create([
+        'sport_event_id' => $sport->id,
+        'home_team_id' => $awayTeam->id,
+        'away_team_id' => $homeTeam->id,
+    ]);
+
+    CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'choral_singing',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.show', ['event' => $event->id]))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/reports/event')
+            ->where('report.event.id', $event->id)
+            ->where('report.summary.eligible', 1)
+            ->where('report.demographics.departments.0.label', 'CCS')
+            ->where('report.sports.0.teams_count', 2)
+            ->where('report.sports.0.participants_count', 2)
+            ->where('report.sports.0.matches_count', 2)
+            ->where('report.sports.0.completed_matches_count', 1)
+            ->where('report.sports.0.remaining_matches_count', 1)
+            ->where('report.cultural.scored_results_available', false)
+            ->where('report.cultural.disciplines.0.cultural_type', 'choral_singing')
+            ->has('report.sports.0.standings', 2)
+        );
+});
+
+test('officers cannot open reports of events their organization does not manage', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+    $otherOrganization = Organization::factory()->create();
+    $foreignEvent = Event::factory()->create(['organization_id' => $otherOrganization->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.show', ['event' => $foreignEvent->id]))
+        ->assertForbidden();
+});

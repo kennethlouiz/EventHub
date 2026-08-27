@@ -12,8 +12,12 @@ import type { EventFormData } from '@/components/events/event-form-fields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/app-layout';
-import { createEmptyCulturalEntry, createEmptySportEntry, stripInactiveFormFields } from '@/lib/event-form-sections';
-import type { BreadcrumbItem } from '@/types';
+import {
+    createEmptyCulturalEntry,
+    createEmptySportEntry,
+    stripInactiveFormFields,
+} from '@/lib/event-form-sections';
+import type { BreadcrumbItem, OrganizationSummary } from '@/types';
 
 interface CreateCompetitionProps {
     categories: string[];
@@ -26,6 +30,7 @@ interface CreateCompetitionProps {
     bracketFormatLabels: Record<string, string>;
     departments: Array<{ code: string; label: string }>;
     venues: string[];
+    organizations: OrganizationSummary[];
 }
 
 export default function CreateCompetition({
@@ -38,6 +43,7 @@ export default function CreateCompetition({
     bracketFormatLabels,
     departments,
     venues,
+    organizations,
 }: CreateCompetitionProps) {
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
@@ -45,32 +51,37 @@ export default function CreateCompetition({
         { title: 'Create Competition', href: create.url() },
     ];
 
-    const { data, setData, post, processing, errors, transform } = useForm<EventFormData>({
-        title: '',
-        description: '',
-        category: 'competition',
-        competition_kind: competitionKinds[0] ?? 'sports',
-        status: 'draft',
-        venue: '',
-        location_url: '',
-        start_datetime: '',
-        end_datetime: '',
-        registration_deadline: '',
-        max_participants: '',
-        is_featured: false,
-        attendance_required: true,
-        has_fee: false,
-        fee: '',
-        sports: [createEmptySportEntry(sportTypes[0] ?? '')],
-        culturals: [createEmptyCulturalEntry(culturalTypes[0] ?? '')],
-        restrict_departments: false,
-        allowed_departments: [],
-        banner_image: null,
-    });
+    const { data, setData, post, processing, errors, transform } =
+        useForm<EventFormData>({
+            title: '',
+            description: '',
+            category: 'competition',
+            competition_kind: competitionKinds[0] ?? 'sports',
+            is_published: false,
+            venue: '',
+            location_url: '',
+            start_datetime: '',
+            end_datetime: '',
+            registration_deadline: '',
+            max_participants: '',
+            is_featured: false,
+            attendance_required: true,
+            has_fee: false,
+            fee: '',
+            sports: [createEmptySportEntry()],
+            culturals: [createEmptyCulturalEntry(culturalTypes[0] ?? '')],
+            restrict_departments: false,
+            allowed_departments: [],
+            collaborator_ids: [],
+            banner_image: null,
+        });
 
     const setDataMany = (patch: Partial<EventFormData>) => {
         Object.entries(patch).forEach(([key, value]) => {
-            setData(key as keyof EventFormData, value as EventFormData[keyof EventFormData]);
+            setData(
+                key as keyof EventFormData,
+                value as EventFormData[keyof EventFormData],
+            );
         });
     };
 
@@ -83,7 +94,9 @@ export default function CreateCompetition({
             is_featured: stripped.is_featured ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',
-            allowed_departments: stripped.restrict_departments ? stripped.allowed_departments : [],
+            allowed_departments: stripped.restrict_departments
+                ? stripped.allowed_departments
+                : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
         };
     });
@@ -104,9 +117,12 @@ export default function CreateCompetition({
                         </Link>
                     </Button>
                     <div>
-                        <h2 className="text-3xl font-bold tracking-tight">Create Competition</h2>
+                        <h2 className="text-3xl font-bold tracking-tight">
+                            Create Competition
+                        </h2>
                         <p className="text-muted-foreground">
-                            Set up a sports, cultural, or combined competition event.
+                            Set up a sports, cultural, or combined competition
+                            event.
                         </p>
                     </div>
                 </div>
@@ -121,7 +137,8 @@ export default function CreateCompetition({
                                 <AlertError
                                     title="Please fix the highlighted fields."
                                     errors={Object.values(errors).filter(
-                                        (message): message is string => typeof message === 'string',
+                                        (message): message is string =>
+                                            typeof message === 'string',
                                     )}
                                 />
                             )}
@@ -140,14 +157,17 @@ export default function CreateCompetition({
                                 bracketFormatLabels={bracketFormatLabels}
                                 departments={departments}
                                 venues={venues}
+                                organizations={organizations}
                                 lockCategory
                             />
-                            <div className="flex justify-end gap-3 border-t border-sidebar-border pt-6">
+                            <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>
                                     <Link href={sportsIndex.url()}>Cancel</Link>
                                 </Button>
                                 <Button type="submit" disabled={processing}>
-                                    {processing ? 'Creating...' : 'Create Competition'}
+                                    {processing
+                                        ? 'Creating...'
+                                        : 'Create Competition'}
                                 </Button>
                             </div>
                         </form>

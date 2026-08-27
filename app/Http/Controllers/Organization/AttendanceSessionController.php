@@ -8,6 +8,7 @@ use App\Http\Requests\Organization\UpdateAttendanceSessionRequest;
 use App\Models\AttendanceSession;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,15 +22,17 @@ class AttendanceSessionController extends Controller
     public function store(StoreAttendanceSessionRequest $request, Event $event): RedirectResponse
     {
         $this->authorizeAttendanceEvent($request, $event);
+        $event->abortIfConcluded();
 
         $validated = $request->validated();
         $sortOrder = $validated['sort_order'] ?? ((int) $event->attendanceSessions()->max('sort_order') + 1);
 
-        $event->attendanceSessions()->create([
+        $session = $event->attendanceSessions()->create([
             'name' => $validated['name'],
             'status' => AttendanceSession::STATUS_SCHEDULED,
             'sort_order' => $sortOrder,
         ]);
+        app(OrganizationContext::class)->stamp($session);
 
         return back()->with('toast_success', 'Attendance session created.');
     }
@@ -43,6 +46,7 @@ class AttendanceSessionController extends Controller
         AttendanceSession $session,
     ): RedirectResponse {
         $this->authorizeSession($request, $event, $session);
+        $event->abortIfConcluded();
 
         $validated = $request->validated();
 
@@ -50,6 +54,7 @@ class AttendanceSessionController extends Controller
             'name' => $validated['name'],
             'sort_order' => $validated['sort_order'] ?? $session->sort_order,
         ]);
+        app(OrganizationContext::class)->stamp($session);
 
         return back()->with('toast_success', 'Attendance session updated.');
     }
@@ -60,6 +65,7 @@ class AttendanceSessionController extends Controller
     public function destroy(Request $request, Event $event, AttendanceSession $session): RedirectResponse
     {
         $this->authorizeSession($request, $event, $session);
+        $event->abortIfConcluded();
 
         if ($session->isOpen()) {
             return back()->with('toast_error', 'Close the session before deleting it.');
@@ -76,6 +82,7 @@ class AttendanceSessionController extends Controller
     public function open(Request $request, Event $event, AttendanceSession $session): RedirectResponse
     {
         $this->authorizeSession($request, $event, $session);
+        $event->abortIfConcluded();
 
         if ($session->isOpen()) {
             return back()->with('toast_info', 'This session is already open.');
@@ -98,6 +105,7 @@ class AttendanceSessionController extends Controller
                 'closed_at' => null,
             ]);
         });
+        app(OrganizationContext::class)->stamp($session->fresh());
 
         return back()->with('toast_success', "{$session->name} is now open for attendance.");
     }
@@ -117,6 +125,7 @@ class AttendanceSessionController extends Controller
             'status' => AttendanceSession::STATUS_CLOSED,
             'closed_at' => now(),
         ]);
+        app(OrganizationContext::class)->stamp($session);
 
         return back()->with('toast_success', "{$session->name} has been closed.");
     }
@@ -124,7 +133,7 @@ class AttendanceSessionController extends Controller
     private function authorizeAttendanceEvent(Request $request, Event $event): void
     {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('update', $event);
 

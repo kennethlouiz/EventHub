@@ -71,12 +71,15 @@ export default function Profile({
                     <div className="px-6 -mt-12 md:-mt-16 flex flex-col md:flex-row items-end gap-6 pb-2">
                         <div className="relative">
                             <Avatar className="h-24 w-24 md:h-32 md:w-32 border-4 border-background shadow-2xl rounded-2xl">
-                                <AvatarImage src={auth.user.avatar} />
+                                <AvatarImage
+                                    src={auth.user.avatar ?? undefined}
+                                    referrerPolicy="no-referrer"
+                                />
                                 <AvatarFallback className="bg-primary text-primary-foreground text-3xl font-bold">
                                     {auth.user.name.substring(0, 1)}
                                 </AvatarFallback>
                             </Avatar>
-                            <Button size="icon" variant="secondary" className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full shadow-lg border border-sidebar-border">
+                            <Button size="icon" variant="secondary" className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full shadow-lg border border-border">
                                 <Camera className="h-4 w-4" />
                             </Button>
                         </div>
@@ -105,7 +108,7 @@ export default function Profile({
                             { label: "Attended", value: stats.attended, icon: CheckCircle2, color: "text-green-500", bg: "bg-green-500/10" },
                             { label: "Certificates", value: stats.certificates, icon: Award, color: "text-purple-500", bg: "bg-purple-500/10" },
                         ].map((stat, i) => (
-                            <Card key={i} className="border-sidebar-border shadow-sm hover:shadow-md transition-shadow">
+                            <Card key={i} className="border-border shadow-sm hover:shadow-md transition-shadow">
                                 <CardContent className="p-6 flex items-center gap-4">
                                     <div className={`p-3 rounded-2xl ${stat.bg}`}>
                                         <stat.icon className={`h-6 w-6 ${stat.color}`} />
@@ -124,7 +127,7 @@ export default function Profile({
                     {/* Left Column: Academic & Quick Links */}
                     {isStudent && (
                     <div className="space-y-8">
-                        <Card className="border-sidebar-border shadow-sm overflow-hidden">
+                        <Card className="border-border shadow-sm overflow-hidden">
                             <CardHeader className="bg-muted/30 border-b py-4">
                                 <CardTitle className="text-sm flex items-center gap-2">
                                     <BookOpen className="h-4 w-4 text-primary" /> Academic Profile
@@ -179,7 +182,7 @@ export default function Profile({
 
                     {/* Right Column: Dynamic Form Fields */}
                     <div className="lg:col-span-2">
-                        <Card className="border-sidebar-border shadow-sm">
+                        <Card className="border-border shadow-sm">
                             <CardHeader className="border-b py-4">
                                 <CardTitle className="text-md flex items-center gap-2">
                                     <User className="h-5 w-5 text-primary" /> Account Settings

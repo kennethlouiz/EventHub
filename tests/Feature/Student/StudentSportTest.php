@@ -117,7 +117,9 @@ test('student sports page includes live matches and standings from real tourname
         'event_id' => $event->id,
         'sport_type' => 'Basketball',
         'format' => 'team',
-        'bracket_format' => 'single_elimination',
+        'bracket_format' => 'round_robin',
+        'playoff_format' => 'single_elimination',
+        'playoff_qualifiers' => 2,
     ]);
 
     $home = SportTeam::factory()->create([
@@ -129,6 +131,18 @@ test('student sports page includes live matches and standings from real tourname
         'sport_event_id' => $sportEvent->id,
         'name' => 'CEA Argento',
         'department' => 'CEA',
+    ]);
+    $home->update([
+        'seed' => 1,
+        'qualification_status' => SportTeam::QUALIFICATION_QUALIFIED,
+    ]);
+    $away->update([
+        'seed' => 2,
+        'qualification_status' => SportTeam::QUALIFICATION_QUALIFIED,
+    ]);
+    $sportEvent->update([
+        'qualification_finalized_at' => now(),
+        'champion_team_id' => $home->id,
     ]);
 
     SportMatch::factory()->inProgress(12, 8)->create([
@@ -159,9 +173,16 @@ test('student sports page includes live matches and standings from real tourname
             ->has('recentMatches', 1)
             ->has('tournaments', 1)
             ->where('tournaments.0.sport_type', 'Basketball')
+            ->where('tournaments.0.playoff_format', 'single_elimination')
+            ->where('tournaments.0.playoff_qualifiers', 2)
+            ->where('tournaments.0.qualification_finalized_at', fn ($value) => is_string($value))
+            ->where('tournaments.0.champion.name', 'CCS Giallo')
+            ->where('tournaments.0.teams.0.qualification_status', 'qualified')
             ->has('tournaments.0.matches', 2)
+            ->where('tournaments.0.matches.0.home_team.name', 'CCS Giallo')
+            ->where('tournaments.0.matches.0.away_team.name', 'CEA Argento')
             ->has('tournaments.0.standings', 2)
-            ->where('tournaments.0.standings.0.team', 'CCS Giallo')
+            ->where('tournaments.0.standings.0.team_name', 'CCS Giallo')
             ->where('tournaments.0.standings.0.wins', 1)
             ->where('tournaments.0.standings.0.points', 3)
         );

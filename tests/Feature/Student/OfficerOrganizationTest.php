@@ -66,6 +66,8 @@ test('officer student can view organizations index and detail', function () {
             ->component('student/organizations/show')
             ->where('organization.name', 'Chess Club')
             ->where('my_position', 'Secretary')
+            ->where('my_duties', [])
+            ->has('duty_options')
             ->has('officers', 1)
         );
 });

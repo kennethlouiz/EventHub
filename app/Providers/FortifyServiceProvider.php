@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Support\RecaptchaVerifier;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -39,9 +40,7 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
 
-        // Registration and login are handled by custom multi-guard controllers.
-        // See App\Http\Controllers\Auth\LoginController
-        // See App\Http\Controllers\Auth\RegisterController
+        // Login and registration use custom multi-guard controllers.
     }
 
     /**
@@ -56,6 +55,8 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView(fn () => Inertia::render('auth/login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'canRegister' => true,
+            'recaptchaEnabled' => RecaptchaVerifier::enabled(),
+            'recaptchaSiteKey' => RecaptchaVerifier::siteKey(),
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/register'));

@@ -6,6 +6,11 @@ import TextLink from '@/components/text-link';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
 
+type RegisterProps = {
+    recaptchaEnabled: boolean;
+    recaptchaSiteKey: string | null;
+};
+
 const roleOptions = [
     { value: 'student', label: 'Student' },
     { value: 'organization', label: 'Organization' },
@@ -13,7 +18,11 @@ const roleOptions = [
 
 function GoogleIcon({ className }: { className?: string }) {
     return (
-        <svg className={className} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <svg
+            className={className}
+            viewBox="0 0 24 24"
+            xmlns="http://www.w3.org/2000/svg"
+        >
             <path
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
                 fill="#4285F4"
@@ -34,11 +43,19 @@ function GoogleIcon({ className }: { className?: string }) {
     );
 }
 
-export default function Register() {
+export default function Register({
+    recaptchaEnabled,
+    recaptchaSiteKey,
+}: RegisterProps) {
     const [selectedRole, setSelectedRole] = useState<string>('student');
     const captchaRef = useRef<ReCAPTCHA>(null);
+    const requiresRecaptcha = recaptchaEnabled && recaptchaSiteKey !== null;
 
-    const { data, setData, errors } = useForm({
+    const { data, setData, errors, post, processing } = useForm({
+        name: '',
+        email: '',
+        password: '',
+        password_confirmation: '',
         role: 'student',
         recaptcha_token: '',
     });
@@ -48,10 +65,17 @@ export default function Register() {
         setData('role', role);
     };
 
+    const canContinue = !requiresRecaptcha || Boolean(data.recaptcha_token);
+
+    const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        post('/register');
+    };
+
     return (
         <AuthLayout
             title="Create an account"
-            description="Select your role and sign up with Google"
+            description="Enter your details to create an account"
         >
             <Head title="Register" />
 
@@ -74,37 +98,137 @@ export default function Register() {
             </div>
 
             <div className="flex flex-col gap-6">
-                <div className="grid gap-6">
+                <form onSubmit={handleSubmit} className="grid gap-4">
                     <div className="grid gap-2">
-                        <Label>Verification</Label>
-                        <ReCAPTCHA
-                            ref={captchaRef}
-                            sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY}
-                            onChange={(token) => setData('recaptcha_token', token ?? '')}
+                        <Label htmlFor="name">Full name</Label>
+                        <input
+                            id="name"
+                            type="text"
+                            required
+                            value={data.name}
+                            onChange={(event) =>
+                                setData('name', event.target.value)
+                            }
+                            autoComplete="name"
+                            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            placeholder="Your full name"
                         />
-                        <InputError message={errors.recaptcha_token} />
+                        <InputError message={errors.name} />
                     </div>
 
-                    {/* Google Sign-up Button */}
-                    <div className="mb-2">
-                        <a
-                            href={data.recaptcha_token ? `/auth/google/${selectedRole}/redirect` : '#'}
-                            onClick={(e) => !data.recaptcha_token && e.preventDefault()}
-                            className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
-                                data.recaptcha_token 
-                                    ? 'hover:bg-accent' 
-                                    : 'cursor-not-allowed opacity-50'
-                            }`}
-                        >
-                            <GoogleIcon className="h-5 w-5" />
-                            Sign up with Google as {selectedRole === 'student' ? 'Student' : 'Organization'}
-                        </a>
-                        {!data.recaptcha_token && (
-                            <p className="mt-2 text-center text-xs text-muted-foreground">
-                                Please complete the verification above to enable Google registration.
-                            </p>
-                        )}
+                    <div className="grid gap-2">
+                        <Label htmlFor="email">Email address</Label>
+                        <input
+                            id="email"
+                            type="email"
+                            required
+                            value={data.email}
+                            onChange={(event) =>
+                                setData('email', event.target.value)
+                            }
+                            autoComplete="email"
+                            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            placeholder="you@example.com"
+                        />
+                        <InputError message={errors.email} />
                     </div>
+
+                    <div className="grid gap-2">
+                        <Label htmlFor="password">Password</Label>
+                        <input
+                            id="password"
+                            type="password"
+                            required
+                            value={data.password}
+                            onChange={(event) =>
+                                setData('password', event.target.value)
+                            }
+                            autoComplete="new-password"
+                            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            placeholder="••••••••"
+                        />
+                        <InputError message={errors.password} />
+                    </div>
+
+                    <div className="grid gap-2">
+                        <Label htmlFor="password_confirmation">
+                            Confirm password
+                        </Label>
+                        <input
+                            id="password_confirmation"
+                            type="password"
+                            required
+                            value={data.password_confirmation}
+                            onChange={(event) =>
+                                setData(
+                                    'password_confirmation',
+                                    event.target.value,
+                                )
+                            }
+                            autoComplete="new-password"
+                            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            placeholder="••••••••"
+                        />
+                        <InputError message={errors.password_confirmation} />
+                    </div>
+
+                    {requiresRecaptcha && (
+                        <div className="grid gap-2">
+                            <Label>Verification</Label>
+                            <ReCAPTCHA
+                                ref={captchaRef}
+                                sitekey={recaptchaSiteKey}
+                                onChange={(token) =>
+                                    setData('recaptcha_token', token ?? '')
+                                }
+                            />
+                            <InputError message={errors.recaptcha_token} />
+                        </div>
+                    )}
+
+                    <button
+                        type="submit"
+                        disabled={processing || !canContinue}
+                        className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {processing ? 'Creating account...' : 'Create account'}
+                    </button>
+                </form>
+
+                <div className="relative flex items-center">
+                    <div className="flex-grow border-t border-border" />
+                    <span className="mx-3 text-xs text-muted-foreground uppercase">
+                        Or
+                    </span>
+                    <div className="flex-grow border-t border-border" />
+                </div>
+
+                <div>
+                    <a
+                        href={
+                            canContinue
+                                ? `/auth/google/${selectedRole}/redirect`
+                                : '#'
+                        }
+                        onClick={(e) => !canContinue && e.preventDefault()}
+                        className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
+                            canContinue
+                                ? 'hover:bg-accent'
+                                : 'cursor-not-allowed opacity-50'
+                        }`}
+                    >
+                        <GoogleIcon className="h-5 w-5" />
+                        Sign up with Google as{' '}
+                        {selectedRole === 'student'
+                            ? 'Student'
+                            : 'Organization'}
+                    </a>
+                    {requiresRecaptcha && !data.recaptcha_token && (
+                        <p className="mt-2 text-center text-xs text-muted-foreground">
+                            Complete the verification above to enable Google
+                            registration.
+                        </p>
+                    )}
                 </div>
 
                 <div className="text-center text-sm text-muted-foreground">

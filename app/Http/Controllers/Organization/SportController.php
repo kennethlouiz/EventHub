@@ -14,6 +14,7 @@ use App\Models\SportMatch;
 use App\Support\AppDateTime;
 use App\Support\Departments;
 use App\Support\EventPersistence;
+use App\Support\OrganizationContext;
 use App\Support\Venues;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,12 +30,12 @@ class SportController extends Controller
     public function index(Request $request): Response
     {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
         Event::syncLifecycleStatuses();
 
         $sportEvents = SportEvent::query()
-            ->whereHas('event', fn ($query) => $query->where('organization_id', $organization->id))
+            ->whereHas('event', fn ($query) => $query->accessibleTo($organization))
             ->with(['event'])
             ->withCount([
                 'teams',
@@ -67,7 +68,7 @@ class SportController extends Controller
         });
 
         $culturalCompetitions = Event::query()
-            ->where('organization_id', $organization->id)
+            ->accessibleTo($organization)
             ->where('category', 'competition')
             ->where('competition_kind', 'cultural')
             ->with('culturalEvents')
@@ -120,11 +121,17 @@ class SportController extends Controller
 
         $organization = $this->organization($request);
         $validated = $request->validated();
-        $data = EventPersistence::eventAttributes($validated);
+        $data = EventPersistence::withOrganizationPublicationStatus(
+            EventPersistence::eventAttributes($validated),
+            $validated,
+        );
         $data['banner_image'] = EventPersistence::storeBannerImage($request);
 
         $event = $organization->events()->create($data);
+        $event->applyScheduleLifecycleStatus();
+        $event->collaborators()->sync($validated['collaborator_ids'] ?? []);
         EventPersistence::syncCompetitionSections($event, $validated);
+        app(OrganizationContext::class)->stamp($event);
 
         return to_route('organization.sports')
             ->with('toast_success', 'Competition created successfully.');
@@ -142,8 +149,8 @@ class SportController extends Controller
         }
 
         return Inertia::render('organization/sports/edit', [
-            'event' => new EventResource($event->load(['sportEvents', 'culturalEvents'])),
-            ...$this->formProps(),
+            'event' => new EventResource($event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])),
+            ...$this->formProps($event),
         ]);
     }
 
@@ -160,7 +167,22 @@ class SportController extends Controller
         }
 
         $validated = $request->validated();
-        $data = EventPersistence::eventAttributes($validated);
+
+        if ($event->hasConcluded()) {
+            $event->reschedule($validated);
+            app(OrganizationContext::class)->stamp($event);
+
+            return to_route('organization.events.show', $event)
+                ->with('toast_success', $event->hasConcluded()
+                    ? 'Competition schedule updated.'
+                    : 'Competition rescheduled and reopened.');
+        }
+
+        $data = EventPersistence::withOrganizationPublicationStatus(
+            EventPersistence::eventAttributes($validated),
+            $validated,
+            $event,
+        );
 
         if ($request->hasFile('banner_image')) {
             $data['banner_image'] = EventPersistence::storeBannerImage($request);
@@ -169,7 +191,13 @@ class SportController extends Controller
         }
 
         $event->update($data);
+        $event->applyScheduleLifecycleStatus();
+        if ($event->organization_id === $this->organization($request)->id
+            && array_key_exists('collaborator_ids', $validated)) {
+            $event->collaborators()->sync($validated['collaborator_ids']);
+        }
         EventPersistence::syncCompetitionSections($event, $validated);
+        app(OrganizationContext::class)->stamp($event);
 
         return to_route('organization.events.show', $event)
             ->with('toast_success', 'Competition updated successfully.');
@@ -178,8 +206,13 @@ class SportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function formProps(): array
+    private function formProps(?Event $event = null): array
     {
+        $excludedOrganizationIds = [
+            app(OrganizationContext::class)->organization()->id,
+            $event?->organization_id,
+        ];
+
         return [
             'categories' => ['competition'],
             'statuses' => StoreEventRequest::STATUSES,
@@ -191,6 +224,11 @@ class SportController extends Controller
             'bracketFormatLabels' => StoreEventRequest::BRACKET_FORMAT_LABELS,
             'departments' => Departments::options(),
             'venues' => Venues::options(),
+            'organizations' => Organization::query()
+                ->where('status', 'approved')
+                ->whereNotIn('id', array_filter($excludedOrganizationIds))
+                ->orderBy('name')
+                ->get(['id', 'name', 'acronym', 'department', 'logo']),
         ];
     }
 
@@ -199,6 +237,6 @@ class SportController extends Controller
      */
     private function organization(Request $request): Organization
     {
-        return $request->user('organization');
+        return app(OrganizationContext::class)->organization();
     }
 }

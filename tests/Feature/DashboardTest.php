@@ -6,7 +6,7 @@ use App\Models\Student;
 
 test('guests are redirected to the login page', function () {
     $response = $this->get(route('dashboard'));
-    $response->assertStatus(403);
+    $response->assertRedirect(route('login'));
 });
 
 test('authenticated students can visit the dashboard', function () {

@@ -8,9 +8,9 @@ use App\Models\Attendance;
 use App\Models\AttendanceSession;
 use App\Models\Event;
 use App\Models\EventRegistration;
-use App\Models\Organization;
 use App\Models\Student;
 use App\Services\AttendanceQrService;
+use App\Support\OrganizationContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -23,14 +23,17 @@ class AttendanceScanController extends Controller
         StoreAttendanceScanRequest $request,
         AttendanceQrService $attendanceQr,
     ): JsonResponse {
-        /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $context = app(OrganizationContext::class);
+        $organization = $context->organization();
+        $actor = $context->actor();
 
         $event = Event::query()->findOrFail($request->validated('event_id'));
 
         Gate::forUser($organization)->authorize('update', $event);
 
         abort_unless($event->attendance_required, 403, 'Attendance is not required for this event.');
+
+        $event->abortIfConcluded();
 
         $payload = $attendanceQr->validate($request->validated('token'));
 
@@ -99,25 +102,14 @@ class AttendanceScanController extends Controller
             ->first();
 
         if ($existing !== null) {
+            $existing->load('checkedInBy');
+
             return response()->json([
                 'ok' => true,
                 'already_checked_in' => true,
                 'code' => 'already_checked_in',
                 'message' => "{$student->name} is already checked in for {$session->name}.",
-                'attendance' => [
-                    'id' => $existing->id,
-                    'checked_in_at' => optional($existing->checked_in_at)->toIso8601String(),
-                    'session' => [
-                        'id' => $session->id,
-                        'name' => $session->name,
-                    ],
-                    'student' => [
-                        'id' => $student->id,
-                        'name' => $student->name,
-                        'student_number' => $student->student_number,
-                        'department' => $student->department,
-                    ],
-                ],
+                'attendance' => $this->attendancePayload($existing, $session, $student),
             ]);
         }
 
@@ -127,29 +119,53 @@ class AttendanceScanController extends Controller
             'student_id' => $student->id,
             'checked_in_at' => now(),
             'method' => 'qr_code',
-            'checked_in_by_type' => $organization->getMorphClass(),
-            'checked_in_by_id' => $organization->id,
+            'checked_in_by_type' => $actor->getMorphClass(),
+            'checked_in_by_id' => $actor->id,
         ]);
+        $attendance->setRelation('checkedInBy', $actor);
 
         return response()->json([
             'ok' => true,
             'already_checked_in' => false,
             'code' => 'checked_in',
             'message' => "{$student->name} checked in for {$session->name}.",
-            'attendance' => [
-                'id' => $attendance->id,
-                'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
-                'session' => [
-                    'id' => $session->id,
-                    'name' => $session->name,
-                ],
-                'student' => [
-                    'id' => $student->id,
-                    'name' => $student->name,
-                    'student_number' => $student->student_number,
-                    'department' => $student->department,
-                ],
-            ],
+            'attendance' => $this->attendancePayload($attendance, $session, $student),
         ], 201);
+    }
+
+    /**
+     * @return array{
+     *     id: int,
+     *     checked_in_at: string|null,
+     *     session: array{id: int, name: string},
+     *     student: array{
+     *         id: int,
+     *         name: string,
+     *         student_number: string|null,
+     *         department: string|null,
+     *         year_level: string|null,
+     *         section: string|null
+     *     }
+     * }
+     */
+    private function attendancePayload(Attendance $attendance, AttendanceSession $session, Student $student): array
+    {
+        return [
+            'id' => $attendance->id,
+            'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
+            'session' => [
+                'id' => $session->id,
+                'name' => $session->name,
+            ],
+            'student' => [
+                'id' => $student->id,
+                'name' => $student->name,
+                'student_number' => $student->student_number,
+                'department' => $student->department,
+                'year_level' => $student->year_level,
+                'section' => $student->section,
+            ],
+            'scanned_by' => $attendance->checkedInBy?->name,
+        ];
     }
 }

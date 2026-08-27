@@ -2,8 +2,8 @@ import { usePage } from '@inertiajs/react';
 import { useCallback } from 'react';
 import FlashMessageListener from '@/components/flash-message-listener';
 import InactivityWarningModal from '@/components/inactivity-warning-modal';
-import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
 import { useInactivityTimer } from '@/hooks/useInactivityTimer';
+import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
 import type { AppLayoutProps } from '@/types';
 
 export default ({ children, breadcrumbs, ...props }: AppLayoutProps) => {

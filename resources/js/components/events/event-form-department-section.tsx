@@ -32,7 +32,7 @@ export function EventFormDepartmentSection({ data, setData, errors, departments 
     };
 
     return (
-        <div className="space-y-4 rounded-lg border border-sidebar-border p-4">
+        <div className="space-y-4 rounded-lg border border-border p-4">
             <label className="flex items-start gap-3">
                 <Checkbox
                     checked={data.restrict_departments}
@@ -60,7 +60,7 @@ export function EventFormDepartmentSection({ data, setData, errors, departments 
                     </Label>
                     <div className="grid gap-3 sm:grid-cols-2">
                         {departments.map((department) => (
-                            <label key={department.code} className="flex items-start gap-3 rounded-md border border-sidebar-border/60 p-3">
+                            <label key={department.code} className="flex items-start gap-3 rounded-md border border-border/60 p-3">
                                 <Checkbox
                                     checked={data.allowed_departments.includes(department.code)}
                                     onCheckedChange={(checked) => toggleDepartment(department.code, checked === true)}

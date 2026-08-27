@@ -2,18 +2,23 @@
 
 namespace App\Models;
 
+use App\Concerns\HasLastActor;
 use App\Support\Departments;
 use Database\Factories\EventFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Event extends Model
 {
     /** @use HasFactory<EventFactory> */
-    use HasFactory;
+    use HasFactory, HasLastActor;
+
+    public const CONCLUDED_MUTATION_MESSAGE = 'This event has concluded. You can postpone, move, or extend the schedule.';
 
     /**
      * @var list<string>
@@ -36,6 +41,9 @@ class Event extends Model
         'attendance_required',
         'fee',
         'allowed_departments',
+        'certificate_template',
+        'certificate_name_offset_y',
+        'certificate_name_font_size',
     ];
 
     /**
@@ -52,12 +60,37 @@ class Event extends Model
             'fee' => 'decimal:2',
             'max_participants' => 'integer',
             'allowed_departments' => 'array',
+            'certificate_name_offset_y' => 'integer',
+            'certificate_name_font_size' => 'integer',
         ];
     }
 
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function collaborators(): BelongsToMany
+    {
+        return $this->belongsToMany(Organization::class, 'event_collaborators')
+            ->withTimestamps();
+    }
+
+    public function scopeAccessibleTo(Builder $query, Organization $organization): Builder
+    {
+        return $query->where(function (Builder $query) use ($organization): void {
+            $query->where('organization_id', $organization->id)
+                ->orWhereHas(
+                    'collaborators',
+                    fn (Builder $query) => $query->whereKey($organization->id),
+                );
+        });
+    }
+
+    public function isManagedBy(Organization $organization): bool
+    {
+        return $this->organization_id === $organization->id
+            || $this->collaborators()->whereKey($organization->id)->exists();
     }
 
     public function registrations(): HasMany
@@ -115,10 +148,85 @@ class Event extends Model
         return $this->hasMany(RegistrationQuestion::class)->orderBy('order');
     }
 
+    public function announcements(): HasMany
+    {
+        return $this->hasMany(Announcement::class)->orderByDesc('created_at')->orderByDesc('id');
+    }
+
     /** Scope for published events visible to students. */
     public function scopePublished($query): void
     {
         $query->where('status', 'published');
+    }
+
+    /**
+     * Whether the event has reached or passed its end time.
+     */
+    public function hasConcluded(): bool
+    {
+        if (in_array($this->status, ['draft', 'cancelled'], true)) {
+            return false;
+        }
+
+        if ($this->status === 'completed') {
+            return true;
+        }
+
+        return $this->end_datetime !== null && $this->end_datetime->isPast();
+    }
+
+    /**
+     * Set status from the current schedule after a postpone, move, or extension.
+     */
+    public function applyScheduleLifecycleStatus(): void
+    {
+        if (in_array($this->status, ['draft', 'cancelled'], true)) {
+            return;
+        }
+
+        if ($this->end_datetime !== null && $this->end_datetime->isPast()) {
+            $this->status = 'completed';
+
+            return;
+        }
+
+        if ($this->start_datetime !== null && $this->start_datetime->lte(now())) {
+            $this->status = 'ongoing';
+
+            return;
+        }
+
+        $this->status = 'published';
+    }
+
+    public function abortIfConcluded(): void
+    {
+        abort_if($this->hasConcluded(), 403, self::CONCLUDED_MUTATION_MESSAGE);
+    }
+
+    /**
+     * Organizations can draft and enable evaluation while the event is published, ongoing, or completed.
+     */
+    public function canManageEvaluationForm(): bool
+    {
+        return in_array($this->status, ['published', 'ongoing', 'completed'], true);
+    }
+
+    /**
+     * Postpone, move, or extend a concluded event and reopen it when the new end is in the future.
+     *
+     * @param  array{start_datetime: mixed, end_datetime: mixed, venue?: mixed, location_url?: mixed}  $attributes
+     */
+    public function reschedule(array $attributes): void
+    {
+        $this->fill([
+            'start_datetime' => $attributes['start_datetime'],
+            'end_datetime' => $attributes['end_datetime'],
+            'venue' => array_key_exists('venue', $attributes) ? $attributes['venue'] : $this->venue,
+            'location_url' => array_key_exists('location_url', $attributes) ? $attributes['location_url'] : $this->location_url,
+        ]);
+        $this->applyScheduleLifecycleStatus();
+        $this->save();
     }
 
     /**

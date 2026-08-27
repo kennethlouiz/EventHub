@@ -21,11 +21,13 @@ class SportMatchFactory extends Factory
             'home_team_id' => SportTeam::factory(),
             'away_team_id' => SportTeam::factory(),
             'round' => 1,
+            'phase' => SportMatch::PHASE_MAIN,
             'scheduled_at' => fake()->dateTimeBetween('+1 day', '+2 weeks'),
             'venue' => fake()->optional()->randomElement(['Court A', 'Court B', 'Main Gym']),
             'status' => SportMatch::STATUS_SCHEDULED,
             'home_score' => null,
             'away_score' => null,
+            'result_type' => SportMatch::RESULT_NORMAL,
         ];
     }
 

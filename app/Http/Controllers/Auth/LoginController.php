@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Support\RecaptchaVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,7 +36,8 @@ class LoginController extends Controller
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'canRegister' => true,
             'status' => $request->session()->get('status'),
-            'recaptchaSiteKey' => config('services.recaptcha.site_key'),
+            'recaptchaEnabled' => RecaptchaVerifier::enabled(),
+            'recaptchaSiteKey' => RecaptchaVerifier::siteKey(),
         ]);
     }
 
@@ -47,26 +48,13 @@ class LoginController extends Controller
     {
         $role = $request->input('role', 'student');
 
-        // Validate all fields including reCAPTCHA
         $request->validate([
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
-            'recaptcha_token' => ['required', 'string'],
             'role' => ['sometimes', 'string', 'in:student,organization,admin'],
         ]);
 
-        // Verify reCAPTCHA token
-        $response = Http::asForm()->post('https://www.google.com/recaptcha/api/siteverify', [
-            'secret' => config('services.recaptcha.secret_key'),
-            'response' => $request->input('recaptcha_token'),
-            'remoteip' => $request->ip(),
-        ])->json();
-
-        if (! ($response['success'] ?? false)) {
-            throw ValidationException::withMessages([
-                'recaptcha_token' => 'reCAPTCHA verification failed.',
-            ]);
-        }
+        RecaptchaVerifier::validateRequest($request);
 
         $guard = $role;
 

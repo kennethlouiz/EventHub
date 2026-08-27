@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Event;
+use App\Models\SportEvent;
 use Illuminate\Http\Request;
 
 class EventPersistence
@@ -31,6 +32,8 @@ class EventPersistence
         }
 
         unset($data['restrict_departments']);
+        unset($data['collaborator_ids']);
+        unset($data['is_published']);
 
         if (empty($data['allowed_departments'])) {
             $data['allowed_departments'] = null;
@@ -46,6 +49,26 @@ class EventPersistence
     }
 
     /**
+     * Apply organization-controlled draft and publishing state.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    public static function withOrganizationPublicationStatus(array $data, array $validated, ?Event $event = null): array
+    {
+        if ($event !== null && ! in_array($event->status, ['draft', 'published'], true)) {
+            return $data;
+        }
+
+        $isPublished = array_key_exists('is_published', $validated)
+            ? (bool) $validated['is_published']
+            : (($validated['status'] ?? 'draft') !== 'draft');
+        $data['status'] = $isPublished ? 'published' : 'draft';
+
+        return $data;
+    }
+
+    /**
      * Persist an uploaded banner image and return its storage path.
      */
     public static function storeBannerImage(Request $request): ?string
@@ -55,6 +78,18 @@ class EventPersistence
         }
 
         return $request->file('banner_image')->store('event-banners', 'public');
+    }
+
+    /**
+     * Persist an uploaded certificate background and return its storage path.
+     */
+    public static function storeCertificateTemplate(Request $request): ?string
+    {
+        if (! $request->hasFile('certificate_template')) {
+            return null;
+        }
+
+        return $request->file('certificate_template')->store('certificate-templates', 'public');
     }
 
     /**
@@ -85,6 +120,21 @@ class EventPersistence
                 'schedule' => $sportData['schedule'] ?? null,
                 'officials' => $sportData['officials'] ?? null,
                 'bracket_format' => $sportData['bracket_format'] ?? null,
+                'allow_draws' => (bool) ($sportData['allow_draws'] ?? true),
+                'win_points' => (int) ($sportData['win_points'] ?? 3),
+                'draw_points' => (int) ($sportData['draw_points'] ?? 1),
+                'loss_points' => (int) ($sportData['loss_points'] ?? 0),
+                'tie_breakers' => array_values($sportData['tie_breakers'] ?? SportEvent::TIE_BREAKERS),
+                'playoff_format' => $sportData['playoff_format'] ?? 'none',
+                'playoff_qualifiers' => $sportData['playoff_qualifiers'] ?? null,
+                'schedule_start_time' => $sportData['schedule_start_time'] ?? null,
+                'schedule_end_time' => $sportData['schedule_end_time'] ?? null,
+                'match_duration_minutes' => (int) ($sportData['match_duration_minutes'] ?? 60),
+                'minimum_rest_minutes' => (int) ($sportData['minimum_rest_minutes'] ?? 30),
+                'schedule_venues' => array_values(array_filter(
+                    $sportData['schedule_venues'] ?? [],
+                    fn (mixed $venue): bool => is_string($venue) && trim($venue) !== '',
+                )),
             ];
 
             $existingId = $sportData['id'] ?? null;

@@ -172,7 +172,7 @@ export default function Receipts({ receipts }: ReceiptsProps) {
             <Head title="Receipts" />
 
             <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-sidebar-border pb-8">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-border pb-8">
                     <div className="space-y-2">
                         <h2 className="text-3xl font-bold tracking-tight">Receipts</h2>
                         <p className="text-muted-foreground">
@@ -193,7 +193,7 @@ export default function Receipts({ receipts }: ReceiptsProps) {
                 {filteredReceipts.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                         {filteredReceipts.map((receipt) => (
-                            <Card key={receipt.id} className="group overflow-hidden border-sidebar-border hover:shadow-lg transition-all">
+                            <Card key={receipt.id} className="group overflow-hidden border-border hover:shadow-lg transition-all">
                                 <CardHeader className="bg-primary/5 border-b border-primary/10 pb-6">
                                     <div className="bg-background p-3 rounded-full w-fit shadow-sm mb-2 group-hover:scale-110 transition-transform">
                                         <Receipt className="h-8 w-8 text-primary" />
@@ -224,7 +224,14 @@ export default function Receipts({ receipts }: ReceiptsProps) {
                                     </div>
                                 </CardContent>
                                 <CardFooter>
-                                    <Dialog>
+                                    <Dialog
+                                        open={selectedReceipt?.id === receipt.id}
+                                        onOpenChange={(open) => {
+                                            if (!open) {
+                                                setSelectedReceipt(null);
+                                            }
+                                        }}
+                                    >
                                         <DialogTrigger asChild>
                                             <Button
                                                 variant="outline"
@@ -251,7 +258,10 @@ export default function Receipts({ receipts }: ReceiptsProps) {
                                                 />
                                             )}
                                             <div className="p-4 bg-background border-t flex justify-between gap-4">
-                                                <Button variant="outline" onClick={() => setSelectedReceipt(null)}>
+                                                <Button
+                                                    variant="outline"
+                                                    onClick={() => setSelectedReceipt(null)}
+                                                >
                                                     Close
                                                 </Button>
                                                 <Button onClick={handlePrint}>

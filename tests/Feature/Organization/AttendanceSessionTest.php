@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\Attendance;
 use App\Models\AttendanceSession;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\Student;
 
 test('organization can create attendance sessions for events with attendance required', function () {
     $organization = Organization::factory()->create();
@@ -124,5 +126,75 @@ test('attendance page lists events that require attendance', function () {
             ->component('organization/attendance')
             ->has('events', 1)
             ->where('selectedEventId', $withAttendance->id)
+        );
+});
+
+test('attendance page lists session attendees sorted by department year and section', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+    ]);
+    $session = AttendanceSession::factory()->open()->create([
+        'event_id' => $event->id,
+        'name' => 'Morning',
+    ]);
+
+    $later = Student::factory()->create([
+        'name' => 'Zed Student',
+        'department' => 'CAS',
+        'year_level' => '2nd',
+        'section' => 'B',
+    ]);
+    $earlier = Student::factory()->create([
+        'name' => 'Ann Student',
+        'department' => 'CAS',
+        'year_level' => '1st',
+        'section' => 'A',
+    ]);
+    $otherDept = Student::factory()->create([
+        'name' => 'Bob Student',
+        'department' => 'CCS',
+        'year_level' => '1st',
+        'section' => 'A',
+    ]);
+
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $later->id,
+        'checked_in_at' => now()->subMinutes(5),
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $otherDept->id,
+        'checked_in_at' => now()->subMinutes(3),
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $earlier->id,
+        'checked_in_at' => now()->subMinutes(1),
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.attendance', [
+            'event' => $event->id,
+            'session' => $session->id,
+        ]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/attendance')
+            ->where('selectedSessionId', $session->id)
+            ->has('sessionAttendances', 3)
+            ->where('sessionAttendances.0.student.name', 'Ann Student')
+            ->where('sessionAttendances.0.student.department', 'CAS')
+            ->where('sessionAttendances.0.student.year_level', '1st')
+            ->where('sessionAttendances.0.student.section', 'A')
+            ->where('sessionAttendances.1.student.name', 'Zed Student')
+            ->where('sessionAttendances.2.student.name', 'Bob Student')
+            ->where('sessionAttendances.2.student.department', 'CCS')
+            ->has('sessionAttendances.0.checked_in_at')
         );
 });

@@ -3,6 +3,7 @@
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Student;
+use App\Notifications\EventAnnouncementNotification;
 
 test('student dashboard loads with personalized data', function () {
     $student = Student::factory()->create();
@@ -69,6 +70,40 @@ test('dashboard registered count only includes registrations for existing events
             ->has('events.data', 1)
             ->where('events.data.0.id', $keptEvent->id)
         );
+});
+
+test('student can read only their own notifications', function () {
+    $student = Student::factory()->create();
+    $otherStudent = Student::factory()->create();
+    $event = Event::factory()->published()->create();
+    $announcement = $event->announcements()->create([
+        'title' => 'Schedule update',
+        'body' => 'The event starts at 1 PM.',
+    ]);
+
+    $student->notify(new EventAnnouncementNotification($announcement));
+    $otherStudent->notify(new EventAnnouncementNotification($announcement));
+    $notificationId = $student->notifications()->first()->id;
+    $otherNotificationId = $otherStudent->notifications()->first()->id;
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('studentNotifications.unread_count', 1)
+            ->where('studentNotifications.data.0.title', 'Schedule update')
+        );
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.notifications.read', $otherNotificationId))
+        ->assertRedirect();
+
+    expect($otherStudent->notifications()->find($otherNotificationId)->read_at)->toBeNull();
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.notifications.read', $notificationId))
+        ->assertRedirect();
+
+    expect($student->notifications()->find($notificationId)->read_at)->not->toBeNull();
 });
 
 test('student profile page exposes student stats', function () {

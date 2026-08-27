@@ -20,6 +20,17 @@ class OrganizationOfficerFactory extends Factory
             'organization_id' => Organization::factory(),
             'student_id' => Student::factory(),
             'position' => fake()->randomElement(['President', 'Vice President', 'Secretary', 'Treasurer', 'PRO']),
+            'duties' => [],
         ];
+    }
+
+    /**
+     * @param  list<string>  $duties
+     */
+    public function withDuties(array $duties): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'duties' => $duties,
+        ]);
     }
 }

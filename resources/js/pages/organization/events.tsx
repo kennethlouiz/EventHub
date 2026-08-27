@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 
 import { create, destroy, edit, show } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { showForEvent as eventParticipants } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import LastActorNote from '@/components/last-actor-note';
 import { Pagination } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,7 +42,7 @@ const STATUS_STYLES: Record<string, string> = {
 
 export default function Events({ events }: EventsProps) {
     const { auth } = usePage().props;
-    const deptColors = getDepartmentColors(auth.user.department);
+    const deptColors = getDepartmentColors(auth.workspace?.department ?? auth.user.department);
     const [search, setSearch] = useState('');
     const [eventToDelete, setEventToDelete] = useState<EventResource | null>(null);
 
@@ -67,7 +68,7 @@ export default function Events({ events }: EventsProps) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Events Management" />
             <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-sidebar-border pb-8">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-8">
                     <div>
                         <h2 className="text-3xl font-bold tracking-tight">Events Management</h2>
                         <p className="text-muted-foreground text-lg">Create, edit, and manage your organization's activities.</p>
@@ -94,7 +95,7 @@ export default function Events({ events }: EventsProps) {
                 </div>
 
                 {visibleEvents.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-sidebar-border/70 py-20 text-center">
+                    <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-border/70 py-20 text-center">
                         <div className="h-14 w-14 rounded-full bg-primary/10 text-primary flex items-center justify-center">
                             <Plus className="h-8 w-8" />
                         </div>
@@ -117,7 +118,7 @@ export default function Events({ events }: EventsProps) {
                             const progress = capacity > 0 ? Math.min(100, (registered / capacity) * 100) : 0;
 
                             return (
-                                <Card key={event.id} className="overflow-hidden flex flex-col group border-sidebar-border/70 hover:border-primary/50 transition-all duration-300">
+                                <Card key={event.id} className="overflow-hidden flex flex-col group border-border/70 hover:border-primary/50 transition-all duration-300">
                                     <Link href={show.url(event.id)} className="flex flex-1 flex-col">
                                         <div className="relative h-48 w-full overflow-hidden bg-muted">
                                             {event.banner_image ? (
@@ -147,6 +148,7 @@ export default function Events({ events }: EventsProps) {
 
                                         <CardHeader className="p-5 pb-2">
                                             <CardTitle className="text-xl line-clamp-1">{event.title}</CardTitle>
+                                            <LastActorNote actor={event.last_actor} />
                                         </CardHeader>
 
                                         <CardContent className="p-5 pt-2 flex-1 flex flex-col gap-4">
@@ -183,7 +185,7 @@ export default function Events({ events }: EventsProps) {
                                         </CardContent>
                                     </Link>
 
-                                    <CardFooter className="p-4 border-t border-sidebar-border/50 bg-muted/20 gap-2">
+                                    <CardFooter className="p-4 border-t border-border/50 bg-muted/20 gap-2">
                                         <Button variant="outline" size="sm" className="flex-1" asChild>
                                             <Link href={eventParticipants.url(event.id)}>
                                                 <Users className="mr-2 h-4 w-4" />

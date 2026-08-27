@@ -1,0 +1,845 @@
+import { Head, Link, router } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    Building2,
+    Calendar,
+    CheckCircle2,
+    ClipboardList,
+    Clock,
+    ExternalLink,
+    MapPin,
+    Megaphone,
+    Music2,
+    QrCode,
+    Star,
+    Ticket,
+    Trophy,
+    Users,
+} from 'lucide-react';
+import { format } from 'date-fns';
+import { useEffect, useState } from 'react';
+
+import { index as certificatesIndex } from '@/actions/App/Http/Controllers/Student/CertificateController';
+import { index as evaluationsIndex } from '@/actions/App/Http/Controllers/Student/EvaluationController';
+import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
+import { index as eventsIndex } from '@/actions/App/Http/Controllers/Student/EventController';
+import { EventQrTicket } from '@/components/events/event-qr-ticket';
+import InputError from '@/components/input-error';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import AppLayout from '@/layouts/app-layout';
+import {
+    formatEventDate,
+    formatEventDateRange,
+    formatEventDateWithWeekday,
+    formatEventTimeRange,
+} from '@/lib/event-datetime';
+import {
+    getAllowedDepartmentLabels,
+    getRegistrationBlockedReason,
+    isDepartmentEligible,
+    isEventCompleted,
+    isRegistrationClosed,
+} from '@/lib/event-registration';
+import type {
+    AnnouncementResource,
+    BreadcrumbItem,
+    EventResource,
+    OrganizationSummary,
+    RegistrationQuestionResource,
+} from '@/types';
+
+const FALLBACK_IMAGE =
+    'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&q=80&w=800';
+
+type AnswerMap = Record<string, string>;
+type AnswerErrors = Record<string, string>;
+
+interface EventDashboardProps {
+    event: { data: EventResource };
+}
+
+function organizationName(event: EventResource): string {
+    return event.organization?.name || 'CSPC Organization';
+}
+
+function organizationNames(event: EventResource): string {
+    const organizations = [
+        event.organization,
+        ...(event.collaborators ?? []),
+    ].filter((organization): organization is OrganizationSummary =>
+        Boolean(organization),
+    );
+
+    return organizations
+        .filter(
+            (organization, index) =>
+                organizations.findIndex(
+                    (item) => item.id === organization.id,
+                ) === index,
+        )
+        .map((organization) => organization.name)
+        .join(', ');
+}
+
+function eventQuestions(event: EventResource): RegistrationQuestionResource[] {
+    return event.registration_questions ?? [];
+}
+
+function announcementPostedAt(announcement: AnnouncementResource): string {
+    if (!announcement.created_at) {
+        return '';
+    }
+
+    return format(new Date(announcement.created_at), "MMM d 'at' h:mm a");
+}
+
+function registrationStatusBadge(event: EventResource) {
+    if (!event.is_registered) {
+        return null;
+    }
+
+    if (event.registration_status === 'waitlisted') {
+        return (
+            <Badge className="border-none bg-amber-500 text-white">
+                Waitlisted
+            </Badge>
+        );
+    }
+
+    return (
+        <Badge className="border-none bg-green-500/90 text-white">
+            <CheckCircle2 className="mr-1 size-3" /> Registered
+        </Badge>
+    );
+}
+
+export default function EventDashboard({
+    event: eventProp,
+}: EventDashboardProps) {
+    const event = eventProp.data;
+    const [answers, setAnswers] = useState<AnswerMap>({});
+    const [answerErrors, setAnswerErrors] = useState<AnswerErrors>({});
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [qrOpen, setQrOpen] = useState(false);
+
+    useEffect(() => {
+        const interval = setInterval(() => {
+            router.reload({
+                only: ['event'],
+                preserveScroll: true,
+                preserveState: true,
+            });
+        }, 3000);
+
+        return () => clearInterval(interval);
+    }, []);
+
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: 'Student', href: '/student/dashboard' },
+        { title: 'Browse Events', href: eventsIndex.url() },
+        { title: event.title, href: `/student/events/${event.id}` },
+    ];
+
+    const setAnswer = (questionId: number, value: string) => {
+        setAnswers((current) => ({ ...current, [String(questionId)]: value }));
+        setAnswerErrors((current) => {
+            const next = { ...current };
+            delete next[`answers.${questionId}`];
+
+            return next;
+        });
+    };
+
+    const handleRegister = () => {
+        const errors: AnswerErrors = {};
+
+        for (const question of eventQuestions(event)) {
+            const value = (answers[String(question.id)] ?? '').trim();
+
+            if (question.is_required && value === '') {
+                errors[`answers.${question.id}`] = 'This question is required.';
+            }
+        }
+
+        setAnswerErrors(errors);
+
+        if (Object.keys(errors).length > 0) {
+            return;
+        }
+
+        setIsSubmitting(true);
+
+        const payloadAnswers: AnswerMap = {};
+        for (const question of eventQuestions(event)) {
+            const value = (answers[String(question.id)] ?? '').trim();
+            if (value !== '') {
+                payloadAnswers[String(question.id)] = value;
+            }
+        }
+
+        router.post(
+            registerEvent.url(event.id),
+            { answers: payloadAnswers },
+            {
+                preserveScroll: true,
+                onFinish: () => setIsSubmitting(false),
+            },
+        );
+    };
+
+    const canStillRegister =
+        !event.is_registered &&
+        !isEventCompleted(event) &&
+        !isRegistrationClosed(event) &&
+        isDepartmentEligible(event);
+
+    const blockedReason =
+        getRegistrationBlockedReason(event) ??
+        (isRegistrationClosed(event)
+            ? 'Registration for this event has ended.'
+            : null);
+
+    const registrationsCount = event.registrations_count ?? 0;
+    const slotsLeft =
+        event.max_participants != null
+            ? Math.max(event.max_participants - registrationsCount, 0)
+            : null;
+
+    return (
+        <AppLayout breadcrumbs={breadcrumbs}>
+            <Head title={event.title} />
+
+            <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
+                <div className="flex flex-col gap-4 border-b border-border pb-6">
+                    <div className="flex items-start gap-3">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="mt-0.5 shrink-0"
+                            asChild
+                        >
+                            <Link href={eventsIndex.url()}>
+                                <ArrowLeft className="h-5 w-5" />
+                            </Link>
+                        </Button>
+                        <div className="min-w-0 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Badge className="capitalize">
+                                    {event.category_label ?? event.category}
+                                </Badge>
+                                {registrationStatusBadge(event)}
+                                {isEventCompleted(event) && (
+                                    <Badge className="border-none bg-slate-600 text-white">
+                                        Completed
+                                    </Badge>
+                                )}
+                            </div>
+                            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+                                {event.title}
+                            </h1>
+                            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                                <Building2 className="size-4 shrink-0" />
+                                Hosted by{' '}
+                                {organizationNames(event) ||
+                                    organizationName(event)}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="overflow-hidden rounded-xl border border-border">
+                        <div className="relative aspect-video w-full bg-muted md:max-h-80">
+                            <img
+                                src={event.banner_image || FALLBACK_IMAGE}
+                                alt={event.title}
+                                className="h-full w-full object-cover"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <div className="grid gap-6 lg:grid-cols-3">
+                    <div className="space-y-6 lg:col-span-2">
+                        <Card className="border-border">
+                            <CardHeader>
+                                <CardTitle>Schedule &amp; Venue</CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                                        <div className="flex flex-col">
+                                            <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                                Date
+                                            </span>
+                                            <span className="font-medium">
+                                                {formatEventDateRange(
+                                                    event.start_datetime,
+                                                    event.end_datetime,
+                                                )}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                                        <div className="flex flex-col">
+                                            <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                                Time
+                                            </span>
+                                            <span className="font-medium">
+                                                {formatEventTimeRange(
+                                                    event.start_datetime,
+                                                    event.end_datetime,
+                                                )}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                                        <div className="flex flex-col">
+                                            <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                                Location
+                                            </span>
+                                            <span className="font-medium">
+                                                {event.venue ?? 'Venue TBA'}
+                                                {event.location_url && (
+                                                    <a
+                                                        href={
+                                                            event.location_url
+                                                        }
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="ml-2 inline-flex items-center gap-1 text-primary underline decoration-primary/30 underline-offset-4"
+                                                    >
+                                                        Open map
+                                                        <ExternalLink className="size-3" />
+                                                    </a>
+                                                )}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <Users className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                                        <div className="flex flex-col">
+                                            <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                                Attendance
+                                            </span>
+                                            <span className="font-medium">
+                                                {registrationsCount}
+                                                {event.max_participants
+                                                    ? ` / ${event.max_participants}`
+                                                    : ''}{' '}
+                                                Registered
+                                                {slotsLeft !== null && (
+                                                    <span className="text-muted-foreground">
+                                                        {' '}
+                                                        · {slotsLeft} slots left
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                                        <div className="flex flex-col">
+                                            <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                                Registration deadline
+                                            </span>
+                                            <span className="font-medium">
+                                                {event.registration_deadline
+                                                    ? `${formatEventDateWithWeekday(event.registration_deadline)}`
+                                                    : 'No deadline'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <Ticket className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                                        <div className="flex flex-col">
+                                            <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                                Fee
+                                            </span>
+                                            <span className="font-medium">
+                                                {event.fee != null &&
+                                                event.fee > 0
+                                                    ? `₱${event.fee.toFixed(2)}`
+                                                    : 'Free'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                {isEventCompleted(event) && (
+                                    <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
+                                        <p className="font-medium">
+                                            This event has concluded.
+                                        </p>
+                                        <p className="text-muted-foreground">
+                                            Registration and attendance are
+                                            closed.
+                                        </p>
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+
+                        {(event.announcements?.length ?? 0) > 0 && (
+                            <Card className="border-border">
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <Megaphone className="size-5 text-primary" />
+                                        Announcements
+                                    </CardTitle>
+                                    <CardDescription>
+                                        Updates posted by the organizers.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-3">
+                                    {event.announcements?.map(
+                                        (announcement) => (
+                                            <div
+                                                key={announcement.id}
+                                                className="rounded-lg border border-border bg-muted/30 p-4 text-sm"
+                                            >
+                                                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                                    <p className="font-semibold">
+                                                        {announcement.title}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Posted{' '}
+                                                        {announcementPostedAt(
+                                                            announcement,
+                                                        )}
+                                                    </p>
+                                                </div>
+                                                <p className="mt-1 leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                                                    {announcement.body}
+                                                </p>
+                                            </div>
+                                        ),
+                                    )}
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        {((event.sport_events?.length ?? 0) > 0 ||
+                            (event.cultural_events?.length ?? 0) > 0) && (
+                            <Card className="border-border">
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <Trophy className="size-5 text-primary" />
+                                        Competition details
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="grid gap-3 sm:grid-cols-2">
+                                    {event.sport_events?.map((sport) => (
+                                        <div
+                                            key={sport.id ?? sport.sport_type}
+                                            className="rounded-lg border border-border bg-muted/30 p-3 text-sm"
+                                        >
+                                            <p className="font-semibold">
+                                                {sport.sport_type}
+                                            </p>
+                                            <p className="text-muted-foreground">
+                                                {sport.format === 'team'
+                                                    ? 'Team'
+                                                    : 'Individual'}
+                                                {sport.schedule
+                                                    ? ` · ${formatEventDate(sport.schedule)}`
+                                                    : ''}
+                                            </p>
+                                        </div>
+                                    ))}
+                                    {event.cultural_events?.map((cultural) => (
+                                        <div
+                                            key={
+                                                cultural.id ??
+                                                cultural.cultural_type
+                                            }
+                                            className="rounded-lg border border-border bg-muted/30 p-3 text-sm"
+                                        >
+                                            <p className="flex items-center gap-2 font-semibold">
+                                                <Music2 className="size-4 text-primary" />
+                                                {cultural.cultural_type}
+                                            </p>
+                                            <p className="text-muted-foreground">
+                                                {cultural.venue ?? 'Venue TBA'}
+                                                {cultural.schedule
+                                                    ? ` · ${formatEventDate(cultural.schedule)}`
+                                                    : ''}
+                                            </p>
+                                        </div>
+                                    ))}
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        <Card className="border-border">
+                            <CardHeader>
+                                <CardTitle>About this event</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                                    {event.description ||
+                                        'No description provided.'}
+                                </p>
+                            </CardContent>
+                        </Card>
+
+                        {eventQuestions(event).length > 0 && (
+                            <Card className="border-border">
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <ClipboardList className="size-5 text-primary" />
+                                        Registration questions
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="space-y-2">
+                                    {eventQuestions(event).map((question) => (
+                                        <div
+                                            key={question.id}
+                                            className="rounded-lg border border-border bg-muted/30 p-3 text-sm"
+                                        >
+                                            <span className="font-medium">
+                                                {question.question_text}
+                                            </span>
+                                            <span className="ml-2 text-xs text-muted-foreground">
+                                                {question.is_required
+                                                    ? 'Required'
+                                                    : 'Optional'}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </CardContent>
+                            </Card>
+                        )}
+                    </div>
+
+                    <div className="space-y-6">
+                        {!event.is_registered ? (
+                            <Card className="border-border">
+                                <CardHeader>
+                                    <CardTitle>Registration</CardTitle>
+                                    {canStillRegister && (
+                                        <CardDescription>
+                                            Answer the questions below and
+                                            confirm to join this event.
+                                        </CardDescription>
+                                    )}
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    {canStillRegister ? (
+                                        <>
+                                            {eventQuestions(event).length ===
+                                                0 && (
+                                                <p className="text-sm text-muted-foreground">
+                                                    No extra questions needed.
+                                                    Confirm your slot below.
+                                                </p>
+                                            )}
+                                            {eventQuestions(event).map(
+                                                (question) => (
+                                                    <div
+                                                        key={question.id}
+                                                        className="space-y-2"
+                                                    >
+                                                        <Label
+                                                            htmlFor={`answer-${question.id}`}
+                                                        >
+                                                            {
+                                                                question.question_text
+                                                            }
+                                                            {question.is_required ? (
+                                                                <span className="text-destructive">
+                                                                    {' '}
+                                                                    *
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-muted-foreground">
+                                                                    {' '}
+                                                                    (optional)
+                                                                </span>
+                                                            )}
+                                                        </Label>
+                                                        {question.type ===
+                                                        'multiple_choice' ? (
+                                                            <Select
+                                                                value={
+                                                                    answers[
+                                                                        String(
+                                                                            question.id,
+                                                                        )
+                                                                    ] ?? ''
+                                                                }
+                                                                onValueChange={(
+                                                                    value,
+                                                                ) =>
+                                                                    setAnswer(
+                                                                        question.id,
+                                                                        value,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <SelectTrigger
+                                                                    id={`answer-${question.id}`}
+                                                                    className="w-full"
+                                                                >
+                                                                    <SelectValue placeholder="Select an option" />
+                                                                </SelectTrigger>
+                                                                <SelectContent>
+                                                                    {question.options.map(
+                                                                        (
+                                                                            option,
+                                                                        ) => (
+                                                                            <SelectItem
+                                                                                key={
+                                                                                    option
+                                                                                }
+                                                                                value={
+                                                                                    option
+                                                                                }
+                                                                            >
+                                                                                {
+                                                                                    option
+                                                                                }
+                                                                            </SelectItem>
+                                                                        ),
+                                                                    )}
+                                                                </SelectContent>
+                                                            </Select>
+                                                        ) : (
+                                                            <Textarea
+                                                                id={`answer-${question.id}`}
+                                                                value={
+                                                                    answers[
+                                                                        String(
+                                                                            question.id,
+                                                                        )
+                                                                    ] ?? ''
+                                                                }
+                                                                onChange={(e) =>
+                                                                    setAnswer(
+                                                                        question.id,
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                rows={3}
+                                                                placeholder="Your answer"
+                                                            />
+                                                        )}
+                                                        <InputError
+                                                            message={
+                                                                answerErrors[
+                                                                    `answers.${question.id}`
+                                                                ]
+                                                            }
+                                                        />
+                                                    </div>
+                                                ),
+                                            )}
+                                            <Button
+                                                className="w-full font-bold shadow-sm shadow-primary/20"
+                                                onClick={handleRegister}
+                                                disabled={isSubmitting}
+                                            >
+                                                {isSubmitting
+                                                    ? 'Registering...'
+                                                    : 'Confirm Registration'}
+                                            </Button>
+                                        </>
+                                    ) : event.is_registered ? null : (
+                                        <div className="space-y-2">
+                                            <Button className="w-full" disabled>
+                                                Registration Not Available
+                                            </Button>
+                                            {blockedReason && (
+                                                <p className="text-center text-xs text-muted-foreground">
+                                                    {blockedReason}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        ) : (
+                            <Card className="border-border">
+                                <CardHeader>
+                                    <CardTitle>My Participation</CardTitle>
+                                    <CardDescription>
+                                        {event.my_status === 'upcoming' &&
+                                            "You're all set for this event."}
+                                        {event.my_status === 'attended' &&
+                                            'You attended this event.'}
+                                        {event.my_status === 'missed' &&
+                                            'You were absent for this event.'}
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    {event.registration_status ===
+                                        'waitlisted' && (
+                                        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+                                            You are currently waitlisted. You
+                                            will be notified if a slot opens.
+                                        </p>
+                                    )}
+
+                                    {event.has_pending_evaluation && (
+                                        <Button className="w-full" asChild>
+                                            <Link href={evaluationsIndex.url()}>
+                                                <Star className="mr-2 size-4" />{' '}
+                                                Evaluate this event
+                                            </Link>
+                                        </Button>
+                                    )}
+
+                                    {event.is_evaluated && (
+                                        <Button
+                                            variant="outline"
+                                            className="w-full"
+                                            asChild
+                                        >
+                                            <Link
+                                                href={certificatesIndex.url({
+                                                    query: { event: event.id },
+                                                })}
+                                            >
+                                                <Ticket className="mr-2 size-4" />{' '}
+                                                View Certificate
+                                            </Link>
+                                        </Button>
+                                    )}
+
+                                    {event.attendance_required &&
+                                        event.my_status === 'upcoming' && (
+                                            <>
+                                                <Button
+                                                    variant="secondary"
+                                                    className="w-full"
+                                                    onClick={() =>
+                                                        setQrOpen(true)
+                                                    }
+                                                >
+                                                    <QrCode className="mr-2 size-4" />{' '}
+                                                    Attendance QR Code
+                                                </Button>
+                                                {(event.attendance_sessions
+                                                    ?.length ?? 0) > 0 && (
+                                                    <div className="space-y-2">
+                                                        <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                                            Sessions
+                                                        </p>
+                                                        {event.attendance_sessions?.map(
+                                                            (session) => (
+                                                                <div
+                                                                    key={
+                                                                        session.id
+                                                                    }
+                                                                    className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm"
+                                                                >
+                                                                    <span className="font-medium">
+                                                                        {
+                                                                            session.name
+                                                                        }
+                                                                    </span>
+                                                                    {session.has_checked_in ? (
+                                                                        <Badge className="border-none bg-green-500/90 text-white">
+                                                                            Checked
+                                                                            in
+                                                                        </Badge>
+                                                                    ) : session.status ===
+                                                                      'open' ? (
+                                                                        <Badge className="border-none bg-blue-500/90 text-white">
+                                                                            Open
+                                                                            now
+                                                                        </Badge>
+                                                                    ) : (
+                                                                        <Badge variant="outline">
+                                                                            {session.status ===
+                                                                            'closed'
+                                                                                ? 'Closed'
+                                                                                : 'Waiting'}
+                                                                        </Badge>
+                                                                    )}
+                                                                </div>
+                                                            ),
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        <Card className="border-border">
+                            <CardHeader>
+                                <CardTitle>Eligibility</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-sm text-muted-foreground">
+                                    {getAllowedDepartmentLabels(event).length >
+                                    0
+                                        ? getAllowedDepartmentLabels(
+                                              event,
+                                          ).join(', ')
+                                        : 'Open to all departments'}
+                                </p>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="border-border">
+                            <CardHeader>
+                                <CardTitle>Host organizations</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-sm text-muted-foreground">
+                                    {organizationNames(event) ||
+                                        'CSPC Organization'}
+                                </p>
+                            </CardContent>
+                        </Card>
+                    </div>
+                </div>
+            </div>
+
+            <Dialog open={qrOpen} onOpenChange={setQrOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Attendance QR Code</DialogTitle>
+                        <DialogDescription>
+                            Your QR appears only while the organization has an
+                            attendance session open.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <EventQrTicket
+                        eventId={event.id}
+                        eventTitle={event.title}
+                        eventSchedule={`${formatEventDateRange(event.start_datetime, event.end_datetime)} • ${formatEventTimeRange(event.start_datetime, event.end_datetime)}`}
+                        initialSessions={event.attendance_sessions ?? []}
+                    />
+                </DialogContent>
+            </Dialog>
+        </AppLayout>
+    );
+}

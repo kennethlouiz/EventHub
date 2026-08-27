@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\HasLastActor;
 use Database\Factories\SportTeamFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,23 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class SportTeam extends Model
 {
     /** @use HasFactory<SportTeamFactory> */
-    use HasFactory;
+    use HasFactory, HasLastActor;
+
+    public const QUALIFICATION_PENDING = 'pending';
+
+    public const QUALIFICATION_QUALIFIED = 'qualified';
+
+    public const QUALIFICATION_ELIMINATED = 'eliminated';
+
+    public const QUALIFICATION_STATUSES = [
+        'pending',
+        'qualified',
+        'eliminated',
+    ];
+
+    protected $attributes = [
+        'qualification_status' => self::QUALIFICATION_PENDING,
+    ];
 
     /**
      * @var list<string>
@@ -22,6 +39,7 @@ class SportTeam extends Model
         'name',
         'department',
         'seed',
+        'qualification_status',
     ];
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\HasLastActor;
 use Database\Factories\SportMatchFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SportMatch extends Model
 {
     /** @use HasFactory<SportMatchFactory> */
-    use HasFactory;
+    use HasFactory, HasLastActor;
+
+    protected $attributes = [
+        'phase' => self::PHASE_MAIN,
+        'result_type' => self::RESULT_NORMAL,
+    ];
 
     public const STATUS_SCHEDULED = 'scheduled';
 
@@ -19,6 +25,24 @@ class SportMatch extends Model
     public const STATUS_COMPLETED = 'completed';
 
     public const STATUS_CANCELLED = 'cancelled';
+
+    public const PHASE_MAIN = 'main';
+
+    public const PHASE_ROUND_ROBIN = 'round_robin';
+
+    public const PHASE_WINNERS_BRACKET = 'winners_bracket';
+
+    public const PHASE_LOSERS_BRACKET = 'losers_bracket';
+
+    public const PHASE_GRAND_FINAL = 'grand_final';
+
+    public const PHASE_GRAND_FINAL_RESET = 'grand_final_reset';
+
+    public const RESULT_NORMAL = 'normal';
+
+    public const RESULT_FORFEIT = 'forfeit';
+
+    public const RESULT_BYE = 'bye';
 
     /**
      * @var list<string>
@@ -33,16 +57,45 @@ class SportMatch extends Model
     /**
      * @var list<string>
      */
+    public const PHASES = [
+        self::PHASE_MAIN,
+        self::PHASE_ROUND_ROBIN,
+        self::PHASE_WINNERS_BRACKET,
+        self::PHASE_LOSERS_BRACKET,
+        self::PHASE_GRAND_FINAL,
+        self::PHASE_GRAND_FINAL_RESET,
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const RESULT_TYPES = [
+        self::RESULT_NORMAL,
+        self::RESULT_FORFEIT,
+        self::RESULT_BYE,
+    ];
+
+    /**
+     * @var list<string>
+     */
     protected $fillable = [
         'sport_event_id',
         'home_team_id',
         'away_team_id',
         'round',
+        'phase',
         'scheduled_at',
         'venue',
         'status',
         'home_score',
         'away_score',
+        'result_type',
+        'awarded_winner_team_id',
+        'bracket_key',
+        'winner_to_match_id',
+        'winner_to_slot',
+        'loser_to_match_id',
+        'loser_to_slot',
     ];
 
     /**
@@ -73,10 +126,19 @@ class SportMatch extends Model
         return $this->belongsTo(SportTeam::class, 'away_team_id');
     }
 
+    public function awardedWinnerTeam(): BelongsTo
+    {
+        return $this->belongsTo(SportTeam::class, 'awarded_winner_team_id');
+    }
+
     public function winnerTeamId(): ?int
     {
         if ($this->status !== self::STATUS_COMPLETED) {
             return null;
+        }
+
+        if ($this->awarded_winner_team_id !== null) {
+            return $this->awarded_winner_team_id;
         }
 
         if ($this->home_team_id !== null && $this->away_team_id === null) {
@@ -98,5 +160,28 @@ class SportMatch extends Model
         return $this->home_score > $this->away_score
             ? $this->home_team_id
             : $this->away_team_id;
+    }
+
+    public function loserTeamId(): ?int
+    {
+        $winnerId = $this->winnerTeamId();
+
+        if ($winnerId === null || $this->home_team_id === null || $this->away_team_id === null) {
+            return null;
+        }
+
+        return $winnerId === $this->home_team_id
+            ? $this->away_team_id
+            : $this->home_team_id;
+    }
+
+    public function isPlayoff(): bool
+    {
+        return in_array($this->phase, [
+            self::PHASE_WINNERS_BRACKET,
+            self::PHASE_LOSERS_BRACKET,
+            self::PHASE_GRAND_FINAL,
+            self::PHASE_GRAND_FINAL_RESET,
+        ], true);
     }
 }

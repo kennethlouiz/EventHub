@@ -20,16 +20,25 @@ class SportMatchResource extends JsonResource
         return [
             'id' => $this->id,
             'round' => (int) $this->round,
+            'phase' => $this->phase,
             'scheduled_at' => AppDateTime::toAppString($this->scheduled_at),
             'venue' => $this->venue,
             'status' => $this->status,
             'home_score' => $this->home_score,
             'away_score' => $this->away_score,
+            'result_type' => $this->result_type,
+            'awarded_winner_team_id' => $this->awarded_winner_team_id,
+            'bracket_key' => $this->bracket_key,
+            'winner_to_match_id' => $this->winner_to_match_id,
+            'winner_to_slot' => $this->winner_to_slot,
+            'loser_to_match_id' => $this->loser_to_match_id,
+            'loser_to_slot' => $this->loser_to_slot,
             'home_team_id' => $this->home_team_id,
             'away_team_id' => $this->away_team_id,
             'home_team' => new SportTeamResource($this->whenLoaded('homeTeam')),
             'away_team' => new SportTeamResource($this->whenLoaded('awayTeam')),
             'winner_team_id' => $this->winnerTeamId(),
+            'last_actor' => $this->lastActorPayload(),
         ];
     }
 }

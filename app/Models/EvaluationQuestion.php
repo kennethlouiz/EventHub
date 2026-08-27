@@ -13,6 +13,21 @@ class EvaluationQuestion extends Model
     /** @use HasFactory<EvaluationQuestionFactory> */
     use HasFactory;
 
+    public const TYPE_RATING = 'rating';
+
+    public const TYPE_TEXT = 'text';
+
+    public const TYPE_MULTIPLE_CHOICE = 'multiple_choice';
+
+    /**
+     * @var list<string>
+     */
+    public const TYPES = [
+        self::TYPE_RATING,
+        self::TYPE_TEXT,
+        self::TYPE_MULTIPLE_CHOICE,
+    ];
+
     /**
      * @var list<string>
      */
@@ -20,6 +35,8 @@ class EvaluationQuestion extends Model
         'evaluation_form_id',
         'question_text',
         'type',
+        'options',
+        'is_required',
         'order',
     ];
 
@@ -29,6 +46,8 @@ class EvaluationQuestion extends Model
     protected function casts(): array
     {
         return [
+            'options' => 'array',
+            'is_required' => 'boolean',
             'order' => 'integer',
         ];
     }

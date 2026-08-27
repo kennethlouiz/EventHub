@@ -15,6 +15,7 @@ import {
 import { useState } from 'react';
 
 import { update as updateEvent, destroy as destroyEvent } from '@/actions/App/Http/Controllers/Admin/EventController';
+import { Pagination } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -28,7 +29,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Pagination } from '@/components/pagination';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem, EventResource, PaginatedResponse } from '@/types';
 
@@ -96,7 +96,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
 
                 {/* Stats Row */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300">
                                 <CalendarDays className="h-6 w-6" />
@@ -107,7 +107,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-green-500/10 text-green-600">
                                 <Clock className="h-6 w-6" />
@@ -118,7 +118,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-purple-500/10 text-purple-600">
                                 <CheckCircle2 className="h-6 w-6" />
@@ -129,7 +129,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-red-500/10 text-red-600">
                                 <XCircle className="h-6 w-6" />
@@ -143,7 +143,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
                 </div>
 
                 {/* Global Event List Table */}
-                <Card className="border-sidebar-border shadow-sm overflow-hidden">
+                <Card className="border-border shadow-sm overflow-hidden">
                     <CardHeader className="border-b py-4 space-y-4">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div>

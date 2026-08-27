@@ -12,10 +12,11 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
-    createEmptyCulturalEntry,
-    type EventFormCulturalEntry,
-    type EventFormData,
+    createEmptyCulturalEntry
+    
+    
 } from '@/lib/event-form-sections';
+import type {EventFormCulturalEntry, EventFormData} from '@/lib/event-form-sections';
 
 interface EventFormCulturalSectionProps {
     data: EventFormData;
@@ -65,7 +66,7 @@ export function EventFormCulturalSection({
     };
 
     return (
-        <div className="space-y-4 rounded-lg border border-sidebar-border p-4">
+        <div className="space-y-4 rounded-lg border border-border p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1">
                     <h3 className="text-sm font-semibold">Cultural Contests</h3>
@@ -85,7 +86,7 @@ export function EventFormCulturalSection({
                 {data.culturals.map((cultural, index) => (
                     <div
                         key={cultural.id ?? `new-cultural-${index}`}
-                        className="space-y-4 rounded-lg border border-sidebar-border/70 bg-muted/20 p-4"
+                        className="space-y-4 rounded-lg border border-border/70 bg-muted/20 p-4"
                     >
                         <div className="flex items-center justify-between gap-2">
                             <p className="text-sm font-medium">Cultural {index + 1}</p>

@@ -2,14 +2,18 @@
 
 namespace App\Http\Requests\Organization;
 
+use App\Concerns\AuthorizesOrganizationTools;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
+use App\Support\OrganizationContext;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreEventRequest extends FormRequest
 {
+    use AuthorizesOrganizationTools;
+
     /**
      * Allowed event categories for Events Management (non-competition).
      *
@@ -95,10 +99,10 @@ class StoreEventRequest extends FormRequest
         'round_robin' => 'Round Robin',
     ];
 
-    public function authorize(): bool
-    {
-        return $this->user('organization') !== null;
-    }
+    /**
+     * @var list<string>
+     */
+    public const PLAYOFF_FORMATS = ['none', 'single_elimination', 'double_elimination'];
 
     protected function prepareForValidation(): void
     {
@@ -121,11 +125,21 @@ class StoreEventRequest extends FormRequest
             'end_datetime' => ['required', 'date', 'after:start_datetime'],
             'registration_deadline' => ['nullable', 'date', 'before_or_equal:start_datetime'],
             'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'status' => ['required', Rule::in(self::STATUSES)],
+            'status' => ['sometimes', 'string'],
+            'is_published' => ['sometimes', 'boolean'],
             'is_featured' => ['boolean'],
             'attendance_required' => ['boolean'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
             'banner_image' => ['nullable', 'image', 'max:4096'],
+            'collaborator_ids' => ['sometimes', 'array', 'max:20'],
+            'collaborator_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('organizations', 'id')->where(
+                    fn ($query) => $query->where('status', 'approved'),
+                ),
+                Rule::notIn([app(OrganizationContext::class)->organization()->id]),
+            ],
             'restrict_departments' => ['boolean'],
             'allowed_departments' => [
                 'nullable',

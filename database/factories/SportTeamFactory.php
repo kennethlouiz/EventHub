@@ -24,6 +24,7 @@ class SportTeamFactory extends Factory
             'name' => "{$department} Team",
             'department' => $department,
             'seed' => null,
+            'qualification_status' => SportTeam::QUALIFICATION_PENDING,
         ];
     }
 }

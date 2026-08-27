@@ -18,7 +18,7 @@ class RegistrationController extends Controller
     {
         $student = $request->user('student');
 
-        if (! in_array($event->status, ['published', 'ongoing'], true)) {
+        if ($event->hasConcluded() || ! in_array($event->status, ['published', 'ongoing'], true)) {
             return back()->with('toast_error', 'Registration is not open for this event.');
         }
 

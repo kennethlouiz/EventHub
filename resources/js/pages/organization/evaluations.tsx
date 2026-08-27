@@ -1,30 +1,27 @@
-import { Head, usePage } from '@inertiajs/react';
-import { 
-    ClipboardCheck, 
-    Star, 
-    TrendingUp, 
-    Users, 
-    Filter, 
-    Download, 
-    MessageSquare,
-    ChevronDown,
-    Search,
-    ThumbsUp,
-    Award,
-    ArrowLeft,
-    Calendar,
-    ChevronRight,
-    BarChart3
-} from 'lucide-react';
-import { useState } from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Head, Link, router } from '@inertiajs/react';
+import { ClipboardCheck, Download, MessageSquare, Search, Star, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import {
+    download as downloadEvaluations,
+    index as evaluationsIndex,
+    updateStatus,
+} from '@/actions/App/Http/Controllers/Organization/EvaluationController';
+import { edit as evaluationFormEdit } from '@/actions/App/Http/Controllers/Organization/EvaluationFormController';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { getDepartmentColors } from '@/config/department-colors';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
-import { cn } from "@/lib/utils";
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -32,293 +29,452 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Evaluation Results', href: '/organization/evaluations' },
 ];
 
-const mockEvents = [
-    { 
-        id: 1, 
-        title: 'Tech Innovation Summit 2026', 
-        date: 'April 15, 2026', 
-        totalEvaluations: 124, 
-        avgRating: 4.9,
-        status: 'Completed',
-        image: '' 
-    },
-    { 
-        id: 2, 
-        title: 'Sportsfest 2026', 
-        date: 'March 20, 2026', 
-        totalEvaluations: 85, 
-        avgRating: 4.5,
-        status: 'Completed',
-        image: '' 
-    },
-    { 
-        id: 3, 
-        title: 'Career Development Workshop', 
-        date: 'February 10, 2026', 
-        totalEvaluations: 42, 
-        avgRating: 4.7,
-        status: 'Completed',
-        image: '' 
-    },
-];
+interface EvaluationEventSummary {
+    id: number;
+    title: string;
+    end_datetime: string | null;
+    has_form: boolean;
+    is_active: boolean;
+    questions_count: number;
+    responses_count: number;
+    average_rating: number | null;
+}
 
-const mockEvaluations = [
-    { id: 1, name: 'John', rating: 5, comment: 'The event was well-organized and the speakers were very engaging. Looking forward to more!', time: '2 hours ago', eventId: 1 },
-    { id: 2, name: 'Robert', rating: 4, comment: 'Great content, but the venue was a bit crowded. Overall a good experience.', time: '5 hours ago', eventId: 2 },
-    { id: 3, name: 'Rose', rating: 5, comment: 'Excellent workshop! I learned a lot of practical skills that I can apply immediately.', time: '1 day ago', eventId: 1 },
-];
+interface SelectedEvaluation {
+    id: number;
+    title: string;
+    end_datetime: string | null;
+    form: {
+        id: number;
+        title: string;
+        description: string | null;
+        is_active: boolean;
+        questions: Array<{
+            id: number;
+            question_text: string;
+            type: string;
+            options: string[];
+            is_required: boolean;
+            order: number;
+        }>;
+        aggregates: Array<{
+            question_id: number;
+            question_text: string;
+            type: string;
+            average_rating: number | null;
+            rating_counts: Record<string, number>;
+            option_counts: Record<string, number>;
+            text_answers: string[];
+        }>;
+        responses: Array<{
+            id: number;
+            submitted_at: string | null;
+            student: {
+                id: number | null;
+                name: string | null;
+                student_number: string | null;
+                department: string | null;
+            };
+            answers: Array<{
+                question_id: number;
+                answer_text: string | null;
+                answer_rating: number | null;
+            }>;
+        }>;
+    } | null;
+}
 
-const categories = [
-    { name: 'Content Quality', rating: 4.8, count: 124 },
-    { name: 'Organization', rating: 4.6, count: 124 },
-    { name: 'Speaker Engagement', rating: 4.9, count: 124 },
-    { name: 'Venue & Logistics', rating: 4.2, count: 124 },
-];
+interface EvaluationsPageProps {
+    events: EvaluationEventSummary[];
+    selectedEventId: number | null;
+    selected: SelectedEvaluation | null;
+}
 
-export default function Evaluations() {
-    const { auth } = usePage().props;
-    const deptColors = getDepartmentColors(auth.user.department);
-    const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+function formatDate(value: string | null): string {
+    if (!value) {
+        return '—';
+    }
 
-    const selectedEvent = mockEvents.find(e => e.id === selectedEventId);
-    const filteredEvaluations = mockEvaluations.filter(e => e.eventId === selectedEventId);
+    return new Date(value).toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    });
+}
+
+function formatDateTime(value: string | null): string {
+    if (!value) {
+        return '—';
+    }
+
+    return new Date(value).toLocaleString();
+}
+
+function countFor(counts: Record<string, number>, key: number | string): number {
+    return counts[key] ?? counts[String(key)] ?? 0;
+}
+
+function CountBar({ label, count, total }: { label: string; count: number; total: number }) {
+    const width = total > 0 ? Math.round((count / total) * 100) : 0;
+
+    return (
+        <div className="flex items-center gap-3 text-sm">
+            <span className="w-16 shrink-0 truncate sm:w-24">{label}</span>
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                <div className="bg-primary h-2 rounded-full" style={{ width: `${width}%` }} />
+            </div>
+            <span className="w-8 text-right text-muted-foreground">{count}</span>
+        </div>
+    );
+}
+
+export default function Evaluations({ events, selectedEventId, selected }: EvaluationsPageProps) {
+    const [responseQuery, setResponseQuery] = useState('');
+
+    const selectEvent = (eventId: string) => {
+        router.get(
+            evaluationsIndex.url({ query: { event: eventId } }),
+            {},
+            { preserveScroll: true },
+        );
+    };
+
+    const toggleAccepting = (checked: boolean) => {
+        if (!selected) {
+            return;
+        }
+
+        router.patch(
+            updateStatus.url(selected.id),
+            { is_active: checked },
+            { preserveScroll: true },
+        );
+    };
+
+    const filteredResponses = useMemo(() => {
+        const responses = selected?.form?.responses ?? [];
+        const query = responseQuery.trim().toLowerCase();
+
+        if (query === '') {
+            return responses;
+        }
+
+        return responses.filter((response) => {
+            const haystack = `${response.student.name ?? ''} ${response.student.student_number ?? ''} ${response.student.department ?? ''}`.toLowerCase();
+
+            return haystack.includes(query);
+        });
+    }, [selected?.form?.responses, responseQuery]);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Evaluation Results" />
-            
-            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-                {!selectedEventId ? (
-                    <>
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                            <div>
-                                <h2 className="text-2xl font-bold tracking-tight">Evaluation Results</h2>
-                                <p className="text-muted-foreground">Select an event to view detailed participant feedback.</p>
-                            </div>
-                            <div className="relative w-64 hidden md:block">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                <Input className="pl-9 h-10 rounded-xl" placeholder="Search events..." />
-                            </div>
+            <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
+                <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+                    <div>
+                        <h2 className="text-2xl font-bold tracking-tight">Evaluation Results</h2>
+                        <p className="text-muted-foreground">
+                            Review summaries, individual responses, and download a spreadsheet. Accepting
+                            responses stays on until you turn it off.
+                        </p>
+                    </div>
+                    {events.length > 0 && (
+                        <div className="w-full md:w-80">
+                            <Select
+                                value={selectedEventId ? String(selectedEventId) : undefined}
+                                onValueChange={selectEvent}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select a completed event" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {events.map((event) => (
+                                        <SelectItem key={event.id} value={String(event.id)}>
+                                            {event.title}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
+                    )}
+                </div>
 
-                        {/* Event Cards Grid */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {mockEvents.map((event) => (
-                                <Card 
-                                    key={event.id} 
-                                    className="border-sidebar-border shadow-sm hover:shadow-md transition-all cursor-pointer group overflow-hidden flex flex-col"
-                                    onClick={() => setSelectedEventId(event.id)}
-                                >
-                                    <div className={cn("h-32 w-full relative overflow-hidden", deptColors.iconBg)}>
-                                        <div className="absolute inset-0 bg-grid-white/5" />
-                                        <div className="absolute inset-0 flex items-center justify-center">
-                                            <BarChart3 className={cn("h-12 w-12 opacity-20", deptColors.iconText)} />
-                                        </div>
-                                        <div className="absolute top-3 right-3">
-                                            <Badge className="bg-background/80 backdrop-blur-sm text-foreground border-none">
-                                                {event.status}
+                {events.length === 0 ? (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>No completed events</CardTitle>
+                            <CardDescription>
+                                Evaluation results appear here after an event is completed.
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
+                ) : selected === null ? null : (
+                    <div className="space-y-6">
+                        <div className="grid gap-4 sm:grid-cols-3">
+                            <Card>
+                                <CardHeader className="pb-2">
+                                    <CardDescription className="flex items-center gap-1.5">
+                                        <Users className="size-3.5" /> Responses
+                                    </CardDescription>
+                                    <CardTitle className="text-3xl">
+                                        {selected.form?.responses.length ?? 0}
+                                    </CardTitle>
+                                </CardHeader>
+                            </Card>
+                            <Card>
+                                <CardHeader className="pb-2">
+                                    <CardDescription className="flex items-center gap-1.5">
+                                        <Star className="size-3.5" /> Average rating
+                                    </CardDescription>
+                                    <CardTitle className="text-3xl">
+                                        {events.find((event) => event.id === selected.id)?.average_rating ??
+                                            '—'}
+                                    </CardTitle>
+                                </CardHeader>
+                            </Card>
+                            <Card>
+                                <CardHeader className="pb-2">
+                                    <CardDescription className="flex items-center gap-1.5">
+                                        <ClipboardCheck className="size-3.5" /> Status
+                                    </CardDescription>
+                                    <CardTitle className="text-xl">
+                                        {selected.form?.is_active ? (
+                                            <Badge className="border-none bg-green-500/90 text-white">
+                                                Accepting responses
                                             </Badge>
-                                        </div>
-                                    </div>
-                                    <CardContent className="p-6 flex-1 flex flex-col">
-                                        <div className="flex-1 space-y-2">
-                                            <h3 className="font-bold text-lg group-hover:text-primary transition-colors">{event.title}</h3>
-                                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                                                <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" /> {event.date}</span>
-                                                <span className="flex items-center gap-1"><MessageSquare className="h-3.5 w-3.5" /> {event.totalEvaluations}</span>
-                                            </div>
-                                        </div>
-                                        <div className="pt-4 mt-4 border-t flex items-center justify-between">
-                                            <div className="flex items-center gap-1">
-                                                <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-                                                <span className="font-bold text-sm">{event.avgRating}</span>
-                                                <span className="text-xs text-muted-foreground">/ 5.0</span>
-                                            </div>
-                                            <Button variant="ghost" size="sm" className="h-8 gap-1 rounded-lg text-xs font-bold">
-                                                View Results <ChevronRight className="h-3 w-3" />
-                                            </Button>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            ))}
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                            <div className="flex items-center gap-4">
-                                <Button 
-                                    variant="ghost" 
-                                    size="icon" 
-                                    className="rounded-full h-10 w-10 hover:bg-muted"
-                                    onClick={() => setSelectedEventId(null)}
-                                >
-                                    <ArrowLeft className="h-5 w-5" />
-                                </Button>
-                                <div>
-                                    <h2 className="text-2xl font-bold tracking-tight">{selectedEvent?.title}</h2>
-                                    <p className="text-muted-foreground">Detailed evaluation breakdown and feedback.</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <Button variant="outline" className="rounded-xl gap-2">
-                                    <Download className="h-4 w-4" /> Export Results
-                                </Button>
-                                <Button className="rounded-xl gap-2 shadow-lg shadow-primary/20">
-                                    <Filter className="h-4 w-4" /> Filter Feedback
-                                </Button>
-                            </div>
-                        </div>
-
-                        {/* Summary Stats (NPS Removed) */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <Card className="border-sidebar-border shadow-sm">
-                                <CardContent className="p-6 flex items-center gap-4">
-                                    <div className={`p-3 rounded-2xl ${deptColors.iconBg}`}>
-                                        <Star className={`h-6 w-6 ${deptColors.iconText}`} />
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Avg. Rating</p>
-                                        <p className="text-2xl font-black">{selectedEvent?.avgRating}/5.0</p>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                            <Card className="border-sidebar-border shadow-sm">
-                                <CardContent className="p-6 flex items-center gap-4">
-                                    <div className="p-3 rounded-2xl bg-green-500/10">
-                                        <MessageSquare className="h-6 w-6 text-green-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Feedback</p>
-                                        <p className="text-2xl font-black">{selectedEvent?.totalEvaluations}</p>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                            <Card className="border-sidebar-border shadow-sm">
-                                <CardContent className="p-6 flex items-center gap-4">
-                                    <div className="p-3 rounded-2xl bg-blue-500/10">
-                                        <Users className="h-6 w-6 text-blue-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Response Rate</p>
-                                        <p className="text-2xl font-black">82%</p>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                            {/* Left Column: Category Breakdown */}
-                            <div className="space-y-6">
-                                <Card className="border-sidebar-border shadow-sm">
-                                    <CardHeader className="border-b py-4">
-                                        <CardTitle className="text-sm flex items-center gap-2">
-                                            <Award className="h-4 w-4 text-primary" /> Category Ratings
-                                        </CardTitle>
-                                    </CardHeader>
-                                    <CardContent className="p-6 space-y-6">
-                                        {categories.map((cat, i) => (
-                                            <div key={i} className="space-y-2">
-                                                <div className="flex items-center justify-between text-sm">
-                                                    <span className="font-medium">{cat.name}</span>
-                                                    <span className="font-bold">{cat.rating}</span>
-                                                </div>
-                                                <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                                                    <div 
-                                                        className={`h-full ${deptColors.iconBg.replace('/10', '')} ${deptColors.iconText.replace('text-', 'bg-')}`} 
-                                                        style={{ width: `${(cat.rating / 5) * 100}%` }} 
-                                                    />
-                                                </div>
-                                                <p className="text-[10px] text-muted-foreground italic text-right">{cat.count} responses</p>
-                                            </div>
-                                        ))}
-                                    </CardContent>
-                                </Card>
-
-                                <Card className="border-sidebar-border shadow-sm bg-primary/5 border-primary/10">
-                                    <CardContent className="p-6 space-y-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-primary rounded-lg">
-                                                <ThumbsUp className="h-4 w-4 text-primary-foreground" />
-                                            </div>
-                                            <h4 className="font-bold">Recommendation</h4>
-                                        </div>
-                                        <p className="text-xs text-muted-foreground leading-relaxed">
-                                            Based on feedback, participants highly valued the speaker engagement. Consider allocating more time for Q&A in future sessions.
-                                        </p>
-                                    </CardContent>
-                                </Card>
-                            </div>
-
-                            {/* Right Column: Recent Feedback */}
-                            <div className="lg:col-span-2 space-y-6">
-                                <Card className="border-sidebar-border shadow-sm">
-                                    <CardHeader className="border-b py-4 flex flex-row items-center justify-between">
-                                        <div>
-                                            <CardTitle className="text-md flex items-center gap-2">
-                                                <MessageSquare className="h-5 w-5 text-primary" /> Participant Feedback
-                                            </CardTitle>
-                                            <CardDescription>Qualitative responses for this event.</CardDescription>
-                                        </div>
-                                        <div className="relative w-48 hidden md:block">
-                                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-                                            <Input className="pl-8 h-8 text-xs rounded-lg" placeholder="Search comments..." />
-                                        </div>
-                                    </CardHeader>
-                                    <CardContent className="p-0">
-                                        <div className="divide-y divide-sidebar-border/50">
-                                            {filteredEvaluations.length > 0 ? filteredEvaluations.map((evalItem) => (
-                                                <div key={evalItem.id} className="p-6 space-y-3 hover:bg-muted/30 transition-colors">
-                                                    <div className="flex items-center justify-between">
-                                                        <div className="flex items-center gap-3">
-                                                            <Avatar className="h-8 w-8">
-                                                                <AvatarFallback className="text-[10px] font-bold bg-primary/10 text-primary">
-                                                                    {evalItem.name.substring(0, 1)}
-                                                                </AvatarFallback>
-                                                            </Avatar>
-                                                            <div>
-                                                                <p className="text-sm font-bold leading-none">{evalItem.name}</p>
-                                                                <p className="text-[10px] text-muted-foreground mt-1">{evalItem.time}</p>
-                                                            </div>
-                                                        </div>
-                                                        <div className="flex items-center gap-0.5">
-                                                            {[...Array(5)].map((_, i) => (
-                                                                <Star 
-                                                                    key={i} 
-                                                                    className={`h-3 w-3 ${i < evalItem.rating ? 'text-yellow-500 fill-yellow-500' : 'text-muted-foreground/30'}`} 
-                                                                />
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                    <p className="text-sm text-muted-foreground leading-relaxed">
-                                                        "{evalItem.comment}"
-                                                    </p>
-                                                    <div className="flex items-center gap-2">
-                                                        <Badge variant="outline" className="text-[10px] h-5">Verified Participant</Badge>
-                                                        <Button variant="ghost" size="sm" className="h-5 text-[10px] px-2 hover:bg-primary/10 hover:text-primary">
-                                                            Reply to Feedback
-                                                        </Button>
-                                                    </div>
-                                                </div>
-                                            )) : (
-                                                <div className="p-12 text-center space-y-2">
-                                                    <MessageSquare className="h-8 w-8 text-muted-foreground/30 mx-auto" />
-                                                    <p className="text-sm text-muted-foreground font-medium">No feedback comments for this event yet.</p>
-                                                </div>
-                                            )}
-                                        </div>
-                                        {filteredEvaluations.length > 0 && (
-                                            <div className="p-4 border-t text-center">
-                                                <Button variant="ghost" size="sm" className="text-xs text-muted-foreground hover:text-primary">
-                                                    View all feedback responses
-                                                </Button>
-                                            </div>
+                                        ) : (
+                                            <Badge variant="secondary">Not accepting responses</Badge>
                                         )}
-                                    </CardContent>
-                                </Card>
-                            </div>
+                                    </CardTitle>
+                                </CardHeader>
+                            </Card>
                         </div>
-                    </>
+
+                        <Card>
+                            <CardHeader className="flex flex-col gap-4">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                    <div>
+                                        <CardTitle>{selected.title}</CardTitle>
+                                        <CardDescription>
+                                            Ended {formatDate(selected.end_datetime)}
+                                        </CardDescription>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {selected.form && (
+                                            <Button asChild variant="outline">
+                                                <a href={downloadEvaluations.url(selected.id)}>
+                                                    <Download className="mr-2 size-4" />
+                                                    Download CSV
+                                                </a>
+                                            </Button>
+                                        )}
+                                        <Button asChild variant="outline">
+                                            <Link href={evaluationFormEdit.url(selected.id)}>
+                                                Manage evaluation form
+                                            </Link>
+                                        </Button>
+                                    </div>
+                                </div>
+                                {selected.form && (
+                                    <label className="flex items-start gap-2 text-sm">
+                                        <Checkbox
+                                            checked={selected.form.is_active}
+                                            onCheckedChange={(checked) =>
+                                                toggleAccepting(checked === true)
+                                            }
+                                            className="mt-0.5"
+                                        />
+                                        <span>
+                                            <span className="font-medium">Accepting responses.</span>
+                                            <span className="block text-muted-foreground">
+                                                Students can answer after the event ends, until you turn
+                                                this off.
+                                            </span>
+                                        </span>
+                                    </label>
+                                )}
+                            </CardHeader>
+                            <CardContent>
+                                {!selected.form ? (
+                                    <p className="text-sm text-muted-foreground">
+                                        No evaluation form yet. Open the form builder to add questions and
+                                        enable evaluation.
+                                    </p>
+                                ) : (
+                                    <Tabs defaultValue="summary" className="gap-4">
+                                        <TabsList className="grid h-auto w-full max-w-md grid-cols-2">
+                                            <TabsTrigger value="summary">Summary</TabsTrigger>
+                                            <TabsTrigger value="individual" className="gap-2">
+                                                <MessageSquare className="size-4" />
+                                                Individual
+                                                <Badge variant="secondary">
+                                                    {selected.form.responses.length}
+                                                </Badge>
+                                            </TabsTrigger>
+                                        </TabsList>
+
+                                        <TabsContent value="summary" className="space-y-4">
+                                            {selected.form.aggregates.length === 0 ? (
+                                                <p className="text-sm text-muted-foreground">
+                                                    Add questions in the form builder to see a summary.
+                                                </p>
+                                            ) : (
+                                                selected.form.aggregates.map((aggregate) => {
+                                                    const ratingTotal = [1, 2, 3, 4, 5].reduce(
+                                                        (sum, score) =>
+                                                            sum +
+                                                            countFor(aggregate.rating_counts ?? {}, score),
+                                                        0,
+                                                    );
+                                                    const optionTotal = Object.values(
+                                                        aggregate.option_counts,
+                                                    ).reduce((sum, count) => sum + count, 0);
+
+                                                    return (
+                                                        <div
+                                                            key={aggregate.question_id}
+                                                            className="space-y-3 rounded-lg border p-4"
+                                                        >
+                                                            <div>
+                                                                <p className="font-medium">
+                                                                    {aggregate.question_text}
+                                                                </p>
+                                                                <p className="mt-1 text-xs uppercase tracking-wide text-muted-foreground">
+                                                                    {aggregate.type.replace('_', ' ')}
+                                                                </p>
+                                                            </div>
+                                                            {aggregate.type === 'rating' && (
+                                                                <div className="space-y-2">
+                                                                    <p className="text-sm">
+                                                                        Average:{' '}
+                                                                        <span className="font-semibold">
+                                                                            {aggregate.average_rating ??
+                                                                                '—'}
+                                                                        </span>
+                                                                    </p>
+                                                                    {[5, 4, 3, 2, 1].map((score) => (
+                                                                        <CountBar
+                                                                            key={score}
+                                                                            label={`${score} ★`}
+                                                                            count={countFor(
+                                                                                aggregate.rating_counts ??
+                                                                                    {},
+                                                                                score,
+                                                                            )}
+                                                                            total={ratingTotal}
+                                                                        />
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                            {aggregate.type === 'multiple_choice' && (
+                                                                <div className="space-y-2">
+                                                                    {Object.entries(
+                                                                        aggregate.option_counts,
+                                                                    ).map(([option, count]) => (
+                                                                        <CountBar
+                                                                            key={option}
+                                                                            label={option}
+                                                                            count={count}
+                                                                            total={optionTotal}
+                                                                        />
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                            {aggregate.type === 'text' && (
+                                                                <div className="max-h-72 space-y-2 overflow-y-auto">
+                                                                    {aggregate.text_answers.length ===
+                                                                    0 ? (
+                                                                        <p className="text-sm text-muted-foreground">
+                                                                            No text answers yet.
+                                                                        </p>
+                                                                    ) : (
+                                                                        aggregate.text_answers.map(
+                                                                            (answer, index) => (
+                                                                                <p
+                                                                                    key={`${aggregate.question_id}-${index}`}
+                                                                                    className="rounded-md bg-muted/50 p-2 text-sm"
+                                                                                >
+                                                                                    {answer}
+                                                                                </p>
+                                                                            ),
+                                                                        )
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })
+                                            )}
+                                        </TabsContent>
+
+                                        <TabsContent value="individual" className="space-y-4">
+                                            <div className="relative w-full md:w-80">
+                                                <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                                <Input
+                                                    placeholder="Search by name or student number..."
+                                                    className="pl-10"
+                                                    value={responseQuery}
+                                                    onChange={(e) => setResponseQuery(e.target.value)}
+                                                />
+                                            </div>
+                                            {filteredResponses.length === 0 ? (
+                                                <p className="text-sm text-muted-foreground">
+                                                    {selected.form.responses.length === 0
+                                                        ? 'No responses submitted yet.'
+                                                        : 'No responses match your search.'}
+                                                </p>
+                                            ) : (
+                                                filteredResponses.map((response) => (
+                                                    <div
+                                                        key={response.id}
+                                                        className="space-y-2 rounded-lg border p-4"
+                                                    >
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <div>
+                                                                <p className="font-medium">
+                                                                    {response.student.name ?? 'Student'}
+                                                                </p>
+                                                                <p className="text-xs text-muted-foreground">
+                                                                    {response.student.student_number ??
+                                                                        '—'}
+                                                                    {response.student.department
+                                                                        ? ` · ${response.student.department}`
+                                                                        : ''}
+                                                                </p>
+                                                            </div>
+                                                            <p className="text-xs text-muted-foreground">
+                                                                {formatDateTime(response.submitted_at)}
+                                                            </p>
+                                                        </div>
+                                                        <ul className="space-y-1 text-sm">
+                                                            {selected.form!.questions.map((question) => {
+                                                                const answer = response.answers.find(
+                                                                    (item) =>
+                                                                        item.question_id === question.id,
+                                                                );
+
+                                                                return (
+                                                                    <li key={question.id}>
+                                                                        <span className="text-muted-foreground">
+                                                                            {question.question_text}:{' '}
+                                                                        </span>
+                                                                        {answer?.answer_rating != null
+                                                                            ? `${answer.answer_rating}/5`
+                                                                            : (answer?.answer_text ??
+                                                                              '—')}
+                                                                    </li>
+                                                                );
+                                                            })}
+                                                        </ul>
+                                                    </div>
+                                                ))
+                                            )}
+                                        </TabsContent>
+                                    </Tabs>
+                                )}
+                            </CardContent>
+                        </Card>
+                    </div>
                 )}
             </div>
         </AppLayout>

@@ -6,6 +6,7 @@ import {
     Clock,
     Filter,
     LayoutDashboard,
+    List,
     MapPin,
     Music2,
     Table as TableIcon,
@@ -13,13 +14,17 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { EliminationBracket } from '@/components/tournament/elimination-bracket';
+import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
+import { TournamentMatchCard } from '@/components/tournament/match-card';
+import type { TournamentDisplayMatch } from '@/components/tournament/match-card';
+import { StandingsTable } from '@/components/tournament/standings-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Card,
     CardContent,
     CardDescription,
-    CardFooter,
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
@@ -30,17 +35,19 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
-import { formatEventDateRange, formatEventTimeRange } from '@/lib/event-datetime';
+import { formatEventDateRange } from '@/lib/event-datetime';
+import { isEventCompleted } from '@/lib/event-registration';
 import type {
     BreadcrumbItem,
     CulturalEventResource,
     EventResource,
     SportEventResource,
     SportMatchResource,
+    SportStandingRow,
     SportTeamResource,
 } from '@/types';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student', href: '/student/dashboard' },
@@ -50,33 +57,23 @@ const breadcrumbs: BreadcrumbItem[] = [
 const FALLBACK_IMAGE =
     'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&q=80&w=800';
 
-interface StudentMatchCard extends SportMatchResource {
-    sport_type?: string | null;
-    event_title?: string | null;
-    organization_name?: string | null;
-    display_venue?: string | null;
-    home_team?: SportTeamResource | null;
-    away_team?: SportTeamResource | null;
-}
-
-interface StandingRow {
-    rank: number;
-    team_id: number;
-    team: string;
-    department: string | null;
-    wins: number;
-    losses: number;
-    draws: number;
-    points: number;
-}
-
 interface TournamentCard {
     id: number;
     event_id: number;
     sport_type: string;
     format: string;
     bracket_format: string | null;
+    playoff_format: string;
+    playoff_qualifiers: number | null;
+    win_points: number;
+    draw_points: number;
+    loss_points: number;
+    qualification_finalized_at: string | null;
+    champion_team_id: number | null;
+    champion: SportTeamResource | null;
     sport_venue: string | null;
+    match_duration_minutes: number;
+    minimum_rest_minutes: number;
     event: {
         id: number | null;
         title: string | null;
@@ -85,14 +82,14 @@ interface TournamentCard {
     };
     teams: SportTeamResource[];
     matches: SportMatchResource[];
-    standings: StandingRow[];
+    standings: SportStandingRow[];
 }
 
 interface SportsProps {
     events: { data: EventResource[] };
-    liveMatches: StudentMatchCard[];
-    upcomingMatches: StudentMatchCard[];
-    recentMatches: StudentMatchCard[];
+    liveMatches: TournamentDisplayMatch[];
+    upcomingMatches: TournamentDisplayMatch[];
+    recentMatches: TournamentDisplayMatch[];
     tournaments: TournamentCard[];
 }
 
@@ -100,96 +97,25 @@ function organizationName(event: EventResource): string {
     return event.organization?.name || 'CSPC Organization';
 }
 
-function formatDateTime(iso: string | null | undefined): string {
-    if (!iso) {
-        return 'TBA';
-    }
-
-    return new Date(iso).toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-    });
-}
-
-function teamName(team: SportTeamResource | null | undefined, fallback = 'TBD'): string {
+function teamName(
+    team: SportTeamResource | null | undefined,
+    fallback = 'TBD',
+): string {
     return team?.name || fallback;
 }
 
-function teamInitial(name: string): string {
-    return name.charAt(0).toUpperCase() || '?';
-}
+function resultScore(
+    match: TournamentDisplayMatch,
+    side: 'home' | 'away',
+): number | string {
+    const participantId =
+        side === 'home' ? match.home_team_id : match.away_team_id;
 
-function matchStatusBadge(status: string) {
-    if (status === 'in_progress') {
-        return (
-            <Badge variant="destructive" className="h-5 animate-pulse px-2 py-0">
-                LIVE
-            </Badge>
-        );
+    if (match.result_type === 'forfeit' || match.result_type === 'bye') {
+        return match.winner_team_id === participantId ? 'W' : '—';
     }
 
-    if (status === 'completed') {
-        return <Badge variant="secondary">Final</Badge>;
-    }
-
-    return <Badge variant="outline">Scheduled</Badge>;
-}
-
-function MatchCard({ match }: { match: StudentMatchCard }) {
-    const home = teamName(match.home_team);
-    const away = teamName(match.away_team);
-
-    return (
-        <Card className="overflow-hidden border-sidebar-border bg-sidebar shadow-md transition-shadow hover:shadow-lg">
-            <CardHeader className="border-b bg-muted/30 px-4 py-3">
-                <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-                    <span className="truncate">
-                        {[match.event_title, match.sport_type].filter(Boolean).join(' · ') || 'Match'}
-                    </span>
-                    {matchStatusBadge(match.status)}
-                </div>
-            </CardHeader>
-            <CardContent className="p-6">
-                <div className="flex items-center justify-between gap-4">
-                    <div className="flex flex-1 flex-col items-center space-y-2">
-                        <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 font-bold text-primary">
-                            {teamInitial(home)}
-                        </div>
-                        <span className="line-clamp-1 text-center text-sm font-bold">{home}</span>
-                    </div>
-                    <div className="flex flex-col items-center">
-                        <div className="flex items-center gap-3 text-3xl font-black tracking-tighter">
-                            <span>{match.home_score ?? '—'}</span>
-                            <span className="text-xl text-muted-foreground/30">-</span>
-                            <span>{match.away_score ?? '—'}</span>
-                        </div>
-                        <Badge
-                            variant="outline"
-                            className="mt-2 border-primary/20 bg-primary/5 font-mono text-[10px]"
-                        >
-                            {match.status === 'in_progress'
-                                ? 'In progress'
-                                : formatDateTime(match.scheduled_at)}
-                        </Badge>
-                    </div>
-                    <div className="flex flex-1 flex-col items-center space-y-2">
-                        <div className="flex size-12 items-center justify-center rounded-full bg-secondary/20 font-bold text-secondary-foreground">
-                            {teamInitial(away)}
-                        </div>
-                        <span className="line-clamp-1 text-center text-sm font-bold">{away}</span>
-                    </div>
-                </div>
-            </CardContent>
-            <CardFooter className="flex justify-between border-t bg-muted/10 px-4 py-2 text-[11px] font-medium text-muted-foreground">
-                <span className="flex items-center gap-1">
-                    <MapPin className="size-3" /> {match.display_venue ?? 'Venue TBA'}
-                </span>
-                {match.round ? <span>Round {match.round}</span> : null}
-            </CardFooter>
-        </Card>
-    );
+    return side === 'home' ? (match.home_score ?? 0) : (match.away_score ?? 0);
 }
 
 function competitionTags(event: EventResource): string[] {
@@ -214,12 +140,23 @@ export default function Sports({
     recentMatches,
     tournaments,
 }: SportsProps) {
+    const eliminationTournaments = tournaments.filter(
+        (tournament) =>
+            tournament.bracket_format === 'single_elimination' ||
+            (tournament.bracket_format === 'round_robin' &&
+                tournament.playoff_format !== 'none'),
+    );
+    const roundRobinTournaments = tournaments.filter(
+        (tournament) => tournament.bracket_format === 'round_robin',
+    );
     const [filter, setFilter] = useState<string>('all');
+    const [matchTournamentId, setMatchTournamentId] = useState('all');
+    const [matchStatus, setMatchStatus] = useState('all');
     const [bracketTournamentId, setBracketTournamentId] = useState<string>(
-        tournaments[0] ? String(tournaments[0].id) : '',
+        eliminationTournaments[0] ? String(eliminationTournaments[0].id) : '',
     );
     const [standingsTournamentId, setStandingsTournamentId] = useState<string>(
-        tournaments[0] ? String(tournaments[0].id) : '',
+        roundRobinTournaments[0] ? String(roundRobinTournaments[0].id) : '',
     );
 
     const filterOptions = useMemo(() => {
@@ -237,37 +174,85 @@ export default function Sports({
             return events.data;
         }
 
-        return events.data.filter((event) => competitionTags(event).includes(filter));
+        return events.data.filter((event) =>
+            competitionTags(event).includes(filter),
+        );
     }, [events.data, filter]);
+    const allTournamentMatches = useMemo(
+        () =>
+            tournaments.flatMap((tournament) =>
+                tournament.matches.map((match): TournamentDisplayMatch => {
+                    const homeTeam =
+                        match.home_team ??
+                        tournament.teams.find(
+                            (team) => team.id === match.home_team_id,
+                        ) ??
+                        null;
+                    const awayTeam =
+                        match.away_team ??
+                        tournament.teams.find(
+                            (team) => team.id === match.away_team_id,
+                        ) ??
+                        null;
+
+                    return {
+                        ...match,
+                        home_team: homeTeam,
+                        away_team: awayTeam,
+                        tournament_id: tournament.id,
+                        sport_type: tournament.sport_type,
+                        event_title: tournament.event.title,
+                        organization_name: tournament.event.organization_name,
+                        display_venue: match.venue ?? tournament.sport_venue,
+                    };
+                }),
+            ),
+        [tournaments],
+    );
+    const filteredMatches = allTournamentMatches.filter((match) => {
+        const tournamentMatches =
+            matchTournamentId === 'all' ||
+            String(match.tournament_id) === matchTournamentId;
+        const statusMatches =
+            matchStatus === 'all' || match.status === matchStatus;
+
+        return tournamentMatches && statusMatches;
+    });
+    const matchGroups = tournaments
+        .map((tournament) => {
+            const tournamentMatches = filteredMatches.filter(
+                (match) => match.tournament_id === tournament.id,
+            );
+            const sections = new Map<string, TournamentDisplayMatch[]>();
+
+            tournamentMatches.forEach((match) => {
+                const phase =
+                    match.phase === 'main'
+                        ? `Round ${match.round}`
+                        : `${match.phase.replaceAll('_', ' ')} · Round ${match.round}`;
+                sections.set(phase, [...(sections.get(phase) ?? []), match]);
+            });
+
+            return {
+                tournament,
+                sections: Array.from(sections.entries()),
+            };
+        })
+        .filter((group) => group.sections.length > 0);
 
     const bracketTournament =
-        tournaments.find((tournament) => String(tournament.id) === bracketTournamentId) ??
-        tournaments[0] ??
+        eliminationTournaments.find(
+            (tournament) => String(tournament.id) === bracketTournamentId,
+        ) ??
+        eliminationTournaments[0] ??
         null;
 
     const standingsTournament =
-        tournaments.find((tournament) => String(tournament.id) === standingsTournamentId) ??
-        tournaments[0] ??
+        roundRobinTournaments.find(
+            (tournament) => String(tournament.id) === standingsTournamentId,
+        ) ??
+        roundRobinTournaments[0] ??
         null;
-
-    const bracketRounds = useMemo(() => {
-        if (!bracketTournament) {
-            return [];
-        }
-
-        const grouped = new Map<number, SportMatchResource[]>();
-
-        bracketTournament.matches.forEach((match) => {
-            const round = match.round ?? 1;
-            const existing = grouped.get(round) ?? [];
-            existing.push(match);
-            grouped.set(round, existing);
-        });
-
-        return Array.from(grouped.entries())
-            .sort(([a], [b]) => a - b)
-            .map(([round, matches]) => ({ round, matches }));
-    }, [bracketTournament]);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -276,9 +261,12 @@ export default function Sports({
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                     <div className="space-y-1">
-                        <h2 className="text-3xl font-bold tracking-tight">Sports and Cultural</h2>
+                        <h2 className="text-3xl font-bold tracking-tight">
+                            Sports and Cultural
+                        </h2>
                         <p className="font-medium text-muted-foreground">
-                            Track live scores, brackets, standings, and cultural competitions.
+                            Track live scores, brackets, standings, and cultural
+                            competitions.
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -300,34 +288,58 @@ export default function Sports({
                 </div>
 
                 <Tabs defaultValue="overview" className="w-full">
-                    <TabsList className="mb-8 grid w-full max-w-md grid-cols-3">
-                        <TabsTrigger value="overview" className="flex items-center gap-2">
+                    <TabsList className="mb-8 grid h-auto w-full max-w-2xl grid-cols-2 sm:grid-cols-4">
+                        <TabsTrigger
+                            value="overview"
+                            className="flex items-center gap-2"
+                        >
                             <LayoutDashboard className="h-4 w-4" /> Overview
                         </TabsTrigger>
-                        <TabsTrigger value="brackets" className="flex items-center gap-2">
+                        <TabsTrigger
+                            value="matches"
+                            className="flex items-center gap-2"
+                        >
+                            <List className="h-4 w-4" /> Matches
+                        </TabsTrigger>
+                        <TabsTrigger
+                            value="brackets"
+                            className="flex items-center gap-2"
+                        >
                             <Activity className="h-4 w-4" /> Brackets
                         </TabsTrigger>
-                        <TabsTrigger value="standings" className="flex items-center gap-2">
+                        <TabsTrigger
+                            value="standings"
+                            className="flex items-center gap-2"
+                        >
                             <TableIcon className="h-4 w-4" /> Standings
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="overview" className="animate-in fade-in space-y-8 duration-500">
+                    <TabsContent
+                        value="overview"
+                        className="animate-in space-y-8 duration-500 fade-in"
+                    >
                         <section className="space-y-4">
                             <div className="flex items-center gap-2">
                                 <div className="size-2 animate-pulse rounded-full bg-red-500" />
-                                <h3 className="text-lg font-bold tracking-wider uppercase">Live Now</h3>
+                                <h3 className="text-lg font-bold tracking-wider uppercase">
+                                    Live Now
+                                </h3>
                             </div>
                             {liveMatches.length > 0 ? (
                                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     {liveMatches.map((match) => (
-                                        <MatchCard key={match.id} match={match} />
+                                        <TournamentMatchCard
+                                            key={match.id}
+                                            match={match}
+                                        />
                                     ))}
                                 </div>
                             ) : (
                                 <Card>
                                     <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                                        No matches are live right now. Check upcoming fixtures below.
+                                        No matches are live right now. Check
+                                        upcoming fixtures below.
                                     </CardContent>
                                 </Card>
                             )}
@@ -342,54 +354,69 @@ export default function Sports({
                                     </h3>
                                 </div>
                                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                    {upcomingMatches.slice(0, 4).map((match) => (
-                                        <MatchCard key={match.id} match={match} />
-                                    ))}
+                                    {upcomingMatches
+                                        .slice(0, 4)
+                                        .map((match) => (
+                                            <TournamentMatchCard
+                                                key={match.id}
+                                                match={match}
+                                            />
+                                        ))}
                                 </div>
                             </section>
                         )}
 
                         <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-                            <Card className="border-sidebar-border shadow-sm lg:col-span-2">
+                            <Card className="border-border shadow-sm lg:col-span-2">
                                 <CardHeader>
                                     <CardTitle>Competitions</CardTitle>
                                     <CardDescription>
-                                        Published sports and cultural competitions from campus
-                                        organizations.
+                                        Published sports and cultural
+                                        competitions from campus organizations.
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
                                     {filteredEvents.length > 0 ? (
                                         filteredEvents.map((event) => {
                                             const tags = competitionTags(event);
-                                            const hasCultural = (event.cultural_events?.length ?? 0) > 0;
+                                            const hasCultural =
+                                                (event.cultural_events
+                                                    ?.length ?? 0) > 0;
                                             const hasSports =
-                                                (event.sport_events?.length ?? 0) > 0 ||
+                                                (event.sport_events?.length ??
+                                                    0) > 0 ||
                                                 Boolean(event.sport_event);
 
                                             return (
                                                 <div
                                                     key={event.id}
-                                                    className="flex gap-4 rounded-xl border border-sidebar-border/50 p-3 transition-colors hover:bg-muted/50"
+                                                    className="flex gap-4 rounded-xl border border-border/50 p-3 transition-colors hover:bg-muted/50"
                                                 >
                                                     <div className="size-20 flex-shrink-0 overflow-hidden rounded-lg bg-muted">
                                                         <img
-                                                            src={event.banner_image || FALLBACK_IMAGE}
+                                                            src={
+                                                                event.banner_image ||
+                                                                FALLBACK_IMAGE
+                                                            }
                                                             alt={event.title}
                                                             className="h-full w-full object-cover"
                                                         />
                                                     </div>
                                                     <div className="min-w-0 flex-1 space-y-2">
                                                         <div className="flex flex-wrap items-center gap-2">
-                                                            {tags.slice(0, 4).map((tag) => (
-                                                                <Badge
-                                                                    key={tag}
-                                                                    variant="outline"
-                                                                    className="text-[10px]"
-                                                                >
-                                                                    {tag}
-                                                                </Badge>
-                                                            ))}
+                                                            {tags
+                                                                .slice(0, 4)
+                                                                .map((tag) => (
+                                                                    <Badge
+                                                                        key={
+                                                                            tag
+                                                                        }
+                                                                        variant="outline"
+                                                                        className="text-[10px]"
+                                                                    >
+                                                                        {tag}
+                                                                    </Badge>
+                                                                ))}
                                                             {hasSports && (
                                                                 <Badge
                                                                     variant="secondary"
@@ -408,23 +435,37 @@ export default function Sports({
                                                                 </Badge>
                                                             )}
                                                             <Badge className="text-[10px] capitalize">
-                                                                {event.category_label ?? event.category}
+                                                                {event.category_label ??
+                                                                    event.category}
                                                             </Badge>
+                                                            {isEventCompleted(
+                                                                event,
+                                                            ) && (
+                                                                <Badge className="border-none bg-slate-600 text-[10px] text-white">
+                                                                    Completed
+                                                                </Badge>
+                                                            )}
                                                         </div>
                                                         <h4 className="line-clamp-1 font-bold">
                                                             {event.title}
                                                         </h4>
                                                         <p className="line-clamp-1 text-xs text-muted-foreground">
-                                                            {organizationName(event)}
+                                                            {organizationName(
+                                                                event,
+                                                            )}
                                                         </p>
                                                         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
                                                             <span className="flex items-center gap-1">
                                                                 <Calendar className="size-3" />
-                                                                {formatEventDateRange(event.start_datetime, event.end_datetime)}
+                                                                {formatEventDateRange(
+                                                                    event.start_datetime,
+                                                                    event.end_datetime,
+                                                                )}
                                                             </span>
                                                             <span className="flex items-center gap-1">
                                                                 <MapPin className="size-3" />
-                                                                {event.venue ?? 'Venue TBA'}
+                                                                {event.venue ??
+                                                                    'Venue TBA'}
                                                             </span>
                                                         </div>
                                                     </div>
@@ -435,7 +476,8 @@ export default function Sports({
                                                         asChild
                                                     >
                                                         <Link href="/student/events">
-                                                            View <ChevronRight className="ml-1 size-4" />
+                                                            View{' '}
+                                                            <ChevronRight className="ml-1 size-4" />
                                                         </Link>
                                                     </Button>
                                                 </div>
@@ -444,54 +486,85 @@ export default function Sports({
                                     ) : (
                                         <div className="flex flex-col items-center justify-center py-12 text-center">
                                             <Trophy className="mb-3 h-10 w-10 text-muted-foreground/40" />
-                                            <p className="font-semibold">No competitions yet</p>
+                                            <p className="font-semibold">
+                                                No competitions yet
+                                            </p>
                                             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                                                Sports and cultural competitions will appear here once
+                                                Sports and cultural competitions
+                                                will appear here once
                                                 organizations publish them.
                                             </p>
-                                            <Button variant="outline" size="sm" className="mt-4" asChild>
-                                                <Link href="/student/events">Browse Events</Link>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                className="mt-4"
+                                                asChild
+                                            >
+                                                <Link href="/student/events">
+                                                    Browse Events
+                                                </Link>
                                             </Button>
                                         </div>
                                     )}
                                 </CardContent>
                             </Card>
 
-                            <Card className="border-sidebar-border border-primary/10 bg-primary/5 shadow-sm">
+                            <Card className="border-border border-primary/10 bg-primary/5 shadow-sm">
                                 <CardHeader>
                                     <CardTitle className="flex items-center gap-2 text-lg">
-                                        <Trophy className="h-5 w-5 text-primary" /> Recent Results
+                                        <Trophy className="h-5 w-5 text-primary" />{' '}
+                                        Recent Results
                                     </CardTitle>
-                                    <CardDescription>Latest completed matches</CardDescription>
+                                    <CardDescription>
+                                        Latest completed matches
+                                    </CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
                                     {recentMatches.length > 0 ? (
-                                        recentMatches.slice(0, 6).map((match) => (
-                                            <div
-                                                key={match.id}
-                                                className="space-y-1 border-b border-border/50 pb-3 last:border-0 last:pb-0"
-                                            >
-                                                <p className="text-[11px] font-medium text-muted-foreground">
-                                                    {[match.sport_type, match.event_title]
-                                                        .filter(Boolean)
-                                                        .join(' · ')}
-                                                </p>
-                                                <div className="flex items-center justify-between gap-2 text-sm font-bold">
-                                                    <span className="truncate">
-                                                        {teamName(match.home_team)}
-                                                    </span>
-                                                    <span className="shrink-0 font-mono">
-                                                        {match.home_score ?? 0}-{match.away_score ?? 0}
-                                                    </span>
-                                                    <span className="truncate text-right">
-                                                        {teamName(match.away_team)}
-                                                    </span>
+                                        recentMatches
+                                            .slice(0, 6)
+                                            .map((match) => (
+                                                <div
+                                                    key={match.id}
+                                                    className="space-y-1 border-b border-border/50 pb-3 last:border-0 last:pb-0"
+                                                >
+                                                    <p className="text-[11px] font-medium text-muted-foreground">
+                                                        {[
+                                                            match.sport_type,
+                                                            match.event_title,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
+                                                    </p>
+                                                    <div className="flex items-center justify-between gap-2 text-sm font-bold">
+                                                        <span className="truncate">
+                                                            {teamName(
+                                                                match.home_team,
+                                                            )}
+                                                        </span>
+                                                        <span className="shrink-0 font-mono">
+                                                            {resultScore(
+                                                                match,
+                                                                'home',
+                                                            )}
+                                                            -
+                                                            {resultScore(
+                                                                match,
+                                                                'away',
+                                                            )}
+                                                        </span>
+                                                        <span className="truncate text-right">
+                                                            {teamName(
+                                                                match.away_team,
+                                                            )}
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        ))
+                                            ))
                                     ) : (
                                         <p className="text-sm text-muted-foreground">
-                                            Completed match results will show up here.
+                                            Completed match results will show up
+                                            here.
                                         </p>
                                     )}
                                 </CardContent>
@@ -499,16 +572,136 @@ export default function Sports({
                         </div>
                     </TabsContent>
 
-                    <TabsContent value="brackets" className="animate-in slide-in-from-left duration-500">
-                        <Card className="min-h-[500px] border-sidebar-border shadow-md">
+                    <TabsContent
+                        value="matches"
+                        className="animate-in space-y-6 duration-500 fade-in"
+                    >
+                        <Card>
+                            <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <CardTitle>All Matches</CardTitle>
+                                    <CardDescription>
+                                        Every scheduled, live, and completed
+                                        matchup across tournaments.
+                                    </CardDescription>
+                                </div>
+                                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                                    <Select
+                                        value={matchTournamentId}
+                                        onValueChange={setMatchTournamentId}
+                                    >
+                                        <SelectTrigger className="w-full sm:w-56">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all">
+                                                All tournaments
+                                            </SelectItem>
+                                            {tournaments.map((tournament) => (
+                                                <SelectItem
+                                                    key={tournament.id}
+                                                    value={String(
+                                                        tournament.id,
+                                                    )}
+                                                >
+                                                    {tournament.sport_type}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <Select
+                                        value={matchStatus}
+                                        onValueChange={setMatchStatus}
+                                    >
+                                        <SelectTrigger className="w-full sm:w-40">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all">
+                                                All statuses
+                                            </SelectItem>
+                                            <SelectItem value="scheduled">
+                                                Scheduled
+                                            </SelectItem>
+                                            <SelectItem value="in_progress">
+                                                Live
+                                            </SelectItem>
+                                            <SelectItem value="completed">
+                                                Completed
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </CardHeader>
+                        </Card>
+
+                        {matchGroups.length === 0 ? (
+                            <Card>
+                                <CardContent className="py-16 text-center">
+                                    <List className="mx-auto mb-3 size-10 text-muted-foreground/40" />
+                                    <p className="font-semibold">
+                                        No matching fixtures
+                                    </p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Try another tournament or status filter.
+                                    </p>
+                                </CardContent>
+                            </Card>
+                        ) : (
+                            matchGroups.map(({ tournament, sections }) => (
+                                <section
+                                    key={tournament.id}
+                                    className="space-y-4"
+                                >
+                                    <div>
+                                        <h3 className="text-xl font-bold">
+                                            {tournament.sport_type}
+                                        </h3>
+                                        <p className="text-sm text-muted-foreground">
+                                            {tournament.event.title}
+                                        </p>
+                                    </div>
+                                    <FixtureSchedule
+                                        eventId={tournament.event_id}
+                                        sportEventId={tournament.id}
+                                        participantLabel={
+                                            tournament.format === 'individual'
+                                                ? 'Individual'
+                                                : 'Team'
+                                        }
+                                        participants={tournament.teams}
+                                        matches={sections.flatMap(
+                                            ([, sectionMatches]) =>
+                                                sectionMatches,
+                                        )}
+                                        defaultVenue={tournament.sport_venue}
+                                        matchDurationMinutes={
+                                            tournament.match_duration_minutes
+                                        }
+                                        minimumRestMinutes={
+                                            tournament.minimum_rest_minutes
+                                        }
+                                        readOnly
+                                    />
+                                </section>
+                            ))
+                        )}
+                    </TabsContent>
+
+                    <TabsContent
+                        value="brackets"
+                        className="animate-in duration-500 slide-in-from-left"
+                    >
+                        <Card className="min-h-[500px] border-border shadow-md">
                             <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="space-y-1">
                                     <CardTitle>Tournament brackets</CardTitle>
                                     <CardDescription>
-                                        Fixtures grouped by round for each sport tournament.
+                                        Follow each elimination matchup from the
+                                        opening round to the final.
                                     </CardDescription>
                                 </div>
-                                {tournaments.length > 0 && (
+                                {eliminationTournaments.length > 0 && (
                                     <Select
                                         value={
                                             bracketTournament
@@ -521,39 +714,45 @@ export default function Sports({
                                             <SelectValue placeholder="Select tournament" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {tournaments.map((tournament) => (
-                                                <SelectItem
-                                                    key={tournament.id}
-                                                    value={String(tournament.id)}
-                                                >
-                                                    {tournament.sport_type}
-                                                    {tournament.event.title
-                                                        ? ` · ${tournament.event.title}`
-                                                        : ''}
-                                                </SelectItem>
-                                            ))}
+                                            {eliminationTournaments.map(
+                                                (tournament) => (
+                                                    <SelectItem
+                                                        key={tournament.id}
+                                                        value={String(
+                                                            tournament.id,
+                                                        )}
+                                                    >
+                                                        {tournament.sport_type}
+                                                        {tournament.event.title
+                                                            ? ` · ${tournament.event.title}`
+                                                            : ''}
+                                                    </SelectItem>
+                                                ),
+                                            )}
                                         </SelectContent>
                                     </Select>
                                 )}
                             </CardHeader>
                             <CardContent className="space-y-6">
-                                {!bracketTournament || bracketRounds.length === 0 ? (
+                                {!bracketTournament ? (
                                     <div className="flex flex-col items-center justify-center py-16 text-center">
                                         <Activity className="mb-3 size-10 text-muted-foreground/40" />
-                                        <p className="font-semibold">No bracket fixtures yet</p>
+                                        <p className="font-semibold">
+                                            No bracket fixtures yet
+                                        </p>
                                         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                                            When organizations generate tournament matches, they will
-                                            appear here by round.
+                                            Single-elimination tournaments will
+                                            appear here after they are created.
                                         </p>
                                     </div>
                                 ) : (
                                     <>
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Badge className="border-primary/20 bg-primary/10 text-primary capitalize">
-                                                {(bracketTournament.bracket_format ?? 'fixtures').replaceAll(
-                                                    '_',
-                                                    ' ',
-                                                )}
+                                                {(
+                                                    bracketTournament.bracket_format ??
+                                                    'fixtures'
+                                                ).replaceAll('_', ' ')}
                                             </Badge>
                                             <h3 className="text-xl font-bold tracking-tight">
                                                 {bracketTournament.sport_type}
@@ -561,53 +760,22 @@ export default function Sports({
                                                     ? ` — ${bracketTournament.event.title}`
                                                     : ''}
                                             </h3>
+                                            <p className="text-sm text-muted-foreground">
+                                                Scoring:{' '}
+                                                {bracketTournament.win_points}{' '}
+                                                win ·{' '}
+                                                {bracketTournament.draw_points}{' '}
+                                                draw ·{' '}
+                                                {bracketTournament.loss_points}{' '}
+                                                loss
+                                            </p>
                                         </div>
-                                        {bracketRounds.map(({ round, matches }) => (
-                                            <div key={round} className="space-y-3">
-                                                <h4 className="text-sm font-bold tracking-wide text-muted-foreground uppercase">
-                                                    Round {round}
-                                                </h4>
-                                                <div className="grid gap-3 md:grid-cols-2">
-                                                    {matches.map((match) => (
-                                                        <div
-                                                            key={match.id}
-                                                            className="rounded-xl border bg-card p-4 shadow-sm"
-                                                        >
-                                                            <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
-                                                                {matchStatusBadge(match.status)}
-                                                                <span>
-                                                                    {formatDateTime(match.scheduled_at)}
-                                                                </span>
-                                                            </div>
-                                                            <div className="space-y-2">
-                                                                <div className="flex items-center justify-between font-semibold">
-                                                                    <span className="truncate">
-                                                                        {teamName(match.home_team)}
-                                                                    </span>
-                                                                    <span className="font-mono">
-                                                                        {match.home_score ?? '—'}
-                                                                    </span>
-                                                                </div>
-                                                                <div className="flex items-center justify-between font-semibold text-muted-foreground">
-                                                                    <span className="truncate">
-                                                                        {teamName(match.away_team)}
-                                                                    </span>
-                                                                    <span className="font-mono">
-                                                                        {match.away_score ?? '—'}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                            {match.venue && (
-                                                                <p className="mt-3 flex items-center gap-1 text-xs text-muted-foreground">
-                                                                    <MapPin className="size-3" />{' '}
-                                                                    {match.venue}
-                                                                </p>
-                                                            )}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        ))}
+                                        <EliminationBracket
+                                            matches={bracketTournament.matches}
+                                            champion={
+                                                bracketTournament.champion
+                                            }
+                                        />
                                     </>
                                 )}
                             </CardContent>
@@ -616,17 +784,34 @@ export default function Sports({
 
                     <TabsContent
                         value="standings"
-                        className="animate-in slide-in-from-right duration-500"
+                        className="animate-in duration-500 slide-in-from-right"
                     >
-                        <Card className="border-sidebar-border shadow-sm">
+                        <Card className="border-border shadow-sm">
                             <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="space-y-1">
                                     <CardTitle>Team Standings</CardTitle>
                                     <CardDescription>
-                                        Wins, losses, and points from completed matches.
+                                        Wins, losses, and points from completed
+                                        matches.
+                                        {standingsTournament && (
+                                            <>
+                                                {' '}
+                                                Scoring:{' '}
+                                                {standingsTournament.win_points}{' '}
+                                                win,{' '}
+                                                {
+                                                    standingsTournament.draw_points
+                                                }{' '}
+                                                draw,{' '}
+                                                {
+                                                    standingsTournament.loss_points
+                                                }{' '}
+                                                loss.
+                                            </>
+                                        )}
                                     </CardDescription>
                                 </div>
-                                {tournaments.length > 0 && (
+                                {roundRobinTournaments.length > 0 && (
                                     <Select
                                         value={
                                             standingsTournament
@@ -639,87 +824,53 @@ export default function Sports({
                                             <SelectValue placeholder="Select tournament" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {tournaments.map((tournament) => (
-                                                <SelectItem
-                                                    key={tournament.id}
-                                                    value={String(tournament.id)}
-                                                >
-                                                    {tournament.sport_type}
-                                                    {tournament.event.title
-                                                        ? ` · ${tournament.event.title}`
-                                                        : ''}
-                                                </SelectItem>
-                                            ))}
+                                            {roundRobinTournaments.map(
+                                                (tournament) => (
+                                                    <SelectItem
+                                                        key={tournament.id}
+                                                        value={String(
+                                                            tournament.id,
+                                                        )}
+                                                    >
+                                                        {tournament.sport_type}
+                                                        {tournament.event.title
+                                                            ? ` · ${tournament.event.title}`
+                                                            : ''}
+                                                    </SelectItem>
+                                                ),
+                                            )}
                                         </SelectContent>
                                     </Select>
                                 )}
                             </CardHeader>
                             <CardContent>
-                                {!standingsTournament || standingsTournament.standings.length === 0 ? (
+                                {!standingsTournament ? (
                                     <div className="flex flex-col items-center justify-center py-16 text-center">
                                         <TableIcon className="mb-3 size-10 text-muted-foreground/40" />
-                                        <p className="font-semibold">No standings yet</p>
+                                        <p className="font-semibold">
+                                            No standings yet
+                                        </p>
                                         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                                            Standings appear after teams play completed matches in a
-                                            tournament.
+                                            Standings appear after teams play
+                                            completed matches in a tournament.
                                         </p>
                                     </div>
                                 ) : (
-                                    <div className="overflow-hidden rounded-xl border border-sidebar-border">
-                                        <table className="w-full text-sm">
-                                            <thead className="border-b bg-muted/50">
-                                                <tr className="text-xs font-black tracking-tighter text-muted-foreground uppercase">
-                                                    <th className="px-4 py-3 text-left">Rank</th>
-                                                    <th className="px-4 py-3 text-left">Team</th>
-                                                    <th className="px-4 py-3 text-center">W</th>
-                                                    <th className="px-4 py-3 text-center">L</th>
-                                                    <th className="px-4 py-3 text-center">D</th>
-                                                    <th className="px-4 py-3 text-center">Points</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y">
-                                                {standingsTournament.standings.map((item) => (
-                                                    <tr
-                                                        key={item.team_id}
-                                                        className="transition-colors hover:bg-primary/5"
-                                                    >
-                                                        <td className="px-4 py-4 text-lg font-black text-muted-foreground/30">
-                                                            {item.rank}
-                                                        </td>
-                                                        <td className="px-4 py-4">
-                                                            <div className="flex items-center gap-3 font-bold">
-                                                                <div className="flex size-8 items-center justify-center rounded bg-muted text-xs font-bold uppercase">
-                                                                    {item.team.substring(0, 2)}
-                                                                </div>
-                                                                <div>
-                                                                    <div>{item.team}</div>
-                                                                    {item.department && (
-                                                                        <div className="text-xs font-normal text-muted-foreground">
-                                                                            {item.department}
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-4 py-4 text-center font-medium text-green-600 dark:text-green-400">
-                                                            {item.wins}
-                                                        </td>
-                                                        <td className="px-4 py-4 text-center font-medium text-red-600 dark:text-red-400">
-                                                            {item.losses}
-                                                        </td>
-                                                        <td className="px-4 py-4 text-center font-medium">
-                                                            {item.draws}
-                                                        </td>
-                                                        <td className="px-4 py-4 text-center">
-                                                            <Badge variant="secondary" className="font-bold">
-                                                                {item.points} Pts
-                                                            </Badge>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                    <StandingsTable
+                                        standings={
+                                            standingsTournament.standings
+                                        }
+                                        participantLabel={
+                                            standingsTournament.format ===
+                                            'individual'
+                                                ? 'Individual'
+                                                : 'Team'
+                                        }
+                                        qualificationFinalized={Boolean(
+                                            standingsTournament.qualification_finalized_at,
+                                        )}
+                                        readOnly
+                                    />
                                 )}
                             </CardContent>
                         </Card>

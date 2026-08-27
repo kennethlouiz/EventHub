@@ -5,9 +5,13 @@ namespace App\Http\Controllers\Organization;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EventResource;
 use App\Http\Resources\ParticipantResource;
+use App\Http\Resources\StudentResource;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Models\Student;
+use App\Support\Departments;
+use App\Support\OrganizationContext;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,14 +27,29 @@ class ParticipantController extends Controller
     public function index(Request $request): Response
     {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
-        $events = $organization->events()
+        $events = Event::query()
+            ->accessibleTo($organization)
             ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])
             ->orderBy('start_datetime', 'desc')
             ->get();
 
         $selectedEvent = $this->resolveSelectedEvent($events, $request->integer('event'));
+        $department = $organization->department;
+        $departmentCode = Departments::resolveCode($department);
+        $organizationStudents = Student::query()
+            ->where(function ($query) use ($department, $departmentCode) {
+                $query->where('department', $department);
+
+                if ($departmentCode !== null) {
+                    $query
+                        ->orWhere('department', $departmentCode)
+                        ->orWhere('department', 'like', '%('.$departmentCode.')');
+                }
+            })
+            ->orderBy('name')
+            ->get();
 
         $participants = collect();
 
@@ -40,6 +59,8 @@ class ParticipantController extends Controller
 
         return Inertia::render('organization/participants', [
             'events' => EventResource::collection($events),
+            'organizationDepartment' => $organization->department,
+            'organizationStudents' => StudentResource::collection($organizationStudents),
             'selectedEventId' => $selectedEvent?->id,
             'participants' => ParticipantResource::collection($participants),
         ]);
@@ -51,7 +72,7 @@ class ParticipantController extends Controller
     public function showForEvent(Request $request, Event $event): Response
     {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('view', $event);
 
@@ -70,15 +91,15 @@ class ParticipantController extends Controller
     public function updatePayment(Request $request, Event $event, EventRegistration $registration): RedirectResponse
     {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
-        if ($event->organization_id !== $organization->id) {
-            abort(403);
-        }
+        Gate::forUser($organization)->authorize('update', $event);
 
         if ($registration->event_id !== $event->id) {
             abort(404);
         }
+
+        $event->abortIfConcluded();
 
         if ($event->fee === null || (float) $event->fee <= 0) {
             return back()->with('toast_error', 'This event does not have a registration fee.');
@@ -90,11 +111,13 @@ class ParticipantController extends Controller
 
         if ($registration->fee_paid_at !== null) {
             $registration->update(['fee_paid_at' => null]);
+            app(OrganizationContext::class)->stamp($registration);
 
             return back()->with('toast_success', 'Payment status cleared for '.$registration->student()->value('name').'.');
         }
 
         $registration->update(['fee_paid_at' => now()]);
+        app(OrganizationContext::class)->stamp($registration);
 
         return back()->with('toast_success', 'Payment confirmed for '.$registration->student()->value('name').'.');
     }
@@ -104,14 +127,25 @@ class ParticipantController extends Controller
      */
     private function participantsForEvent(Event $event): Collection
     {
-        $attendedStudentIds = $event->attendances()->pluck('student_id');
+        $attendances = $event->attendances()
+            ->with('session')
+            ->orderByDesc('checked_in_at')
+            ->get()
+            ->unique('student_id')
+            ->keyBy('student_id');
 
         return $event->registrations()
             ->with(['student', 'answers.question'])
             ->orderByDesc('registered_at')
             ->get()
-            ->each(function (EventRegistration $registration) use ($attendedStudentIds): void {
-                $registration->has_attended = $attendedStudentIds->contains($registration->student_id);
+            ->each(function (EventRegistration $registration) use ($attendances): void {
+                $attendance = $attendances->get($registration->student_id);
+                $registration->latest_attendance = $attendance;
+                $registration->has_attended = $attendance !== null;
+                $registration->last_activity_at = collect([
+                    $registration->updated_at,
+                    $attendance?->checked_in_at,
+                ])->filter()->max();
             });
     }
 

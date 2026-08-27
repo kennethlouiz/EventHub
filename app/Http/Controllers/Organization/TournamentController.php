@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\FinalizeSportQualificationRequest;
 use App\Http\Resources\EventResource;
 use App\Http\Resources\SportEventResource;
 use App\Http\Resources\SportMatchResource;
@@ -11,11 +12,13 @@ use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
-use App\Models\SportTeam;
+use App\Support\Departments;
+use App\Support\OrganizationContext;
 use App\Support\SportFixtureGenerator;
+use App\Support\SportQualificationService;
+use App\Support\SportStandingsCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -30,7 +33,7 @@ class TournamentController extends Controller
     public function index(Request $request, Event $event): Response|RedirectResponse
     {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('update', $event);
 
@@ -57,10 +60,15 @@ class TournamentController extends Controller
     /**
      * Show the tournament workspace for one sport under an event.
      */
-    public function show(Request $request, Event $event, SportEvent $sportEvent): Response
-    {
+    public function show(
+        Request $request,
+        Event $event,
+        SportEvent $sportEvent,
+        SportStandingsCalculator $standingsCalculator,
+        SportQualificationService $qualificationService,
+    ): Response {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('update', $event);
         $this->ensureSportBelongsToEvent($event, $sportEvent);
@@ -71,16 +79,62 @@ class TournamentController extends Controller
         $teams = $sportEvent->teams()
             ->withCount('students')
             ->with('students')
-            ->orderByRaw('seed is null')
-            ->orderBy('seed')
             ->orderBy('id')
             ->get();
 
         $matches = $sportEvent->matches()
             ->with(['homeTeam', 'awayTeam'])
+            ->orderBy('phase')
             ->orderBy('round')
             ->orderBy('id')
             ->get();
+        $sportEvent->load('champion');
+
+        $eligibleDepartmentCodes = $event->allowed_departments ?: Departments::CODES;
+        $assignedStudentIds = $teams->flatMap->students->pluck('id')->all();
+        $registeredStudents = $event->registrations()
+            ->active()
+            ->with('student')
+            ->get()
+            ->map(function ($registration) use ($assignedStudentIds) {
+                $student = $registration->student;
+
+                return [
+                    'id' => $student->id,
+                    'name' => $student->name,
+                    'student_number' => $student->student_number,
+                    'department' => Departments::resolveCode($student->department),
+                    'is_assigned' => in_array($student->id, $assignedStudentIds, true),
+                ];
+            })
+            ->sortBy('name')
+            ->values();
+        $roundRobinMatches = $matches->where('phase', SportMatch::PHASE_ROUND_ROBIN);
+        $playoffPhases = [
+            SportMatch::PHASE_WINNERS_BRACKET,
+            SportMatch::PHASE_LOSERS_BRACKET,
+            SportMatch::PHASE_GRAND_FINAL,
+            SportMatch::PHASE_GRAND_FINAL_RESET,
+        ];
+        $playoffsGenerated = $matches->whereIn('phase', $playoffPhases)->isNotEmpty();
+        $roundRobinComplete = $roundRobinMatches->isNotEmpty()
+            && $roundRobinMatches->every(
+                fn (SportMatch $match) => $match->status === SportMatch::STATUS_COMPLETED,
+            );
+        $qualification = $sportEvent->hasPlayoffs()
+            ? $qualificationService->preview($sportEvent)
+            : null;
+        $fixturesReplaceable = $matches->isEmpty() || (
+            $sportEvent->qualification_finalized_at === null
+            && $sportEvent->champion_team_id === null
+            && $matches->every(
+                fn (SportMatch $match): bool => $match->status === SportMatch::STATUS_SCHEDULED
+                    && $match->home_score === null
+                    && $match->away_score === null
+                    && $match->result_type === SportMatch::RESULT_NORMAL
+                    && ! ($match->isPlayoff() && $sportEvent->bracket_format === 'round_robin'),
+            )
+        );
 
         return Inertia::render('organization/events/tournament', [
             'event' => new EventResource($event),
@@ -88,11 +142,82 @@ class TournamentController extends Controller
             'sports' => SportEventResource::collection($event->sportEvents),
             'teams' => SportTeamResource::collection($teams),
             'matches' => SportMatchResource::collection($matches),
-            'standings' => $this->standings($teams, $matches, $sportEvent->bracket_format),
+            'standings' => $sportEvent->bracket_format === 'round_robin'
+                ? ($qualification['standings'] ?? $standingsCalculator->calculate(
+                    $teams,
+                    $matches,
+                    $sportEvent->win_points,
+                    $sportEvent->draw_points,
+                    $sportEvent->loss_points,
+                    $sportEvent->tie_breakers,
+                ))
+                : [],
+            'qualification' => $qualification,
             'matchStatuses' => SportMatch::STATUSES,
-            'canGenerateFixtures' => in_array($sportEvent->bracket_format, ['round_robin', 'single_elimination'], true)
-                && $teams->count() >= 2,
+            'participantLabel' => $sportEvent->format === 'individual' ? 'Individual' : 'Team',
+            'registeredStudents' => $registeredStudents,
+            'departmentOptions' => collect(Departments::options())
+                ->whereIn('code', $eligibleDepartmentCodes)
+                ->values()
+                ->all(),
+            'showDepartmentField' => count($eligibleDepartmentCodes) > 1,
+            'canGenerateFixtures' => ! $event->hasConcluded()
+                && in_array($sportEvent->bracket_format, ['round_robin', 'single_elimination'], true)
+                && $teams->count() >= 2
+                && $fixturesReplaceable,
+            'canGeneratePlayoffs' => ! $event->hasConcluded()
+                && $sportEvent->hasPlayoffs()
+                && $roundRobinComplete
+                && $sportEvent->qualification_finalized_at !== null
+                && ! $playoffsGenerated
+                && (int) $sportEvent->playoff_qualifiers <= $teams->count(),
+            'playoffsGenerated' => $playoffsGenerated,
         ]);
+    }
+
+    public function finalizeQualification(
+        FinalizeSportQualificationRequest $request,
+        Event $event,
+        SportEvent $sportEvent,
+        SportQualificationService $qualificationService,
+    ): RedirectResponse {
+        $this->authorizeTournamentMutation($event, $sportEvent);
+
+        try {
+            $qualificationService->finalize(
+                $sportEvent,
+                $request->validated('qualified_team_ids'),
+            );
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages([
+                'qualification' => $exception->getMessage(),
+            ]);
+        }
+
+        app(OrganizationContext::class)->stamp($event);
+
+        return back()->with('toast_success', 'Qualification finalized and playoff seeds saved.');
+    }
+
+    public function resetQualification(
+        Request $request,
+        Event $event,
+        SportEvent $sportEvent,
+        SportQualificationService $qualificationService,
+    ): RedirectResponse {
+        $this->authorizeTournamentMutation($event, $sportEvent);
+
+        try {
+            $qualificationService->reset($sportEvent);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages([
+                'qualification' => $exception->getMessage(),
+            ]);
+        }
+
+        app(OrganizationContext::class)->stamp($event);
+
+        return back()->with('toast_success', 'Qualification review reset.');
     }
 
     /**
@@ -105,10 +230,11 @@ class TournamentController extends Controller
         SportFixtureGenerator $generator,
     ): RedirectResponse {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('update', $event);
         $this->ensureSportBelongsToEvent($event, $sportEvent);
+        $event->abortIfConcluded();
 
         $validated = $request->validate([
             'replace' => ['sometimes', 'boolean'],
@@ -122,7 +248,35 @@ class TournamentController extends Controller
             ]);
         }
 
-        return back()->with('toast_success', 'Fixtures generated.');
+        app(OrganizationContext::class)->stamp($event);
+
+        return back()->with('toast_success', 'Matchup pairings generated. Assign schedules from the Schedule tab.');
+    }
+
+    public function generatePlayoffs(
+        Request $request,
+        Event $event,
+        SportEvent $sportEvent,
+        SportFixtureGenerator $generator,
+    ): RedirectResponse {
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+
+        Gate::forUser($organization)->authorize('update', $event);
+        $this->ensureSportBelongsToEvent($event, $sportEvent);
+        $event->abortIfConcluded();
+
+        try {
+            $generator->generatePlayoffs($sportEvent);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages([
+                'playoffs' => $exception->getMessage(),
+            ]);
+        }
+
+        app(OrganizationContext::class)->stamp($event);
+
+        return back()->with('toast_success', 'Playoff bracket generated from the standings.');
     }
 
     private function ensureSportBelongsToEvent(Event $event, SportEvent $sportEvent): void
@@ -132,86 +286,12 @@ class TournamentController extends Controller
         }
     }
 
-    /**
-     * @param  Collection<int, SportTeam>  $teams
-     * @param  Collection<int, SportMatch>  $matches
-     * @return list<array<string, mixed>>
-     */
-    private function standings($teams, $matches, ?string $bracketFormat): array
+    private function authorizeTournamentMutation(Event $event, SportEvent $sportEvent): void
     {
-        if ($bracketFormat !== 'round_robin') {
-            return [];
-        }
-
-        $table = [];
-
-        foreach ($teams as $team) {
-            $table[$team->id] = [
-                'team_id' => $team->id,
-                'team_name' => $team->name,
-                'played' => 0,
-                'wins' => 0,
-                'losses' => 0,
-                'draws' => 0,
-                'points_for' => 0,
-                'points_against' => 0,
-                'point_diff' => 0,
-                'points' => 0,
-            ];
-        }
-
-        foreach ($matches as $match) {
-            if ($match->status !== SportMatch::STATUS_COMPLETED) {
-                continue;
-            }
-
-            if ($match->home_team_id === null || $match->away_team_id === null) {
-                continue;
-            }
-
-            if (! isset($table[$match->home_team_id], $table[$match->away_team_id])) {
-                continue;
-            }
-
-            $homeScore = (int) ($match->home_score ?? 0);
-            $awayScore = (int) ($match->away_score ?? 0);
-
-            $table[$match->home_team_id]['played']++;
-            $table[$match->away_team_id]['played']++;
-            $table[$match->home_team_id]['points_for'] += $homeScore;
-            $table[$match->home_team_id]['points_against'] += $awayScore;
-            $table[$match->away_team_id]['points_for'] += $awayScore;
-            $table[$match->away_team_id]['points_against'] += $homeScore;
-
-            if ($homeScore === $awayScore) {
-                $table[$match->home_team_id]['draws']++;
-                $table[$match->away_team_id]['draws']++;
-                $table[$match->home_team_id]['points']++;
-                $table[$match->away_team_id]['points']++;
-            } elseif ($homeScore > $awayScore) {
-                $table[$match->home_team_id]['wins']++;
-                $table[$match->away_team_id]['losses']++;
-                $table[$match->home_team_id]['points'] += 3;
-            } else {
-                $table[$match->away_team_id]['wins']++;
-                $table[$match->home_team_id]['losses']++;
-                $table[$match->away_team_id]['points'] += 3;
-            }
-        }
-
-        foreach ($table as &$row) {
-            $row['point_diff'] = $row['points_for'] - $row['points_against'];
-        }
-        unset($row);
-
-        return collect($table)
-            ->sortBy([
-                ['points', 'desc'],
-                ['point_diff', 'desc'],
-                ['points_for', 'desc'],
-                ['team_name', 'asc'],
-            ])
-            ->values()
-            ->all();
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+        Gate::forUser($organization)->authorize('update', $event);
+        $this->ensureSportBelongsToEvent($event, $sportEvent);
+        $event->abortIfConcluded();
     }
 }

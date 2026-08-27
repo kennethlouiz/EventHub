@@ -1,3 +1,4 @@
+import { VenueSelect } from '@/components/events/venue-select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DateTimePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
@@ -10,7 +11,6 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { VenueSelect } from '@/components/events/venue-select';
 import type { EventFormData } from '@/lib/event-form-sections';
 import { fieldsToClearOnContextChange, resolveFormContext } from '@/lib/event-form-sections';
 
@@ -27,6 +27,7 @@ interface EventFormSharedFieldsProps {
     sportTypes?: string[];
     culturalTypes?: string[];
     lockCategory?: boolean;
+    rescheduleOnly?: boolean;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -43,13 +44,13 @@ export function EventFormSharedFields({
     setDataMany,
     errors,
     categories,
-    statuses,
     competitionKinds,
     competitionKindLabels,
     venues,
     sportTypes = [],
     culturalTypes = [],
     lockCategory = false,
+    rescheduleOnly = false,
 }: EventFormSharedFieldsProps) {
     const context = resolveFormContext(data.category, data.competition_kind);
 
@@ -79,6 +80,7 @@ export function EventFormSharedFields({
                     value={data.title}
                     onChange={(e) => setData('title', e.target.value)}
                     placeholder="Input Event Title Here"
+                    disabled={rescheduleOnly}
                 />
                 <FieldError message={errors.title} />
             </div>
@@ -89,6 +91,7 @@ export function EventFormSharedFields({
                         <Label htmlFor="category">Category</Label>
                         <Select
                             value={data.category}
+                            disabled={rescheduleOnly}
                             onValueChange={(value) => {
                                 const nextKind =
                                     value === 'competition'
@@ -113,21 +116,22 @@ export function EventFormSharedFields({
                     </div>
                 )}
 
-                <div className="grid gap-2">
-                    <Label htmlFor="status">Status</Label>
-                    <Select value={data.status} onValueChange={(value) => setData('status', value)}>
-                        <SelectTrigger id="status" className="w-full">
-                            <SelectValue placeholder="Select status" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {statuses.map((status) => (
-                                <SelectItem key={status} value={status} className="capitalize">
-                                    {status}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <FieldError message={errors.status} />
+                <div className="flex items-start gap-3 rounded-lg border p-3">
+                    <Checkbox
+                        id="is_published"
+                        checked={data.is_published}
+                        disabled={rescheduleOnly}
+                        onCheckedChange={(checked) =>
+                            setData('is_published', checked === true)
+                        }
+                    />
+                    <div className="grid gap-1">
+                        <Label htmlFor="is_published">Publish event</Label>
+                        <p className="text-sm text-muted-foreground">
+                            Published events are visible to students. Ongoing and completed statuses are set automatically from the schedule.
+                        </p>
+                        <FieldError message={errors.is_published} />
+                    </div>
                 </div>
             </div>
 
@@ -136,6 +140,7 @@ export function EventFormSharedFields({
                     <Label htmlFor="competition_kind">Competition Type</Label>
                     <Select
                         value={data.competition_kind}
+                        disabled={rescheduleOnly}
                         onValueChange={(value) => applyContextChange(data.category, value)}
                     >
                         <SelectTrigger id="competition_kind" className="w-full md:max-w-md">
@@ -161,6 +166,7 @@ export function EventFormSharedFields({
                     onChange={(e) => setData('description', e.target.value)}
                     placeholder="Describe what this event is about..."
                     rows={5}
+                    disabled={rescheduleOnly}
                 />
                 <FieldError message={errors.description} />
             </div>
@@ -220,6 +226,7 @@ export function EventFormSharedFields({
                             value={data.registration_deadline}
                             onChange={(value) => setData('registration_deadline', value)}
                             placeholder="Select registration deadline"
+                            disabled={rescheduleOnly}
                         />
                         <FieldError message={errors.registration_deadline} />
                     </div>
@@ -236,6 +243,7 @@ export function EventFormSharedFields({
                         value={data.max_participants}
                         onChange={(e) => setData('max_participants', e.target.value)}
                         placeholder="Leave blank for unlimited"
+                        disabled={rescheduleOnly}
                     />
                     <FieldError message={errors.max_participants} />
                 </div>
@@ -246,15 +254,17 @@ export function EventFormSharedFields({
                         id="banner_image"
                         type="file"
                         accept="image/*"
+                        disabled={rescheduleOnly}
                         onChange={(e) => setData('banner_image', e.target.files?.[0] ?? null)}
                     />
                     <FieldError message={errors.banner_image} />
                 </div>
             </div>
 
-            <label className="flex items-start gap-3 rounded-lg border border-sidebar-border p-4">
+            <label className="flex items-start gap-3 rounded-lg border border-border p-4">
                 <Checkbox
                     checked={data.attendance_required}
+                    disabled={rescheduleOnly}
                     onCheckedChange={(checked) => setData('attendance_required', checked === true)}
                     className="mt-0.5"
                 />
@@ -264,10 +274,11 @@ export function EventFormSharedFields({
                 </div>
             </label>
 
-            <div className="space-y-4 rounded-lg border border-sidebar-border p-4">
+            <div className="space-y-4 rounded-lg border border-border p-4">
                 <label className="flex items-start gap-3">
                     <Checkbox
                         checked={data.has_fee}
+                        disabled={rescheduleOnly}
                         onCheckedChange={(checked) => {
                             const enabled = checked === true;
                             setData('has_fee', enabled);
@@ -297,6 +308,7 @@ export function EventFormSharedFields({
                                 onChange={(e) => setData('fee', e.target.value)}
                                 placeholder="0.00"
                                 className="pl-8"
+                                disabled={rescheduleOnly}
                             />
                         </div>
                         <FieldError message={errors.fee} />
@@ -304,9 +316,10 @@ export function EventFormSharedFields({
                 )}
             </div>
 
-            <label className="flex items-center gap-3 rounded-lg border border-sidebar-border p-4">
+            <label className="flex items-center gap-3 rounded-lg border border-border p-4">
                 <Checkbox
                     checked={data.is_featured}
+                    disabled={rescheduleOnly}
                     onCheckedChange={(checked) => setData('is_featured', checked === true)}
                 />
                 <span className="text-sm font-medium">Feature this event on the dashboard</span>

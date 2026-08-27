@@ -133,7 +133,7 @@ export function EventQrTicket({
                         )}
                     </div>
 
-                    <div className="flex items-center gap-2 rounded-full border border-sidebar-border bg-muted/50 px-4 py-1.5 text-[11px] font-medium">
+                    <div className="flex items-center gap-2 rounded-full border border-border bg-muted/50 px-4 py-1.5 text-[11px] font-medium">
                         <RefreshCcw className={`h-3 w-3 text-primary ${timeLeft <= 3 ? 'animate-spin' : ''}`} />
                         <span className="text-muted-foreground">
                             Refreshing in <span className="font-bold text-primary">{timeLeft}s</span>

@@ -14,9 +14,15 @@ export function Pagination({ meta, className }: PaginationProps) {
     }
 
     return (
-        <div className={cn('flex flex-wrap items-center justify-between gap-4', className)}>
+        <div
+            className={cn(
+                'flex flex-wrap items-center justify-between gap-4',
+                className,
+            )}
+        >
             <p className="text-sm text-muted-foreground">
-                Showing {meta.from ?? 0} to {meta.to ?? 0} of {meta.total} results
+                Showing {meta.from ?? 0} to {meta.to ?? 0} of {meta.total}{' '}
+                results
             </p>
             <div className="flex flex-wrap items-center gap-1">
                 {meta.links.map((link, idx) => (
@@ -25,8 +31,9 @@ export function Pagination({ meta, className }: PaginationProps) {
                         href={link.url ?? '#'}
                         preserveScroll
                         className={cn(
-                            'inline-flex h-9 min-w-9 items-center justify-center rounded-md border border-sidebar-border px-3 text-sm transition-colors',
-                            link.active && 'bg-primary text-primary-foreground border-primary',
+                            'inline-flex h-9 min-w-9 items-center justify-center rounded-md border border-border px-3 text-sm transition-colors',
+                            link.active &&
+                                'border-primary bg-primary text-primary-foreground',
                             !link.url && 'pointer-events-none opacity-50',
                             link.url && !link.active && 'hover:bg-muted',
                         )}

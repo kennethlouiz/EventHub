@@ -22,6 +22,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
+import { isEventCompleted } from '@/lib/event-registration';
 import type { BreadcrumbItem, EventResource, RegistrationQuestionResource } from '@/types';
 
 type QuestionType = 'text' | 'multiple_choice';
@@ -83,6 +84,7 @@ export default function RegistrationFormPage({
     questions,
 }: RegistrationFormPageProps) {
     const event = eventProp.data;
+    const concluded = isEventCompleted(event);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
@@ -222,21 +224,23 @@ export default function RegistrationFormPage({
                         <div>
                             <h3 className="text-lg font-semibold tracking-tight">Registration Form</h3>
                             <p className="text-sm text-muted-foreground">
-                                Add optional questions students answer when they register.
+                                {concluded
+                                    ? 'This event has concluded. The registration form remains viewable.'
+                                    : 'Add optional questions students answer when they register.'}
                             </p>
                         </div>
-                        <Button type="button" variant="outline" size="sm" onClick={addQuestion}>
+                        <Button type="button" variant="outline" size="sm" onClick={addQuestion} disabled={concluded}>
                             <Plus className="mr-1 h-4 w-4" />
                             Add question
                         </Button>
                     </div>
 
                     {drafts.length === 0 && (
-                        <div className="rounded-xl border border-dashed border-sidebar-border/70 px-6 py-12 text-center">
+                        <div className="rounded-xl border border-dashed border-border/70 px-6 py-12 text-center">
                             <p className="text-sm text-muted-foreground">
                                 No registration questions yet. Students can register without answering anything.
                             </p>
-                            <Button type="button" className="mt-4" variant="secondary" onClick={addQuestion}>
+                            <Button type="button" className="mt-4" variant="secondary" onClick={addQuestion} disabled={concluded}>
                                 <Plus className="mr-1 h-4 w-4" />
                                 Add your first question
                             </Button>
@@ -247,7 +251,7 @@ export default function RegistrationFormPage({
                         {drafts.map((question, index) => (
                             <div
                                 key={question.key}
-                                className="space-y-4 rounded-xl border border-sidebar-border/70 bg-card p-4 md:p-5"
+                                className="space-y-4 rounded-xl border border-border/70 bg-card p-4 md:p-5"
                             >
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -259,7 +263,7 @@ export default function RegistrationFormPage({
                                             type="button"
                                             variant="ghost"
                                             size="sm"
-                                            disabled={index === 0}
+                                            disabled={concluded || index === 0}
                                             onClick={() => moveQuestion(index, -1)}
                                         >
                                             Up
@@ -268,7 +272,7 @@ export default function RegistrationFormPage({
                                             type="button"
                                             variant="ghost"
                                             size="sm"
-                                            disabled={index === drafts.length - 1}
+                                            disabled={concluded || index === drafts.length - 1}
                                             onClick={() => moveQuestion(index, 1)}
                                         >
                                             Down
@@ -278,6 +282,7 @@ export default function RegistrationFormPage({
                                             variant="ghost"
                                             size="icon"
                                             className="text-destructive"
+                                            disabled={concluded}
                                             onClick={() => removeQuestion(index)}
                                         >
                                             <Trash2 className="h-4 w-4" />
@@ -295,6 +300,7 @@ export default function RegistrationFormPage({
                                         }
                                         placeholder="What should students answer?"
                                         rows={2}
+                                        disabled={concluded}
                                     />
                                     <InputError message={fieldError(index, 'question_text')} />
                                 </div>
@@ -304,6 +310,7 @@ export default function RegistrationFormPage({
                                         <Label>Type</Label>
                                         <Select
                                             value={question.type}
+                                            disabled={concluded}
                                             onValueChange={(value: QuestionType) =>
                                                 updateQuestion(index, {
                                                     type: value,
@@ -333,6 +340,7 @@ export default function RegistrationFormPage({
                                         <label className="flex items-center gap-2 text-sm">
                                             <Checkbox
                                                 checked={question.is_required}
+                                                disabled={concluded}
                                                 onCheckedChange={(checked) =>
                                                     updateQuestion(index, {
                                                         is_required: checked === true,
@@ -355,12 +363,13 @@ export default function RegistrationFormPage({
                                                         updateOption(index, optionIndex, e.target.value)
                                                     }
                                                     placeholder={`Option ${optionIndex + 1}`}
+                                                    disabled={concluded}
                                                 />
                                                 <Button
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon"
-                                                    disabled={question.options.length <= 2}
+                                                    disabled={concluded || question.options.length <= 2}
                                                     onClick={() => removeOption(index, optionIndex)}
                                                 >
                                                     <Trash2 className="h-4 w-4" />
@@ -372,6 +381,7 @@ export default function RegistrationFormPage({
                                             type="button"
                                             variant="outline"
                                             size="sm"
+                                            disabled={concluded}
                                             onClick={() => addOption(index)}
                                         >
                                             <Plus className="mr-1 h-4 w-4" />
@@ -383,8 +393,8 @@ export default function RegistrationFormPage({
                         ))}
                     </div>
 
-                    <div className="flex justify-end gap-3 border-t border-sidebar-border pt-4">
-                        <Button type="submit" disabled={processing}>
+                    <div className="flex justify-end gap-3 border-t border-border pt-4">
+                        <Button type="submit" disabled={processing || concluded}>
                             {processing ? 'Saving...' : 'Save registration form'}
                         </Button>
                     </div>

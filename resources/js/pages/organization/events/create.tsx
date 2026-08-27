@@ -1,7 +1,10 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 
-import { index, store } from '@/actions/App/Http/Controllers/Organization/EventController';
+import {
+    index,
+    store,
+} from '@/actions/App/Http/Controllers/Organization/EventController';
 import AlertError from '@/components/alert-error';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
@@ -9,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/app-layout';
 import { stripInactiveFormFields } from '@/lib/event-form-sections';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem, OrganizationSummary } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Organization', href: '/organization/dashboard' },
@@ -22,35 +25,47 @@ interface CreateEventProps {
     statuses: string[];
     departments: Array<{ code: string; label: string }>;
     venues: string[];
+    organizations: OrganizationSummary[];
 }
 
-export default function CreateEvent({ categories, statuses, departments, venues }: CreateEventProps) {
-    const { data, setData, post, processing, errors, transform } = useForm<EventFormData>({
-        title: '',
-        description: '',
-        category: categories[0] ?? 'academic',
-        competition_kind: '',
-        status: 'draft',
-        venue: '',
-        location_url: '',
-        start_datetime: '',
-        end_datetime: '',
-        registration_deadline: '',
-        max_participants: '',
-        is_featured: false,
-        attendance_required: true,
-        has_fee: false,
-        fee: '',
-        sports: [],
-        culturals: [],
-        restrict_departments: false,
-        allowed_departments: [],
-        banner_image: null,
-    });
+export default function CreateEvent({
+    categories,
+    statuses,
+    departments,
+    venues,
+    organizations,
+}: CreateEventProps) {
+    const { data, setData, post, processing, errors, transform } =
+        useForm<EventFormData>({
+            title: '',
+            description: '',
+            category: categories[0] ?? 'academic',
+            competition_kind: '',
+            is_published: false,
+            venue: '',
+            location_url: '',
+            start_datetime: '',
+            end_datetime: '',
+            registration_deadline: '',
+            max_participants: '',
+            is_featured: false,
+            attendance_required: true,
+            has_fee: false,
+            fee: '',
+            sports: [],
+            culturals: [],
+            restrict_departments: false,
+            allowed_departments: [],
+            collaborator_ids: [],
+            banner_image: null,
+        });
 
     const setDataMany = (patch: Partial<EventFormData>) => {
         Object.entries(patch).forEach(([key, value]) => {
-            setData(key as keyof EventFormData, value as EventFormData[keyof EventFormData]);
+            setData(
+                key as keyof EventFormData,
+                value as EventFormData[keyof EventFormData],
+            );
         });
     };
 
@@ -62,7 +77,9 @@ export default function CreateEvent({ categories, statuses, departments, venues 
             is_featured: stripped.is_featured ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',
-            allowed_departments: stripped.restrict_departments ? stripped.allowed_departments : [],
+            allowed_departments: stripped.restrict_departments
+                ? stripped.allowed_departments
+                : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
         };
     });
@@ -83,9 +100,12 @@ export default function CreateEvent({ categories, statuses, departments, venues 
                         </Link>
                     </Button>
                     <div>
-                        <h2 className="text-3xl font-bold tracking-tight">Create Event</h2>
+                        <h2 className="text-3xl font-bold tracking-tight">
+                            Create Event
+                        </h2>
                         <p className="text-muted-foreground">
-                            Fill out the details to publish a new academic, seminar, or workshop event.
+                            Fill out the details to publish a new academic,
+                            seminar, or workshop event.
                         </p>
                     </div>
                 </div>
@@ -100,7 +120,8 @@ export default function CreateEvent({ categories, statuses, departments, venues 
                                 <AlertError
                                     title="Please fix the highlighted fields."
                                     errors={Object.values(errors).filter(
-                                        (message): message is string => typeof message === 'string',
+                                        (message): message is string =>
+                                            typeof message === 'string',
                                     )}
                                 />
                             )}
@@ -119,13 +140,16 @@ export default function CreateEvent({ categories, statuses, departments, venues 
                                 bracketFormatLabels={{}}
                                 departments={departments}
                                 venues={venues}
+                                organizations={organizations}
                             />
-                            <div className="flex justify-end gap-3 border-t border-sidebar-border pt-6">
+                            <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>
                                     <Link href={index.url()}>Cancel</Link>
                                 </Button>
                                 <Button type="submit" disabled={processing}>
-                                    {processing ? 'Creating...' : 'Create Event'}
+                                    {processing
+                                        ? 'Creating...'
+                                        : 'Create Event'}
                                 </Button>
                             </div>
                         </form>

@@ -18,7 +18,11 @@ test('organization can scan a valid qr token for an open session', function () {
         'event_id' => $event->id,
         'name' => 'Morning',
     ]);
-    $student = Student::factory()->create();
+    $student = Student::factory()->create([
+        'department' => 'CCS',
+        'year_level' => '3rd',
+        'section' => 'B',
+    ]);
     $registration = EventRegistration::factory()->create([
         'event_id' => $event->id,
         'student_id' => $student->id,
@@ -37,6 +41,14 @@ test('organization can scan a valid qr token for an open session', function () {
             'ok' => true,
             'already_checked_in' => false,
             'code' => 'checked_in',
+            'attendance' => [
+                'student' => [
+                    'id' => $student->id,
+                    'department' => 'CCS',
+                    'year_level' => '3rd',
+                    'section' => 'B',
+                ],
+            ],
         ]);
 
     $this->assertDatabaseHas('attendances', [

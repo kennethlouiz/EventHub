@@ -30,6 +30,7 @@ class AttendanceSessionResource extends JsonResource
             'has_checked_in' => $this->when(isset($this->has_checked_in), fn () => (bool) $this->has_checked_in),
             'created_at' => optional($this->created_at)->toIso8601String(),
             'updated_at' => optional($this->updated_at)->toIso8601String(),
+            'last_actor' => $this->lastActorPayload(),
         ];
     }
 }

@@ -9,6 +9,7 @@ use App\Http\Resources\RegistrationQuestionResource;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\RegistrationQuestion;
+use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ class RegistrationFormController extends Controller
     public function edit(Request $request, Event $event): Response
     {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('update', $event);
 
@@ -44,9 +45,11 @@ class RegistrationFormController extends Controller
     public function update(UpdateRegistrationFormRequest $request, Event $event): RedirectResponse
     {
         /** @var Organization $organization */
-        $organization = $request->user('organization');
+        $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('update', $event);
+
+        $event->abortIfConcluded();
 
         $questions = $request->validated('questions');
 
@@ -99,6 +102,8 @@ class RegistrationFormController extends Controller
                 )
                 ->delete();
         });
+
+        app(OrganizationContext::class)->stamp($event);
 
         return back()->with('toast_success', 'Registration form saved.');
     }

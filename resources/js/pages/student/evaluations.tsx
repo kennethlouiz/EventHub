@@ -1,262 +1,393 @@
-import { Head } from '@inertiajs/react';
-import { 
-    Star, 
-    ClipboardCheck, 
-    MessageSquare, 
-    History, 
-    Calendar,
-    // ChevronRight,
-    Send,
-    CheckCircle2
-} from "lucide-react";
-import { useState } from "react";
+import { Head, useForm } from '@inertiajs/react';
+import { CheckCircle2, ChevronDown, ClipboardCheck, History, Search, Star } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { store as storeEvaluation } from '@/actions/App/Http/Controllers/Student/EvaluationController';
+import InputError from '@/components/input-error';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Card,
     CardContent,
     CardDescription,
+    CardFooter,
     CardHeader,
     CardTitle,
-    CardFooter
-} from "@/components/ui/card";
+} from '@/components/ui/card';
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
     Dialog,
     DialogContent,
     DialogDescription,
+    DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
-    DialogFooter
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { 
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@/components/ui/select";
+} from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
-import type { BreadcrumbItem } from '@/types';
-import { Textarea } from "@/components/ui/textarea";
+import { cn } from '@/lib/utils';
+import type { BreadcrumbItem, EvaluationFormResource, EvaluationQuestionResource } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: "Student", href: "/student/dashboard" },
-    { title: "Evaluations", href: "/student/evaluations" },
+    { title: 'Student', href: '/student/dashboard' },
+    { title: 'Evaluations', href: '/student/evaluations' },
 ];
 
 interface PendingEvaluation {
-    id: string;
+    id: number;
     title: string;
-    organization: string;
-    date: string;
+    organization: string | null;
+    end_datetime: string | null;
+    form: EvaluationFormResource;
 }
 
 interface CompletedEvaluation {
-    id: string;
-    title: string;
-    date: string;
-    rating: number;
-    feedback: string;
+    id: number;
+    event_id: number | null;
+    title: string | null;
+    organization: string | null;
+    submitted_at: string | null;
+    average_rating: number | null;
+    answers: Array<{
+        question_id: number;
+        question_text: string | null;
+        type: string | null;
+        answer_text: string | null;
+        answer_rating: number | null;
+    }>;
 }
 
-const DUMMY_PENDING: PendingEvaluation[] = [
-    {
-        id: "1",
-        title: "14th Bicol Youth Congress in Information Technology",
-        organization: "Junior Philippine Computer Society",
-        date: "April 20-21, 2026",
-    },
-    {
-        id: "2",
-        title: "Research Colloquium 2026",
-        organization: "College of Computer Studies - Student Council",
-        date: "February 12-13, 2026",
-    },
-];
+interface EvaluationsPageProps {
+    pending: PendingEvaluation[];
+    completed: CompletedEvaluation[];
+}
 
-const DUMMY_COMPLETED: CompletedEvaluation[] = [
-    {
-        id: "c1",
-        title: "Web Dev Bootcamp",
-        date: "March 15, 2026",
-        rating: 5,
-        feedback: "Excellent workshop! The hands-on sessions were very helpful.",
-    },
-    {
-        id: "c2",
-        title: "Leadership Workshop",
-        date: "February 20, 2026",
-        rating: 4,
-        feedback: "Good speakers, but could have used more networking time.",
-    },
-];
+function formatDate(value: string | null): string {
+    if (!value) {
+        return '—';
+    }
 
-export default function Evaluations() {
-    const [selectedEvent, setSelectedEvent] = useState<PendingEvaluation | null>(null);
-    const [rating, setRating] = useState(0);
+    return new Date(value).toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    });
+}
 
-    const StarRating = ({ value, onChange }: { value: number, onChange?: (v: number) => void }) => (
-        <div className="flex gap-1">
-            {[1, 2, 3, 4, 5].map((s) => (
-                <Star 
-                    key={s} 
-                    className={`h-6 w-6 cursor-pointer transition-colors ${s <= value ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground"}`}
-                    onClick={() => onChange?.(s)}
-                />
-            ))}
-        </div>
+function matchesQuery(title: string | null, organization: string | null, query: string): boolean {
+    if (query === '') {
+        return true;
+    }
+
+    const haystack = `${title ?? ''} ${organization ?? ''}`.toLowerCase();
+
+    return haystack.includes(query);
+}
+
+export default function Evaluations({ pending, completed }: EvaluationsPageProps) {
+    const [selected, setSelected] = useState<PendingEvaluation | null>(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [activeTab, setActiveTab] = useState<'pending' | 'completed'>(
+        pending.length > 0 ? 'pending' : 'completed',
     );
+
+    const { data, setData, post, processing, errors, reset, clearErrors } = useForm<{
+        answers: Record<string, string | number>;
+    }>({
+        answers: {},
+    });
+
+    const query = searchQuery.trim().toLowerCase();
+
+    const filteredPending = useMemo(
+        () => pending.filter((item) => matchesQuery(item.title, item.organization, query)),
+        [pending, query],
+    );
+
+    const filteredCompleted = useMemo(
+        () => completed.filter((item) => matchesQuery(item.title, item.organization, query)),
+        [completed, query],
+    );
+
+    const openForm = (item: PendingEvaluation) => {
+        const initial: Record<string, string | number> = {};
+        for (const question of item.form.questions ?? []) {
+            initial[String(question.id)] = '';
+        }
+        setData('answers', initial);
+        clearErrors();
+        setSelected(item);
+    };
+
+    const closeForm = () => {
+        setSelected(null);
+        reset();
+        clearErrors();
+    };
+
+    const setAnswer = (questionId: number, value: string | number) => {
+        setData('answers', {
+            ...data.answers,
+            [String(questionId)]: value,
+        });
+    };
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (!selected) {
+            return;
+        }
+
+        post(storeEvaluation.url(selected.id), {
+            preserveScroll: true,
+            onSuccess: () => closeForm(),
+        });
+    };
+
+    const renderQuestionInput = (question: EvaluationQuestionResource) => {
+        const key = String(question.id);
+        const value = data.answers[key] ?? '';
+
+        if (question.type === 'rating') {
+            return (
+                <div className="flex gap-1">
+                    {[1, 2, 3, 4, 5].map((rating) => (
+                        <button
+                            key={rating}
+                            type="button"
+                            onClick={() => setAnswer(question.id, rating)}
+                            className="rounded-md p-1 transition-colors hover:bg-muted"
+                            aria-label={`Rate ${rating}`}
+                        >
+                            <Star
+                                className={cn(
+                                    'size-7',
+                                    Number(value) >= rating
+                                        ? 'fill-amber-400 text-amber-400'
+                                        : 'text-muted-foreground',
+                                )}
+                            />
+                        </button>
+                    ))}
+                </div>
+            );
+        }
+
+        if (question.type === 'multiple_choice') {
+            return (
+                <Select
+                    value={typeof value === 'string' && value !== '' ? value : undefined}
+                    onValueChange={(next) => setAnswer(question.id, next)}
+                >
+                    <SelectTrigger>
+                        <SelectValue placeholder="Select an option" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {question.options.map((option) => (
+                            <SelectItem key={option} value={option}>
+                                {option}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            );
+        }
+
+        return (
+            <Textarea
+                value={typeof value === 'string' ? value : ''}
+                onChange={(e) => setAnswer(question.id, e.target.value)}
+                rows={3}
+                placeholder="Write your answer"
+            />
+        );
+    };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Evaluations" />
-            
-            <div className="flex flex-1 flex-col gap-8 p-4 md:p-8 max-w-7xl mx-auto w-full">
-                <div className="flex flex-col gap-2">
-                    <h2 className="text-3xl font-bold tracking-tight">Evaluations</h2>
+            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col space-y-6 p-4 md:p-8">
+                <div>
+                    <h2 className="text-2xl font-bold tracking-tight">Evaluations</h2>
                     <p className="text-muted-foreground">
-                        Provide feedback on events you`ve attended. Your input helps organizers improve!
+                        Share feedback for events you registered for after the organization enables evaluation.
                     </p>
                 </div>
 
-                <div className="space-y-6">
-                    <div className="flex items-center gap-2">
-                        <ClipboardCheck className="h-5 w-5 text-primary" />
-                        <h3 className="text-xl font-semibold">Pending Evaluations</h3>
-                    </div>
+                <div className="relative w-full md:w-96">
+                    <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                        placeholder="Search events or organizations..."
+                        className="pl-10"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {DUMMY_PENDING.length > 0 ? (
-                            DUMMY_PENDING.map((event) => (
-                                <Card key={event.id} className="border-primary/20 bg-primary/5">
-                                    <CardHeader className="pb-2">
-                                        <CardTitle className="text-lg">{event.title}</CardTitle>
-                                        <CardDescription>{event.organization} � {event.date}</CardDescription>
+                <Tabs
+                    value={activeTab}
+                    onValueChange={(value) => setActiveTab(value as 'pending' | 'completed')}
+                    className="gap-4"
+                >
+                    <TabsList className="grid h-auto w-full max-w-md grid-cols-2">
+                        <TabsTrigger value="pending" className="gap-2">
+                            <ClipboardCheck className="size-4" />
+                            Pending
+                            <Badge variant="secondary">{pending.length}</Badge>
+                        </TabsTrigger>
+                        <TabsTrigger value="completed" className="gap-2">
+                            <History className="size-4" />
+                            Completed
+                            <Badge variant="secondary">{completed.length}</Badge>
+                        </TabsTrigger>
+                    </TabsList>
+
+                    <TabsContent value="pending" className="space-y-4">
+                        {filteredPending.length === 0 ? (
+                            <Card>
+                                <CardContent className="pt-6 text-sm text-muted-foreground">
+                                    {pending.length === 0
+                                        ? 'No pending evaluations right now.'
+                                        : 'No pending evaluations match your search.'}
+                                </CardContent>
+                            </Card>
+                        ) : (
+                            filteredPending.map((item) => (
+                                <Card key={item.id}>
+                                    <CardHeader>
+                                        <CardTitle>{item.title}</CardTitle>
+                                        <CardDescription>
+                                            {item.organization ?? 'Organization'} · Ended{' '}
+                                            {formatDate(item.end_datetime)}
+                                        </CardDescription>
                                     </CardHeader>
                                     <CardFooter>
-                                        <Dialog>
-                                            <DialogTrigger asChild>
-                                                <Button size="sm" onClick={() => setSelectedEvent(event)}>
-                                                    Submit Feedback
-                                                </Button>
-                                            </DialogTrigger>
-                                            <DialogContent className="sm:max-w-lg">
-                                                <DialogHeader>
-                                                    <DialogTitle>Evaluate Event</DialogTitle>
-                                                    <DialogDescription>
-                                                        Share your thoughts about \"{selectedEvent?.title}\"
-                                                    </DialogDescription>
-                                                </DialogHeader>
-                                                <div className="space-y-6 py-4">
-                                                    <div className="space-y-2">
-                                                        <Label>Overall Experience</Label>
-                                                        <StarRating value={rating} onChange={setRating} />
-                                                    </div>
-                                                    
-                                                    <div className="grid grid-cols-2 gap-4">
-                                                        <div className="space-y-2">
-                                                            <Label>Speakers Quality</Label>
-                                                            <Select defaultValue="excellent">
-                                                                <SelectTrigger>
-                                                                    <SelectValue placeholder="Rating" />
-                                                                </SelectTrigger>
-                                                                <SelectContent>
-                                                                    <SelectItem value="excellent">Excellent</SelectItem>
-                                                                    <SelectItem value="good">Good</SelectItem>
-                                                                    <SelectItem value="average">Average</SelectItem>
-                                                                    <SelectItem value="poor">Poor</SelectItem>
-                                                                </SelectContent>
-                                                            </Select>
-                                                        </div>
-                                                        <div className="space-y-2">
-                                                            <Label>Relevance</Label>
-                                                            <Select defaultValue="very">
-                                                                <SelectTrigger>
-                                                                    <SelectValue placeholder="Relevance" />
-                                                                </SelectTrigger>
-                                                                <SelectContent>
-                                                                    <SelectItem value="very">Very Relevant</SelectItem>
-                                                                    <SelectItem value="somewhat">Somewhat</SelectItem>
-                                                                    <SelectItem value="neutral">Neutral</SelectItem>
-                                                                    <SelectItem value="unrelated">Unrelated</SelectItem>
-                                                                </SelectContent>
-                                                            </Select>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="space-y-2">
-                                                        <Label htmlFor="comments">Additional Comments</Label>
-                                                        <Textarea 
-                                                            id="comments" 
-                                                            placeholder="What did you like most? What can be improved?" 
-                                                            className="min-h-[100px]"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <DialogFooter>
-                                                    <Button variant="outline" onClick={() => setSelectedEvent(null)}>Cancel</Button>
-                                                    <Button type="submit">
-                                                        <Send className="mr-2 h-4 w-4" />
-                                                        Submit
-                                                    </Button>
-                                                </DialogFooter>
-                                            </DialogContent>
-                                        </Dialog>
+                                        <Button onClick={() => openForm(item)}>Evaluate event</Button>
                                     </CardFooter>
                                 </Card>
                             ))
-                        ) : (
-                            <EmptyState message="No pending evaluations." icon={CheckCircle2} />
                         )}
-                    </div>
-                </div>
+                    </TabsContent>
 
-                <div className="space-y-6 pt-4 border-t">
-                    <div className="flex items-center gap-2">
-                        <History className="h-5 w-5 text-muted-foreground" />
-                        <h3 className="text-xl font-semibold">Evaluation History</h3>
-                    </div>
-
-                    <div className="space-y-4">
-                        {DUMMY_COMPLETED.map((evalItem) => (
-                            <Card key={evalItem.id}>
-                                <CardContent className="pt-6">
-                                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                        <div className="space-y-1">
-                                            <h4 className="font-bold">{evalItem.title}</h4>
-                                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                                <Calendar className="h-4 w-4" />
-                                                {evalItem.date}
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-col items-end gap-2">
-                                            <StarRating value={evalItem.rating} />
-                                            <Badge variant="secondary">Submitted</Badge>
-                                        </div>
-                                    </div>
-                                    <div className="mt-4 p-3 bg-muted/30 rounded-lg italic text-sm text-muted-foreground flex gap-2">
-                                        <MessageSquare className="h-4 w-4 shrink-0 mt-0.5" />
-                                        \"{evalItem.feedback}\"
-                                    </div>
+                    <TabsContent value="completed" className="space-y-3">
+                        {filteredCompleted.length === 0 ? (
+                            <Card>
+                                <CardContent className="pt-6 text-sm text-muted-foreground">
+                                    {completed.length === 0
+                                        ? 'You have not submitted any evaluations yet.'
+                                        : 'No completed evaluations match your search.'}
                                 </CardContent>
                             </Card>
-                        ))}
-                    </div>
-                </div>
+                        ) : (
+                            filteredCompleted.map((item) => (
+                                <Card key={item.id}>
+                                    <Collapsible>
+                                        <CardHeader className="pb-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <CardTitle>{item.title}</CardTitle>
+                                                    <CardDescription>
+                                                        {item.organization ?? 'Organization'} · Submitted{' '}
+                                                        {formatDate(item.submitted_at)}
+                                                    </CardDescription>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    {item.average_rating != null && (
+                                                        <Badge variant="secondary" className="gap-1">
+                                                            <Star className="size-3 fill-current" />
+                                                            {item.average_rating}
+                                                        </Badge>
+                                                    )}
+                                                    <CollapsibleTrigger asChild>
+                                                        <Button variant="ghost" size="sm">
+                                                            View answers
+                                                            <ChevronDown className="ml-1 size-4" />
+                                                        </Button>
+                                                    </CollapsibleTrigger>
+                                                </div>
+                                            </div>
+                                        </CardHeader>
+                                        <CollapsibleContent>
+                                            <CardContent className="space-y-2 pt-0 text-sm">
+                                                {item.answers.map((answer) => (
+                                                    <div key={answer.question_id}>
+                                                        <p className="text-muted-foreground">
+                                                            {answer.question_text}
+                                                        </p>
+                                                        <p className="font-medium">
+                                                            {answer.answer_rating != null
+                                                                ? `${answer.answer_rating}/5`
+                                                                : (answer.answer_text ?? '—')}
+                                                        </p>
+                                                    </div>
+                                                ))}
+                                            </CardContent>
+                                        </CollapsibleContent>
+                                    </Collapsible>
+                                </Card>
+                            ))
+                        )}
+                    </TabsContent>
+                </Tabs>
             </div>
+
+            <Dialog open={selected !== null} onOpenChange={(open) => !open && closeForm()}>
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>{selected?.form.title ?? 'Evaluation'}</DialogTitle>
+                        <DialogDescription>
+                            {selected?.form.description ||
+                                'Answer the questions below to submit your evaluation.'}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {selected && (
+                        <form onSubmit={submit} className="space-y-5">
+                            {(selected.form.questions ?? []).map((question) => (
+                                <div key={question.id} className="space-y-2">
+                                    <Label>
+                                        {question.question_text}
+                                        {question.is_required ? ' *' : ''}
+                                    </Label>
+                                    {renderQuestionInput(question)}
+                                    <InputError
+                                        message={
+                                            errors[
+                                                `answers.${question.id}` as keyof typeof errors
+                                            ] as string | undefined
+                                        }
+                                    />
+                                </div>
+                            ))}
+
+                            <DialogFooter>
+                                <Button type="button" variant="outline" onClick={closeForm}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={processing}>
+                                    <CheckCircle2 className="mr-2 size-4" />
+                                    {processing ? 'Submitting...' : 'Submit evaluation'}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }
-
-function EmptyState({ message, icon: Icon }: { message: string, icon: any }) {
-    return (
-        <div className="col-span-full flex flex-col items-center justify-center py-12 text-center bg-muted/10 rounded-xl border border-dashed">
-            <Icon className="h-8 w-8 text-muted-foreground mb-3 opacity-50" />
-            <p className="text-muted-foreground">{message}</p>
-        </div>
-    );
-}
-

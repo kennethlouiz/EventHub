@@ -1,10 +1,13 @@
 <?php
 
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\SportTeam;
+use App\Models\Student;
+use App\Support\SportQualificationService;
 
 function createSportTournament(Organization $organization, array $sportOverrides = [], array $eventOverrides = []): Event
 {
@@ -90,6 +93,9 @@ test('organization can open tournament workspace for a sport', function () {
             ->where('sportEvent.data.id', $sportEvent->id)
             ->has('teams.data', 0)
             ->has('matches.data', 0)
+            ->where('participantLabel', 'Team')
+            ->has('departmentOptions', 7)
+            ->where('showDepartmentField', true)
         );
 });
 
@@ -114,7 +120,6 @@ test('organization can crud tournament teams for a sport', function () {
         ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
             'name' => 'CCS Titans',
             'department' => 'CCS',
-            'seed' => 1,
         ])
         ->assertRedirect();
 
@@ -126,12 +131,11 @@ test('organization can crud tournament teams for a sport', function () {
         ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $team]), [
             'name' => 'CCS Tech Titans',
             'department' => 'CCS',
-            'seed' => 2,
         ])
         ->assertRedirect();
 
     expect($team->fresh()->name)->toBe('CCS Tech Titans');
-    expect($team->fresh()->seed)->toBe(2);
+    expect($team->fresh()->seed)->toBeNull();
 
     $this->actingAs($organization, 'organization')
         ->delete(route('organization.events.tournament.teams.destroy', [$event, $sportEvent, $team]))
@@ -140,9 +144,112 @@ test('organization can crud tournament teams for a sport', function () {
     expect($sportEvent->teams()->count())->toBe(0);
 });
 
+test('organization can link registered students to teams without reusing them', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization);
+    $sportEvent = $event->sportEvents->first();
+    $students = Student::factory()->count(3)->create();
+
+    foreach ($students as $student) {
+        EventRegistration::factory()->create([
+            'event_id' => $event->id,
+            'student_id' => $student->id,
+            'status' => 'registered',
+        ]);
+    }
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'CCS Titans',
+            'student_ids' => [$students[0]->id, $students[1]->id],
+        ])
+        ->assertRedirect();
+
+    $team = $sportEvent->teams()->with('students')->firstOrFail();
+    expect($team->students->modelKeys())->toBe([$students[0]->id, $students[1]->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'CEA Challengers',
+            'student_ids' => [$students[1]->id, $students[2]->id],
+        ])
+        ->assertSessionHasErrors('student_ids');
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $team]), [
+            'name' => 'CCS Tech Titans',
+            'student_ids' => [$students[2]->id],
+        ])
+        ->assertRedirect();
+
+    expect($team->fresh('students')->students->modelKeys())->toBe([$students[2]->id]);
+});
+
+test('organization adds a registered student as an individual participant', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        ['format' => 'individual'],
+        ['allowed_departments' => ['CCS', 'CEA']],
+    );
+    $sportEvent = $event->sportEvents->first();
+    $student = Student::factory()->create([
+        'name' => 'Alex Runner',
+        'department' => 'CCS',
+    ]);
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'student_id' => $student->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success');
+
+    $participant = $sportEvent->teams()->with('students')->firstOrFail();
+    expect($participant->name)->toBe('Alex Runner')
+        ->and($participant->department)->toBe('CCS')
+        ->and($participant->students->modelKeys())->toBe([$student->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'student_id' => $student->id,
+        ])
+        ->assertSessionHasErrors('student_id');
+});
+
+test('single eligible department is assigned without a department input', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        ['format' => 'team'],
+        ['allowed_departments' => ['CCS']],
+    );
+    $sportEvent = $event->sportEvents->first();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Blue Eagles',
+        ])
+        ->assertRedirect();
+
+    expect($sportEvent->teams()->firstOrFail()->department)->toBe('CCS');
+});
+
 test('organization can generate round robin fixtures', function () {
     $organization = Organization::factory()->create();
-    $event = createSportTournament($organization, ['bracket_format' => 'round_robin']);
+    $event = createSportTournament(
+        $organization,
+        ['bracket_format' => 'round_robin'],
+        [
+            'start_datetime' => '2026-09-10 08:00:00',
+            'end_datetime' => '2026-09-10 18:00:00',
+        ],
+    );
     $sportEvent = $event->sportEvents->first();
 
     SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
@@ -153,6 +260,84 @@ test('organization can generate round robin fixtures', function () {
         ->assertSessionHas('toast_success');
 
     expect($sportEvent->matches()->count())->toBe(6);
+    expect($sportEvent->matches()->distinct()->count('round'))->toBe(3);
+    expect($sportEvent->matches()->whereNotNull('scheduled_at')->count())->toBe(0);
+});
+
+test('organizer can schedule a generated matchup from the schedule tab', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        ['bracket_format' => 'round_robin'],
+        [
+            'start_datetime' => '2026-09-10 08:00:00',
+            'end_datetime' => '2026-09-10 18:00:00',
+        ],
+    );
+    $sportEvent = $event->sportEvents->first();
+    SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]))
+        ->assertRedirect();
+
+    $match = $sportEvent->matches()->firstOrFail();
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'scheduled_at' => '2026-09-10 10:30:00',
+            'venue' => 'Court A',
+        ])
+        ->assertRedirect()
+        ->assertSessionDoesntHaveErrors();
+
+    expect($match->fresh()->scheduled_at->format('Y-m-d H:i:s'))->toBe('2026-09-10 10:30:00')
+        ->and($match->fresh()->venue)->toBe('Court A');
+});
+
+test('organization generates configured playoffs after round robin completion', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'bracket_format' => 'round_robin',
+        'playoff_format' => 'single_elimination',
+        'playoff_qualifiers' => 4,
+    ]);
+    $sportEvent = $event->sportEvents->first();
+    SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]));
+
+    $sportEvent->matches()
+        ->where('phase', SportMatch::PHASE_ROUND_ROBIN)
+        ->get()
+        ->each(fn (SportMatch $match) => $match->update([
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_score' => 1,
+            'away_score' => 0,
+        ]));
+
+    $qualifiedIds = collect(app(SportQualificationService::class)
+        ->preview($sportEvent->fresh())['standings'])
+        ->take(4)
+        ->pluck('team_id')
+        ->all();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.qualification.finalize', [$event, $sportEvent]), [
+            'qualified_team_ids' => $qualifiedIds,
+        ])
+        ->assertRedirect()
+        ->assertSessionDoesntHaveErrors();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-playoffs', [$event, $sportEvent]))
+        ->assertRedirect()
+        ->assertSessionDoesntHaveErrors();
+
+    expect($sportEvent->matches()
+        ->where('phase', SportMatch::PHASE_WINNERS_BRACKET)
+        ->count())->toBe(3);
 });
 
 test('organization can generate single elimination fixtures and advance winner', function () {
@@ -186,7 +371,9 @@ test('organization can generate single elimination fixtures and advance winner',
         ->assertRedirect();
 
     expect($playable->fresh()->status)->toBe('completed');
-    expect($sportEvent->matches()->where('round', 2)->count())->toBeGreaterThan(0);
+    $final = $sportEvent->matches()->where('round', 2)->firstOrFail();
+    expect($final->home_team_id === $playable->home_team_id
+        || $final->away_team_id === $playable->home_team_id)->toBeTrue();
 });
 
 test('organization can schedule and score a match manually', function () {
@@ -219,6 +406,294 @@ test('organization can schedule and score a match manually', function () {
 
     expect($match->fresh()->home_score)->toBe(10);
     expect($match->fresh()->winnerTeamId())->toBe($home->id);
+});
+
+test('organization can start and update a live score', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => 'round_robin']);
+    $sportEvent = $event->sportEvents->first();
+    $home = SportTeam::factory()->create(['sport_event_id' => $sportEvent->id]);
+    $away = SportTeam::factory()->create(['sport_event_id' => $sportEvent->id]);
+    $match = SportMatch::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+        'status' => SportMatch::STATUS_SCHEDULED,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_IN_PROGRESS,
+        ])
+        ->assertRedirect();
+
+    expect($match->fresh()->status)->toBe(SportMatch::STATUS_IN_PROGRESS)
+        ->and($match->fresh()->home_score)->toBe(0)
+        ->and($match->fresh()->away_score)->toBe(0);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_IN_PROGRESS,
+            'home_score' => 7,
+            'away_score' => 5,
+        ])
+        ->assertRedirect();
+
+    expect($match->fresh()->home_score)->toBe(7)
+        ->and($match->fresh()->away_score)->toBe(5);
+});
+
+test('single elimination game cannot finish tied', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => 'single_elimination']);
+    $sportEvent = $event->sportEvents->first();
+    $home = SportTeam::factory()->create(['sport_event_id' => $sportEvent->id]);
+    $away = SportTeam::factory()->create(['sport_event_id' => $sportEvent->id]);
+    $match = SportMatch::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_score' => 10,
+            'away_score' => 10,
+        ])
+        ->assertSessionHasErrors('away_score');
+
+    expect($match->fresh()->status)->toBe(SportMatch::STATUS_SCHEDULED);
+});
+
+test('round robin draw policy can require a winner', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'bracket_format' => 'round_robin',
+        'allow_draws' => false,
+    ]);
+    $sportEvent = $event->sportEvents->first();
+    $home = SportTeam::factory()->create(['sport_event_id' => $sportEvent->id]);
+    $away = SportTeam::factory()->create(['sport_event_id' => $sportEvent->id]);
+    $match = SportMatch::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+        'phase' => SportMatch::PHASE_ROUND_ROBIN,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_score' => 5,
+            'away_score' => 5,
+        ])
+        ->assertSessionHasErrors('away_score');
+
+    $sportEvent->update(['allow_draws' => true]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_score' => 5,
+            'away_score' => 5,
+        ])
+        ->assertSessionDoesntHaveErrors();
+
+    expect($match->fresh()->winnerTeamId())->toBeNull();
+});
+
+test('organization awards a scoreless forfeit and advances the winner', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => 'single_elimination']);
+    $sportEvent = $event->sportEvents->first();
+    SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]));
+
+    $match = $sportEvent->matches()
+        ->where('phase', SportMatch::PHASE_WINNERS_BRACKET)
+        ->where('round', 1)
+        ->firstOrFail();
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'result_type' => SportMatch::RESULT_FORFEIT,
+            'awarded_winner_team_id' => $match->home_team_id,
+        ])
+        ->assertRedirect()
+        ->assertSessionDoesntHaveErrors();
+
+    $match->refresh();
+    $nextMatch = SportMatch::query()->findOrFail($match->winner_to_match_id);
+
+    expect($match->home_score)->toBeNull()
+        ->and($match->away_score)->toBeNull()
+        ->and($match->winnerTeamId())->toBe($match->home_team_id)
+        ->and(in_array($match->home_team_id, [
+            $nextMatch->home_team_id,
+            $nextMatch->away_team_id,
+        ], true))->toBeTrue();
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'result_type' => SportMatch::RESULT_FORFEIT,
+            'awarded_winner_team_id' => $match->away_team_id,
+        ])
+        ->assertSessionHasErrors('awarded_winner_team_id');
+
+    expect($match->fresh()->winnerTeamId())->toBe($match->home_team_id);
+});
+
+test('playoffs are blocked until qualification is explicitly finalized', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'playoff_format' => 'single_elimination',
+        'playoff_qualifiers' => 2,
+    ]);
+    $sportEvent = $event->sportEvents->first();
+    SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]));
+
+    $sportEvent->matches()->update([
+        'status' => SportMatch::STATUS_COMPLETED,
+        'home_score' => 1,
+        'away_score' => 0,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-playoffs', [$event, $sportEvent]))
+        ->assertSessionHasErrors('playoffs');
+
+    expect($sportEvent->matches()->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->count())
+        ->toBe(0);
+});
+
+test('organization finalizes and resets top two qualification seeds', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'playoff_format' => 'single_elimination',
+        'playoff_qualifiers' => 2,
+    ]);
+    $sportEvent = $event->sportEvents->first();
+    SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]));
+
+    $sportEvent->matches()->get()->each(
+        fn (SportMatch $match) => $match->update([
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_score' => 2,
+            'away_score' => 0,
+        ]),
+    );
+    $qualifiedIds = collect(app(SportQualificationService::class)
+        ->preview($sportEvent->fresh())['standings'])
+        ->take(2)
+        ->pluck('team_id')
+        ->all();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.qualification.finalize', [$event, $sportEvent]), [
+            'qualified_team_ids' => $qualifiedIds,
+        ])
+        ->assertSessionDoesntHaveErrors();
+
+    expect($sportEvent->fresh()->qualification_finalized_at)->not->toBeNull()
+        ->and($sportEvent->teams()->where('qualification_status', 'qualified')->count())->toBe(2)
+        ->and($sportEvent->teams()->where('qualification_status', 'eliminated')->count())->toBe(2)
+        ->and($sportEvent->teams()->whereIn('id', $qualifiedIds)->orderBy('seed')->pluck('seed')->all())
+        ->toBe([1, 2]);
+
+    $this->actingAs($organization, 'organization')
+        ->delete(route('organization.events.tournament.qualification.reset', [$event, $sportEvent]))
+        ->assertSessionDoesntHaveErrors();
+
+    expect($sportEvent->fresh()->qualification_finalized_at)->toBeNull()
+        ->and($sportEvent->teams()->where('qualification_status', 'pending')->count())->toBe(4)
+        ->and($sportEvent->teams()->whereNotNull('seed')->count())->toBe(0);
+});
+
+test('manual schedules reject shared student and venue conflicts', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        [
+            'bracket_format' => 'none',
+            'match_duration_minutes' => 60,
+            'minimum_rest_minutes' => 30,
+            'schedule_start_time' => '08:00',
+            'schedule_end_time' => '18:00',
+        ],
+        [
+            'start_datetime' => '2026-09-10 08:00:00',
+            'end_datetime' => '2026-09-10 18:00:00',
+        ],
+    );
+    $sportEvent = $event->sportEvents->first();
+    $teams = SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+    $student = Student::factory()->create();
+    $teams[0]->students()->attach($student);
+    $teams[2]->students()->attach($student);
+
+    SportMatch::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $teams[0]->id,
+        'away_team_id' => $teams[1]->id,
+        'scheduled_at' => '2026-09-10 10:00:00',
+        'venue' => 'Court A',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.matches.store', [$event, $sportEvent]), [
+            'home_team_id' => $teams[2]->id,
+            'away_team_id' => $teams[3]->id,
+            'scheduled_at' => '2026-09-10 10:00:00',
+            'venue' => 'Court B',
+        ])
+        ->assertSessionHasErrors('scheduled_at');
+
+    $teams[2]->students()->detach($student);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.matches.store', [$event, $sportEvent]), [
+            'home_team_id' => $teams[2]->id,
+            'away_team_id' => $teams[3]->id,
+            'scheduled_at' => '2026-09-10 10:00:00',
+            'venue' => 'Court A',
+        ])
+        ->assertSessionHasErrors('scheduled_at');
+
+    expect($sportEvent->matches()->count())->toBe(1);
+});
+
+test('fixture regeneration is blocked after a result is recorded', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization);
+    $sportEvent = $event->sportEvents->first();
+    SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]));
+    $sportEvent->matches()->firstOrFail()->update([
+        'status' => SportMatch::STATUS_COMPLETED,
+        'home_score' => 1,
+        'away_score' => 0,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]), [
+            'replace' => true,
+        ])
+        ->assertSessionHasErrors('fixtures');
+
+    expect($sportEvent->matches()->count())->toBe(6);
 });
 
 test('other organization cannot manage tournament', function () {

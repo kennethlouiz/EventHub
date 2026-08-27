@@ -20,17 +20,18 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { update } from '@/actions/App/Http/Controllers/Organization/ProfileController';
 import {
     destroy as destroyOfficer,
     searchStudents,
     store as storeOfficer,
     update as updateOfficer,
 } from '@/actions/App/Http/Controllers/Organization/OfficerController';
+import { update } from '@/actions/App/Http/Controllers/Organization/ProfileController';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -64,7 +65,13 @@ interface OfficerStudent {
 interface Officer {
     id: number;
     position: string;
+    duties: string[];
     student: OfficerStudent;
+}
+
+interface DutyOption {
+    id: string;
+    label: string;
 }
 
 interface OrganizationProfileProps {
@@ -74,6 +81,7 @@ interface OrganizationProfileProps {
         officers: number;
     };
     officers: Officer[];
+    duty_options: DutyOption[];
 }
 
 interface ProfileFormData {
@@ -91,7 +99,15 @@ interface StudentSearchResult {
     department: string | null;
 }
 
-export default function OrganizationProfile({ stats, officers }: OrganizationProfileProps) {
+function toggleDuty(duties: string[], duty: string): string[] {
+    if (duties.includes(duty)) {
+        return duties.filter((item) => item !== duty);
+    }
+
+    return [...duties, duty];
+}
+
+export default function OrganizationProfile({ stats, officers, duty_options }: OrganizationProfileProps) {
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
     const deptLabel = getDepartmentLabel(auth.user.department);
@@ -108,11 +124,13 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
     const [isSearching, setIsSearching] = useState(false);
     const [selectedStudent, setSelectedStudent] = useState<StudentSearchResult | null>(null);
     const [newPosition, setNewPosition] = useState('');
+    const [newDuties, setNewDuties] = useState<string[]>([]);
     const [addErrors, setAddErrors] = useState<Record<string, string>>({});
     const [isAdding, setIsAdding] = useState(false);
 
     const [editingOfficer, setEditingOfficer] = useState<Officer | null>(null);
     const [editPosition, setEditPosition] = useState('');
+    const [editDuties, setEditDuties] = useState<string[]>([]);
     const [isUpdating, setIsUpdating] = useState(false);
 
     useEffect(() => {
@@ -164,6 +182,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
         setSearchResults([]);
         setSelectedStudent(null);
         setNewPosition('');
+        setNewDuties([]);
         setAddErrors({});
         setIsSearching(false);
     };
@@ -185,6 +204,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
             {
                 student_id: selectedStudent.id,
                 position: newPosition,
+                duties: newDuties,
             },
             {
                 preserveScroll: true,
@@ -219,7 +239,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
 
         router.patch(
             updateOfficer.url(editingOfficer.id),
-            { position: editPosition },
+            { position: editPosition, duties: editDuties },
             {
                 preserveScroll: true,
                 onSuccess: () => setEditingOfficer(null),
@@ -240,19 +260,21 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
 
             <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
                 <div className="relative group">
-                    <div className={`h-32 md:h-30 w-full rounded-3xl overflow-hidden border border-primary/10 relative ${deptColors.iconBg}`}>
+                    <div
+                        className={`relative h-28 overflow-hidden rounded-3xl border border-primary/10 md:h-32 ${deptColors.iconBg}`}
+                    >
                         <div className="absolute inset-0 bg-grid-white/5" />
                         <div className="absolute inset-0 bg-linear-to-r from-primary/20 via-transparent to-transparent" />
                     </div>
-                    <div className="px-6 -mt-12 md:-mt-16 flex flex-col md:flex-row items-end gap-6 pb-2">
+                    <div className="flex flex-col gap-4 px-4 pb-2 md:flex-row md:items-end md:gap-6 md:px-6 mt-4">
                         <div className="relative">
-                            <Avatar className="h-24 w-24 md:h-32 md:w-32 border-4 border-background shadow-2xl rounded-2xl bg-background">
+                            <Avatar className="h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-background shadow-lg md:h-24 md:w-24">
                                 <AvatarImage src={auth.user.avatar} />
                                 <AvatarFallback className={`${deptColors.className} text-3xl font-bold`}>
                                     {auth.user.name.substring(0, 1)}
                                 </AvatarFallback>
                             </Avatar>
-                            <Button size="icon" variant="secondary" className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full shadow-lg border border-sidebar-border">
+                            <Button size="icon" variant="secondary" className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full shadow-lg border border-border">
                                 <Camera className="h-4 w-4" />
                             </Button>
                         </div>
@@ -275,7 +297,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {statCards.map((stat, i) => (
-                        <Card key={i} className="border-sidebar-border shadow-sm hover:shadow-md transition-shadow">
+                        <Card key={i} className="border-border shadow-sm hover:shadow-md transition-shadow">
                             <CardContent className="p-6 flex items-center gap-4">
                                 <div className={`p-3 rounded-2xl ${stat.bg}`}>
                                     <stat.icon className={`h-6 w-6 ${stat.color}`} />
@@ -291,7 +313,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
 
                 <form onSubmit={submit} className="space-y-12">
                     <section className="scroll-mt-24">
-                        <Card className="border-sidebar-border shadow-sm">
+                        <Card className="border-border shadow-sm">
                             <CardHeader className="border-b py-4">
                                 <CardTitle className="text-md flex items-center gap-2">
                                     <FileText className="h-5 w-5 text-primary" /> Organization Details
@@ -353,7 +375,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
 
                     <section className="scroll-mt-24">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                            <Card className="border-sidebar-border shadow-sm overflow-hidden">
+                            <Card className="border-border shadow-sm overflow-hidden">
                                 <CardHeader className="bg-muted/30 border-b py-4">
                                     <CardTitle className="text-sm flex items-center gap-2">
                                         <Info className="h-4 w-4 text-primary" /> About Organization
@@ -384,7 +406,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                                 </CardContent>
                             </Card>
 
-                            <Card className="border-sidebar-border shadow-sm">
+                            <Card className="border-border shadow-sm">
                                 <CardHeader className="py-4">
                                     <CardTitle className="text-sm flex items-center gap-2">
                                         <MapPin className="h-4 w-4 text-primary" /> Location & Contact
@@ -410,14 +432,14 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                 </form>
 
                 <section className="scroll-mt-24">
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardHeader className="border-b py-4 flex flex-row items-center justify-between">
                             <div>
                                 <CardTitle className="text-md flex items-center gap-2">
                                     <Users className="h-5 w-5 text-primary" /> Organization Officers
                                 </CardTitle>
                                 <CardDescription>
-                                    Link student accounts as officers with their position in the organization.
+                                    Link student accounts as officers, then choose which tools they can use from their student account.
                                 </CardDescription>
                             </div>
                             <Dialog
@@ -493,7 +515,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                                                 </div>
                                             ) : (
                                                 searchQuery.trim().length >= 2 && (
-                                                    <div className="max-h-48 overflow-y-auto rounded-xl border border-sidebar-border divide-y">
+                                                    <div className="max-h-48 overflow-y-auto rounded-xl border border-border divide-y">
                                                         {searchResults.length === 0 && !isSearching ? (
                                                             <p className="p-4 text-sm text-muted-foreground text-center">
                                                                 No matching students found.
@@ -542,6 +564,22 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                                                     <p className="text-sm text-destructive">{addErrors.position}</p>
                                                 )}
                                             </div>
+                                            <div className="grid gap-2">
+                                                <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                                    Assigned duties
+                                                </Label>
+                                                <div className="space-y-2 rounded-xl border p-3">
+                                                    {duty_options.map((option) => (
+                                                        <label key={option.id} className="flex items-start gap-2 text-sm">
+                                                            <Checkbox
+                                                                checked={newDuties.includes(option.id)}
+                                                                onCheckedChange={() => setNewDuties(toggleDuty(newDuties, option.id))}
+                                                            />
+                                                            <span>{option.label}</span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            </div>
                                         </div>
                                         <DialogFooter>
                                             <Button
@@ -561,7 +599,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                                 {officers.map((officer) => (
                                     <div
                                         key={officer.id}
-                                        className="flex items-center justify-between gap-2 p-3 rounded-xl border border-sidebar-border/50 hover:bg-muted/30 transition-colors"
+                                        className="flex items-center justify-between gap-2 p-3 rounded-xl border border-border/50 hover:bg-muted/30 transition-colors"
                                     >
                                         <div className="flex items-center gap-3 min-w-0">
                                             <Avatar className="h-10 w-10 rounded-lg border">
@@ -574,6 +612,11 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                                                 <p className="text-sm font-bold leading-none truncate">{officer.student.name}</p>
                                                 <p className="text-xs text-muted-foreground mt-1 truncate">{officer.position}</p>
                                                 <p className="text-[11px] text-muted-foreground/80 truncate">{officer.student.email}</p>
+                                                <p className="text-[11px] text-muted-foreground mt-1">
+                                                    {(officer.duties?.length ?? 0) > 0
+                                                        ? `${officer.duties.length} dut${officer.duties.length === 1 ? 'y' : 'ies'} assigned`
+                                                        : 'No duties assigned'}
+                                                </p>
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-1 shrink-0">
@@ -585,6 +628,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                                                 onClick={() => {
                                                     setEditingOfficer(officer);
                                                     setEditPosition(officer.position);
+                                                    setEditDuties(officer.duties ?? []);
                                                 }}
                                             >
                                                 <Pencil className="h-4 w-4" />
@@ -602,7 +646,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                                     </div>
                                 ))}
                                 {officers.length === 0 && (
-                                    <div className="col-span-full py-8 text-center border-2 border-dashed rounded-2xl border-sidebar-border">
+                                    <div className="col-span-full py-8 text-center border-2 border-dashed rounded-2xl border-border">
                                         <Users className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
                                         <p className="text-sm text-muted-foreground font-medium">No officers added yet.</p>
                                     </div>
@@ -620,14 +664,14 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                         }
                     }}
                 >
-                    <DialogContent className="sm:max-w-[425px] rounded-2xl">
+                    <DialogContent className="sm:max-w-[480px] rounded-2xl">
                         <form onSubmit={handleUpdatePosition}>
                             <DialogHeader>
-                                <DialogTitle>Update Position</DialogTitle>
+                                <DialogTitle>Update officer</DialogTitle>
                                 <DialogDescription>
                                     {editingOfficer
-                                        ? `Change ${editingOfficer.student.name}'s position in your organization.`
-                                        : 'Update officer position.'}
+                                        ? `Change ${editingOfficer.student.name}'s position and assigned duties.`
+                                        : 'Update officer position and duties.'}
                                 </DialogDescription>
                             </DialogHeader>
                             <div className="grid gap-4 py-6">
@@ -643,10 +687,26 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                                         required
                                     />
                                 </div>
+                                <div className="grid gap-2">
+                                    <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                        Assigned duties
+                                    </Label>
+                                    <div className="space-y-2 rounded-xl border p-3">
+                                        {duty_options.map((option) => (
+                                            <label key={option.id} className="flex items-start gap-2 text-sm">
+                                                <Checkbox
+                                                    checked={editDuties.includes(option.id)}
+                                                    onCheckedChange={() => setEditDuties(toggleDuty(editDuties, option.id))}
+                                                />
+                                                <span>{option.label}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
                             </div>
                             <DialogFooter>
                                 <Button type="submit" disabled={isUpdating} className="w-full h-11 rounded-xl">
-                                    {isUpdating ? 'Saving...' : 'Save Position'}
+                                    {isUpdating ? 'Saving...' : 'Save officer'}
                                 </Button>
                             </DialogFooter>
                         </form>
@@ -654,7 +714,7 @@ export default function OrganizationProfile({ stats, officers }: OrganizationPro
                 </Dialog>
 
                 <section className="scroll-mt-24 pb-12">
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardHeader className="border-b py-4">
                             <CardTitle className="text-md flex items-center gap-2">
                                 <Mail className="h-5 w-5 text-primary" /> Account Settings

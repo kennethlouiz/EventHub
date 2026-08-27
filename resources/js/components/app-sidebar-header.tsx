@@ -1,5 +1,6 @@
 import { AppearanceToggle } from '@/components/appearance-toggle';
 import { Breadcrumbs } from '@/components/breadcrumbs';
+import { StudentNotificationBell } from '@/components/student-notification-bell';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import type { BreadcrumbItem as BreadcrumbItemType } from '@/types';
 
@@ -14,7 +15,10 @@ export function AppSidebarHeader({
                 <SidebarTrigger className="-ml-1" />
                 <Breadcrumbs breadcrumbs={breadcrumbs} />
             </div>
-            <AppearanceToggle />
+            <div className="flex items-center gap-1">
+                <StudentNotificationBell />
+                <AppearanceToggle />
+            </div>
         </header>
     );
 }

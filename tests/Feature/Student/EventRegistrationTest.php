@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Models\SportEvent;
 use App\Models\Student;
 
 test('student can browse published events', function () {
@@ -14,6 +16,36 @@ test('student can browse published events', function () {
     $this->actingAs($student, 'student')
         ->get(route('student.events'))
         ->assertOk();
+});
+
+test('student browse payload includes complete event details', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+    $event = Event::factory()->competition('sports_and_cultural')->published()->create([
+        'organization_id' => $organization->id,
+        'location_url' => 'https://maps.google.com/?q=CSPC',
+        'max_participants' => 100,
+        'fee' => 50,
+        'allowed_departments' => ['CCS'],
+        'registration_deadline' => now()->addWeek(),
+    ]);
+    $event->collaborators()->attach($collaborator);
+    SportEvent::factory()->create(['event_id' => $event->id]);
+    CulturalEvent::factory()->create(['event_id' => $event->id]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.events'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('events.data.0.id', $event->id)
+            ->where('events.data.0.location_url', 'https://maps.google.com/?q=CSPC')
+            ->where('events.data.0.max_participants', 100)
+            ->where('events.data.0.fee', 50)
+            ->has('events.data.0.collaborators', 1)
+            ->has('events.data.0.sport_events', 1)
+            ->has('events.data.0.cultural_events', 1)
+        );
 });
 
 test('browse events includes registration_closed flag', function () {

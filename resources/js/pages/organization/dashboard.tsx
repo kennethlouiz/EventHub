@@ -1,5 +1,16 @@
 import { Head, usePage, Link } from '@inertiajs/react';
-import { CalendarPlus, ClipboardCheck, ScanLine, UserCheck, ArrowUpRight, Users, Calendar, ArrowRight, Clock, Building2 } from 'lucide-react';
+import {
+    CalendarPlus,
+    ClipboardCheck,
+    CheckCircle,
+    UserCheck,
+    ArrowUpRight,
+    Users,
+    Calendar,
+    ArrowRight,
+    Clock,
+    Building2,
+} from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { DashboardCard } from '@/components/dashboard-card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -27,7 +38,7 @@ interface OrganizationDashboardProps {
         active_events: number;
         total_events: number;
         participants: number;
-        attendance_rate: number;
+        concluded_events: number;
     };
     upcomingEvents: { data: EventResource[] };
     recentParticipants: RecentParticipant[];
@@ -56,10 +67,17 @@ function eventDate(iso: string | null): string {
     if (!iso) {
         return 'TBA';
     }
-    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return new Date(iso).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+    });
 }
 
-export default function OrganizationDashboard({ stats, upcomingEvents, recentParticipants }: OrganizationDashboardProps) {
+export default function OrganizationDashboard({
+    stats,
+    upcomingEvents,
+    recentParticipants,
+}: OrganizationDashboardProps) {
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
     const [currentTime, setCurrentTime] = useState(new Date());
@@ -82,72 +100,116 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Organization Dashboard" />
 
-            <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
+            <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 {/* Hero Greeting */}
-                <div className="relative overflow-hidden p-8 rounded-[2.5rem] bg-zinc-950 text-white shadow-2xl">
-                    <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-primary/20 rounded-full blur-3xl opacity-50" />
-                    <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl opacity-50" />
+                <div className="relative overflow-hidden rounded-[2.5rem] bg-zinc-950 p-8 text-white shadow-2xl">
+                    <div className="absolute top-0 right-0 -mt-16 -mr-16 h-64 w-64 rounded-full bg-primary/20 opacity-50 blur-3xl" />
+                    <div className="absolute bottom-0 left-0 -mb-16 -ml-16 h-64 w-64 rounded-full bg-blue-500/10 opacity-50 blur-3xl" />
 
-                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-                        <div className="space-y-4 flex-1 min-w-0">
+                    <div className="relative z-10 flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
+                        <div className="min-w-0 flex-1 space-y-4">
                             <div className="flex items-center gap-2">
-                                <Badge variant="secondary" className="bg-blue-500/20 text-blue-200 border-blue-500/20 font-bold uppercase tracking-widest px-3 py-1">
+                                <Badge
+                                    variant="secondary"
+                                    className="border-blue-500/20 bg-blue-500/20 px-3 py-1 font-bold tracking-widest text-blue-200 uppercase"
+                                >
                                     Organization
                                 </Badge>
-                                <span className="text-zinc-500 text-sm font-medium">
-                                    {currentTime.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                                <span className="text-sm font-medium text-zinc-500">
+                                    {currentTime.toLocaleDateString('en-US', {
+                                        weekday: 'long',
+                                        month: 'long',
+                                        day: 'numeric',
+                                    })}
                                 </span>
                             </div>
                             <div className="space-y-1">
-                                <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight">
+                                <h1 className="text-3xl leading-tight font-black tracking-tight sm:text-4xl md:text-5xl">
                                     {greeting()},{' '}
-                                    <span className="text-primary italic">{organizationName}!</span>
+                                    <span className="text-primary italic">
+                                        {organizationName}!
+                                    </span>
                                 </h1>
-                                <p className="text-zinc-400 font-medium max-w-2xl">
-                                    <span className="text-white font-bold">{organizationName}</span> has{' '}
-                                    <span className="text-white font-bold">{stats.active_events} active event{stats.active_events === 1 ? '' : 's'}</span> and{' '}
-                                    <span className="text-white font-bold">{stats.participants} participant{stats.participants === 1 ? '' : 's'}</span> registered.
+                                <p className="max-w-2xl font-medium text-zinc-400">
+                                    <span className="font-bold text-white">
+                                        {organizationName}
+                                    </span>{' '}
+                                    has{' '}
+                                    <span className="font-bold text-white">
+                                        {stats.active_events} active event
+                                        {stats.active_events === 1 ? '' : 's'}
+                                    </span>{' '}
+                                    and{' '}
+                                    <span className="font-bold text-white">
+                                        {stats.participants} participant
+                                        {stats.participants === 1 ? '' : 's'}
+                                    </span>{' '}
+                                    registered.
                                 </p>
                             </div>
                             <div className="flex flex-wrap gap-3 pt-4">
                                 <Link href="/organization/events/create">
-                                    <Button size="lg" className="rounded-full shadow-lg shadow-primary/30 font-black tracking-wide px-8">
+                                    <Button
+                                        size="lg"
+                                        className="rounded-full px-8 font-black tracking-wide shadow-lg shadow-primary/30"
+                                    >
                                         Create Event
                                     </Button>
                                 </Link>
                                 <Link href="/organization/events">
-                                    <Button variant="outline" size="lg" className="rounded-full bg-white/5 border-white/10 backdrop-blur-sm hover:bg-white/10 font-bold">
-                                        <Building2 className="mr-2 size-5" /> Manage Events
+                                    <Button
+                                        variant="outline"
+                                        size="lg"
+                                        className="rounded-full border-white/20 bg-white/5 font-bold text-white backdrop-blur-sm hover:bg-white/10 hover:text-white"
+                                    >
+                                        <Building2 className="mr-2 size-5" />{' '}
+                                        Manage Events
                                     </Button>
                                 </Link>
                             </div>
                         </div>
 
-                        <div className="flex w-full shrink-0 flex-col items-center gap-6 bg-black/20 p-6 rounded-3xl backdrop-blur-sm border border-white/5 shadow-inner sm:w-auto lg:min-w-[14rem]">
-                            <div className="text-center w-full">
-                                <p className="text-4xl sm:text-5xl md:text-6xl font-black text-white tabular-nums tracking-tighter">
-                                    {currentTime.toLocaleTimeString([], {
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                        second: '2-digit',
-                                    }).replace(/(AM|PM)/i, '').trim()}
-                                    <span className="text-xl sm:text-2xl text-zinc-500 ml-1">
-                                        {currentTime.toLocaleTimeString([], { hour12: true }).slice(-2)}
+                        <div className="flex w-full shrink-0 flex-col items-center gap-6 rounded-3xl border border-white/5 bg-black/20 p-6 shadow-inner backdrop-blur-sm sm:w-auto lg:min-w-[14rem]">
+                            <div className="w-full text-center">
+                                <p className="text-4xl font-black tracking-tighter text-white tabular-nums sm:text-5xl md:text-6xl">
+                                    {currentTime
+                                        .toLocaleTimeString([], {
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                            second: '2-digit',
+                                        })
+                                        .replace(/(AM|PM)/i, '')
+                                        .trim()}
+                                    <span className="ml-1 text-xl text-zinc-500 sm:text-2xl">
+                                        {currentTime
+                                            .toLocaleTimeString([], {
+                                                hour12: true,
+                                            })
+                                            .slice(-2)}
                                     </span>
                                 </p>
-                                <p className="text-xs uppercase tracking-widest text-primary font-black mt-1 flex items-center justify-center gap-1">
-                                    <Clock className="size-3" /> Philippine Standard Time
+                                <p className="mt-1 flex items-center justify-center gap-1 text-xs font-black tracking-widest text-primary uppercase">
+                                    <Clock className="size-3" /> Philippine
+                                    Standard Time
                                 </p>
                             </div>
 
                             <div className="flex w-full items-center justify-center gap-8 border-t border-white/10 pt-6 text-center">
                                 <div className="space-y-1">
-                                    <p className="text-3xl sm:text-4xl font-black text-white">{stats.active_events}</p>
-                                    <p className="text-xs uppercase tracking-widest text-zinc-500 font-bold">Active</p>
+                                    <p className="text-3xl font-black text-white sm:text-4xl">
+                                        {stats.active_events}
+                                    </p>
+                                    <p className="text-xs font-bold tracking-widest text-zinc-500 uppercase">
+                                        Active
+                                    </p>
                                 </div>
                                 <div className="space-y-1">
-                                    <p className="text-3xl sm:text-4xl font-black text-white">{stats.participants}</p>
-                                    <p className="text-xs uppercase tracking-widest text-zinc-500 font-bold">Participants</p>
+                                    <p className="text-3xl font-black text-white sm:text-4xl">
+                                        {stats.participants}
+                                    </p>
+                                    <p className="text-xs font-bold tracking-widest text-zinc-500 uppercase">
+                                        Participants
+                                    </p>
                                 </div>
                             </div>
                         </div>
@@ -169,9 +231,9 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
                         iconClassName={deptColors.className}
                     />
                     <DashboardCard
-                        title="Attendance Rate"
-                        value={`${stats.attendance_rate}%`}
-                        icon={ScanLine}
+                        title="Concluded Events"
+                        value={String(stats.concluded_events)}
+                        icon={CheckCircle}
                         iconClassName={deptColors.className}
                     />
                     <DashboardCard
@@ -184,30 +246,54 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
 
                 <div className="grid gap-6 md:grid-cols-7">
                     {/* Upcoming Events Section */}
-                    <div className="md:col-span-4 flex flex-col gap-4 rounded-xl border border-sidebar-border/70 bg-card p-6">
+                    <div className="flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-6 md:col-span-4">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <Calendar className="h-5 w-5 text-muted-foreground" />
-                                <h3 className="font-semibold text-lg">Upcoming Events</h3>
+                                <h3 className="text-lg font-semibold">
+                                    Upcoming Events
+                                </h3>
                             </div>
                             <Button variant="ghost" size="sm" asChild>
-                                <Link href="/organization/events" className="flex items-center gap-1">
+                                <Link
+                                    href="/organization/events"
+                                    className="flex items-center gap-1"
+                                >
                                     View All <ArrowRight className="h-4 w-4" />
                                 </Link>
                             </Button>
                         </div>
                         <div className="flex flex-col gap-4">
                             {upcomingEvents.data.map((event) => (
-                                <div key={event.id} className="flex items-center justify-between p-4 rounded-lg border border-sidebar-border/50 hover:bg-muted/50 transition-colors">
+                                <div
+                                    key={event.id}
+                                    className="flex items-center justify-between rounded-lg border border-border/50 p-4 transition-colors hover:bg-muted/50"
+                                >
                                     <div className="flex flex-col gap-1">
-                                        <span className="font-medium">{event.title}</span>
+                                        <span className="font-medium">
+                                            {event.title}
+                                        </span>
                                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                            <span>{eventDate(event.start_datetime)}</span>
+                                            <span>
+                                                {eventDate(
+                                                    event.start_datetime,
+                                                )}
+                                            </span>
                                             <span>•</span>
-                                            <span>{event.registrations_count ?? 0} Registered</span>
+                                            <span>
+                                                {event.registrations_count ?? 0}{' '}
+                                                Registered
+                                            </span>
                                         </div>
                                     </div>
-                                    <Badge variant={event.status === 'ongoing' ? 'default' : 'secondary'} className="capitalize">
+                                    <Badge
+                                        variant={
+                                            event.status === 'ongoing'
+                                                ? 'default'
+                                                : 'secondary'
+                                        }
+                                        className="capitalize"
+                                    >
                                         {event.status}
                                     </Badge>
                                 </div>
@@ -216,7 +302,9 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
                                 <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
                                     <p>No upcoming events scheduled.</p>
                                     <Button variant="link" size="sm" asChild>
-                                        <Link href="/organization/events/create">Schedule one today</Link>
+                                        <Link href="/organization/events/create">
+                                            Schedule one today
+                                        </Link>
                                     </Button>
                                 </div>
                             )}
@@ -224,11 +312,13 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
                     </div>
 
                     {/* Recent Registrations Section */}
-                    <div className="md:col-span-3 flex flex-col gap-4 rounded-xl border border-sidebar-border/70 bg-card p-6">
+                    <div className="flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-6 md:col-span-3">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <Users className="h-5 w-5 text-muted-foreground" />
-                                <h3 className="font-semibold text-lg">Recent Participants</h3>
+                                <h3 className="text-lg font-semibold">
+                                    Recent Participants
+                                </h3>
                             </div>
                             <Button variant="ghost" size="sm" asChild>
                                 <Link href="/organization/participants">
@@ -236,22 +326,37 @@ export default function OrganizationDashboard({ stats, upcomingEvents, recentPar
                                 </Link>
                             </Button>
                         </div>
-                        <div className="flex flex-col gap-5 mt-2">
+                        <div className="mt-2 flex flex-col gap-5">
                             {recentParticipants.map((p) => (
-                                <div key={p.id} className="flex items-center gap-3">
+                                <div
+                                    key={p.id}
+                                    className="flex items-center gap-3"
+                                >
                                     <Avatar className="h-9 w-9">
-                                        <AvatarImage src={p.avatar ?? undefined} />
-                                        <AvatarFallback>{p.name.charAt(0)}</AvatarFallback>
+                                        <AvatarImage
+                                            src={p.avatar ?? undefined}
+                                        />
+                                        <AvatarFallback>
+                                            {p.name.charAt(0)}
+                                        </AvatarFallback>
                                     </Avatar>
-                                    <div className="flex flex-col flex-1 overflow-hidden">
-                                        <span className="text-sm font-medium truncate">{p.name}</span>
-                                        <span className="text-xs text-muted-foreground truncate">registered for {p.event}</span>
+                                    <div className="flex flex-1 flex-col overflow-hidden">
+                                        <span className="truncate text-sm font-medium">
+                                            {p.name}
+                                        </span>
+                                        <span className="truncate text-xs text-muted-foreground">
+                                            registered for {p.event}
+                                        </span>
                                     </div>
-                                    <span className="text-[10px] text-muted-foreground whitespace-nowrap">{relativeTime(p.registered_at)}</span>
+                                    <span className="text-[10px] whitespace-nowrap text-muted-foreground">
+                                        {relativeTime(p.registered_at)}
+                                    </span>
                                 </div>
                             ))}
                             {recentParticipants.length === 0 && (
-                                <p className="text-sm text-muted-foreground py-4 text-center">No participants yet.</p>
+                                <p className="py-4 text-center text-sm text-muted-foreground">
+                                    No participants yet.
+                                </p>
                             )}
                         </div>
                     </div>

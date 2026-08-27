@@ -68,7 +68,7 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
 
                 {/* Stats Row */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300">
                                 <Users className="h-6 w-6" />
@@ -79,7 +79,7 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-green-500/10 text-green-600">
                                 <GraduationCap className="h-6 w-6" />
@@ -90,7 +90,7 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardContent className="p-6 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-purple-500/10 text-purple-600">
                                 <Building2 className="h-6 w-6" />
@@ -104,7 +104,7 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
                 </div>
 
                 {/* User Directory Table */}
-                <Card className="border-sidebar-border shadow-sm overflow-hidden">
+                <Card className="border-border shadow-sm overflow-hidden">
                     <CardHeader className="border-b py-4 space-y-4">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div>

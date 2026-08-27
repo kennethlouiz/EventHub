@@ -23,7 +23,7 @@ class ReceiptController extends Controller
             ->whereIn('status', ['registered', 'waitlisted'])
             ->feePaid()
             ->whereHas('event', fn ($query) => $query->where('fee', '>', 0))
-            ->with(['event.organization'])
+            ->with(['event.organization', 'event.collaborators'])
             ->orderByDesc('fee_paid_at')
             ->get();
 

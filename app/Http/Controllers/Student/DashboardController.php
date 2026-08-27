@@ -33,7 +33,7 @@ class DashboardController extends Controller
             ->whereIn('id', $registeredEventIds)
             ->where('start_datetime', '>=', now())
             ->whereNotIn('status', ['completed', 'cancelled'])
-            ->with('organization')
+            ->with(['organization', 'collaborators'])
             ->orderBy('start_datetime')
             ->take(4)
             ->get();
@@ -42,7 +42,7 @@ class DashboardController extends Controller
             ->whereIn('status', ['published', 'ongoing'])
             ->where('start_datetime', '>=', now())
             ->whereNotIn('id', $registeredEventIds)
-            ->with(['organization', 'registrationQuestions'])
+            ->with(['organization', 'collaborators', 'registrationQuestions'])
             ->withCount('registrations')
             ->orderBy('start_datetime')
             ->take(4)

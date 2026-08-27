@@ -15,7 +15,6 @@ use App\Models\SportEvent;
 use App\Models\SportTeam;
 use App\Models\Student;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
 
 class EventSeeder extends Seeder
 {
@@ -67,7 +66,7 @@ class EventSeeder extends Seeder
                 EvaluationQuestion::factory()->text()->create(['evaluation_form_id' => $form->id, 'order' => 3]),
             ]);
 
-            // Responses from attended students
+            // Responses and certificates for students who submitted evaluations
             foreach ($attended as $student) {
                 $response = EvaluationResponse::factory()->create([
                     'evaluation_form_id' => $form->id,
@@ -82,15 +81,8 @@ class EventSeeder extends Seeder
                         'answer_rating' => $question->type === 'rating' ? fake()->numberBetween(3, 5) : null,
                     ]);
                 }
-            }
 
-            // Certificates for attended students
-            foreach ($attended as $student) {
-                Certificate::factory()->create([
-                    'event_id' => $event->id,
-                    'student_id' => $student->id,
-                    'certificate_code' => strtoupper(Str::random(12)),
-                ]);
+                Certificate::issueFor($event, $student);
             }
         }
 

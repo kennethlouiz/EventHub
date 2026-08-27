@@ -1,6 +1,11 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 
-import { edit, index, show, update } from '@/actions/App/Http/Controllers/Organization/EventController';
+import {
+    edit,
+    index,
+    show,
+    update,
+} from '@/actions/App/Http/Controllers/Organization/EventController';
 import AlertError from '@/components/alert-error';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
@@ -10,7 +15,12 @@ import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import { toDateTimeLocalValue } from '@/lib/event-datetime';
 import { stripInactiveFormFields } from '@/lib/event-form-sections';
-import type { BreadcrumbItem, EventResource } from '@/types';
+import { isEventCompleted } from '@/lib/event-registration';
+import type {
+    BreadcrumbItem,
+    EventResource,
+    OrganizationSummary,
+} from '@/types';
 
 interface EditEventProps {
     event: { data: EventResource };
@@ -18,44 +28,72 @@ interface EditEventProps {
     statuses: string[];
     departments: Array<{ code: string; label: string }>;
     venues: string[];
+    organizations: OrganizationSummary[];
 }
 
-export default function EditEvent({ event, categories, statuses, departments, venues }: EditEventProps) {
+export default function EditEvent({
+    event,
+    categories,
+    statuses,
+    departments,
+    venues,
+    organizations,
+}: EditEventProps) {
     const current = event.data;
+    const concluded = isEventCompleted(current);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
         { title: 'Events Management', href: index.url() },
         { title: current.title, href: show.url(current.id) },
-        { title: 'Edit Event', href: edit.url(current.id) },
+        {
+            title: concluded ? 'Reschedule' : 'Edit Event',
+            href: edit.url(current.id),
+        },
     ];
 
-    const { data, setData, post, processing, errors, transform } = useForm<EventFormData>({
-        title: current.title ?? '',
-        description: current.description ?? '',
-        category: current.category ?? categories[0] ?? 'academic',
-        competition_kind: '',
-        status: current.status ?? 'draft',
-        venue: current.venue ?? '',
-        location_url: current.location_url ?? '',
-        start_datetime: toDateTimeLocalValue(current.start_datetime),
-        end_datetime: toDateTimeLocalValue(current.end_datetime),
-        registration_deadline: toDateTimeLocalValue(current.registration_deadline),
-        max_participants: current.max_participants ? String(current.max_participants) : '',
-        is_featured: current.is_featured,
-        attendance_required: current.attendance_required ?? true,
-        has_fee: current.fee != null && current.fee > 0,
-        fee: current.fee != null && current.fee > 0 ? String(current.fee) : '',
-        sports: [],
-        culturals: [],
-        restrict_departments: current.is_open_to_all_departments === false,
-        allowed_departments: current.allowed_departments ?? [],
-        banner_image: null,
-    });
+    const { data, setData, post, processing, errors, transform } =
+        useForm<EventFormData>({
+            title: current.title ?? '',
+            description: current.description ?? '',
+            category: current.category ?? categories[0] ?? 'academic',
+            competition_kind: '',
+            is_published: ['published', 'ongoing', 'completed'].includes(
+                current.status ?? 'draft',
+            ),
+            venue: current.venue ?? '',
+            location_url: current.location_url ?? '',
+            start_datetime: toDateTimeLocalValue(current.start_datetime),
+            end_datetime: toDateTimeLocalValue(current.end_datetime),
+            registration_deadline: toDateTimeLocalValue(
+                current.registration_deadline,
+            ),
+            max_participants: current.max_participants
+                ? String(current.max_participants)
+                : '',
+            is_featured: current.is_featured,
+            attendance_required: current.attendance_required ?? true,
+            has_fee: current.fee != null && current.fee > 0,
+            fee:
+                current.fee != null && current.fee > 0
+                    ? String(current.fee)
+                    : '',
+            sports: [],
+            culturals: [],
+            restrict_departments: current.is_open_to_all_departments === false,
+            allowed_departments: current.allowed_departments ?? [],
+            collaborator_ids:
+                current.collaborators?.map((organization) => organization.id) ??
+                [],
+            banner_image: null,
+        });
 
     const setDataMany = (patch: Partial<EventFormData>) => {
         Object.entries(patch).forEach(([key, value]) => {
-            setData(key as keyof EventFormData, value as EventFormData[keyof EventFormData]);
+            setData(
+                key as keyof EventFormData,
+                value as EventFormData[keyof EventFormData],
+            );
         });
     };
 
@@ -67,7 +105,9 @@ export default function EditEvent({ event, categories, statuses, departments, ve
             is_featured: stripped.is_featured ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',
-            allowed_departments: stripped.restrict_departments ? stripped.allowed_departments : [],
+            allowed_departments: stripped.restrict_departments
+                ? stripped.allowed_departments
+                : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
             _method: 'put',
         };
@@ -82,10 +122,16 @@ export default function EditEvent({ event, categories, statuses, departments, ve
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`Edit ${current.title}`} />
             <EventWorkspaceLayout event={current}>
-                <Card className="border-sidebar-border">
+                <Card className="border-border">
                     <CardHeader>
-                        <CardTitle>Edit Event</CardTitle>
-                        <p className="text-sm text-muted-foreground">Update the details of your event.</p>
+                        <CardTitle>
+                            {concluded ? 'Reschedule Event' : 'Edit Event'}
+                        </CardTitle>
+                        <p className="text-sm text-muted-foreground">
+                            {concluded
+                                ? 'Postpone, move, or extend this concluded event. Saving a future end date reopens it.'
+                                : 'Update the details of your event.'}
+                        </p>
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={submit} className="grid gap-6">
@@ -93,7 +139,8 @@ export default function EditEvent({ event, categories, statuses, departments, ve
                                 <AlertError
                                     title="Please fix the highlighted fields."
                                     errors={Object.values(errors).filter(
-                                        (message): message is string => typeof message === 'string',
+                                        (message): message is string =>
+                                            typeof message === 'string',
                                     )}
                                 />
                             )}
@@ -112,13 +159,21 @@ export default function EditEvent({ event, categories, statuses, departments, ve
                                 bracketFormatLabels={{}}
                                 departments={departments}
                                 venues={venues}
+                                organizations={organizations}
+                                rescheduleOnly={concluded}
                             />
-                            <div className="flex justify-end gap-3 border-t border-sidebar-border pt-6">
+                            <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>
-                                    <Link href={show.url(current.id)}>Cancel</Link>
+                                    <Link href={show.url(current.id)}>
+                                        Cancel
+                                    </Link>
                                 </Button>
                                 <Button type="submit" disabled={processing}>
-                                    {processing ? 'Saving...' : 'Save Changes'}
+                                    {processing
+                                        ? 'Saving...'
+                                        : concluded
+                                          ? 'Save schedule'
+                                          : 'Save Changes'}
                                 </Button>
                             </div>
                         </form>

@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EventResource;
-use App\Models\Attendance;
+use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use Illuminate\Http\Request;
@@ -21,28 +21,28 @@ class DashboardController extends Controller
         /** @var Organization $organization */
         $organization = $request->user('organization');
 
-        $activeEvents = $organization->events()
+        Event::syncLifecycleStatuses();
+
+        $activeEvents = Event::query()
+            ->accessibleTo($organization)
             ->whereIn('status', ['published', 'ongoing'])
             ->count();
 
-        $eventIds = $organization->events()->pluck('id');
+        $concludedEvents = Event::query()
+            ->accessibleTo($organization)
+            ->where('status', 'completed')
+            ->count();
 
-        $totalParticipants = $organization->events()
+        $eventIds = Event::query()->accessibleTo($organization)->pluck('id');
+
+        $totalParticipants = Event::query()
+            ->accessibleTo($organization)
             ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])
             ->get()
             ->sum('registrations_count');
 
-        $totalRegistrations = EventRegistration::whereIn('event_id', $eventIds)
-            ->whereIn('status', ['registered', 'waitlisted'])
-            ->count();
-
-        $totalAttendance = Attendance::whereIn('event_id', $eventIds)->count();
-
-        $attendanceRate = $totalRegistrations > 0
-            ? round(($totalAttendance / $totalRegistrations) * 100)
-            : 0;
-
-        $upcomingEvents = $organization->events()
+        $upcomingEvents = Event::query()
+            ->accessibleTo($organization)
             ->where('start_datetime', '>=', now())
             ->whereIn('status', ['published', 'ongoing'])
             ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])
@@ -69,7 +69,7 @@ class DashboardController extends Controller
                 'active_events' => $activeEvents,
                 'total_events' => $eventIds->count(),
                 'participants' => $totalParticipants,
-                'attendance_rate' => $attendanceRate,
+                'concluded_events' => $concludedEvents,
             ],
             'upcomingEvents' => EventResource::collection($upcomingEvents),
             'recentParticipants' => $recentParticipants,

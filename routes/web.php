@@ -9,23 +9,32 @@ use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\HelpController;
 use App\Http\Controllers\Organization\AttendanceController as OrganizationAttendanceController;
 use App\Http\Controllers\Organization\AttendanceScanController as OrganizationAttendanceScanController;
 use App\Http\Controllers\Organization\AttendanceSessionController as OrganizationAttendanceSessionController;
+use App\Http\Controllers\Organization\CertificateTemplateController as OrganizationCertificateTemplateController;
 use App\Http\Controllers\Organization\DashboardController as OrganizationDashboardController;
+use App\Http\Controllers\Organization\EvaluationController as OrganizationEvaluationController;
+use App\Http\Controllers\Organization\EvaluationFormController as OrganizationEvaluationFormController;
+use App\Http\Controllers\Organization\EventAnnouncementController as OrganizationEventAnnouncementController;
 use App\Http\Controllers\Organization\EventController as OrganizationEventController;
 use App\Http\Controllers\Organization\OfficerController as OrganizationOfficerController;
 use App\Http\Controllers\Organization\ParticipantController as OrganizationParticipantController;
 use App\Http\Controllers\Organization\ProfileCompletionController as OrganizationProfileCompletionController;
 use App\Http\Controllers\Organization\ProfileController as OrganizationProfileController;
 use App\Http\Controllers\Organization\RegistrationFormController as OrganizationRegistrationFormController;
+use App\Http\Controllers\Organization\ReportController as OrganizationReportController;
 use App\Http\Controllers\Organization\SportController as OrganizationSportController;
 use App\Http\Controllers\Organization\SportMatchController as OrganizationSportMatchController;
 use App\Http\Controllers\Organization\SportTeamController as OrganizationSportTeamController;
 use App\Http\Controllers\Organization\TournamentController as OrganizationTournamentController;
 use App\Http\Controllers\Student\AttendanceQrController as StudentAttendanceQrController;
+use App\Http\Controllers\Student\CertificateController as StudentCertificateController;
 use App\Http\Controllers\Student\DashboardController as StudentDashboardController;
+use App\Http\Controllers\Student\EvaluationController as StudentEvaluationController;
 use App\Http\Controllers\Student\EventController as StudentEventController;
+use App\Http\Controllers\Student\NotificationController as StudentNotificationController;
 use App\Http\Controllers\Student\OrganizationController as StudentOrganizationController;
 use App\Http\Controllers\Student\ProfileCompletionController as StudentProfileCompletionController;
 use App\Http\Controllers\Student\ReceiptController as StudentReceiptController;
@@ -59,8 +68,9 @@ Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('login', [LoginController::class, 'login']);
 
-    // Registration is Google-only; this page just presents the Google sign-up.
+    // Registration supports user-provided credentials and Google OAuth.
     Route::get('register', [RegisterController::class, 'showRegistrationForm'])->name('register');
+    Route::post('register', [RegisterController::class, 'register']);
 
     // Google OAuth
     Route::get('/auth/google/{role}/redirect', [GoogleController::class, 'redirect'])
@@ -81,7 +91,14 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     // Show email verification notice
-    Route::get('email/verify', function () {
+    Route::get('email/verify', function (Request $request) {
+        // Get the currently authenticated user from any guard
+        $user = auth('student')->user() ?? auth('organization')->user() ?? auth('admin')->user();
+
+        if ($user && $user->hasVerifiedEmail()) {
+            return redirect()->route('dashboard');
+        }
+
         return Inertia::render('auth/verify-email');
     })->name('verification.notice');
 
@@ -89,7 +106,7 @@ Route::middleware('auth')->group(function () {
     Route::get('email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
         $request->fulfill();
 
-        return redirect('/dashboard')->with('status', 'Email verified successfully!');
+        return redirect()->route('dashboard', ['verified' => 1])->with('status', 'Email verified successfully!');
     })->middleware('signed')->name('verification.verify');
 
     // Resend verification email
@@ -99,7 +116,7 @@ Route::middleware('auth')->group(function () {
 
         if ($user) {
             if ($user->hasVerifiedEmail()) {
-                return redirect()->back()->with('status', 'Email already verified!');
+                return redirect()->route('dashboard');
             }
             $user->sendEmailVerificationNotification();
         }
@@ -150,6 +167,8 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         return redirect()->route('student.dashboard');
     })->name('dashboard');
 
+    Route::get('help', [HelpController::class, 'index'])->name('help');
+
     // ─── Admin Routes ──────────────────────────────────────────
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
@@ -170,7 +189,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::patch('settings', [AdminSettingsController::class, 'update'])->name('settings.update');
     });
 
-    // ─── Organization Routes ───────────────────────────────────
+    // ─── Organization account-only ─────────────────────────────
     Route::middleware('role:organization')->prefix('organization')->name('organization.')->group(function () {
         Route::get('dashboard', [OrganizationDashboardController::class, 'index'])->name('dashboard');
         Route::get('profile', [OrganizationProfileController::class, 'edit'])->name('profile');
@@ -179,13 +198,29 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::post('officers', [OrganizationOfficerController::class, 'store'])->name('officers.store');
         Route::patch('officers/{officer}', [OrganizationOfficerController::class, 'update'])->name('officers.update');
         Route::delete('officers/{officer}', [OrganizationOfficerController::class, 'destroy'])->name('officers.destroy');
+    });
+
+    // ─── Organization tools (org account or assigned student officer) ─
+    Route::middleware('organization.access')->prefix('organization')->name('organization.')->group(function () {
+        Route::get('reports', [OrganizationReportController::class, 'index'])->name('reports');
+        Route::get('reports/export', [OrganizationReportController::class, 'exportCsv'])->name('reports.export');
+        Route::get('reports/events/{event}', [OrganizationReportController::class, 'show'])->name('reports.events.show');
+        Route::get('reports/events/{event}/export.csv', [OrganizationReportController::class, 'exportEventCsv'])->name('reports.events.export.csv');
+        Route::get('reports/events/{event}/export.pdf', [OrganizationReportController::class, 'exportEventPdf'])->name('reports.events.export.pdf');
         Route::resource('events', OrganizationEventController::class);
         Route::get('events/{event}/participants', [OrganizationParticipantController::class, 'showForEvent'])->name('events.participants');
         Route::get('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'edit'])->name('events.registration-form.edit');
         Route::put('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'update'])->name('events.registration-form.update');
+        Route::get('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'edit'])->name('events.evaluation-form.edit');
+        Route::put('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'update'])->name('events.evaluation-form.update');
+        Route::get('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'edit'])->name('events.certificate.edit');
+        Route::post('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'update'])->name('events.certificate.update');
         Route::get('events/{event}/tournament', [OrganizationTournamentController::class, 'index'])->name('events.tournament');
         Route::get('events/{event}/tournament/{sportEvent}', [OrganizationTournamentController::class, 'show'])->name('events.tournament.show');
         Route::post('events/{event}/tournament/{sportEvent}/generate-fixtures', [OrganizationTournamentController::class, 'generateFixtures'])->name('events.tournament.generate-fixtures');
+        Route::post('events/{event}/tournament/{sportEvent}/qualification', [OrganizationTournamentController::class, 'finalizeQualification'])->name('events.tournament.qualification.finalize');
+        Route::delete('events/{event}/tournament/{sportEvent}/qualification', [OrganizationTournamentController::class, 'resetQualification'])->name('events.tournament.qualification.reset');
+        Route::post('events/{event}/tournament/{sportEvent}/generate-playoffs', [OrganizationTournamentController::class, 'generatePlayoffs'])->name('events.tournament.generate-playoffs');
         Route::post('events/{event}/tournament/{sportEvent}/teams', [OrganizationSportTeamController::class, 'store'])->name('events.tournament.teams.store');
         Route::patch('events/{event}/tournament/{sportEvent}/teams/{team}', [OrganizationSportTeamController::class, 'update'])->name('events.tournament.teams.update');
         Route::delete('events/{event}/tournament/{sportEvent}/teams/{team}', [OrganizationSportTeamController::class, 'destroy'])->name('events.tournament.teams.destroy');
@@ -201,8 +236,13 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::post('events/{event}/attendance-sessions/{session}/open', [OrganizationAttendanceSessionController::class, 'open'])->name('events.attendance-sessions.open');
         Route::post('events/{event}/attendance-sessions/{session}/close', [OrganizationAttendanceSessionController::class, 'close'])->name('events.attendance-sessions.close');
         Route::post('attendance/scan', [OrganizationAttendanceScanController::class, 'store'])->name('attendance.scan');
-        Route::inertia('evaluations', 'organization/evaluations')->name('evaluations');
-        Route::inertia('reports', 'organization/reports')->name('reports');
+        Route::get('events/{event}/announcements', [OrganizationEventAnnouncementController::class, 'index'])->name('events.announcements.index');
+        Route::post('events/{event}/announcements', [OrganizationEventAnnouncementController::class, 'store'])->name('events.announcements.store');
+        Route::patch('events/{event}/announcements/{announcement}', [OrganizationEventAnnouncementController::class, 'update'])->name('events.announcements.update');
+        Route::delete('events/{event}/announcements/{announcement}', [OrganizationEventAnnouncementController::class, 'destroy'])->name('events.announcements.destroy');
+        Route::get('evaluations', [OrganizationEvaluationController::class, 'index'])->name('evaluations');
+        Route::get('events/{event}/evaluations/export', [OrganizationEvaluationController::class, 'download'])->name('events.evaluations.export');
+        Route::patch('events/{event}/evaluations/status', [OrganizationEvaluationController::class, 'updateStatus'])->name('events.evaluations.status');
         Route::get('sports', [OrganizationSportController::class, 'index'])->name('sports');
         Route::get('sports/create', [OrganizationSportController::class, 'create'])->name('sports.create');
         Route::post('sports', [OrganizationSportController::class, 'store'])->name('sports.store');
@@ -213,16 +253,21 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
     // ─── Student Routes ────────────────────────────────────────
     Route::middleware('role:student')->prefix('student')->name('student.')->group(function () {
         Route::get('dashboard', [StudentDashboardController::class, 'index'])->name('dashboard');
+        Route::post('notifications/{notification}/read', [StudentNotificationController::class, 'markAsRead'])->name('notifications.read');
+        Route::post('notifications/read-all', [StudentNotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
         Route::get('events', [StudentEventController::class, 'index'])->name('events');
         Route::get('my-events', [StudentEventController::class, 'myEvents'])->name('my-events');
+        Route::get('events/{event}', [StudentEventController::class, 'show'])->name('events.show');
         Route::get('events/{event}/attendance-qr', [StudentAttendanceQrController::class, 'show'])->name('events.attendance-qr');
         Route::post('events/{event}/register', [StudentRegistrationController::class, 'store'])->name('events.register');
         Route::get('receipts', [StudentReceiptController::class, 'index'])->name('receipts');
-        Route::inertia('evaluations', 'student/evaluations')->name('evaluations');
-        Route::inertia('certificates', 'student/certificates')->name('certificates');
+        Route::get('evaluations', [StudentEvaluationController::class, 'index'])->name('evaluations');
+        Route::post('events/{event}/evaluations', [StudentEvaluationController::class, 'store'])->name('events.evaluations.store');
+        Route::get('certificates', [StudentCertificateController::class, 'index'])->name('certificates');
         Route::get('sports', [StudentSportController::class, 'index'])->name('sports');
         Route::get('organizations', [StudentOrganizationController::class, 'index'])->name('organizations');
         Route::get('organizations/{organization}', [StudentOrganizationController::class, 'show'])->name('organizations.show');
+        Route::post('organizations/{organization}/workspace', [StudentOrganizationController::class, 'enterWorkspace'])->name('organizations.workspace');
     });
 });
 

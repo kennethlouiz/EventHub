@@ -119,7 +119,7 @@ class Student extends Authenticatable implements MustVerifyEmail
     public function organizationsAsOfficer(): BelongsToMany
     {
         return $this->belongsToMany(Organization::class, 'organization_officers')
-            ->withPivot(['id', 'position'])
+            ->withPivot(['id', 'position', 'duties'])
             ->withTimestamps();
     }
 }

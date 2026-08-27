@@ -7,6 +7,7 @@ import {
     showForEvent as eventParticipants,
     updatePayment,
 } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import LastActorNote from '@/components/last-actor-note';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
+import { isEventCompleted } from '@/lib/event-registration';
 import type { BreadcrumbItem, EventResource, ParticipantResource } from '@/types';
 
 interface EventParticipantsProps {
@@ -29,8 +31,34 @@ function formatDate(iso: string | null): string {
     return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
+function formatActivity(iso: string | null | undefined): string {
+    if (!iso) {
+        return 'No activity recorded';
+    }
+
+    const elapsedMinutes = Math.max(
+        0,
+        Math.floor((Date.now() - new Date(iso).getTime()) / 60000),
+    );
+
+    if (elapsedMinutes < 1) {
+        return 'Last activity just now';
+    }
+
+    if (elapsedMinutes < 60) {
+        return `Last activity ${elapsedMinutes}m ago`;
+    }
+
+    if (elapsedMinutes < 1440) {
+        return `Last activity ${Math.floor(elapsedMinutes / 60)}h ago`;
+    }
+
+    return `Last activity ${Math.floor(elapsedMinutes / 1440)}d ago`;
+}
+
 export default function EventParticipants({ event: eventProp, participants }: EventParticipantsProps) {
     const event = eventProp.data;
+    const concluded = isEventCompleted(event);
     const [search, setSearch] = useState('');
     const [expandedIds, setExpandedIds] = useState<number[]>([]);
 
@@ -57,7 +85,7 @@ export default function EventParticipants({ event: eventProp, participants }: Ev
 
     const hasEventFee = event.fee != null && event.fee > 0;
     const hasAnyAnswers = participants.data.some((participant) => (participant.answers?.length ?? 0) > 0);
-    const columnCount = (hasEventFee ? 6 : 5) + (hasAnyAnswers ? 1 : 0);
+    const columnCount = (hasEventFee ? 7 : 6) + (hasAnyAnswers ? 1 : 0);
 
     const togglePayment = (participantId: number) => {
         router.patch(
@@ -97,7 +125,7 @@ export default function EventParticipants({ event: eventProp, participants }: Ev
                         />
                     </div>
 
-                    <div className="overflow-hidden rounded-xl border border-sidebar-border/70 bg-card">
+                    <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -106,6 +134,7 @@ export default function EventParticipants({ event: eventProp, participants }: Ev
                                     <TableHead>Department</TableHead>
                                     <TableHead>Reg. Date</TableHead>
                                     <TableHead>Status</TableHead>
+                                    <TableHead>Activity</TableHead>
                                     {hasEventFee && <TableHead>Payment</TableHead>}
                                     {hasAnyAnswers && <TableHead className="w-[1%]">Answers</TableHead>}
                                 </TableRow>
@@ -155,6 +184,11 @@ export default function EventParticipants({ event: eventProp, participants }: Ev
                                                                 <XCircle className="h-3.5 w-3.5 text-destructive" />
                                                                 <span className="text-destructive">Cancelled</span>
                                                             </>
+                                                        ) : participant.status === 'registered' ? (
+                                                            <>
+                                                                <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                                                                <span className="text-green-600 dark:text-green-400">Registered</span>
+                                                            </>
                                                         ) : (
                                                             <>
                                                                 <Clock className="h-3.5 w-3.5 text-amber-500" />
@@ -162,6 +196,16 @@ export default function EventParticipants({ event: eventProp, participants }: Ev
                                                                     {participant.status}
                                                                 </span>
                                                             </>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="space-y-1 text-xs">
+                                                        <p>{formatActivity(participant.last_activity_at)}</p>
+                                                        {participant.attendance?.checked_in_at && (
+                                                            <p className="text-muted-foreground">
+                                                                Checked in {formatDate(participant.attendance.checked_in_at)}
+                                                            </p>
                                                         )}
                                                     </div>
                                                 </TableCell>
@@ -184,11 +228,15 @@ export default function EventParticipants({ event: eventProp, participants }: Ev
                                                                 variant="ghost"
                                                                 size="sm"
                                                                 className="h-8 px-2"
+                                                                disabled={concluded}
                                                                 onClick={() => togglePayment(participant.id)}
                                                             >
                                                                 <Banknote className="mr-1 h-4 w-4" />
                                                                 {participant.is_fee_paid ? 'Undo' : 'Mark Paid'}
                                                             </Button>
+                                                            {participant.is_fee_paid && (
+                                                                <LastActorNote actor={participant.last_actor} action="Payment marked" />
+                                                            )}
                                                         </div>
                                                     </TableCell>
                                                 )}

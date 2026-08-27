@@ -5,7 +5,11 @@ namespace App\Http\Controllers\Student;
 use App\Http\Controllers\Controller;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Support\OfficerDuties;
+use App\Support\OrganizationContext;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +33,7 @@ class OrganizationController extends Controller
                 'department' => $organization->department,
                 'logo' => $organization->logo ?? $organization->avatar,
                 'position' => $organization->pivot->position,
+                'duties' => OfficerDuties::sanitize($organization->pivot->duties ?? []),
             ]);
 
         return Inertia::render('student/organizations/index', [
@@ -79,7 +84,38 @@ class OrganizationController extends Controller
                 'logo' => $organization->logo ?? $organization->avatar,
             ],
             'my_position' => $membership->position,
+            'my_duties' => $membership->assignedDuties(),
+            'duty_options' => OfficerDuties::options(),
             'officers' => $officers,
         ]);
+    }
+
+    /**
+     * Enter the organization workspace for an assigned duty.
+     */
+    public function enterWorkspace(Request $request, Organization $organization): RedirectResponse
+    {
+        /** @var Student $student */
+        $student = $request->user('student');
+
+        $membership = $student->officerMemberships()
+            ->where('organization_id', $organization->id)
+            ->first();
+
+        if ($membership === null) {
+            abort(403, 'You are not an officer of this organization.');
+        }
+
+        $duty = $request->validate([
+            'duty' => ['required', 'string', Rule::in(OfficerDuties::ALL)],
+        ])['duty'];
+
+        if (! $membership->hasDuty($duty)) {
+            abort(403, 'You are not assigned this duty.');
+        }
+
+        app(OrganizationContext::class)->enter($organization);
+
+        return redirect()->route(OfficerDuties::landingRoute($duty));
     }
 }

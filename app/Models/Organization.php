@@ -91,6 +91,12 @@ class Organization extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Event::class);
     }
 
+    public function collaboratedEvents(): BelongsToMany
+    {
+        return $this->belongsToMany(Event::class, 'event_collaborators')
+            ->withTimestamps();
+    }
+
     public function officerMemberships(): HasMany
     {
         return $this->hasMany(OrganizationOfficer::class);
@@ -99,7 +105,7 @@ class Organization extends Authenticatable implements MustVerifyEmail
     public function officers(): BelongsToMany
     {
         return $this->belongsToMany(Student::class, 'organization_officers')
-            ->withPivot(['id', 'position'])
+            ->withPivot(['id', 'position', 'duties'])
             ->withTimestamps();
     }
 }

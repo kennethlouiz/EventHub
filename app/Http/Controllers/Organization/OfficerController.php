@@ -8,6 +8,7 @@ use App\Http\Requests\Organization\UpdateOfficerRequest;
 use App\Models\Organization;
 use App\Models\OrganizationOfficer;
 use App\Models\Student;
+use App\Support\OfficerDuties;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,6 +66,7 @@ class OfficerController extends Controller
         $organization->officerMemberships()->create([
             'student_id' => $validated['student_id'],
             'position' => $validated['position'],
+            'duties' => OfficerDuties::sanitize($validated['duties'] ?? []),
         ]);
 
         return back()->with('toast_success', 'Officer added.');
@@ -82,8 +84,11 @@ class OfficerController extends Controller
             abort(404);
         }
 
+        $validated = $request->validated();
+
         $officer->update([
-            'position' => $request->validated('position'),
+            'position' => $validated['position'],
+            'duties' => OfficerDuties::sanitize($validated['duties'] ?? []),
         ]);
 
         return back()->with('toast_success', 'Officer updated.');

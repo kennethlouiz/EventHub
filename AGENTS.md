@@ -10,35 +10,86 @@ The Laravel Boost guidelines are specifically curated by Laravel maintainers for
 This application is a Laravel application and its main Laravel ecosystems package & versions are below. You are an expert with them all. Ensure you abide by these specific packages & versions.
 
 - php - 8.4
-- inertiajs/inertia-laravel (INERTIA_LARAVEL) - v3
-- laravel/fortify (FORTIFY) - v1
-- laravel/framework (LARAVEL) - v13
+- inertiajs/inertia-laravel (INERTIA_LARAVEL) - v3.0
+- laravel/fortify (FORTIFY) - ^1.30
+- laravel/framework (LARAVEL) - ^13.0
 - laravel/prompts (PROMPTS) - v0
-- laravel/socialite (SOCIALITE) - v5
-- laravel/wayfinder (WAYFINDER) - v0
-- laravel/boost (BOOST) - v2
-- laravel/mcp (MCP) - v0
-- laravel/pail (PAIL) - v1
-- laravel/pint (PINT) - v1
-- laravel/sail (SAIL) - v1
-- pestphp/pest (PEST) - v4
-- phpunit/phpunit (PHPUNIT) - v12
-- @inertiajs/react (INERTIA_REACT) - v3
-- react (REACT) - v19
-- tailwindcss (TAILWINDCSS) - v4
-- @laravel/vite-plugin-wayfinder (WAYFINDER_VITE) - v0
-- eslint (ESLINT) - v9
-- prettier (PRETTIER) - v3
+- laravel/socialite (SOCIALITE) - ^5.23
+- laravel/tinker - ^3.0
+- laravel/wayfinder (WAYFINDER) - ^0.1.9
+- laravel/boost (BOOST) - ^2.0
+- laravel/pail (PAIL) - ^1.2.2
+- laravel/pint (PINT) - ^1.24
+- laravel/sail (SAIL) - ^1.41
+- pestphp/pest (PEST) - ^4.4
+- pestphp/pest-plugin-laravel - ^4.1
+- @inertiajs/react (INERTIA_REACT) - ^3.0.3
+- @inertiajs/vite - ^3.0.3
+- react (REACT) - ^19.2.0
+- react-dom - ^19.2.0
+- tailwindcss (TAILWINDCSS) - ^4.0.0
+- @laravel/vite-plugin-wayfinder (WAYFINDER_VITE) - ^0.1.3
+- eslint (ESLINT) - ^9.17.0
+- prettier (PRETTIER) - ^3.4.2
+- typescript - ^5.7.2
+- vite - ^7.0.4
 
 ## Skills Activation
 
 This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+
+Enabled skills (from `boost.json`):
+- `fortify-development` — Laravel Fortify authentication
+- `laravel-best-practices` — General Laravel patterns
+- `socialite-development` — OAuth with Laravel Socialite
+- `wayfinder-development` — TypeScript route generation
+- `pest-testing` — Pest feature tests
+- `phpunit-unit-testing` — PHPUnit unit tests
+- `inertia-react-development` — Inertia + React client patterns
+- `tailwindcss-development` — Tailwind CSS v4 styling
 
 ## Conventions
 
 - You must follow all existing code conventions used in this application. When creating or editing a file, check sibling files for the correct structure, approach, and naming.
 - Use descriptive names for variables and methods. For example, `isRegisteredForDiscounts`, not `discount()`.
 - Check for existing components to reuse before writing a new one.
+
+## Project-Specific Patterns
+
+### Multi-Guard Authentication
+
+- Three guards: `student`, `organization`, `admin` (defined in `config/auth.php`)
+- Custom `role` middleware (`App\Http\Middleware\RoleMiddleware`) handles guard detection and authorization
+- Use `auth('guard')->user()` or `auth('guard')->check()` for guard-specific access
+- Logout route requires `role:student,organization,admin` middleware
+
+### Profile Completion Gating
+
+- Custom `profile.complete` middleware redirects incomplete profiles to completion pages
+- Student profile completion: `student/complete-profile`
+- Organization profile completion: `organization/complete-profile`
+- Applied after authentication but before role-specific routes
+
+### Route Organization
+
+- Admin routes: `admin.*` prefix, `role:admin` middleware
+- Organization routes: `organization.*` prefix, `role:organization` middleware
+- Student routes: `student.*` prefix, `role:student` middleware
+- Controllers namespaced: `App\Http\Controllers\{Admin|Organization|Student}\`
+
+### Inertia + React Structure
+
+- Pages in `resources/js/pages/` with role-specific subdirectories
+- Shared layouts in `resources/js/layouts/`
+- Wayfinder-generated routes in `resources/js/wayfinder/`
+- SSR enabled via `@inertiajs/vite` and `npm run dev:ssr`
+
+### Testing
+
+- Feature tests: Pest in `tests/Feature/` (uses `RefreshDatabase`)
+- Unit tests: PHPUnit in `tests/Unit/`
+- Run tests: `php artisan test --compact`
+- Run specific: `php artisan test --compact --filter=testName`
 
 ## Verification Scripts
 
@@ -188,8 +239,8 @@ Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `
 
 # Laravel Pint Code Formatter
 
-- If you have modified any PHP files, you must run `vendor/bin/pint --dirty --format agent` before finalizing changes to ensure your code matches the project's expected style.
-- Do not run `vendor/bin/pint --test --format agent`, simply run `vendor/bin/pint --format agent` to fix any formatting issues.
+- If you have modified any PHP files, you must run `vendor/bin/pint --parallel` before finalizing changes to ensure your code matches the project's expected style.
+- Do not run `vendor/bin/pint --test --format agent`, simply run `vendor/bin/pint --parallel` to fix any formatting issues.
 
 === pest/core rules ===
 

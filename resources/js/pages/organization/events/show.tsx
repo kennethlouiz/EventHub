@@ -1,6 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { Calendar, Clock, ExternalLink, MapPin, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState  } from 'react';
+import type {ReactNode} from 'react';
 
 import { destroy, index, show } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { Button } from '@/components/ui/button';
@@ -35,7 +36,7 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
     }
 
     return (
-        <div className="grid gap-1 border-b border-sidebar-border/60 py-3 last:border-0 sm:grid-cols-[10rem_1fr] sm:gap-4">
+        <div className="grid gap-1 border-b border-border/60 py-3 last:border-0 sm:grid-cols-[10rem_1fr] sm:gap-4">
             <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
             <dd className="text-sm whitespace-pre-wrap">{value}</dd>
         </div>
@@ -45,7 +46,7 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
 export default function ShowEvent({ event: eventProp }: ShowEventProps) {
     const event = eventProp.data;
     const { auth } = usePage().props;
-    const deptColors = getDepartmentColors(auth.user.department);
+    const deptColors = getDepartmentColors(auth.workspace?.department ?? auth.user.department);
     const [confirmDelete, setConfirmDelete] = useState(false);
 
     const breadcrumbs: BreadcrumbItem[] = [
@@ -84,7 +85,7 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                         </Button>
                     </div>
 
-                    <div className="overflow-hidden rounded-xl border border-sidebar-border">
+                    <div className="overflow-hidden rounded-xl border border-border">
                         <div className="relative h-44 w-full bg-muted md:h-56">
                             {event.banner_image ? (
                                 <img
@@ -103,7 +104,7 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                     </div>
 
                     <div className="grid gap-6 lg:grid-cols-2">
-                        <Card className="border-sidebar-border">
+                        <Card className="border-border">
                             <CardHeader>
                                 <CardTitle>Schedule &amp; Venue</CardTitle>
                             </CardHeader>
@@ -175,7 +176,7 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                             </CardContent>
                         </Card>
 
-                        <Card className="border-sidebar-border">
+                        <Card className="border-border">
                             <CardHeader>
                                 <CardTitle>Description &amp; Settings</CardTitle>
                             </CardHeader>
@@ -207,7 +208,7 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                     </div>
 
                     {(event.sport_events?.length ?? 0) > 0 || event.sport_event ? (
-                        <Card className="border-sidebar-border">
+                        <Card className="border-border">
                             <CardHeader>
                                 <CardTitle>Sports</CardTitle>
                             </CardHeader>
@@ -218,7 +219,7 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                       ? [event.sport_event]
                                       : []
                                 ).map((sport) => (
-                                    <div key={sport.id ?? sport.sport_type} className="space-y-2 border-b border-sidebar-border/50 pb-4 last:border-0 last:pb-0">
+                                    <div key={sport.id ?? sport.sport_type} className="space-y-2 border-b border-border/50 pb-4 last:border-0 last:pb-0">
                                         <p className="font-medium">{sport.sport_type}</p>
                                         <dl>
                                             <DetailRow
@@ -244,7 +245,7 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                     ) : null}
 
                     {(event.cultural_events?.length ?? 0) > 0 || event.cultural_event ? (
-                        <Card className="border-sidebar-border">
+                        <Card className="border-border">
                             <CardHeader>
                                 <CardTitle>Cultural Contests</CardTitle>
                             </CardHeader>
@@ -257,7 +258,7 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                 ).map((cultural) => (
                                     <div
                                         key={cultural.id ?? cultural.cultural_type}
-                                        className="space-y-2 border-b border-sidebar-border/50 pb-4 last:border-0 last:pb-0"
+                                        className="space-y-2 border-b border-border/50 pb-4 last:border-0 last:pb-0"
                                     >
                                         <p className="font-medium">{cultural.cultural_type}</p>
                                         <dl>

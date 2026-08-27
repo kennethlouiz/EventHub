@@ -1,37 +1,44 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Activity,
-    Calendar,
+    CalendarClock,
+    CheckCircle2,
+    Circle,
+    GitBranch,
     LayoutGrid,
-    Plus,
-    Trash2,
+    Radio,
+    RotateCcw,
+    TableProperties,
     Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
-import { index as eventsIndex, show } from '@/actions/App/Http/Controllers/Organization/EventController';
 import {
-    destroy as destroyMatch,
-    store as storeMatch,
-    update as updateMatch,
-} from '@/actions/App/Http/Controllers/Organization/SportMatchController';
-import {
-    destroy as destroyTeam,
-    store as storeTeam,
-    update as updateTeam,
-} from '@/actions/App/Http/Controllers/Organization/SportTeamController';
+    index as eventsIndex,
+    show,
+} from '@/actions/App/Http/Controllers/Organization/EventController';
 import {
     generateFixtures,
+    generatePlayoffs,
     index as tournamentIndex,
     show as tournamentShow,
 } from '@/actions/App/Http/Controllers/Organization/TournamentController';
 import InputError from '@/components/input-error';
+import { EliminationBracket } from '@/components/tournament/elimination-bracket';
+import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
+import { LiveScorePanel } from '@/components/tournament/live-score-panel';
+import { ParticipantManager } from '@/components/tournament/participant-manager';
+import type { RegisteredTournamentStudent } from '@/components/tournament/participant-manager';
+import { StandingsTable } from '@/components/tournament/standings-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { DateTimePicker } from '@/components/ui/date-time-picker';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
 import {
     Select,
     SelectContent,
@@ -39,19 +46,24 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
+import { isEventCompleted } from '@/lib/event-registration';
 import type {
     BreadcrumbItem,
     EventResource,
     SportEventResource,
     SportMatchResource,
-    SportMatchStatus,
     SportStandingRow,
     SportTeamResource,
+    TournamentQualificationPreview,
 } from '@/types';
+
+interface DepartmentOption {
+    code: string;
+    label: string;
+}
 
 interface TournamentPageProps {
     event: { data: EventResource };
@@ -60,21 +72,33 @@ interface TournamentPageProps {
     teams: { data: SportTeamResource[] };
     matches: { data: SportMatchResource[] };
     standings: SportStandingRow[];
-    matchStatuses: SportMatchStatus[];
+    participantLabel: 'Team' | 'Individual';
+    registeredStudents: RegisteredTournamentStudent[];
+    departmentOptions: DepartmentOption[];
+    showDepartmentField: boolean;
     canGenerateFixtures: boolean;
+    canGeneratePlayoffs: boolean;
+    playoffsGenerated: boolean;
+    qualification: TournamentQualificationPreview | null;
 }
 
-function formatMatchWhen(iso: string | null): string {
-    if (!iso) {
-        return 'Unscheduled';
+type TournamentTab =
+    | 'participants'
+    | 'schedule'
+    | 'live'
+    | 'standings'
+    | 'bracket';
+
+function bracketLabel(value: string | null | undefined): string {
+    if (value === 'round_robin') {
+        return 'Round Robin';
     }
 
-    return new Date(iso).toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-    });
+    if (value === 'single_elimination') {
+        return 'Single Elimination';
+    }
+
+    return 'Manual Fixtures';
 }
 
 export default function TournamentPage({
@@ -84,14 +108,82 @@ export default function TournamentPage({
     teams,
     matches,
     standings,
-    matchStatuses,
+    participantLabel,
+    registeredStudents,
+    departmentOptions,
+    showDepartmentField,
     canGenerateFixtures,
+    canGeneratePlayoffs,
+    playoffsGenerated,
+    qualification,
 }: TournamentPageProps) {
     const event = eventProp.data;
     const sportEvent = sportEventProp.data;
+    const concluded = isEventCompleted(event);
     const sportRoute = { event: event.id, sportEvent: sportEvent.id! };
-    const [editingTeamId, setEditingTeamId] = useState<number | null>(null);
-    const [scoringMatchId, setScoringMatchId] = useState<number | null>(null);
+    const [activeTab, setActiveTab] = useState<TournamentTab>('participants');
+    const fixtureForm = useForm({ replace: false });
+    const playoffForm = useForm({});
+    const hasFixtures = matches.data.length > 0;
+    const isRoundRobin = sportEvent.bracket_format === 'round_robin';
+    const isElimination = sportEvent.bracket_format === 'single_elimination';
+    const hasConfiguredPlayoffs =
+        isRoundRobin && sportEvent.playoff_format !== 'none';
+    const showBracket = isElimination || hasConfiguredPlayoffs;
+    const participantPlural =
+        participantLabel === 'Individual' ? 'Individuals' : 'Teams';
+    const initialMatches = matches.data.filter((match) =>
+        ['main', 'round_robin'].includes(match.phase),
+    );
+    const initialComplete =
+        initialMatches.length > 0 &&
+        initialMatches.every((match) => match.status === 'completed');
+    const completedMatches = matches.data.filter(
+        (match) => match.status === 'completed',
+    ).length;
+    const currentStageIndex = sportEvent.champion
+        ? 4
+        : !hasFixtures
+          ? 0
+          : hasConfiguredPlayoffs
+            ? !initialComplete
+                ? 1
+                : !sportEvent.qualification_finalized_at
+                  ? 2
+                  : 3
+            : isElimination
+              ? 3
+              : initialComplete
+                ? 4
+                : 1;
+    const lifecycleStages = [
+        {
+            title: 'Setup',
+            description: `${teams.data.length} ${participantPlural.toLowerCase()}`,
+        },
+        {
+            title: 'Initial competition',
+            description: `${initialMatches.filter((match) => match.status === 'completed').length}/${initialMatches.length} complete`,
+        },
+        {
+            title: 'Qualification review',
+            description: !hasConfiguredPlayoffs
+                ? 'Not required'
+                : sportEvent.qualification_finalized_at
+                  ? 'Seeds finalized'
+                  : 'Organizer confirmation',
+        },
+        {
+            title: 'Playoffs',
+            description: playoffsGenerated
+                ? 'Bracket in progress'
+                : 'Bracket not generated',
+        },
+        {
+            title: 'Champion',
+            description: sportEvent.champion?.name ?? 'To be decided',
+        },
+    ];
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
@@ -101,660 +193,365 @@ export default function TournamentPage({
         { title: sportEvent.sport_type, href: tournamentShow.url(sportRoute) },
     ];
 
-    const teamForm = useForm({
-        name: '',
-        department: '',
-        seed: '',
-    });
-
-    const matchForm = useForm({
-        home_team_id: '',
-        away_team_id: '',
-        round: '1',
-        scheduled_at: '',
-        venue: '',
-        status: 'scheduled' as string,
-    });
-
-    const scoreForm = useForm({
-        home_score: '',
-        away_score: '',
-        status: 'completed' as string,
-    });
-
-    const matchesByRound = useMemo(() => {
-        const grouped = new Map<number, SportMatchResource[]>();
-        for (const match of matches.data) {
-            const list = grouped.get(match.round) ?? [];
-            list.push(match);
-            grouped.set(match.round, list);
-        }
-
-        return Array.from(grouped.entries()).sort(([a], [b]) => a - b);
-    }, [matches.data]);
-
-    const resetTeamForm = () => {
-        setEditingTeamId(null);
-        teamForm.setData({ name: '', department: '', seed: '' });
-        teamForm.clearErrors();
-    };
-
-    const submitTeam = (e: React.FormEvent) => {
-        e.preventDefault();
-
-        const payload = {
-            name: teamForm.data.name,
-            department: teamForm.data.department || null,
-            seed: teamForm.data.seed ? Number(teamForm.data.seed) : null,
-        };
-
-        if (editingTeamId) {
-            teamForm.transform(() => payload);
-            teamForm.patch(updateTeam.url({ ...sportRoute, team: editingTeamId }), {
-                preserveScroll: true,
-                onSuccess: () => resetTeamForm(),
-            });
+    const runFixtureGeneration = (replace: boolean) => {
+        if (
+            replace &&
+            !confirm('Replace the untouched initial fixtures for this sport?')
+        ) {
             return;
         }
 
-        teamForm.transform(() => payload);
-        teamForm.post(storeTeam.url(sportRoute), {
+        fixtureForm.setData('replace', replace);
+        fixtureForm.transform(() => ({ replace }));
+        fixtureForm.post(generateFixtures.url(sportRoute), {
             preserveScroll: true,
-            onSuccess: () => resetTeamForm(),
+            onSuccess: () =>
+                setActiveTab(isElimination ? 'bracket' : 'schedule'),
         });
     };
 
-    const startEditTeam = (team: SportTeamResource) => {
-        setEditingTeamId(team.id);
-        teamForm.setData({
-            name: team.name,
-            department: team.department ?? '',
-            seed: team.seed != null ? String(team.seed) : '',
-        });
-    };
-
-    const submitMatch = (e: React.FormEvent) => {
-        e.preventDefault();
-
-        matchForm.transform((data) => ({
-            home_team_id: data.home_team_id ? Number(data.home_team_id) : null,
-            away_team_id: data.away_team_id ? Number(data.away_team_id) : null,
-            round: Number(data.round || 1),
-            scheduled_at: data.scheduled_at || null,
-            venue: data.venue || null,
-            status: data.status,
-        }));
-
-        matchForm.post(storeMatch.url(sportRoute), {
-            preserveScroll: true,
-            onSuccess: () => {
-                matchForm.reset();
-                matchForm.setData('status', 'scheduled');
-                matchForm.setData('round', '1');
-            },
-        });
-    };
-
-    const openScore = (match: SportMatchResource) => {
-        setScoringMatchId(match.id);
-        scoreForm.setData({
-            home_score: match.home_score != null ? String(match.home_score) : '',
-            away_score: match.away_score != null ? String(match.away_score) : '',
-            status: match.status === 'completed' ? 'completed' : 'completed',
-        });
-    };
-
-    const submitScore = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!scoringMatchId) {
-            return;
-        }
-
-        scoreForm.transform((data) => ({
-            home_score: data.home_score === '' ? null : Number(data.home_score),
-            away_score: data.away_score === '' ? null : Number(data.away_score),
-            status: data.status,
-        }));
-
-        scoreForm.patch(updateMatch.url({ ...sportRoute, match: scoringMatchId }), {
-            preserveScroll: true,
-            onSuccess: () => {
-                setScoringMatchId(null);
-                scoreForm.reset();
-            },
-        });
-    };
-
-    const runGenerateFixtures = (replace = false) => {
-        router.post(
-            generateFixtures.url(sportRoute),
-            { replace },
-            { preserveScroll: true },
+    const switchSport = (value: string) => {
+        router.visit(
+            tournamentShow.url({
+                event: event.id,
+                sportEvent: Number(value),
+            }),
         );
+    };
+
+    const runPlayoffGeneration = () => {
+        playoffForm.post(generatePlayoffs.url(sportRoute), {
+            preserveScroll: true,
+            onSuccess: () => setActiveTab('bracket'),
+        });
     };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={`${event.title} · ${sportEvent.sport_type}`} />
+            <Head title={`${sportEvent.sport_type} Tournament`} />
             <EventWorkspaceLayout event={event}>
                 <div className="space-y-6">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                            <h3 className="text-lg font-semibold tracking-tight">
-                                {sportEvent.sport_type} Tournament
-                            </h3>
-                            <p className="text-sm text-muted-foreground">
-                                {sportEvent.format} ·{' '}
-                                {(sportEvent.bracket_format || 'none').replaceAll('_', ' ')} · {teams.data.length}{' '}
-                                teams · {matches.data.length} matches
-                            </p>
+                    <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+                        <div className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Badge className="capitalize">
+                                    {sportEvent.format}
+                                </Badge>
+                                <Badge variant="outline">
+                                    {bracketLabel(sportEvent.bracket_format)}
+                                </Badge>
+                                {hasConfiguredPlayoffs && (
+                                    <Badge
+                                        variant="outline"
+                                        className="capitalize"
+                                    >
+                                        {sportEvent.playoff_format.replaceAll(
+                                            '_',
+                                            ' ',
+                                        )}{' '}
+                                        · Top {sportEvent.playoff_qualifiers}
+                                    </Badge>
+                                )}
+                                <Badge variant="secondary">
+                                    {teams.data.length} {participantPlural}
+                                </Badge>
+                                <Badge variant="secondary">
+                                    {matches.data.length} Matches
+                                </Badge>
+                                <Badge variant="outline">
+                                    Points: {sportEvent.win_points}/
+                                    {sportEvent.draw_points}/
+                                    {sportEvent.loss_points}
+                                </Badge>
+                            </div>
+                            <div>
+                                <h1 className="text-2xl font-bold tracking-tight">
+                                    {sportEvent.sport_type}
+                                </h1>
+                                <p className="text-muted-foreground">
+                                    {concluded
+                                        ? 'This event has concluded. Tournament results remain viewable.'
+                                        : `Add ${participantPlural.toLowerCase()}, generate fair fixtures, schedule games, and record live scores.`}
+                                </p>
+                            </div>
                         </div>
-                        <div className="flex flex-wrap gap-2">
+
+                        <div className="flex flex-col gap-2 sm:flex-row">
                             {sports.data.length > 1 && (
                                 <Select
                                     value={String(sportEvent.id)}
-                                    onValueChange={(value) =>
-                                        router.visit(
-                                            tournamentShow.url({
-                                                event: event.id,
-                                                sportEvent: Number(value),
-                                            }),
-                                        )
-                                    }
+                                    onValueChange={switchSport}
                                 >
-                                    <SelectTrigger className="w-[180px]">
-                                        <SelectValue placeholder="Switch sport" />
+                                    <SelectTrigger className="w-full sm:w-56">
+                                        <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {sports.data.map((sport) => (
-                                            <SelectItem key={sport.id} value={String(sport.id)}>
+                                            <SelectItem
+                                                key={sport.id}
+                                                value={String(sport.id)}
+                                            >
                                                 {sport.sport_type}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
                             )}
+
                             {canGenerateFixtures && (
-                                <>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => runGenerateFixtures(false)}
-                                    >
-                                        Generate fixtures
-                                    </Button>
-                                    {matches.data.length > 0 && (
-                                        <Button
-                                            type="button"
-                                            variant="secondary"
-                                            size="sm"
-                                            onClick={() => {
-                                                if (confirm('Replace all existing matches?')) {
-                                                    runGenerateFixtures(true);
-                                                }
-                                            }}
-                                        >
-                                            Regenerate
-                                        </Button>
+                                <Button
+                                    type="button"
+                                    onClick={() =>
+                                        runFixtureGeneration(hasFixtures)
+                                    }
+                                    disabled={fixtureForm.processing}
+                                >
+                                    {hasFixtures ? (
+                                        <RotateCcw className="size-4" />
+                                    ) : (
+                                        <LayoutGrid className="size-4" />
                                     )}
-                                </>
+                                    {hasFixtures
+                                        ? 'Regenerate matchups'
+                                        : 'Generate matchups'}
+                                </Button>
+                            )}
+                            {canGeneratePlayoffs && (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={runPlayoffGeneration}
+                                    disabled={playoffForm.processing}
+                                >
+                                    <GitBranch className="size-4" />
+                                    Generate playoffs
+                                </Button>
                             )}
                         </div>
                     </div>
 
-                    <Tabs defaultValue="teams" className="w-full">
-                        <TabsList className="mb-6 grid h-auto w-full grid-cols-2 rounded-xl bg-muted/50 p-1 md:grid-cols-4">
-                            <TabsTrigger value="teams" className="gap-2 rounded-lg py-2.5">
-                                <Users className="h-4 w-4" /> Teams
-                            </TabsTrigger>
-                            <TabsTrigger value="scheduling" className="gap-2 rounded-lg py-2.5">
-                                <Calendar className="h-4 w-4" /> Scheduling
-                            </TabsTrigger>
-                            <TabsTrigger value="brackets" className="gap-2 rounded-lg py-2.5">
-                                <LayoutGrid className="h-4 w-4" /> Brackets
-                            </TabsTrigger>
-                            <TabsTrigger value="results" className="gap-2 rounded-lg py-2.5">
-                                <Activity className="h-4 w-4" /> Results
-                            </TabsTrigger>
-                        </TabsList>
-
-                        <TabsContent value="teams" className="mt-0 space-y-6">
-                            <Card>
-                                <CardHeader>
-                                    <CardTitle className="text-base">
-                                        {editingTeamId ? 'Edit team' : 'Add team'}
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent>
-                                    <form onSubmit={submitTeam} className="grid gap-4 md:grid-cols-4">
-                                        <div className="space-y-2 md:col-span-2">
-                                            <Label htmlFor="team-name">Name</Label>
-                                            <Input
-                                                id="team-name"
-                                                value={teamForm.data.name}
-                                                onChange={(e) => teamForm.setData('name', e.target.value)}
-                                                placeholder="CCS Tech Titans"
-                                            />
-                                            <InputError message={teamForm.errors.name} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor="team-dept">Department</Label>
-                                            <Input
-                                                id="team-dept"
-                                                value={teamForm.data.department}
-                                                onChange={(e) => teamForm.setData('department', e.target.value)}
-                                                placeholder="CCS"
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor="team-seed">Seed</Label>
-                                            <Input
-                                                id="team-seed"
-                                                type="number"
-                                                min={1}
-                                                value={teamForm.data.seed}
-                                                onChange={(e) => teamForm.setData('seed', e.target.value)}
-                                                placeholder="1"
-                                            />
-                                        </div>
-                                        <div className="flex gap-2 md:col-span-4">
-                                            <Button type="submit" disabled={teamForm.processing}>
-                                                <Plus className="mr-1 h-4 w-4" />
-                                                {editingTeamId ? 'Save team' : 'Add team'}
-                                            </Button>
-                                            {editingTeamId && (
-                                                <Button type="button" variant="outline" onClick={resetTeamForm}>
-                                                    Cancel
-                                                </Button>
-                                            )}
-                                        </div>
-                                    </form>
-                                </CardContent>
-                            </Card>
-
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                                {teams.data.map((team) => (
-                                    <Card key={team.id} className="border-sidebar-border/50">
-                                        <CardContent className="space-y-3 p-5">
-                                            <div className="flex items-start justify-between gap-2">
-                                                <div>
-                                                    <p className="font-semibold">{team.name}</p>
-                                                    <p className="text-sm text-muted-foreground">
-                                                        {team.department || 'No department'}
-                                                        {team.seed != null ? ` · Seed ${team.seed}` : ''}
-                                                    </p>
-                                                </div>
-                                                <Badge variant="outline">{team.members_count ?? 0} members</Badge>
-                                            </div>
-                                            <div className="flex gap-2">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => startEditTeam(team)}
-                                                >
-                                                    Edit
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    className="text-destructive"
-                                                    onClick={() =>
-                                                        router.delete(
-                                                            destroyTeam.url({ ...sportRoute, team: team.id }),
-                                                            { preserveScroll: true },
-                                                        )
-                                                    }
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
-                                ))}
-                                {teams.data.length === 0 && (
-                                    <p className="text-sm text-muted-foreground md:col-span-3">
-                                        No teams yet. Add free-form team names to get started.
-                                    </p>
-                                )}
-                            </div>
-                        </TabsContent>
-
-                        <TabsContent value="scheduling" className="mt-0 space-y-6">
-                            <Card>
-                                <CardHeader>
-                                    <CardTitle className="text-base">Schedule a match</CardTitle>
-                                </CardHeader>
-                                <CardContent>
-                                    <form onSubmit={submitMatch} className="grid gap-4 md:grid-cols-2">
-                                        <div className="space-y-2">
-                                            <Label>Home team</Label>
-                                            <Select
-                                                value={matchForm.data.home_team_id}
-                                                onValueChange={(value) => matchForm.setData('home_team_id', value)}
-                                            >
-                                                <SelectTrigger className="w-full">
-                                                    <SelectValue placeholder="Select team" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {teams.data.map((team) => (
-                                                        <SelectItem key={team.id} value={String(team.id)}>
-                                                            {team.name}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <InputError message={matchForm.errors.home_team_id} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Away team</Label>
-                                            <Select
-                                                value={matchForm.data.away_team_id}
-                                                onValueChange={(value) => matchForm.setData('away_team_id', value)}
-                                            >
-                                                <SelectTrigger className="w-full">
-                                                    <SelectValue placeholder="Select team" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {teams.data.map((team) => (
-                                                        <SelectItem key={team.id} value={String(team.id)}>
-                                                            {team.name}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <InputError message={matchForm.errors.away_team_id} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Date & time</Label>
-                                            <DateTimePicker
-                                                value={matchForm.data.scheduled_at}
-                                                onChange={(value) => matchForm.setData('scheduled_at', value)}
-                                                placeholder="Select match date and time"
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Venue</Label>
-                                            <Input
-                                                value={matchForm.data.venue}
-                                                onChange={(e) => matchForm.setData('venue', e.target.value)}
-                                                placeholder="Court A"
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Round</Label>
-                                            <Input
-                                                type="number"
-                                                min={1}
-                                                value={matchForm.data.round}
-                                                onChange={(e) => matchForm.setData('round', e.target.value)}
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Status</Label>
-                                            <Select
-                                                value={matchForm.data.status}
-                                                onValueChange={(value) => matchForm.setData('status', value)}
-                                            >
-                                                <SelectTrigger className="w-full">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {matchStatuses.map((status) => (
-                                                        <SelectItem key={status} value={status}>
-                                                            {status.replaceAll('_', ' ')}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="md:col-span-2">
-                                            <Button type="submit" disabled={matchForm.processing}>
-                                                Add match
-                                            </Button>
-                                        </div>
-                                    </form>
-                                </CardContent>
-                            </Card>
-
-                            <div className="overflow-hidden rounded-xl border border-sidebar-border/70">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Round</TableHead>
-                                            <TableHead>Matchup</TableHead>
-                                            <TableHead>When</TableHead>
-                                            <TableHead>Venue</TableHead>
-                                            <TableHead>Status</TableHead>
-                                            <TableHead />
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {matches.data.map((match) => (
-                                            <TableRow key={match.id}>
-                                                <TableCell>{match.round}</TableCell>
-                                                <TableCell>
-                                                    {match.home_team?.name ?? 'TBD'} vs {match.away_team?.name ?? 'TBD'}
-                                                </TableCell>
-                                                <TableCell>{formatMatchWhen(match.scheduled_at)}</TableCell>
-                                                <TableCell>{match.venue || '—'}</TableCell>
-                                                <TableCell className="capitalize">
-                                                    {match.status.replaceAll('_', ' ')}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className="text-destructive"
-                                                        onClick={() =>
-                                                            router.delete(
-                                                                destroyMatch.url({
-                                                                    ...sportRoute,
-                                                                    match: match.id,
-                                                                }),
-                                                                { preserveScroll: true },
-                                                            )
-                                                        }
-                                                    >
-                                                        <Trash2 className="h-4 w-4" />
-                                                    </Button>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                        {matches.data.length === 0 && (
-                                            <TableRow>
-                                                <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                                                    No matches scheduled yet.
-                                                </TableCell>
-                                            </TableRow>
-                                        )}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        </TabsContent>
-
-                        <TabsContent value="brackets" className="mt-0 space-y-6">
-                            {sportEvent.bracket_format === 'round_robin' ? (
-                                <div className="overflow-hidden rounded-xl border border-sidebar-border/70">
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>Team</TableHead>
-                                                <TableHead>P</TableHead>
-                                                <TableHead>W</TableHead>
-                                                <TableHead>D</TableHead>
-                                                <TableHead>L</TableHead>
-                                                <TableHead>PF</TableHead>
-                                                <TableHead>PA</TableHead>
-                                                <TableHead>Diff</TableHead>
-                                                <TableHead>Pts</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {standings.map((row) => (
-                                                <TableRow key={row.team_id}>
-                                                    <TableCell className="font-medium">{row.team_name}</TableCell>
-                                                    <TableCell>{row.played}</TableCell>
-                                                    <TableCell>{row.wins}</TableCell>
-                                                    <TableCell>{row.draws}</TableCell>
-                                                    <TableCell>{row.losses}</TableCell>
-                                                    <TableCell>{row.points_for}</TableCell>
-                                                    <TableCell>{row.points_against}</TableCell>
-                                                    <TableCell>{row.point_diff}</TableCell>
-                                                    <TableCell className="font-bold">{row.points}</TableCell>
-                                                </TableRow>
-                                            ))}
-                                            {standings.length === 0 && (
-                                                <TableRow>
-                                                    <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                                                        Standings appear after completed matches.
-                                                    </TableCell>
-                                                </TableRow>
-                                            )}
-                                        </TableBody>
-                                    </Table>
+                    <Card className="overflow-hidden">
+                        <CardHeader className="border-b bg-muted/20">
+                            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                                <div>
+                                    <CardTitle>Tournament lifecycle</CardTitle>
+                                    <CardDescription>
+                                        Current stage:{' '}
+                                        <span className="font-medium text-foreground">
+                                            {
+                                                lifecycleStages[
+                                                    currentStageIndex
+                                                ].title
+                                            }
+                                        </span>
+                                    </CardDescription>
                                 </div>
-                            ) : (
-                                <div className="space-y-6">
-                                    {matchesByRound.map(([round, roundMatches]) => (
-                                        <div key={round} className="space-y-3">
-                                            <h4 className="font-semibold">Round {round}</h4>
-                                            <div className="grid gap-3 md:grid-cols-2">
-                                                {roundMatches.map((match) => (
-                                                    <Card key={match.id} className="border-sidebar-border/50">
-                                                        <CardContent className="flex items-center justify-between gap-3 p-4">
-                                                            <div className="min-w-0 space-y-1">
-                                                                <p className="truncate font-medium">
-                                                                    {match.home_team?.name ?? 'TBD'}
-                                                                    {match.winner_team_id === match.home_team_id && (
-                                                                        <Badge className="ml-2" variant="default">
-                                                                            W
-                                                                        </Badge>
-                                                                    )}
-                                                                </p>
-                                                                <p className="truncate font-medium">
-                                                                    {match.away_team?.name ?? 'TBD'}
-                                                                    {match.winner_team_id === match.away_team_id && (
-                                                                        <Badge className="ml-2" variant="default">
-                                                                            W
-                                                                        </Badge>
-                                                                    )}
-                                                                </p>
-                                                            </div>
-                                                            <div className="text-right text-sm">
-                                                                <p className="font-bold">
-                                                                    {match.home_score ?? '—'} : {match.away_score ?? '—'}
-                                                                </p>
-                                                                <p className="capitalize text-muted-foreground">
-                                                                    {match.status.replaceAll('_', ' ')}
-                                                                </p>
-                                                            </div>
-                                                        </CardContent>
-                                                    </Card>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ))}
-                                    {matchesByRound.length === 0 && (
-                                        <p className="text-sm text-muted-foreground">
-                                            Generate fixtures or schedule matches to see the bracket.
-                                        </p>
+                                <div className="flex flex-wrap gap-2">
+                                    <Badge variant="secondary">
+                                        {completedMatches}/{matches.data.length}{' '}
+                                        matches complete
+                                    </Badge>
+                                    {sportEvent.champion && (
+                                        <Badge className="bg-amber-500 text-amber-950">
+                                            Champion: {sportEvent.champion.name}
+                                        </Badge>
                                     )}
                                 </div>
-                            )}
-                        </TabsContent>
-
-                        <TabsContent value="results" className="mt-0 space-y-6">
-                            {scoringMatchId && (
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle className="text-base">Update score</CardTitle>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <form onSubmit={submitScore} className="grid gap-4 md:grid-cols-4">
-                                            <div className="space-y-2">
-                                                <Label>Home score</Label>
-                                                <Input
-                                                    type="number"
-                                                    min={0}
-                                                    value={scoreForm.data.home_score}
-                                                    onChange={(e) => scoreForm.setData('home_score', e.target.value)}
-                                                />
-                                            </div>
-                                            <div className="space-y-2">
-                                                <Label>Away score</Label>
-                                                <Input
-                                                    type="number"
-                                                    min={0}
-                                                    value={scoreForm.data.away_score}
-                                                    onChange={(e) => scoreForm.setData('away_score', e.target.value)}
-                                                />
-                                            </div>
-                                            <div className="space-y-2">
-                                                <Label>Status</Label>
-                                                <Select
-                                                    value={scoreForm.data.status}
-                                                    onValueChange={(value) => scoreForm.setData('status', value)}
-                                                >
-                                                    <SelectTrigger className="w-full">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {matchStatuses.map((status) => (
-                                                            <SelectItem key={status} value={status}>
-                                                                {status.replaceAll('_', ' ')}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
-                                            <div className="flex items-end gap-2">
-                                                <Button type="submit" disabled={scoreForm.processing}>
-                                                    Save score
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    onClick={() => setScoringMatchId(null)}
-                                                >
-                                                    Cancel
-                                                </Button>
-                                            </div>
-                                        </form>
-                                    </CardContent>
-                                </Card>
-                            )}
-
-                            <div className="space-y-3">
-                                {matches.data.map((match) => (
-                                    <Card key={match.id} className="border-sidebar-border/50">
-                                        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                                            <div>
-                                                <p className="font-medium">
-                                                    {match.home_team?.name ?? 'TBD'} vs {match.away_team?.name ?? 'TBD'}
-                                                </p>
-                                                <p className="text-sm text-muted-foreground">
-                                                    Round {match.round} · {formatMatchWhen(match.scheduled_at)}
-                                                    {match.home_score != null && match.away_score != null
-                                                        ? ` · ${match.home_score}-${match.away_score}`
-                                                        : ''}
-                                                </p>
-                                            </div>
-                                            <Button type="button" size="sm" variant="outline" onClick={() => openScore(match)}>
-                                                Enter score
-                                            </Button>
-                                        </CardContent>
-                                    </Card>
-                                ))}
-                                {matches.data.length === 0 && (
-                                    <p className="text-sm text-muted-foreground">No matches to score yet.</p>
-                                )}
                             </div>
+                        </CardHeader>
+                        <CardContent className="grid gap-0 p-0 sm:grid-cols-5">
+                            {lifecycleStages.map((stage, index) => {
+                                const isComplete = index < currentStageIndex;
+                                const isCurrent = index === currentStageIndex;
+
+                                return (
+                                    <div
+                                        key={stage.title}
+                                        className={`relative border-b p-4 last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0 ${
+                                            isCurrent
+                                                ? 'bg-primary/5'
+                                                : undefined
+                                        }`}
+                                    >
+                                        <div className="mb-2 flex items-center gap-2">
+                                            {isComplete ? (
+                                                <CheckCircle2 className="size-4 text-emerald-600" />
+                                            ) : (
+                                                <Circle
+                                                    className={`size-4 ${
+                                                        isCurrent
+                                                            ? 'fill-primary text-primary'
+                                                            : 'text-muted-foreground/50'
+                                                    }`}
+                                                />
+                                            )}
+                                            <span className="text-xs font-semibold text-muted-foreground">
+                                                Step {index + 1}
+                                            </span>
+                                        </div>
+                                        <p className="text-sm font-semibold">
+                                            {stage.title}
+                                        </p>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            {stage.description}
+                                        </p>
+                                    </div>
+                                );
+                            })}
+                        </CardContent>
+                    </Card>
+
+                    <InputError
+                        message={
+                            (
+                                fixtureForm.errors as Record<
+                                    string,
+                                    string | undefined
+                                >
+                            ).fixtures
+                        }
+                    />
+                    <InputError
+                        message={
+                            (
+                                playoffForm.errors as Record<
+                                    string,
+                                    string | undefined
+                                >
+                            ).playoffs
+                        }
+                    />
+
+                    {hasConfiguredPlayoffs &&
+                        hasFixtures &&
+                        !playoffsGenerated &&
+                        !canGeneratePlayoffs && (
+                            <Card className="border-dashed">
+                                <CardContent className="py-4 text-sm text-muted-foreground">
+                                    {qualification?.blockers[0] ??
+                                        (sportEvent.qualification_finalized_at
+                                            ? 'Generate the finalized playoff bracket when ready.'
+                                            : `Review and finalize the Top ${sportEvent.playoff_qualifiers} qualifiers in Standings before generating playoffs.`)}
+                                </CardContent>
+                            </Card>
+                        )}
+
+                    {!canGenerateFixtures && teams.data.length < 2 && (
+                        <Card className="border-dashed">
+                            <CardContent className="py-4 text-sm text-muted-foreground">
+                                Add at least two{' '}
+                                {participantPlural.toLowerCase()} to enable
+                                automatic fixture generation.
+                            </CardContent>
+                        </Card>
+                    )}
+
+                    <Tabs
+                        value={activeTab}
+                        onValueChange={(value) =>
+                            setActiveTab(value as TournamentTab)
+                        }
+                    >
+                        <TabsList className="h-auto w-full justify-start overflow-x-auto">
+                            <TabsTrigger value="participants">
+                                <Users className="size-4" /> {participantPlural}
+                            </TabsTrigger>
+                            <TabsTrigger value="schedule">
+                                <CalendarClock className="size-4" /> Schedule
+                            </TabsTrigger>
+                            <TabsTrigger value="live">
+                                <Radio className="size-4" /> Live Scores
+                            </TabsTrigger>
+                            {isRoundRobin && (
+                                <TabsTrigger value="standings">
+                                    <TableProperties className="size-4" />{' '}
+                                    Standings
+                                </TabsTrigger>
+                            )}
+                            {showBracket && (
+                                <TabsTrigger value="bracket">
+                                    <GitBranch className="size-4" /> Bracket
+                                </TabsTrigger>
+                            )}
+                        </TabsList>
+
+                        <TabsContent value="participants" className="mt-6">
+                            <ParticipantManager
+                                eventId={event.id}
+                                sportEventId={sportEvent.id!}
+                                format={sportEvent.format}
+                                participants={teams.data}
+                                registeredStudents={registeredStudents}
+                                departmentOptions={departmentOptions}
+                                showDepartmentField={showDepartmentField}
+                                readOnly={concluded}
+                            />
                         </TabsContent>
+
+                        <TabsContent value="schedule" className="mt-6">
+                            <FixtureSchedule
+                                eventId={event.id}
+                                sportEventId={sportEvent.id!}
+                                participantLabel={participantLabel}
+                                participants={teams.data}
+                                matches={matches.data}
+                                defaultVenue={sportEvent.sport_venue}
+                                matchDurationMinutes={
+                                    sportEvent.match_duration_minutes
+                                }
+                                minimumRestMinutes={
+                                    sportEvent.minimum_rest_minutes
+                                }
+                                readOnly={concluded}
+                            />
+                        </TabsContent>
+
+                        <TabsContent value="live" className="mt-6">
+                            <LiveScorePanel
+                                eventId={event.id}
+                                sportEventId={sportEvent.id!}
+                                matches={matches.data}
+                                readOnly={concluded}
+                            />
+                        </TabsContent>
+
+                        {isRoundRobin && (
+                            <TabsContent value="standings" className="mt-6">
+                                <StandingsTable
+                                    standings={standings}
+                                    participantLabel={participantLabel}
+                                    eventId={event.id}
+                                    sportEventId={sportEvent.id}
+                                    qualification={qualification}
+                                    qualificationFinalized={Boolean(
+                                        sportEvent.qualification_finalized_at,
+                                    )}
+                                    readOnly={concluded}
+                                />
+                            </TabsContent>
+                        )}
+
+                        {showBracket && (
+                            <TabsContent value="bracket" className="mt-6">
+                                <EliminationBracket
+                                    matches={matches.data}
+                                    champion={sportEvent.champion}
+                                    onScore={
+                                        concluded
+                                            ? undefined
+                                            : () => setActiveTab('live')
+                                    }
+                                />
+                            </TabsContent>
+                        )}
                     </Tabs>
+
+                    <Button variant="ghost" asChild>
+                        <Link href={tournamentIndex.url(event.id)}>
+                            <Activity className="size-4" /> Back to tournament
+                            sports
+                        </Link>
+                    </Button>
                 </div>
             </EventWorkspaceLayout>
         </AppLayout>

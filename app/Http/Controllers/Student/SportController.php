@@ -4,13 +4,12 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EventResource;
-use App\Http\Resources\SportMatchResource;
 use App\Http\Resources\SportTeamResource;
 use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
-use App\Models\SportTeam;
 use App\Support\AppDateTime;
+use App\Support\SportStandingsCalculator;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,17 +19,17 @@ class SportController extends Controller
     /**
      * List sports and cultural competitions with live match data for students.
      */
-    public function index(): Response
+    public function index(SportStandingsCalculator $standingsCalculator): Response
     {
         Event::syncLifecycleStatuses();
 
         $events = Event::query()
-            ->whereIn('status', ['published', 'ongoing'])
+            ->whereIn('status', ['published', 'ongoing', 'completed'])
             ->where(function ($query): void {
                 $query->whereHas('sportEvents')
                     ->orWhereHas('culturalEvents');
             })
-            ->with(['organization', 'sportEvents', 'culturalEvents'])
+            ->with(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])
             ->orderBy('start_datetime')
             ->get();
 
@@ -43,6 +42,7 @@ class SportController extends Controller
             'homeTeam',
             'awayTeam',
             'sportEvent.event.organization',
+            'sportEvent.event.collaborators',
         ];
 
         $liveMatches = SportMatch::query()
@@ -73,7 +73,9 @@ class SportController extends Controller
             ->whereIn('id', $sportEventIds)
             ->with([
                 'event.organization',
-                'teams' => fn ($query) => $query->orderBy('seed')->orderBy('name'),
+                'event.collaborators',
+                'champion',
+                'teams' => fn ($query) => $query->orderBy('name'),
                 'matches' => fn ($query) => $query
                     ->with(['homeTeam', 'awayTeam'])
                     ->orderBy('round')
@@ -82,7 +84,7 @@ class SportController extends Controller
             ])
             ->orderBy('sport_type')
             ->get()
-            ->map(fn (SportEvent $sportEvent) => $this->tournamentPayload($sportEvent))
+            ->map(fn (SportEvent $sportEvent) => $this->tournamentPayload($sportEvent, $standingsCalculator))
             ->values()
             ->all();
 
@@ -118,11 +120,19 @@ class SportController extends Controller
         return [
             'id' => $match->id,
             'round' => (int) $match->round,
+            'phase' => $match->phase,
             'scheduled_at' => AppDateTime::toAppString($match->scheduled_at),
             'venue' => $match->venue,
             'status' => $match->status,
             'home_score' => $match->home_score,
             'away_score' => $match->away_score,
+            'result_type' => $match->result_type,
+            'awarded_winner_team_id' => $match->awarded_winner_team_id,
+            'bracket_key' => $match->bracket_key,
+            'winner_to_match_id' => $match->winner_to_match_id,
+            'winner_to_slot' => $match->winner_to_slot,
+            'loser_to_match_id' => $match->loser_to_match_id,
+            'loser_to_slot' => $match->loser_to_slot,
             'home_team_id' => $match->home_team_id,
             'away_team_id' => $match->away_team_id,
             'home_team' => $match->homeTeam
@@ -142,8 +152,10 @@ class SportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function tournamentPayload(SportEvent $sportEvent): array
-    {
+    private function tournamentPayload(
+        SportEvent $sportEvent,
+        SportStandingsCalculator $standingsCalculator,
+    ): array {
         $event = $sportEvent->event;
 
         return [
@@ -152,7 +164,21 @@ class SportController extends Controller
             'sport_type' => $sportEvent->sport_type,
             'format' => $sportEvent->format,
             'bracket_format' => $sportEvent->bracket_format,
+            'allow_draws' => $sportEvent->allow_draws,
+            'win_points' => $sportEvent->win_points,
+            'draw_points' => $sportEvent->draw_points,
+            'loss_points' => $sportEvent->loss_points,
+            'tie_breakers' => $sportEvent->tie_breakers,
+            'playoff_format' => $sportEvent->playoff_format,
+            'playoff_qualifiers' => $sportEvent->playoff_qualifiers,
+            'qualification_finalized_at' => optional($sportEvent->qualification_finalized_at)->toIso8601String(),
+            'champion_team_id' => $sportEvent->champion_team_id,
+            'champion' => $sportEvent->champion
+                ? (new SportTeamResource($sportEvent->champion))->resolve()
+                : null,
             'sport_venue' => $sportEvent->sport_venue,
+            'match_duration_minutes' => $sportEvent->match_duration_minutes,
+            'minimum_rest_minutes' => $sportEvent->minimum_rest_minutes,
             'event' => [
                 'id' => $event?->id,
                 'title' => $event?->title,
@@ -160,85 +186,20 @@ class SportController extends Controller
                 'organization_name' => $event?->organization?->name,
             ],
             'teams' => SportTeamResource::collection($sportEvent->teams)->resolve(),
-            'matches' => SportMatchResource::collection($sportEvent->matches)->resolve(),
-            'standings' => $this->standingsFor($sportEvent),
+            'matches' => $sportEvent->matches
+                ->map(fn (SportMatch $match) => $this->matchPayload($match))
+                ->values()
+                ->all(),
+            'standings' => $sportEvent->bracket_format === 'round_robin'
+                ? $standingsCalculator->calculate(
+                    $sportEvent->teams,
+                    $sportEvent->matches,
+                    $sportEvent->win_points,
+                    $sportEvent->draw_points,
+                    $sportEvent->loss_points,
+                    $sportEvent->tie_breakers,
+                )
+                : [],
         ];
-    }
-
-    /**
-     * @return list<array{rank: int, team_id: int, team: string, department: string|null, wins: int, losses: int, draws: int, points: int}>
-     */
-    private function standingsFor(SportEvent $sportEvent): array
-    {
-        /** @var Collection<int, array{team_id: int, team: string, department: string|null, wins: int, losses: int, draws: int, points: int}> $rows */
-        $rows = $sportEvent->teams->mapWithKeys(function (SportTeam $team) {
-            return [
-                $team->id => [
-                    'team_id' => $team->id,
-                    'team' => $team->name,
-                    'department' => $team->department,
-                    'wins' => 0,
-                    'losses' => 0,
-                    'draws' => 0,
-                    'points' => 0,
-                ],
-            ];
-        });
-
-        foreach ($sportEvent->matches as $match) {
-            if ($match->status !== SportMatch::STATUS_COMPLETED) {
-                continue;
-            }
-
-            $homeId = $match->home_team_id;
-            $awayId = $match->away_team_id;
-            $winnerId = $match->winnerTeamId();
-
-            if ($winnerId === null) {
-                if ($homeId !== null && $rows->has($homeId)) {
-                    $row = $rows->get($homeId);
-                    $row['draws']++;
-                    $row['points'] += 1;
-                    $rows->put($homeId, $row);
-                }
-
-                if ($awayId !== null && $rows->has($awayId)) {
-                    $row = $rows->get($awayId);
-                    $row['draws']++;
-                    $row['points'] += 1;
-                    $rows->put($awayId, $row);
-                }
-
-                continue;
-            }
-
-            $loserId = $winnerId === $homeId ? $awayId : $homeId;
-
-            if ($rows->has($winnerId)) {
-                $row = $rows->get($winnerId);
-                $row['wins']++;
-                $row['points'] += 3;
-                $rows->put($winnerId, $row);
-            }
-
-            if ($loserId !== null && $rows->has($loserId)) {
-                $row = $rows->get($loserId);
-                $row['losses']++;
-                $rows->put($loserId, $row);
-            }
-        }
-
-        return $rows
-            ->sort(function (array $a, array $b): int {
-                return [$b['points'], $b['wins'], $a['team']] <=> [$a['points'], $a['wins'], $b['team']];
-            })
-            ->values()
-            ->map(function (array $row, int $index): array {
-                return [
-                    'rank' => $index + 1,
-                    ...$row,
-                ];
-            })
-            ->all();
     }
 }

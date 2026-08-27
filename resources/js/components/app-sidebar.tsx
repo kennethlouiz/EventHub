@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { HelpCircle } from 'lucide-react';
+import { index as help } from '@/actions/App/Http/Controllers/HelpController';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
@@ -19,7 +20,7 @@ import type { NavItem, UserRole } from '@/types';
 const footerNavItems: NavItem[] = [
     {
         title: 'Help & Support',
-        href: '/help',
+        href: help(),
         icon: HelpCircle,
     },
 ];

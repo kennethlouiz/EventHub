@@ -104,7 +104,7 @@ export default function AdminDashboard({ stats, recentEvents, recentRegistration
 
                 <div className="grid gap-6">
                     {/* System Activity Feed */}
-                    <Card className="border-sidebar-border shadow-sm">
+                    <Card className="border-border shadow-sm">
                         <CardHeader className="border-b py-4 flex flex-row items-center justify-between">
                             <div>
                                 <CardTitle className="text-md flex items-center gap-2">

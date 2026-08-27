@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\HasLastActor;
 use Database\Factories\EventRegistrationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class EventRegistration extends Model
 {
     /** @use HasFactory<EventRegistrationFactory> */
-    use HasFactory;
+    use HasFactory, HasLastActor;
 
     /**
      * @var list<string>

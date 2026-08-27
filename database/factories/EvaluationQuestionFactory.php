@@ -31,7 +31,9 @@ class EvaluationQuestionFactory extends Factory
         return [
             'evaluation_form_id' => EvaluationForm::factory(),
             'question_text' => fake()->randomElement(self::$ratingQuestions),
-            'type' => 'rating',
+            'type' => EvaluationQuestion::TYPE_RATING,
+            'options' => null,
+            'is_required' => true,
             'order' => 0,
         ];
     }
@@ -39,16 +41,27 @@ class EvaluationQuestionFactory extends Factory
     public function rating(): static
     {
         return $this->state(fn () => [
-            'type' => 'rating',
+            'type' => EvaluationQuestion::TYPE_RATING,
             'question_text' => fake()->randomElement(self::$ratingQuestions),
+            'options' => null,
         ]);
     }
 
     public function text(): static
     {
         return $this->state(fn () => [
-            'type' => 'text',
+            'type' => EvaluationQuestion::TYPE_TEXT,
             'question_text' => fake()->randomElement(self::$textQuestions),
+            'options' => null,
+        ]);
+    }
+
+    public function multipleChoice(): static
+    {
+        return $this->state(fn () => [
+            'type' => EvaluationQuestion::TYPE_MULTIPLE_CHOICE,
+            'question_text' => 'Which part of the event was most valuable?',
+            'options' => ['Speakers', 'Workshops', 'Networking', 'Venue'],
         ]);
     }
 }

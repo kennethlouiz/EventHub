@@ -2,7 +2,6 @@ import { Head, router, useForm } from '@inertiajs/react';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
     CheckCircle2,
-    Clock,
     LoaderCircle,
     Plus,
     QrCode,
@@ -11,8 +10,9 @@ import {
     Users,
     XCircle,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, memo } from 'react';
 import { toast } from 'sonner';
+
 
 import { index as attendanceIndex } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
 import { store as scanAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceScanController';
@@ -22,6 +22,7 @@ import {
     open as openAttendanceSession,
     store as storeAttendanceSession,
 } from '@/actions/App/Http/Controllers/Organization/AttendanceSessionController';
+import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,7 +35,16 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { isEventCompleted } from '@/lib/event-registration';
 import type { AttendanceSessionResource, BreadcrumbItem, EventResource } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -44,6 +54,103 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const PRESET_SESSIONS = ['Morning', 'Noon', 'Afternoon'] as const;
 const SCANNER_ELEMENT_ID = 'attendance-qr-reader';
+const SCANNER_CONFIG = {
+    fps: 10,
+    qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
+        const edge = Math.min(viewfinderWidth, viewfinderHeight, 280) * 0.75;
+
+        return { width: edge, height: edge };
+    },
+} as const;
+
+const ScannerSurface = memo(function ScannerSurface() {
+    return <div id={SCANNER_ELEMENT_ID} className="scanner-surface size-full" />;
+});
+
+function isMobileDevice(): boolean {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+function wait(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+        window.setTimeout(resolve, ms);
+    });
+}
+
+function releaseScannerMediaTracks(): void {
+    const element = document.getElementById(SCANNER_ELEMENT_ID);
+
+    if (!element) {
+        return;
+    }
+
+    element.querySelectorAll('video').forEach((video) => {
+        const stream = video.srcObject;
+
+        if (stream instanceof MediaStream) {
+            stream.getTracks().forEach((track) => track.stop());
+        }
+
+        video.srcObject = null;
+    });
+}
+
+async function buildCameraAttempts(): Promise<Array<string | MediaTrackConstraints>> {
+    const attempts: Array<string | MediaTrackConstraints> = isMobileDevice()
+        ? [{ facingMode: 'environment' }, { facingMode: 'user' }]
+        : [{ facingMode: 'user' }];
+
+    try {
+        const cameras = await Html5Qrcode.getCameras();
+
+        for (const camera of cameras) {
+            if (!attempts.includes(camera.id)) {
+                attempts.push(camera.id);
+            }
+        }
+    } catch {
+        // Enumeration can fail before permission is granted; facingMode fallback still works.
+    }
+
+    if (!isMobileDevice()) {
+        attempts.push({ facingMode: 'environment' });
+    }
+
+    return attempts;
+}
+
+async function startScannerWithFallback(
+    scanner: Html5Qrcode,
+    onScan: (decodedText: string) => void,
+): Promise<void> {
+    const attempts = await buildCameraAttempts();
+    let lastError: unknown;
+
+    for (const camera of attempts) {
+        try {
+            await scanner.start(camera, SCANNER_CONFIG, onScan, () => undefined);
+
+            return;
+        } catch (error) {
+            lastError = error;
+
+            try {
+                if (scanner.isScanning) {
+                    await scanner.stop();
+                }
+
+                scanner.clear();
+            } catch {
+                // Ignore cleanup errors between attempts.
+            }
+
+            releaseScannerMediaTracks();
+            await wait(250);
+        }
+    }
+
+    throw lastError;
+}
 
 interface AttendanceEventOption {
     id: number;
@@ -51,7 +158,7 @@ interface AttendanceEventOption {
     status: string;
 }
 
-interface RecentAttendance {
+interface SessionAttendance {
     id: number;
     checked_in_at: string | null;
     student: {
@@ -59,6 +166,8 @@ interface RecentAttendance {
         name: string | null;
         student_number: string | null;
         department: string | null;
+        year_level: string | null;
+        section: string | null;
     };
 }
 
@@ -68,8 +177,9 @@ interface AttendancePageProps {
     selectedEvent: EventResource | null;
     sessions: AttendanceSessionResource[];
     openSession: AttendanceSessionResource | null;
+    selectedSessionId: number | null;
     registeredCount: number;
-    recentAttendances: RecentAttendance[];
+    sessionAttendances: SessionAttendance[];
 }
 
 interface ScanResult {
@@ -86,8 +196,42 @@ interface ScanResult {
             name: string;
             student_number: string | null;
             department: string | null;
+            year_level: string | null;
+            section: string | null;
         };
     };
+}
+
+function compareAttendances(a: SessionAttendance, b: SessionAttendance): number {
+    const dept = (a.student.department ?? '').localeCompare(b.student.department ?? '');
+    if (dept !== 0) {
+        return dept;
+    }
+
+    const year = (a.student.year_level ?? '').localeCompare(b.student.year_level ?? '');
+    if (year !== 0) {
+        return year;
+    }
+
+    const section = (a.student.section ?? '').localeCompare(b.student.section ?? '');
+    if (section !== 0) {
+        return section;
+    }
+
+    return (a.student.name ?? '').localeCompare(b.student.name ?? '');
+}
+
+function formatCheckInTime(value: string | null): string {
+    if (!value) {
+        return '—';
+    }
+
+    return new Date(value).toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    });
 }
 
 function getXsrfToken(): string {
@@ -111,33 +255,37 @@ function statusBadge(status: AttendanceSessionResource['status']) {
 export default function Attendance({
     events,
     selectedEventId,
+    selectedEvent,
     sessions,
     openSession,
+    selectedSessionId,
     registeredCount,
-    recentAttendances,
+    sessionAttendances,
 }: AttendancePageProps) {
     const [cameraOn, setCameraOn] = useState(false);
     const [scanning, setScanning] = useState(false);
     const [lastResult, setLastResult] = useState<ScanResult | null>(null);
-    const [recent, setRecent] = useState(recentAttendances);
+    const [attendees, setAttendees] = useState(sessionAttendances);
     const [checkedInCount, setCheckedInCount] = useState(openSession?.attendances_count ?? 0);
     const scannerRef = useRef<Html5Qrcode | null>(null);
     const lastScanAt = useRef(0);
     const processingScan = useRef(false);
+    const startingCamera = useRef(false);
 
     const sessionForm = useForm({ name: '' });
+    const eventConcluded = selectedEvent ? isEventCompleted(selectedEvent) : false;
 
     useEffect(() => {
-        setRecent(recentAttendances);
+        setAttendees(sessionAttendances);
         setCheckedInCount(openSession?.attendances_count ?? 0);
         setLastResult(null);
-    }, [recentAttendances, openSession?.id, openSession?.attendances_count]);
+    }, [sessionAttendances, openSession?.id, openSession?.attendances_count, selectedSessionId]);
 
     useEffect(() => {
         return () => {
             void stopCamera();
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+         
     }, []);
 
     useEffect(() => {
@@ -151,6 +299,23 @@ export default function Attendance({
         void stopCamera();
         router.get(
             attendanceIndex.url({ query: { event: eventId } }),
+            {},
+            { preserveScroll: true },
+        );
+    };
+
+    const selectAttendanceSession = (sessionId: string) => {
+        if (!selectedEventId) {
+            return;
+        }
+
+        router.get(
+            attendanceIndex.url({
+                query: {
+                    event: selectedEventId,
+                    session: sessionId,
+                },
+            }),
             {},
             { preserveScroll: true },
         );
@@ -192,13 +357,16 @@ export default function Attendance({
                 if (scanner.isScanning) {
                     await scanner.stop();
                 }
+
                 scanner.clear();
             } catch {
                 // Camera may already be stopped.
             }
+
             scannerRef.current = null;
         }
 
+        releaseScannerMediaTracks();
         setCameraOn(false);
         setScanning(false);
     };
@@ -209,23 +377,37 @@ export default function Attendance({
             return;
         }
 
+        if (startingCamera.current) {
+            return;
+        }
+
+        startingCamera.current = true;
+
         try {
+            await stopCamera();
+            await wait(300);
+            releaseScannerMediaTracks();
+
             const scanner = new Html5Qrcode(SCANNER_ELEMENT_ID);
             scannerRef.current = scanner;
 
-            await scanner.start(
-                { facingMode: 'environment' },
-                { fps: 8, qrbox: { width: 240, height: 240 } },
-                (decodedText) => {
-                    void handleScan(decodedText);
-                },
-                () => undefined,
-            );
+            await startScannerWithFallback(scanner, (decodedText) => {
+                void handleScan(decodedText);
+            });
 
             setCameraOn(true);
-        } catch {
-            toast.error('Unable to access the camera. Check browser permissions.');
+        } catch (error) {
+            console.error('Camera start failed:', error);
+
+            const message =
+                error instanceof DOMException && error.name === 'NotReadableError'
+                    ? 'Camera is in use by another app or could not start. Close other apps using the camera, then try again.'
+                    : 'Unable to access the camera. Check browser permissions and close other apps using it.';
+
+            toast.error(message);
             await stopCamera();
+        } finally {
+            startingCamera.current = false;
         }
     };
 
@@ -239,7 +421,7 @@ export default function Attendance({
     };
 
     const handleScan = async (token: string) => {
-        if (!selectedEventId || !openSession || processingScan.current) {
+        if (!selectedEventId || !openSession || eventConcluded || processingScan.current) {
             return;
         }
 
@@ -285,23 +467,29 @@ export default function Attendance({
             }
 
             if (data.attendance) {
-                setRecent((current) => {
-                    const next = [
-                        {
-                            id: data.attendance!.id,
-                            checked_in_at: data.attendance!.checked_in_at,
-                            student: {
-                                id: data.attendance!.student.id,
-                                name: data.attendance!.student.name,
-                                student_number: data.attendance!.student.student_number,
-                                department: data.attendance!.student.department,
-                            },
-                        },
-                        ...current.filter((item) => item.id !== data.attendance!.id),
-                    ];
+                const scannedSessionId = data.attendance.session.id;
 
-                    return next.slice(0, 20);
-                });
+                if (selectedSessionId === scannedSessionId) {
+                    setAttendees((current) => {
+                        const next: SessionAttendance[] = [
+                            {
+                                id: data.attendance!.id,
+                                checked_in_at: data.attendance!.checked_in_at,
+                                student: {
+                                    id: data.attendance!.student.id,
+                                    name: data.attendance!.student.name,
+                                    student_number: data.attendance!.student.student_number,
+                                    department: data.attendance!.student.department,
+                                    year_level: data.attendance!.student.year_level,
+                                    section: data.attendance!.student.section,
+                                },
+                            },
+                            ...current.filter((item) => item.id !== data.attendance!.id),
+                        ];
+
+                        return next.sort(compareAttendances);
+                    });
+                }
             }
         } catch {
             toast.error('Could not record attendance. Try again.');
@@ -321,6 +509,11 @@ export default function Attendance({
                         <p className="text-muted-foreground">
                             Open a session, then scan student QR codes for that window only.
                         </p>
+                        {eventConcluded && (
+                            <p className="text-sm text-muted-foreground">
+                                This event has concluded. Attendance records remain viewable.
+                            </p>
+                        )}
                     </div>
                     <div className="flex w-full flex-col gap-1.5 md:w-80">
                         <Label className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
@@ -356,10 +549,11 @@ export default function Attendance({
                         </CardHeader>
                     </Card>
                 ) : (
+                    <>
                     <div className="grid gap-6 lg:grid-cols-12">
                         <div className="flex flex-col gap-4 lg:col-span-7">
                             <div className="relative aspect-square w-full overflow-hidden rounded-2xl border bg-black shadow-xl">
-                                <div id={SCANNER_ELEMENT_ID} className="size-full" />
+                                <ScannerSurface />
                                 {!cameraOn && (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/70">
                                         <Scan className="size-16 opacity-40" />
@@ -384,7 +578,7 @@ export default function Attendance({
                                 className="w-full py-6 text-lg"
                                 size="lg"
                                 onClick={() => void toggleCamera()}
-                                disabled={!openSession}
+                                disabled={!openSession || eventConcluded}
                             >
                                 {cameraOn ? 'Stop Camera' : 'Start Camera'}
                             </Button>
@@ -463,6 +657,7 @@ export default function Attendance({
                                                 size="sm"
                                                 variant="outline"
                                                 disabled={
+                                                    eventConcluded ||
                                                     sessionForm.processing ||
                                                     sessions.some((session) => session.name === name)
                                                 }
@@ -478,10 +673,11 @@ export default function Attendance({
                                             placeholder="Custom session name"
                                             value={sessionForm.data.name}
                                             onChange={(e) => sessionForm.setData('name', e.target.value)}
+                                            disabled={eventConcluded}
                                         />
                                         <Button
                                             type="submit"
-                                            disabled={sessionForm.processing || !sessionForm.data.name.trim()}
+                                            disabled={eventConcluded || sessionForm.processing || !sessionForm.data.name.trim()}
                                         >
                                             {sessionForm.processing ? (
                                                 <LoaderCircle className="size-4 animate-spin" />
@@ -511,6 +707,10 @@ export default function Attendance({
                                                     <p className="text-xs text-muted-foreground">
                                                         {(session.attendances_count ?? 0)} checked in
                                                     </p>
+                                                    <LastActorNote
+                                                        actor={session.last_actor}
+                                                        action={session.status === 'open' ? 'Opened' : session.status === 'closed' ? 'Closed' : 'Edited'}
+                                                    />
                                                 </div>
                                                 <div className="flex flex-wrap gap-2">
                                                     {session.status === 'open' ? (
@@ -533,6 +733,7 @@ export default function Attendance({
                                                     ) : (
                                                         <Button
                                                             size="sm"
+                                                            disabled={eventConcluded}
                                                             onClick={() =>
                                                                 router.post(
                                                                     openAttendanceSession.url({
@@ -551,6 +752,7 @@ export default function Attendance({
                                                         <Button
                                                             size="sm"
                                                             variant="ghost"
+                                                            disabled={eventConcluded}
                                                             onClick={() =>
                                                                 router.delete(
                                                                     destroyAttendanceSession.url({
@@ -570,50 +772,97 @@ export default function Attendance({
                                     </div>
                                 </CardContent>
                             </Card>
+                        </div>
+                    </div>
 
                             <Card>
-                                <CardHeader>
-                                    <CardTitle className="flex items-center gap-2 text-lg">
-                                        <Clock className="size-4" /> Recent scans
-                                    </CardTitle>
+                                <CardHeader className="space-y-3">
+                                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <div>
+                                            <CardTitle className="flex items-center gap-2 text-lg">
+                                                <Users className="size-4" /> Session attendees
+                                            </CardTitle>
+                                            <CardDescription>
+                                                Sorted by department, year, and section.
+                                            </CardDescription>
+                                        </div>
+                                        <div className="w-full sm:w-56">
+                                            <Select
+                                                value={
+                                                    selectedSessionId
+                                                        ? String(selectedSessionId)
+                                                        : undefined
+                                                }
+                                                onValueChange={selectAttendanceSession}
+                                                disabled={sessions.length === 0}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select session" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {sessions.map((session) => (
+                                                        <SelectItem
+                                                            key={session.id}
+                                                            value={String(session.id)}
+                                                        >
+                                                            {session.name} ({session.attendances_count ?? 0})
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                    </div>
                                 </CardHeader>
-                                <CardContent className="space-y-3">
-                                    {recent.length === 0 ? (
+                                <CardContent>
+                                    {sessions.length === 0 ? (
                                         <p className="text-sm text-muted-foreground">
-                                            Scans for the open session will appear here.
+                                            Create a session to start tracking attendees.
+                                        </p>
+                                    ) : attendees.length === 0 ? (
+                                        <p className="text-sm text-muted-foreground">
+                                            No check-ins for this session yet.
                                         </p>
                                     ) : (
-                                        recent.map((item) => (
-                                            <div
-                                                key={item.id}
-                                                className="flex items-center justify-between gap-3 border-b border-border/60 pb-2 last:border-0 last:pb-0"
-                                            >
-                                                <div className="min-w-0">
-                                                    <p className="truncate font-medium">
-                                                        {item.student.name ?? 'Student'}
-                                                    </p>
-                                                    <p className="truncate text-xs text-muted-foreground">
-                                                        {item.student.student_number ?? '—'}
-                                                        {item.student.department
-                                                            ? ` · ${item.student.department}`
-                                                            : ''}
-                                                    </p>
-                                                </div>
-                                                <p className="shrink-0 text-xs text-muted-foreground">
-                                                    {item.checked_in_at
-                                                        ? new Date(item.checked_in_at).toLocaleTimeString([], {
-                                                              hour: 'numeric',
-                                                              minute: '2-digit',
-                                                          })
-                                                        : '—'}
-                                                </p>
-                                            </div>
-                                        ))
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>Name</TableHead>
+                                                    <TableHead>Student no.</TableHead>
+                                                    <TableHead>Department</TableHead>
+                                                    <TableHead>Year</TableHead>
+                                                    <TableHead>Section</TableHead>
+                                                    <TableHead className="text-right">Time</TableHead>
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {attendees.map((item) => (
+                                                    <TableRow key={item.id}>
+                                                        <TableCell className="font-medium">
+                                                            {item.student.name ?? 'Student'}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            {item.student.student_number ?? '—'}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            {item.student.department ?? '—'}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            {item.student.year_level ?? '—'}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            {item.student.section ?? '—'}
+                                                        </TableCell>
+                                                        <TableCell className="text-right text-muted-foreground">
+                                                            {formatCheckInTime(item.checked_in_at)}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))}
+                                            </TableBody>
+                                        </Table>
                                     )}
                                 </CardContent>
                             </Card>
-                        </div>
-                    </div>
+                    </>
                 )}
             </div>
         </AppLayout>

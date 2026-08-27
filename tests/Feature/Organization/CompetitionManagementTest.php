@@ -45,6 +45,9 @@ function competitionUpdatePayload(Event $event, array $overrides = []): array
             'schedule' => $sport->schedule,
             'officials' => $sport->officials,
             'bracket_format' => $sport->bracket_format,
+            'allow_draws' => $sport->allow_draws,
+            'playoff_format' => $sport->playoff_format,
+            'playoff_qualifiers' => $sport->playoff_qualifiers,
         ])->values()->all();
 
         if ($payload['sports'] === []) {
@@ -55,6 +58,9 @@ function competitionUpdatePayload(Event $event, array $overrides = []): array
                 'schedule' => null,
                 'officials' => null,
                 'bracket_format' => null,
+                'allow_draws' => true,
+                'playoff_format' => 'none',
+                'playoff_qualifiers' => null,
             ]];
         }
     }
@@ -139,6 +145,36 @@ test('organization can view competition create form', function () {
             ->has('culturalTypes')
             ->where('venues', Venues::options())
         );
+});
+
+test('organization configures round robin draw and playoff rules', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->competition('sports')->create([
+        'organization_id' => $organization->id,
+    ]);
+    $sport = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Basketball',
+        'bracket_format' => 'round_robin',
+    ]);
+    $event->load('sportEvents');
+    $payload = competitionUpdatePayload($event);
+    $payload['sports'][0] = [
+        ...$payload['sports'][0],
+        'allow_draws' => false,
+        'playoff_format' => 'double_elimination',
+        'playoff_qualifiers' => 4,
+    ];
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.sports.update', $event), $payload)
+        ->assertRedirect()
+        ->assertSessionDoesntHaveErrors();
+
+    $sport->refresh();
+    expect($sport->allow_draws)->toBeFalse()
+        ->and($sport->playoff_format)->toBe('double_elimination')
+        ->and($sport->playoff_qualifiers)->toBe(4);
 });
 
 test('organization can create a sports competition', function () {

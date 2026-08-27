@@ -52,14 +52,18 @@ test('organization can add an officer', function () {
         ->post(route('organization.officers.store'), [
             'student_id' => $student->id,
             'position' => 'President',
+            'duties' => ['events', 'attendance'],
         ])
         ->assertRedirect();
 
-    $this->assertDatabaseHas('organization_officers', [
-        'organization_id' => $organization->id,
-        'student_id' => $student->id,
-        'position' => 'President',
-    ]);
+    $officer = OrganizationOfficer::query()
+        ->where('organization_id', $organization->id)
+        ->where('student_id', $student->id)
+        ->first();
+
+    expect($officer)->not->toBeNull()
+        ->and($officer->position)->toBe('President')
+        ->and($officer->assignedDuties())->toBe(['events', 'attendance']);
 });
 
 test('organization cannot add the same student as officer twice', function () {
@@ -89,10 +93,14 @@ test('organization can update an officer position', function () {
     $this->actingAs($organization, 'organization')
         ->patch(route('organization.officers.update', $officer), [
             'position' => 'Vice President',
+            'duties' => ['participants'],
         ])
         ->assertRedirect();
 
-    expect($officer->fresh()->position)->toBe('Vice President');
+    $officer->refresh();
+
+    expect($officer->position)->toBe('Vice President')
+        ->and($officer->assignedDuties())->toBe(['participants']);
 });
 
 test('organization can remove an officer', function () {

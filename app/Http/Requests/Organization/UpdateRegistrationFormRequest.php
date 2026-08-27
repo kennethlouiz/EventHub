@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Organization;
 
+use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\RegistrationQuestion;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,10 +11,7 @@ use Illuminate\Validation\Validator;
 
 class UpdateRegistrationFormRequest extends FormRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user('organization') !== null;
-    }
+    use AuthorizesOrganizationTools;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>

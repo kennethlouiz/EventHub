@@ -2,18 +2,20 @@
 
 namespace App\Http\Requests\Organization;
 
+use App\Concerns\AuthorizesOrganizationTools;
+use App\Models\Event;
+use App\Models\SportEvent;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
+use App\Support\OrganizationContext;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateCompetitionRequest extends FormRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user('organization') !== null;
-    }
+    use AuthorizesOrganizationTools;
 
     protected function prepareForValidation(): void
     {
@@ -32,9 +34,24 @@ class UpdateCompetitionRequest extends FormRequest
      */
     public function rules(): array
     {
+        if ($this->eventHasConcluded()) {
+            return [
+                'start_datetime' => ['required', 'date'],
+                'end_datetime' => ['required', 'date', 'after:start_datetime'],
+                'venue' => ['nullable', 'string', 'max:255'],
+                'location_url' => ['nullable', 'url', 'max:2048'],
+            ];
+        }
+
         $competitionKind = $this->input('competition_kind');
         $includesSports = EventCompetitionSections::includesSports('competition', $competitionKind);
         $includesCultural = EventCompetitionSections::includesCultural('competition', $competitionKind);
+        $organizationId = app(OrganizationContext::class)->organization()->id;
+        $event = $this->route('event');
+        $excludedOrganizationIds = $event instanceof Event
+            && $event->organization_id === $organizationId
+            ? [$organizationId]
+            : [];
 
         $rules = [
             'title' => ['required', 'string', 'max:255'],
@@ -47,11 +64,21 @@ class UpdateCompetitionRequest extends FormRequest
             'end_datetime' => ['required', 'date', 'after:start_datetime'],
             'registration_deadline' => ['prohibited'],
             'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'status' => ['required', Rule::in(StoreEventRequest::STATUSES)],
+            'status' => ['sometimes', 'string'],
+            'is_published' => ['sometimes', 'boolean'],
             'is_featured' => ['boolean'],
             'attendance_required' => ['boolean'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
             'banner_image' => ['nullable', 'image', 'max:4096'],
+            'collaborator_ids' => ['sometimes', 'array', 'max:20'],
+            'collaborator_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('organizations', 'id')->where(
+                    fn ($query) => $query->where('status', 'approved'),
+                ),
+                Rule::notIn($excludedOrganizationIds),
+            ],
             'restrict_departments' => ['boolean'],
             'allowed_departments' => [
                 'nullable',
@@ -79,6 +106,20 @@ class UpdateCompetitionRequest extends FormRequest
             $rules['sports.*.schedule'] = ['nullable', 'string', 'max:5000'];
             $rules['sports.*.officials'] = ['nullable', 'string', 'max:5000'];
             $rules['sports.*.bracket_format'] = ['nullable', Rule::in(StoreEventRequest::BRACKET_FORMATS)];
+            $rules['sports.*.allow_draws'] = ['sometimes', 'boolean'];
+            $rules['sports.*.win_points'] = ['sometimes', 'integer', 'min:0', 'max:100'];
+            $rules['sports.*.draw_points'] = ['sometimes', 'integer', 'min:0', 'max:100'];
+            $rules['sports.*.loss_points'] = ['sometimes', 'integer', 'min:0', 'max:100'];
+            $rules['sports.*.tie_breakers'] = ['sometimes', 'array', 'min:1', 'max:5'];
+            $rules['sports.*.tie_breakers.*'] = ['string', 'distinct', Rule::in(SportEvent::TIE_BREAKERS)];
+            $rules['sports.*.playoff_format'] = ['nullable', Rule::in(StoreEventRequest::PLAYOFF_FORMATS)];
+            $rules['sports.*.playoff_qualifiers'] = ['nullable', 'integer', Rule::in([2, 4, 8, 16, 32, 64])];
+            $rules['sports.*.schedule_start_time'] = ['nullable', 'date_format:H:i'];
+            $rules['sports.*.schedule_end_time'] = ['nullable', 'date_format:H:i'];
+            $rules['sports.*.match_duration_minutes'] = ['sometimes', 'integer', 'min:15', 'max:480'];
+            $rules['sports.*.minimum_rest_minutes'] = ['sometimes', 'integer', 'min:0', 'max:1440'];
+            $rules['sports.*.schedule_venues'] = ['nullable', 'array', 'max:10'];
+            $rules['sports.*.schedule_venues.*'] = ['string', 'distinct', 'max:255'];
         }
 
         if ($includesCultural) {
@@ -90,5 +131,70 @@ class UpdateCompetitionRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        if ($this->eventHasConcluded()) {
+            return [];
+        }
+
+        return [
+            function (Validator $validator): void {
+                foreach ($this->input('sports', []) as $index => $sport) {
+                    $playoffFormat = $sport['playoff_format'] ?? 'none';
+                    $tieBreakers = $sport['tie_breakers'] ?? [];
+
+                    if (
+                        in_array('organizer_decision', $tieBreakers, true)
+                        && end($tieBreakers) !== 'organizer_decision'
+                    ) {
+                        $validator->errors()->add(
+                            "sports.{$index}.tie_breakers",
+                            'Organizer decision must be the final tie-breaker.',
+                        );
+                    }
+
+                    if (
+                        ! empty($sport['schedule_start_time'])
+                        && ! empty($sport['schedule_end_time'])
+                        && $sport['schedule_end_time'] <= $sport['schedule_start_time']
+                    ) {
+                        $validator->errors()->add(
+                            "sports.{$index}.schedule_end_time",
+                            'The daily schedule end time must be after the start time.',
+                        );
+                    }
+
+                    if ($playoffFormat === 'none') {
+                        continue;
+                    }
+
+                    if (($sport['bracket_format'] ?? null) !== 'round_robin') {
+                        $validator->errors()->add(
+                            "sports.{$index}.playoff_format",
+                            'Playoffs are available only after round-robin competitions.',
+                        );
+                    }
+
+                    if (empty($sport['playoff_qualifiers'])) {
+                        $validator->errors()->add(
+                            "sports.{$index}.playoff_qualifiers",
+                            'Select how many participants qualify for the playoffs.',
+                        );
+                    }
+                }
+            },
+        ];
+    }
+
+    private function eventHasConcluded(): bool
+    {
+        $event = $this->route('event');
+
+        return $event instanceof Event && $event->hasConcluded();
     }
 }

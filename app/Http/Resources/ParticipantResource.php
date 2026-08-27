@@ -18,13 +18,22 @@ class ParticipantResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $attendance = $this->latest_attendance ?? null;
+
         return [
             'id' => $this->id,
             'status' => $this->status,
             'registered_at' => optional($this->registered_at)->toIso8601String(),
             'fee_paid_at' => optional($this->fee_paid_at)->toIso8601String(),
             'is_fee_paid' => $this->fee_paid_at !== null,
+            'last_actor' => $this->lastActorPayload(),
             'has_attended' => (bool) ($this->has_attended ?? false),
+            'last_activity_at' => optional($this->last_activity_at)->toIso8601String(),
+            'attendance' => $attendance ? [
+                'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
+                'method' => $attendance->method,
+                'session_name' => $attendance->session?->name,
+            ] : null,
             'student' => new StudentResource($this->whenLoaded('student')),
             'answers' => $this->whenLoaded('answers', function () {
                 return $this->answers

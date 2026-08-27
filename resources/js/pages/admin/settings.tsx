@@ -3,12 +3,12 @@ import { Globe, Shield, Save, Facebook, Calendar } from 'lucide-react';
 import { useState } from 'react';
 
 import { update as updateSettings } from '@/actions/App/Http/Controllers/Admin/SettingsController';
-import AppLayout from '@/layouts/app-layout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import type { BreadcrumbItem } from '@/types';
 
@@ -97,7 +97,7 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
 
                     <div className="flex-1 space-y-8">
                         {activeSection === 'general' && (
-                            <Card className="border-sidebar-border shadow-sm">
+                            <Card className="border-border shadow-sm">
                                 <CardHeader className="border-b py-4">
                                     <CardTitle className="text-md flex items-center gap-2">
                                         <Globe className="h-5 w-5 text-primary" /> General Platform Settings
@@ -183,7 +183,7 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
                                             <h3 className="text-sm font-bold uppercase tracking-wider">Event Policies</h3>
                                         </div>
                                         <div className="grid gap-4">
-                                            <div className="flex items-center justify-between p-4 rounded-2xl bg-muted/30 border border-sidebar-border/50">
+                                            <div className="flex items-center justify-between p-4 rounded-2xl bg-muted/30 border border-border/50">
                                                 <div className="space-y-0.5">
                                                     <p className="text-sm font-bold">Public Registration</p>
                                                     <p className="text-xs text-muted-foreground">Allow new students to register accounts.</p>
@@ -208,7 +208,7 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
                                                     </Badge>
                                                 </Button>
                                             </div>
-                                            <div className="flex items-center justify-between p-4 rounded-2xl bg-muted/30 border border-sidebar-border/50">
+                                            <div className="flex items-center justify-between p-4 rounded-2xl bg-muted/30 border border-border/50">
                                                 <div className="space-y-0.5">
                                                     <p className="text-sm font-bold">Event Auto-Approval</p>
                                                     <p className="text-xs text-muted-foreground">

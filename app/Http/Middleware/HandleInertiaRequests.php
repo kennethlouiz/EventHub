@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\Student;
+use App\Support\OfficerDuties;
+use App\Support\OrganizationContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
@@ -45,7 +47,19 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $user,
                 'officer_organizations' => fn () => $this->officerOrganizations($user),
+                'workspace' => fn () => app(OrganizationContext::class)->inertiaWorkspace(),
             ],
+            'studentNotifications' => fn () => $user instanceof Student
+                ? [
+                    'unread_count' => $user->unreadNotifications()->count(),
+                    'data' => $user->notifications()->latest()->limit(20)->get()->map(fn ($notification) => [
+                        'id' => $notification->id,
+                        'read_at' => $notification->read_at,
+                        ...$notification->data,
+                        'created_at' => $notification->created_at,
+                    ])->values()->all(),
+                ]
+                : null,
             'flash' => fn () => [
                 'success' => $request->session()->pull('toast_success') ?? $request->session()->get('success'),
                 'error' => $request->session()->pull('toast_error') ?? $request->session()->get('error'),
@@ -81,17 +95,19 @@ class HandleInertiaRequests extends Middleware
             return [];
         }
 
-        return $user->organizationsAsOfficer()
-            ->orderBy('name')
+        return $user->officerMemberships()
+            ->with('organization')
             ->get()
-            ->map(fn ($organization) => [
-                'id' => $organization->id,
-                'name' => $organization->name,
-                'acronym' => $organization->acronym,
-                'position' => $organization->pivot->position,
-                'logo' => $organization->logo ?? $organization->avatar,
-            ])
+            ->sortBy(fn ($membership) => $membership->organization->name)
             ->values()
+            ->map(fn ($membership) => [
+                'id' => $membership->organization->id,
+                'name' => $membership->organization->name,
+                'acronym' => $membership->organization->acronym,
+                'position' => $membership->position,
+                'duties' => OfficerDuties::sanitize($membership->duties),
+                'logo' => $membership->organization->logo ?? $membership->organization->avatar,
+            ])
             ->all();
     }
 }

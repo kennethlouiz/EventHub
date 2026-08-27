@@ -10,12 +10,19 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserHasRole
 {
     /**
+     * @var list<string>
+     */
+    private const GUARDS = ['admin', 'organization', 'student'];
+
+    /**
      * Handle an incoming request.
      *
      * Checks if the user is authenticated via one of the specified guards.
      * Guards map directly to roles: 'admin', 'organization', 'student'.
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * Guests are redirected to login; authenticated users with the wrong role get 403.
+     *
+     * @param  Closure(Request): (Response)  $next
      * @param  string  ...$roles  Guard/role names to allow (e.g., 'admin', 'student')
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
@@ -26,6 +33,21 @@ class EnsureUserHasRole
             }
         }
 
+        if ($this->isGuest()) {
+            return redirect()->guest(route('login'));
+        }
+
         abort(403, 'Unauthorized. You do not have the required role.');
+    }
+
+    private function isGuest(): bool
+    {
+        foreach (self::GUARDS as $guard) {
+            if (Auth::guard($guard)->check()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
