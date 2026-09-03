@@ -1,0 +1,651 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\SportEvent;
+use App\Models\SportMatch;
+use App\Models\SportTeam;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use LogicException;
+
+class SportFixtureGenerator
+{
+    /**
+     * Generate the initial competition fixtures.
+     *
+     * @return Collection<int, SportMatch>
+     */
+    public function generate(SportEvent $sportEvent, bool $replaceExisting = false): Collection
+    {
+        $format = $sportEvent->bracket_format ?: 'none';
+
+        if (! in_array($format, ['round_robin', 'single_elimination', 'double_elimination'], true)) {
+            throw new InvalidArgumentException('Fixture generation requires round robin, single elimination, or double elimination.');
+        }
+
+        $teams = $sportEvent->teams()
+            ->orderByRaw('seed is null')
+            ->orderBy('seed')
+            ->orderBy('id')
+            ->get();
+
+        if ($teams->count() < 2) {
+            throw new InvalidArgumentException('At least 2 participants are required to generate fixtures.');
+        }
+
+        return DB::transaction(function () use ($sportEvent, $format, $teams, $replaceExisting): Collection {
+            $this->guardInitialRegeneration($sportEvent, $replaceExisting);
+
+            if ($replaceExisting) {
+                $sportEvent->matches()->delete();
+            }
+
+            $sportEvent->update([
+                'qualification_finalized_at' => null,
+                'champion_team_id' => null,
+            ]);
+            $sportEvent->teams()->update([
+                'seed' => null,
+                'qualification_status' => SportTeam::QUALIFICATION_PENDING,
+            ]);
+
+            if (in_array($format, ['single_elimination', 'double_elimination'], true)) {
+                $teams->values()->each(
+                    fn (SportTeam $team, int $index) => $team->update(['seed' => $index + 1]),
+                );
+                $teams = $sportEvent->teams()->orderBy('seed')->get();
+            }
+
+            $matches = match ($format) {
+                'round_robin' => $this->createRoundRobin($sportEvent, $teams),
+                'double_elimination' => $this->createDoubleElimination($sportEvent, $teams->values()),
+                default => $this->createSingleElimination(
+                    $sportEvent,
+                    $teams->values(),
+                    SportMatch::PHASE_WINNERS_BRACKET,
+                ),
+            };
+
+            $this->advanceCompletedByes($matches);
+
+            return $matches->map->fresh();
+        });
+    }
+
+    /**
+     * Generate playoffs only from organizer-finalized qualification seeds.
+     *
+     * @return Collection<int, SportMatch>
+     */
+    public function generatePlayoffs(SportEvent $sportEvent): Collection
+    {
+        if (! $sportEvent->hasPlayoffs()) {
+            throw new InvalidArgumentException('This competition is not configured with playoffs.');
+        }
+
+        if ($sportEvent->qualification_finalized_at === null) {
+            throw new InvalidArgumentException('Finalize qualification before generating the playoff bracket.');
+        }
+
+        $initialMatches = $sportEvent->matches()
+            ->where('phase', SportMatch::PHASE_ROUND_ROBIN)
+            ->get();
+
+        if (
+            $initialMatches->isEmpty()
+            || $initialMatches->contains(fn (SportMatch $match) => $match->status !== SportMatch::STATUS_COMPLETED)
+        ) {
+            throw new InvalidArgumentException('Every initial-stage match must be completed before playoffs.');
+        }
+
+        if ($sportEvent->matches()->whereIn('phase', $this->playoffPhases())->exists()) {
+            throw new InvalidArgumentException('The playoff bracket has already been generated.');
+        }
+
+        $qualifierCount = (int) $sportEvent->playoff_qualifiers;
+        $qualifiers = $sportEvent->teams()
+            ->where('qualification_status', SportTeam::QUALIFICATION_QUALIFIED)
+            ->orderBy('seed')
+            ->get();
+
+        if (
+            $qualifierCount < 2
+            || $qualifiers->count() !== $qualifierCount
+            || $qualifiers->pluck('seed')->filter()->unique()->count() !== $qualifierCount
+        ) {
+            throw new InvalidArgumentException('Finalized qualification seeds are incomplete or invalid.');
+        }
+
+        return DB::transaction(function () use ($sportEvent, $qualifiers): Collection {
+            $sportEvent->update(['champion_team_id' => null]);
+
+            $matches = $sportEvent->playoff_format === 'double_elimination'
+                ? $this->createDoubleElimination($sportEvent, $qualifiers->values())
+                : $this->createSingleElimination(
+                    $sportEvent,
+                    $qualifiers->values(),
+                    SportMatch::PHASE_WINNERS_BRACKET,
+                );
+
+            $this->advanceCompletedByes($matches);
+
+            return $matches->map->fresh();
+        });
+    }
+
+    public function advanceWinner(SportMatch $match): void
+    {
+        $match->refresh();
+
+        if ($match->status !== SportMatch::STATUS_COMPLETED) {
+            return;
+        }
+
+        if ($match->phase === SportMatch::PHASE_ROUND_ROBIN) {
+            $this->resolveRoundRobinChampion($match->sportEvent()->firstOrFail());
+        }
+
+        $winnerId = $match->winnerTeamId();
+
+        if ($winnerId === null) {
+            return;
+        }
+
+        DB::transaction(function () use ($match, $winnerId): void {
+            /** @var SportMatch $lockedMatch */
+            $lockedMatch = SportMatch::query()->lockForUpdate()->findOrFail($match->id);
+            $lockedMatch->loadMissing('sportEvent');
+            $loserId = $lockedMatch->loserTeamId();
+
+            if ($lockedMatch->phase === SportMatch::PHASE_GRAND_FINAL) {
+                $this->completeGrandFinal($lockedMatch, $winnerId);
+
+                return;
+            }
+
+            if ($lockedMatch->phase === SportMatch::PHASE_GRAND_FINAL_RESET) {
+                $lockedMatch->sportEvent->update(['champion_team_id' => $winnerId]);
+
+                return;
+            }
+
+            $winnerTarget = $this->placeParticipant(
+                $lockedMatch->winner_to_match_id,
+                $lockedMatch->winner_to_slot,
+                $winnerId,
+            );
+            $loserTarget = $loserId === null
+                ? null
+                : $this->placeParticipant(
+                    $lockedMatch->loser_to_match_id,
+                    $lockedMatch->loser_to_slot,
+                    $loserId,
+                );
+
+            if (
+                $lockedMatch->isPlayoff()
+                && $winnerTarget === null
+                && $loserTarget === null
+                && $lockedMatch->phase === SportMatch::PHASE_WINNERS_BRACKET
+            ) {
+                $lockedMatch->sportEvent->update(['champion_team_id' => $winnerId]);
+
+                return;
+            }
+
+            foreach (collect([$winnerTarget, $loserTarget])->filter()->unique('id') as $target) {
+                $this->completeReadyBye($target);
+            }
+        });
+    }
+
+    private function guardInitialRegeneration(SportEvent $sportEvent, bool $replaceExisting): void
+    {
+        $existingMatches = $sportEvent->matches()->get();
+
+        if ($existingMatches->isEmpty()) {
+            return;
+        }
+
+        if (! $replaceExisting) {
+            throw new InvalidArgumentException('Fixtures already exist. Confirm replacement to regenerate.');
+        }
+
+        $hasResultsOrProgress = $existingMatches->contains(
+            fn (SportMatch $match): bool => $match->status !== SportMatch::STATUS_SCHEDULED
+                || $match->home_score !== null
+                || $match->away_score !== null
+                || $match->result_type !== SportMatch::RESULT_NORMAL
+                || $match->isPlayoff() && $sportEvent->bracket_format === 'round_robin',
+        );
+
+        if (
+            $hasResultsOrProgress
+            || $sportEvent->qualification_finalized_at !== null
+            || $sportEvent->champion_team_id !== null
+        ) {
+            throw new InvalidArgumentException(
+                'Fixtures cannot be regenerated after results, qualification, playoffs, or a champion exist.',
+            );
+        }
+    }
+
+    /**
+     * @param  Collection<int, SportTeam>  $teams
+     * @return Collection<int, SportMatch>
+     */
+    private function createRoundRobin(SportEvent $sportEvent, Collection $teams): Collection
+    {
+        $rotation = $teams->values()->map(fn (SportTeam $team): int => $team->id)->all();
+
+        if (count($rotation) % 2 === 1) {
+            $rotation[] = null;
+        }
+
+        $participantCount = count($rotation);
+        $matches = collect();
+        $homeCounts = array_fill_keys(array_filter($rotation), 0);
+        $awayCounts = array_fill_keys(array_filter($rotation), 0);
+
+        for ($round = 1; $round < $participantCount; $round++) {
+            for ($index = 0; $index < intdiv($participantCount, 2); $index++) {
+                $left = $rotation[$index];
+                $right = $rotation[$participantCount - 1 - $index];
+
+                if ($left === null || $right === null) {
+                    continue;
+                }
+
+                $leftBalance = $homeCounts[$left] - $awayCounts[$left];
+                $rightBalance = $homeCounts[$right] - $awayCounts[$right];
+                $leftIsHome = $leftBalance < $rightBalance
+                    || ($leftBalance === $rightBalance && (($round + $index) % 2) === 1);
+                $homeId = $leftIsHome ? $left : $right;
+                $awayId = $leftIsHome ? $right : $left;
+                $matches->push($sportEvent->matches()->create([
+                    'home_team_id' => $homeId,
+                    'away_team_id' => $awayId,
+                    'round' => $round,
+                    'phase' => SportMatch::PHASE_ROUND_ROBIN,
+                    'bracket_key' => "RR-R{$round}-M".($index + 1),
+                    'status' => SportMatch::STATUS_SCHEDULED,
+                ]));
+                $homeCounts[$homeId]++;
+                $awayCounts[$awayId]++;
+            }
+
+            $fixed = array_shift($rotation);
+            $last = array_pop($rotation);
+            array_unshift($rotation, $last);
+            array_unshift($rotation, $fixed);
+        }
+
+        return $matches;
+    }
+
+    /**
+     * @param  Collection<int, SportTeam>  $seededTeams
+     * @return Collection<int, SportMatch>
+     */
+    private function createSingleElimination(
+        SportEvent $sportEvent,
+        Collection $seededTeams,
+        string $phase,
+    ): Collection {
+        $bracketSize = $this->nextPowerOfTwo($seededTeams->count());
+        $roundCount = (int) log($bracketSize, 2);
+        $rounds = [];
+        $allMatches = collect();
+
+        for ($round = 1; $round <= $roundCount; $round++) {
+            $matchCount = intdiv($bracketSize, 2 ** $round);
+            $rounds[$round] = collect();
+
+            for ($index = 0; $index < $matchCount; $index++) {
+                $match = $sportEvent->matches()->create([
+                    'round' => $round,
+                    'phase' => $phase,
+                    'bracket_key' => "W-R{$round}-M".($index + 1),
+                    'status' => SportMatch::STATUS_SCHEDULED,
+                ]);
+                $rounds[$round]->push($match);
+                $allMatches->push($match);
+            }
+        }
+
+        for ($round = 1; $round < $roundCount; $round++) {
+            foreach ($rounds[$round] as $index => $match) {
+                $target = $rounds[$round + 1][intdiv($index, 2)];
+                $match->update([
+                    'winner_to_match_id' => $target->id,
+                    'winner_to_slot' => $index % 2 === 0 ? 'home' : 'away',
+                ]);
+            }
+        }
+
+        $teamsBySeed = $seededTeams->values();
+        $positions = $this->seedPositions($bracketSize);
+
+        foreach ($rounds[1] as $index => $match) {
+            $homeSeed = $positions[$index * 2];
+            $awaySeed = $positions[$index * 2 + 1];
+            $home = $teamsBySeed->get($homeSeed - 1);
+            $away = $teamsBySeed->get($awaySeed - 1);
+            $attributes = [
+                'home_team_id' => $home?->id,
+                'away_team_id' => $away?->id,
+            ];
+
+            if (($home === null) xor ($away === null)) {
+                $winner = $home ?? $away;
+                $attributes += [
+                    'status' => SportMatch::STATUS_COMPLETED,
+                    'result_type' => SportMatch::RESULT_BYE,
+                    'awarded_winner_team_id' => $winner->id,
+                ];
+            }
+
+            $match->update($attributes);
+        }
+
+        if ($sportEvent->has_third_place_match && $roundCount >= 2) {
+            $thirdPlaceMatch = $sportEvent->matches()->create([
+                'round' => $roundCount,
+                'phase' => SportMatch::PHASE_THIRD_PLACE,
+                'bracket_key' => '3RD-PLACE',
+                'status' => SportMatch::STATUS_SCHEDULED,
+            ]);
+
+            $semiFinals = $rounds[$roundCount - 1] ?? collect();
+            if ($semiFinals->count() >= 2) {
+                $semiFinals[0]->update([
+                    'loser_to_match_id' => $thirdPlaceMatch->id,
+                    'loser_to_slot' => 'home',
+                ]);
+                $semiFinals[1]->update([
+                    'loser_to_match_id' => $thirdPlaceMatch->id,
+                    'loser_to_slot' => 'away',
+                ]);
+            }
+
+            $allMatches->push($thirdPlaceMatch);
+        }
+
+        return $allMatches;
+    }
+
+    /**
+     * @param  Collection<int, SportTeam>  $seededTeams
+     * @return Collection<int, SportMatch>
+     */
+    private function createDoubleElimination(SportEvent $sportEvent, Collection $seededTeams): Collection
+    {
+        $count = $seededTeams->count();
+
+        if ($count !== $this->nextPowerOfTwo($count)) {
+            throw new InvalidArgumentException('Double-elimination playoffs require 2, 4, 8, 16, 32, or 64 qualifiers.');
+        }
+
+        $winners = $this->createSingleElimination(
+            $sportEvent,
+            $seededTeams,
+            SportMatch::PHASE_WINNERS_BRACKET,
+        );
+        $winnerRounds = $winners->groupBy('round')->sortKeys();
+        $roundCount = $winnerRounds->count();
+        $loserRounds = [];
+        $allMatches = $winners->values();
+
+        for ($round = 1; $round <= max(0, 2 * $roundCount - 2); $round++) {
+            $exponent = $round % 2 === 1
+                ? intdiv($round + 3, 2)
+                : intdiv($round + 2, 2);
+            $matchCount = intdiv($count, 2 ** $exponent);
+            $matchCount = max(1, $matchCount);
+            $loserRounds[$round] = collect();
+
+            for ($index = 0; $index < $matchCount; $index++) {
+                $match = $sportEvent->matches()->create([
+                    'round' => $round,
+                    'phase' => SportMatch::PHASE_LOSERS_BRACKET,
+                    'bracket_key' => "L-R{$round}-M".($index + 1),
+                    'status' => SportMatch::STATUS_SCHEDULED,
+                ]);
+                $loserRounds[$round]->push($match);
+                $allMatches->push($match);
+            }
+        }
+
+        if ($roundCount > 1) {
+            foreach ($winnerRounds[1] as $index => $match) {
+                $target = $loserRounds[1][intdiv($index, 2)];
+                $match->update([
+                    'loser_to_match_id' => $target->id,
+                    'loser_to_slot' => $index % 2 === 0 ? 'home' : 'away',
+                ]);
+            }
+
+            for ($winnerRound = 2; $winnerRound <= $roundCount; $winnerRound++) {
+                $loserRound = 2 * $winnerRound - 2;
+
+                foreach ($winnerRounds[$winnerRound] as $index => $match) {
+                    $target = $loserRounds[$loserRound][$index];
+                    $match->update([
+                        'loser_to_match_id' => $target->id,
+                        'loser_to_slot' => 'away',
+                    ]);
+                }
+            }
+
+            $lastLoserRound = count($loserRounds);
+
+            for ($loserRound = 1; $loserRound < $lastLoserRound; $loserRound++) {
+                foreach ($loserRounds[$loserRound] as $index => $match) {
+                    $targetIndex = $loserRound % 2 === 1 ? $index : intdiv($index, 2);
+                    $target = $loserRounds[$loserRound + 1][$targetIndex];
+                    $match->update([
+                        'winner_to_match_id' => $target->id,
+                        'winner_to_slot' => $loserRound % 2 === 1
+                            ? 'home'
+                            : ($index % 2 === 0 ? 'home' : 'away'),
+                    ]);
+                }
+            }
+        }
+
+        $grandFinal = $sportEvent->matches()->create([
+            'round' => 1,
+            'phase' => SportMatch::PHASE_GRAND_FINAL,
+            'bracket_key' => 'GF-1',
+            'status' => SportMatch::STATUS_SCHEDULED,
+        ]);
+        $resetFinal = $sportEvent->matches()->create([
+            'round' => 2,
+            'phase' => SportMatch::PHASE_GRAND_FINAL_RESET,
+            'bracket_key' => 'GF-RESET',
+            'status' => SportMatch::STATUS_CANCELLED,
+        ]);
+        $allMatches->push($grandFinal, $resetFinal);
+
+        $winnersFinal = $winnerRounds->last()->first();
+        $winnersFinal->update([
+            'winner_to_match_id' => $grandFinal->id,
+            'winner_to_slot' => 'home',
+        ]);
+
+        if ($roundCount === 1) {
+            $winnersFinal->update([
+                'loser_to_match_id' => $grandFinal->id,
+                'loser_to_slot' => 'away',
+            ]);
+        } else {
+            $loserRounds[count($loserRounds)]->first()->update([
+                'winner_to_match_id' => $grandFinal->id,
+                'winner_to_slot' => 'away',
+            ]);
+        }
+
+        return $allMatches;
+    }
+
+    private function completeGrandFinal(SportMatch $grandFinal, int $winnerId): void
+    {
+        if ($winnerId === $grandFinal->home_team_id) {
+            $grandFinal->sportEvent->update(['champion_team_id' => $winnerId]);
+
+            return;
+        }
+
+        $reset = $grandFinal->sportEvent->matches()
+            ->where('phase', SportMatch::PHASE_GRAND_FINAL_RESET)
+            ->firstOrFail();
+        $reset->update([
+            'home_team_id' => $grandFinal->home_team_id,
+            'away_team_id' => $grandFinal->away_team_id,
+            'status' => SportMatch::STATUS_SCHEDULED,
+            'result_type' => SportMatch::RESULT_NORMAL,
+        ]);
+    }
+
+    private function resolveRoundRobinChampion(SportEvent $sportEvent): void
+    {
+        if ($sportEvent->hasPlayoffs()) {
+            return;
+        }
+
+        $matches = $sportEvent->matches()
+            ->where('phase', SportMatch::PHASE_ROUND_ROBIN)
+            ->get();
+
+        if (
+            $matches->isEmpty()
+            || $matches->contains(fn (SportMatch $match): bool => $match->status !== SportMatch::STATUS_COMPLETED)
+        ) {
+            return;
+        }
+
+        $standings = app(SportStandingsCalculator::class)->calculate(
+            $sportEvent->teams()->orderBy('id')->get(),
+            $matches,
+            (int) $sportEvent->win_points,
+            (int) $sportEvent->draw_points,
+            (int) $sportEvent->loss_points,
+            $sportEvent->tie_breakers,
+        );
+        $leader = $standings[0] ?? null;
+
+        if ($leader && ! $leader['is_tied']) {
+            $sportEvent->update(['champion_team_id' => $leader['team_id']]);
+        }
+    }
+
+    private function placeParticipant(?int $matchId, ?string $slot, int $teamId): ?SportMatch
+    {
+        if ($matchId === null || ! in_array($slot, ['home', 'away'], true)) {
+            return null;
+        }
+
+        /** @var SportMatch $target */
+        $target = SportMatch::query()->lockForUpdate()->findOrFail($matchId);
+        $column = "{$slot}_team_id";
+        $currentTeamId = $target->{$column};
+
+        if ($currentTeamId !== null && $currentTeamId !== $teamId) {
+            throw new LogicException('The generated bracket attempted to overwrite an occupied participant slot.');
+        }
+
+        $target->update([$column => $teamId]);
+
+        return $target->fresh();
+    }
+
+    private function completeReadyBye(SportMatch $match): void
+    {
+        $match->refresh();
+
+        if (
+            $match->status !== SportMatch::STATUS_SCHEDULED
+            || ($match->home_team_id === null) === ($match->away_team_id === null)
+        ) {
+            return;
+        }
+
+        $inbound = SportMatch::query()
+            ->where('winner_to_match_id', $match->id)
+            ->orWhere('loser_to_match_id', $match->id)
+            ->get();
+
+        if ($inbound->isNotEmpty() && $inbound->contains(
+            fn (SportMatch $source): bool => $source->status !== SportMatch::STATUS_COMPLETED,
+        )) {
+            return;
+        }
+
+        $winnerId = $match->home_team_id ?? $match->away_team_id;
+        $match->update([
+            'status' => SportMatch::STATUS_COMPLETED,
+            'result_type' => SportMatch::RESULT_BYE,
+            'awarded_winner_team_id' => $winnerId,
+        ]);
+        $this->advanceWinner($match);
+    }
+
+    /**
+     * @param  Collection<int, SportMatch>  $matches
+     */
+    private function advanceCompletedByes(Collection $matches): void
+    {
+        $matches
+            ->where('result_type', SportMatch::RESULT_BYE)
+            ->sortBy('round')
+            ->each(fn (SportMatch $match) => $this->advanceWinner($match));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function seedPositions(int $bracketSize): array
+    {
+        $positions = [1, 2];
+
+        while (count($positions) < $bracketSize) {
+            $mirror = count($positions) * 2 + 1;
+            $next = [];
+
+            foreach ($positions as $seed) {
+                $next[] = $seed;
+                $next[] = $mirror - $seed;
+            }
+
+            $positions = $next;
+        }
+
+        return $positions;
+    }
+
+    private function nextPowerOfTwo(int $count): int
+    {
+        $size = 1;
+
+        while ($size < $count) {
+            $size *= 2;
+        }
+
+        return $size;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function playoffPhases(): array
+    {
+        return [
+            SportMatch::PHASE_WINNERS_BRACKET,
+            SportMatch::PHASE_LOSERS_BRACKET,
+            SportMatch::PHASE_GRAND_FINAL,
+            SportMatch::PHASE_GRAND_FINAL_RESET,
+        ];
+    }
+}

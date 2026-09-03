@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\EventRegistration;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin EventRegistration
+ */
+class ParticipantResource extends JsonResource
+{
+    /**
+     * Transform the resource into an array.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $attendance = $this->latest_attendance ?? null;
+
+        return [
+            'id' => $this->id,
+            'status' => $this->status,
+            'registered_at' => optional($this->registered_at)->toIso8601String(),
+            'fee_paid_at' => optional($this->fee_paid_at)->toIso8601String(),
+            'payment_status' => $this->payment_status ?? ($this->fee_paid_at !== null ? 'paid' : 'unpaid'),
+            'payment_remarks' => $this->payment_remarks,
+            'is_fee_paid' => $this->fee_paid_at !== null || $this->payment_status === 'paid',
+            'is_fee_waived' => $this->payment_status === 'waived',
+            'last_actor' => $this->lastActorPayload(),
+            'has_attended' => (bool) ($this->has_attended ?? false),
+            'last_activity_at' => optional($this->last_activity_at)->toIso8601String(),
+            'attendance' => $attendance ? [
+                'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
+                'method' => $attendance->method,
+                'session_name' => $attendance->session?->name,
+            ] : null,
+            'student' => new StudentResource($this->whenLoaded('student')),
+            'answers' => $this->whenLoaded('answers', function () {
+                return $this->answers
+                    ->sortBy(fn ($answer) => $answer->question?->order ?? 0)
+                    ->values()
+                    ->map(fn ($answer) => [
+                        'question_id' => $answer->registration_question_id,
+                        'question_text' => $answer->question?->question_text ?? 'Question',
+                        'type' => $answer->question?->type ?? 'text',
+                        'answer_text' => $answer->answer_text,
+                    ])
+                    ->all();
+            }),
+        ];
+    }
+}

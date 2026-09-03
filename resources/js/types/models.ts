@@ -1,0 +1,454 @@
+export type EventStatus =
+    | 'draft'
+    | 'published'
+    | 'ongoing'
+    | 'completed'
+    | 'cancelled';
+
+export type EventCategory = 'academic' | 'seminar' | 'workshop' | 'competition';
+
+export type CompetitionKind = 'sports' | 'cultural' | 'sports_and_cultural';
+
+export type RegistrationStatus = 'registered' | 'waitlisted' | 'cancelled';
+
+export type SportEventFormat = 'individual' | 'team';
+
+export type BracketFormat =
+    | 'none'
+    | 'single_elimination'
+    | 'double_elimination'
+    | 'round_robin';
+
+export type PlayoffFormat =
+    | 'none'
+    | 'single_elimination'
+    | 'double_elimination';
+
+export type SportMatchPhase =
+    | 'main'
+    | 'round_robin'
+    | 'winners_bracket'
+    | 'losers_bracket'
+    | 'grand_final'
+    | 'grand_final_reset';
+
+export type SportMatchResultType = 'normal' | 'forfeit' | 'bye';
+
+export type SportMatchStatus =
+    | 'scheduled'
+    | 'in_progress'
+    | 'completed'
+    | 'cancelled';
+
+export interface LastActor {
+    name: string | null;
+    acted_at: string | null;
+}
+
+export interface SportTeamResource {
+    id: number;
+    name: string;
+    logo_url?: string | null;
+    department: string | null;
+    seed: number | null;
+    qualification_status: QualificationStatus;
+    members_count?: number | null;
+    member_ids?: number[];
+    member_names?: string[];
+    last_actor?: LastActor;
+}
+
+export interface SportMatchResource {
+    id: number;
+    round: number;
+    phase: SportMatchPhase | string;
+    scheduled_at: string | null;
+    venue: string | null;
+    status: SportMatchStatus | string;
+    home_score: number | null;
+    away_score: number | null;
+    result_type: SportMatchResultType | string;
+    awarded_winner_team_id: number | null;
+    bracket_key: string | null;
+    winner_to_match_id: number | null;
+    winner_to_slot: 'home' | 'away' | null;
+    loser_to_match_id: number | null;
+    loser_to_slot: 'home' | 'away' | null;
+    home_team_id: number | null;
+    away_team_id: number | null;
+    home_team?: SportTeamResource | null;
+    away_team?: SportTeamResource | null;
+    winner_team_id?: number | null;
+    last_actor?: LastActor;
+}
+
+export interface SportStandingRow {
+    rank: number;
+    team_id: number;
+    team_name: string;
+    department: string | null;
+    played: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    points_for: number;
+    points_against: number;
+    point_diff: number;
+    points: number;
+    qualification_status?: QualificationStatus;
+    seed?: number | null;
+    tie_group?: string | null;
+    is_tied?: boolean;
+    provisional_status?: 'qualified' | 'eliminated' | 'tied';
+}
+
+export interface DepartmentSportBreakdown {
+    sport_event_id: number;
+    sport_type: string;
+    team_name: string;
+    rank: number | null;
+    played: number;
+    wins: number;
+    points: number;
+}
+
+export interface DepartmentStandingRow {
+    rank: number;
+    department_code: string;
+    team_name: string;
+    logo_url?: string | null;
+    played: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    points_for: number;
+    points_against: number;
+    point_diff: number;
+    match_points: number;
+    placement_points: number;
+    total_points: number;
+    recent_points_change: number;
+    gold_medals: number;
+    silver_medals: number;
+    bronze_medals: number;
+    trend: 'up' | 'down' | 'same';
+    gradient?: string;
+    border_color?: string;
+    bg_color?: string;
+    text_color?: string;
+    accent_color?: string;
+    sports_breakdown?: DepartmentSportBreakdown[];
+}
+
+export interface OverallDepartmentStandings {
+    event_id?: number | null;
+    event_title?: string | null;
+    is_intramurals?: boolean;
+    last_updated: string;
+    total_sports: number;
+    departments: DepartmentStandingRow[];
+}
+
+export interface TournamentQualificationPreview {
+    standings: SportStandingRow[];
+    provisional_qualified_ids: number[];
+    unresolved_tie_groups: Array<{
+        tie_group: string;
+        team_ids: number[];
+    }>;
+    blockers: string[];
+    can_finalize: boolean;
+}
+
+export type RegistrationQuestionType = 'text' | 'multiple_choice';
+
+export interface RegistrationQuestionResource {
+    id: number;
+    question_text: string;
+    type: RegistrationQuestionType;
+    options: string[];
+    is_required: boolean;
+    order: number;
+}
+
+export interface RegistrationAnswerResource {
+    question_id: number;
+    question_text: string;
+    type: RegistrationQuestionType;
+    answer_text: string;
+}
+
+export type EvaluationQuestionType = 'rating' | 'text' | 'multiple_choice';
+
+export interface EvaluationQuestionResource {
+    id: number;
+    question_text: string;
+    type: EvaluationQuestionType;
+    options: string[];
+    is_required: boolean;
+    order: number;
+}
+
+export interface EvaluationFormResource {
+    id: number;
+    event_id: number;
+    title: string;
+    description: string | null;
+    is_active: boolean;
+    questions?: EvaluationQuestionResource[];
+    responses_count?: number;
+    last_actor?: LastActor;
+}
+
+export interface SportEventResource {
+    id?: number;
+    event_id?: number;
+    sport_type: string;
+    format: SportEventFormat;
+    sport_venue?: string | null;
+    schedule?: string | null;
+    officials?: string | null;
+    bracket_format?: BracketFormat | string | null;
+    allow_draws: boolean;
+    win_points: number;
+    draw_points: number;
+    loss_points: number;
+    tie_breakers: TournamentTieBreaker[];
+    playoff_format: PlayoffFormat;
+    playoff_qualifiers: number | null;
+    schedule_start_time: string | null;
+    schedule_end_time: string | null;
+    match_duration_minutes: number;
+    minimum_rest_minutes: number;
+    schedule_venues: string[];
+    qualification_finalized_at: string | null;
+    champion_team_id: number | null;
+    champion?: SportTeamResource | null;
+    teams_count?: number;
+    matches_count?: number;
+}
+
+export type TournamentTieBreaker =
+    | 'head_to_head'
+    | 'point_diff'
+    | 'points_for'
+    | 'wins'
+    | 'organizer_decision';
+
+export type QualificationStatus = 'pending' | 'qualified' | 'eliminated';
+
+export interface CulturalEventResource {
+    id?: number;
+    event_id?: number;
+    cultural_type: string;
+    venue?: string | null;
+    schedule?: string | null;
+}
+
+export type OrganizationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface EventResource {
+    id: number;
+    title: string;
+    description: string | null;
+    banner_image: string | null;
+    category: EventCategory | string;
+    competition_kind?: CompetitionKind | null;
+    category_label?: string;
+    venue: string | null;
+    location_url: string | null;
+    start_datetime: string;
+    end_datetime: string;
+    registration_deadline: string | null;
+    registration_closed?: boolean;
+    max_participants: number | null;
+    status: EventStatus;
+    is_featured: boolean;
+    attendance_required?: boolean;
+    fee?: number | null;
+    allowed_departments?: string[];
+    allowed_department_labels?: string[];
+    is_open_to_all_departments?: boolean;
+    can_register?: boolean;
+    registration_blocked_reason?: string | null;
+    is_sport_event?: boolean;
+    sport_event?: SportEventResource | null;
+    sport_events?: SportEventResource[];
+    cultural_event?: CulturalEventResource | null;
+    cultural_events?: CulturalEventResource[];
+    registration_questions?: RegistrationQuestionResource[];
+    has_registration_questions?: boolean;
+    organization?: OrganizationSummary | null;
+    collaborators?: OrganizationSummary[];
+    registrations_count?: number;
+    attendances_count?: number;
+    is_registered?: boolean;
+    registration_status?: RegistrationStatus | null;
+    has_attended?: boolean;
+    is_evaluated?: boolean;
+    has_pending_evaluation?: boolean;
+    my_status?: 'upcoming' | 'attended' | 'missed';
+    attendance_sessions?: AttendanceSessionResource[];
+    open_attendance_session?: AttendanceSessionResource | null;
+    announcements?: AnnouncementResource[];
+    certificate_template?: string | null;
+    certificate_name_offset_y?: number;
+    certificate_name_font_size?: number;
+    teams_count?: number;
+    matches_count?: number;
+    completed_matches_count?: number;
+    created_at?: string;
+    updated_at?: string;
+    last_actor?: LastActor;
+}
+
+export type AttendanceSessionStatus = 'scheduled' | 'open' | 'closed';
+
+export interface AttendanceSessionResource {
+    id: number;
+    event_id: number;
+    name: string;
+    status: AttendanceSessionStatus;
+    opened_at: string | null;
+    closed_at: string | null;
+    sort_order: number;
+    attendances_count?: number;
+    has_checked_in?: boolean;
+    created_at?: string;
+    updated_at?: string;
+    last_actor?: LastActor;
+}
+
+export interface AnnouncementResource {
+    id: number;
+    event_id: number;
+    title: string;
+    body: string;
+    created_at?: string;
+    updated_at?: string;
+}
+
+export interface StudentNotification {
+    id: string;
+    read_at: string | null;
+    type: 'event_announcement' | 'attendance_opened' | 'registration_status';
+    registration_status?: 'registered' | 'waitlisted' | 'cancelled';
+    event_id: number;
+    event_title: string;
+    title: string;
+    body: string;
+    event_url: string;
+    created_at: string;
+}
+
+export interface StudentNotifications {
+    unread_count: number;
+    data: StudentNotification[];
+}
+
+export interface OrganizationSummary {
+    id: number;
+    name: string;
+    acronym: string | null;
+    department: string | null;
+    logo: string | null;
+}
+
+export interface OrganizationResource extends OrganizationSummary {
+    email: string;
+    description: string | null;
+    status: OrganizationStatus;
+    events_count?: number;
+    created_at?: string;
+}
+
+export interface StudentSummary {
+    id: number;
+    name: string;
+    email: string;
+    avatar: string | null;
+    department: string | null;
+    student_number: string | null;
+    course?: string | null;
+    course_code?: string | null;
+    course_name?: string | null;
+    course_search?: string | null;
+    year_level?: string | null;
+    section?: string | null;
+}
+
+export interface ParticipantResource {
+    id: number;
+    status: RegistrationStatus;
+    registered_at: string | null;
+    fee_paid_at: string | null;
+    payment_status?: 'paid' | 'waived' | 'unpaid' | string;
+    payment_remarks?: string | null;
+    is_fee_paid: boolean;
+    is_fee_waived?: boolean;
+    last_actor?: LastActor;
+    has_attended: boolean;
+    last_activity_at?: string | null;
+    attendance?: {
+        checked_in_at: string | null;
+        method: string | null;
+        session_name: string | null;
+    } | null;
+    student: StudentSummary;
+    answers?: RegistrationAnswerResource[];
+}
+
+export interface ReceiptResource {
+    id: number;
+    receipt_number: string;
+    fee: number | null;
+    paid_at: string | null;
+    registered_at: string | null;
+    event: EventResource;
+}
+
+export interface CertificateResource {
+    id: number;
+    certificate_code: string;
+    issued_at: string | null;
+    event_id: number;
+    event_title: string | null;
+    organization: string | null;
+    category: string | null;
+    category_label: string | null;
+    student_name: string | null;
+    template_url: string | null;
+    name_offset_y: number;
+    name_font_size: number;
+}
+
+export interface PaginationLink {
+    url: string | null;
+    label: string;
+    active: boolean;
+}
+
+export interface PaginationMeta {
+    current_page: number;
+    from: number | null;
+    last_page: number;
+    per_page: number;
+    to: number | null;
+    total: number;
+    links: PaginationLink[];
+}
+
+export interface PaginatedResponse<T> {
+    data: T[];
+    links: {
+        first: string | null;
+        last: string | null;
+        prev: string | null;
+        next: string | null;
+    };
+    meta: PaginationMeta;
+}
+
+export interface ResourceObject<T> {
+    data: T;
+}

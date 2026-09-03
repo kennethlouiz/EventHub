@@ -1,0 +1,83 @@
+import type { EventResource } from '@/types';
+
+export function isEventCompleted(event: EventResource): boolean {
+    if (event.status === 'completed') {
+        return true;
+    }
+
+    if (!event.end_datetime) {
+        return false;
+    }
+
+    return new Date(event.end_datetime) < new Date();
+}
+
+export function isRegistrationClosed(event: EventResource): boolean {
+    if (isEventCompleted(event)) {
+        return true;
+    }
+
+    if (event.registration_closed !== undefined) {
+        return event.registration_closed;
+    }
+
+    if (!event.registration_deadline) {
+        return false;
+    }
+
+    return new Date(event.registration_deadline) < new Date();
+}
+
+export function isDepartmentEligible(event: EventResource): boolean {
+    if (event.can_register !== undefined) {
+        return event.can_register;
+    }
+
+    return event.is_open_to_all_departments !== false;
+}
+
+export function getRegistrationBlockedReason(event: EventResource): string | null {
+    if (isDepartmentEligible(event)) {
+        return null;
+    }
+
+    return event.registration_blocked_reason ?? 'This event is not open to your department.';
+}
+
+/**
+ * Department codes for restricted events (empty when open to all).
+ */
+export function getAllowedDepartmentCodes(event: EventResource): string[] {
+    if (event.is_open_to_all_departments !== false) {
+        return [];
+    }
+
+    return event.allowed_departments ?? [];
+}
+
+/**
+ * Human-readable department labels for restricted events (empty when open to all).
+ */
+export function getAllowedDepartmentLabels(event: EventResource): string[] {
+    if (event.is_open_to_all_departments !== false) {
+        return [];
+    }
+
+    const labels = event.allowed_department_labels ?? event.allowed_departments ?? [];
+
+    return labels.filter((label) => label.trim() !== '');
+}
+
+export function getDepartmentRestrictionLabel(event: EventResource): string | null {
+    const labels = getAllowedDepartmentLabels(event);
+
+    if (labels.length === 0) {
+        return null;
+    }
+
+    if (labels.length === 1) {
+        return `${labels[0]} only`;
+    }
+
+    return labels.join(', ');
+}

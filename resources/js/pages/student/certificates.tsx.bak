@@ -1,0 +1,205 @@
+import AppLayout from '@/layouts/app-layout';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
+import { Head } from '@inertiajs/react';
+import { Award, Download, ExternalLink, Share2, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+
+interface Certificate {
+    id: string;
+    eventTitle: string;
+    dateEarned: string;
+    credentialId: string;
+    organization: string;
+}
+
+const DUMMY_CERTIFICATES: Certificate[] = [
+    {
+        id: '1',
+        eventTitle: 'Annual Tech Symposium 2026',
+        dateEarned: 'March 15, 2026',
+        credentialId: 'CERT-2026-001-ATS',
+        organization: 'Innovation Lab',
+    },
+    {
+        id: '2',
+        eventTitle: 'Web Development Workshop',
+        dateEarned: 'February 10, 2026',
+        credentialId: 'CERT-2026-042-WDW',
+        organization: 'Computer Science Society',
+    },
+    {
+        id: '3',
+        eventTitle: 'Hackathon: Code for Good',
+        dateEarned: 'January 25, 2026',
+        credentialId: 'CERT-2026-015-HCG',
+        organization: 'Social Impact Club',
+    },
+    {
+        id: '4',
+        eventTitle: 'Leadership Summit',
+        dateEarned: 'December 12, 2025',
+        credentialId: 'CERT-2025-089-LS',
+        organization: 'Student Government',
+    },
+];
+
+export default function Certificates() {
+    const [selectedCertificate, setSelectedCertificate] = useState<Certificate | null>(null);
+
+    return (
+        <AppLayout>
+            <Head title="My Certificates" />
+
+            <div className="flex h-full flex-1 flex-col gap-4 p-4">
+                <div className="flex flex-col gap-1">
+                    <h1 className="text-2xl font-bold tracking-tight">My Certificates</h1>
+                    <p className="text-muted-foreground text-sm">View and download your earned certificates and academic credentials.</p>
+                </div>
+
+                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {DUMMY_CERTIFICATES.map((cert) => (
+                        <Card key={cert.id} className="group relative overflow-hidden transition-all hover:shadow-md">
+                            <div className="absolute top-0 right-0 p-3 opacity-10 transition-opacity group-hover:opacity-20">
+                                <Award className="h-24 w-24 rotate-12" />
+                            </div>
+                            <CardHeader className="pb-2">
+                                <div className="mb-2 flex items-center gap-2">
+                                    <div className="rounded-full bg-primary/10 p-2 text-primary">
+                                        <Award className="h-5 w-5" />
+                                    </div>
+                                    <Badge variant="outline" className="text-[10px] font-mono">
+                                        {cert.credentialId}
+                                    </Badge>
+                                </div>
+                                <CardTitle className="line-clamp-1 text-lg">{cert.eventTitle}</CardTitle>
+                                <CardDescription>{cert.organization}</CardDescription>
+                            </CardHeader>
+                            <CardContent className="pb-4">
+                                <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+                                    <div className="flex items-center gap-2">
+                                        <span className="font-medium">Earned on:</span>
+                                        <span>{cert.dateEarned}</span>
+                                    </div>
+                                    <div className="mt-2 flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
+                                        <ShieldCheck className="h-3.5 w-3.5" />
+                                        Verified Credential
+                                    </div>
+                                </div>
+                            </CardContent>
+                            <CardFooter className="grid grid-cols-2 gap-2 pt-0">
+                                <Dialog>
+                                    <DialogTrigger asChild>
+                                        <Button 
+                                            variant="outline" 
+                                            size="sm" 
+                                            className="w-full gap-2"
+                                            onClick={() => setSelectedCertificate(cert)}
+                                        >
+                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            Preview
+                                        </Button>
+                                    </DialogTrigger>
+                                    <DialogContent className="max-w-3xl">
+                                        <DialogHeader>
+                                            <DialogTitle>Certificate Preview</DialogTitle>
+                                            <DialogDescription>
+                                                This is a verified digital copy of your award.
+                                            </DialogDescription>
+                                        </DialogHeader>
+                                        
+                                        {/* Stylized Certificate Mockup */}
+                                        <div className="relative mt-4 aspect-[1.414/1] overflow-hidden rounded-lg border-8 border-double border-primary/20 bg-card p-8 text-center shadow-inner">
+                                            {/* Decorative Corners */}
+                                            <div className="absolute top-0 left-0 h-16 w-16 border-t-4 border-l-4 border-primary" />
+                                            <div className="absolute top-0 right-0 h-16 w-16 border-t-4 border-r-4 border-primary" />
+                                            <div className="absolute bottom-0 left-0 h-16 w-16 border-b-4 border-l-4 border-primary" />
+                                            <div className="absolute bottom-0 right-0 h-16 w-16 border-b-4 border-r-4 border-primary" />
+                                            
+                                            <div className="flex h-full flex-col items-center justify-between border-2 border-primary/10 p-6">
+                                                <div className="space-y-2">
+                                                    <Award className="mx-auto h-12 w-12 text-primary" />
+                                                    <h2 className="font-serif text-3xl font-bold uppercase tracking-widest text-primary">Certificate</h2>
+                                                    <p className="font-serif italic text-muted-foreground">of Participation</p>
+                                                </div>
+
+                                                <div className="space-y-4">
+                                                    <p className="text-sm text-muted-foreground">This is to certify that</p>
+                                                    <h3 className="text-4xl font-bold text-foreground">John Student</h3>
+                                                    <p className="mx-auto max-w-md text-sm text-muted-foreground">
+                                                        has successfully participated in and completed the 
+                                                        <span className="block font-semibold text-foreground mt-1 underline decoration-primary/30 underline-offset-4 decoration-2">
+                                                            {selectedCertificate?.eventTitle}
+                                                        </span>
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex w-full items-end justify-between px-8">
+                                                    <div className="flex flex-col items-center border-t border-muted-foreground/30 pt-2">
+                                                        <span className="text-xs font-mono">{selectedCertificate?.dateEarned}</span>
+                                                        <span className="text-[10px] uppercase text-muted-foreground">Issue Date</span>
+                                                    </div>
+                                                    
+                                                    <div className="flex flex-col items-center space-y-1">
+                                                        <div className="relative">
+                                                            <div className="absolute -top-6 left-1/2 -translate-x-1/2 -rotate-12 italic text-primary/60 font-serif">
+                                                                Admin Signature
+                                                            </div>
+                                                            <div className="h-0.5 w-32 bg-muted-foreground/30" />
+                                                        </div>
+                                                        <span className="text-[10px] uppercase text-muted-foreground">Verified By {selectedCertificate?.organization}</span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="absolute bottom-4 right-4 text-[8px] font-mono text-muted-foreground">
+                                                    ID: {selectedCertificate?.credentialId}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex justify-end gap-3 pt-4">
+                                            <Button variant="outline" className="gap-2">
+                                                <Share2 className="h-4 w-4" />
+                                                Share
+                                            </Button>
+                                            <Button className="gap-2">
+                                                <Download className="h-4 w-4" />
+                                                Download PDF
+                                            </Button>
+                                        </div>
+                                    </DialogContent>
+                                </Dialog>
+                                <Button variant="secondary" size="sm" className="gap-2">
+                                    <Download className="h-3.5 w-3.5" />
+                                    PDF
+                                </Button>
+                            </CardFooter>
+                        </Card>
+                    ))}
+                </div>
+                
+                {DUMMY_CERTIFICATES.length === 0 && (
+                    <div className="flex flex-1 flex-col items-center justify-center space-y-4 rounded-xl border border-dashed p-12 text-center">
+                        <div className="rounded-full bg-muted p-4">
+                            <Award className="h-8 w-8 text-muted-foreground" />
+                        </div>
+                        <div className="space-y-2">
+                            <h3 className="text-lg font-semibold">No certificates yet</h3>
+                            <p className="text-sm text-muted-foreground">Complete events and evaluations to earn certificates of participation.</p>
+                        </div>
+                        <Button variant="outline">Browse Events</Button>
+                    </div>
+                )}
+            </div>
+        </AppLayout>
+    );
+}

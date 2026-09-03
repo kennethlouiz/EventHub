@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Http\Controllers\Organization;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\StoreAttendanceSessionRequest;
+use App\Http\Requests\Organization\UpdateAttendanceSessionRequest;
+use App\Models\AttendanceSession;
+use App\Models\Event;
+use App\Models\Organization;
+use App\Notifications\AttendanceOpenedNotification;
+use App\Support\OrganizationContext;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+
+class AttendanceSessionController extends Controller
+{
+    /**
+     * Create an attendance session for an event.
+     */
+    public function store(StoreAttendanceSessionRequest $request, Event $event): RedirectResponse
+    {
+        $this->authorizeAttendanceEvent($request, $event);
+        $event->abortIfConcluded();
+
+        $validated = $request->validated();
+        $sortOrder = $validated['sort_order'] ?? ((int) $event->attendanceSessions()->max('sort_order') + 1);
+
+        $session = $event->attendanceSessions()->create([
+            'name' => $validated['name'],
+            'status' => AttendanceSession::STATUS_SCHEDULED,
+            'sort_order' => $sortOrder,
+        ]);
+        app(OrganizationContext::class)->stamp($session);
+
+        return back()->with('toast_success', 'Attendance session created.');
+    }
+
+    /**
+     * Update an attendance session name / order.
+     */
+    public function update(
+        UpdateAttendanceSessionRequest $request,
+        Event $event,
+        AttendanceSession $session,
+    ): RedirectResponse {
+        $this->authorizeSession($request, $event, $session);
+        $event->abortIfConcluded();
+
+        $validated = $request->validated();
+
+        $session->update([
+            'name' => $validated['name'],
+            'sort_order' => $validated['sort_order'] ?? $session->sort_order,
+        ]);
+        app(OrganizationContext::class)->stamp($session);
+
+        return back()->with('toast_success', 'Attendance session updated.');
+    }
+
+    /**
+     * Delete a scheduled/closed session (not while open).
+     */
+    public function destroy(Request $request, Event $event, AttendanceSession $session): RedirectResponse
+    {
+        $this->authorizeSession($request, $event, $session);
+        $event->abortIfConcluded();
+
+        if ($session->isOpen()) {
+            return back()->with('toast_error', 'Close the session before deleting it.');
+        }
+
+        $session->delete();
+
+        return back()->with('toast_success', 'Attendance session deleted.');
+    }
+
+    /**
+     * Open a session for scanning (closes any other open session on the event).
+     */
+    public function open(Request $request, Event $event, AttendanceSession $session): RedirectResponse
+    {
+        $this->authorizeSession($request, $event, $session);
+        $event->abortIfConcluded();
+
+        if ($session->isOpen()) {
+            return back()->with('toast_info', 'This session is already open.');
+        }
+
+        DB::transaction(function () use ($event, $session): void {
+            $event->attendanceSessions()
+                ->where('status', AttendanceSession::STATUS_OPEN)
+                ->where('id', '!=', $session->id)
+                ->each(function (AttendanceSession $openSession): void {
+                    $openSession->update([
+                        'status' => AttendanceSession::STATUS_CLOSED,
+                        'closed_at' => now(),
+                    ]);
+                });
+
+            $session->update([
+                'status' => AttendanceSession::STATUS_OPEN,
+                'opened_at' => now(),
+                'closed_at' => null,
+            ]);
+        });
+        app(OrganizationContext::class)->stamp($session->fresh());
+
+        $event->registrations()
+            ->active()
+            ->with('student')
+            ->get()
+            ->pluck('student')
+            ->filter()
+            ->each(fn ($student) => $student->notify(new AttendanceOpenedNotification($session->fresh('event'))));
+
+        return back()->with('toast_success', "{$session->name} is now open for attendance.");
+    }
+
+    /**
+     * Close an open attendance session.
+     */
+    public function close(Request $request, Event $event, AttendanceSession $session): RedirectResponse
+    {
+        $this->authorizeSession($request, $event, $session);
+
+        if (! $session->isOpen()) {
+            return back()->with('toast_info', 'This session is not open.');
+        }
+
+        $session->update([
+            'status' => AttendanceSession::STATUS_CLOSED,
+            'closed_at' => now(),
+        ]);
+        app(OrganizationContext::class)->stamp($session);
+
+        return back()->with('toast_success', "{$session->name} has been closed.");
+    }
+
+    private function authorizeAttendanceEvent(Request $request, Event $event): void
+    {
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+
+        Gate::forUser($organization)->authorize('update', $event);
+
+        abort_unless($event->attendance_required, 403, 'Attendance is not required for this event.');
+    }
+
+    private function authorizeSession(Request $request, Event $event, AttendanceSession $session): void
+    {
+        $this->authorizeAttendanceEvent($request, $event);
+
+        abort_unless($session->event_id === $event->id, 404);
+    }
+}

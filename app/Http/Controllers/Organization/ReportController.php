@@ -1,0 +1,373 @@
+<?php
+
+namespace App\Http\Controllers\Organization;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\ReportFilterRequest;
+use App\Models\Attendance;
+use App\Models\CulturalEvent;
+use App\Models\Event;
+use App\Models\EventRegistration;
+use App\Models\SportEvent;
+use App\Support\OrganizationContext;
+use App\Support\OrganizationReportService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class ReportController extends Controller
+{
+    public function __construct(
+        private readonly OrganizationContext $context,
+        private readonly OrganizationReportService $reports,
+    ) {}
+
+    /**
+     * Reports & Analytics dashboard.
+     *
+     * @return array<string, mixed>
+     */
+    public function index(ReportFilterRequest $request): InertiaResponse
+    {
+        return Inertia::render('organization/reports', [
+            ...$this->reports->dashboard(
+                $this->context->organization(),
+                $request->filters(),
+            ),
+            'filters' => $request->filters(),
+        ]);
+    }
+
+    /**
+     * Complete report page for a single event.
+     */
+    public function show(Event $event): InertiaResponse
+    {
+        $this->authorizeEvent($event);
+
+        return Inertia::render('organization/reports/event', [
+            'report' => $this->reports->eventReport($event, $this->defaultParticipantFilters()),
+        ]);
+    }
+
+    /**
+     * Comprehensive dashboard CSV export covering all sections.
+     */
+    public function exportCsv(ReportFilterRequest $request): StreamedResponse
+    {
+        $organization = $this->context->organization();
+        $filters = $request->filters();
+        $events = $this->reports->filteredEvents($organization, $filters);
+        $rows = $this->reports->dashboardRows($organization, $filters);
+
+        return response()->streamDownload(function () use ($events, $rows, $filters): void {
+            $handle = fopen('php://output', 'w');
+
+            if ($handle === false) {
+                return;
+            }
+
+            $this->writePerformanceSection($handle, $rows);
+            $this->writeRegistrationsSection($handle, $events, $filters);
+            $this->writeAttendanceSection($handle, $events, $filters);
+            $this->writeEvaluationSection($handle, $events, $filters);
+            $this->writeSportsSection($handle, $events, $filters);
+            $this->writeCulturalSection($handle, $events);
+
+            fclose($handle);
+        }, 'organization-reports-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * Structured CSV export for a single event.
+     */
+    public function exportEventCsv(Request $request, Event $event): StreamedResponse
+    {
+        $this->authorizeEvent($event);
+
+        $filters = $this->defaultParticipantFilters($request);
+        $filename = Str::kebab($event->title).'-report.csv';
+        $events = collect([$event->load($this->relations())]);
+
+        return response()->streamDownload(function () use ($events, $filters): void {
+            $handle = fopen('php://output', 'w');
+
+            if ($handle === false) {
+                return;
+            }
+
+            $rows = $events->map(fn (Event $event): array => $this->reports->performanceRow($event, $filters));
+            $this->writePerformanceSection($handle, $rows);
+            $this->writeRegistrationsSection($handle, $events, $filters);
+            $this->writeAttendanceSection($handle, $events, $filters);
+            $this->writeEvaluationSection($handle, $events, $filters);
+            $this->writeSportsSection($handle, $events, $filters);
+            $this->writeCulturalSection($handle, $events);
+
+            fclose($handle);
+        }, $filename, ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * Print-ready PDF report for a single event.
+     */
+    public function exportEventPdf(Request $request, Event $event): SymfonyResponse
+    {
+        $this->authorizeEvent($event);
+
+        $report = $this->reports->eventReport($event, $this->defaultParticipantFilters($request));
+
+        return Pdf::loadView('reports.event', [
+            'event' => $report['event'],
+            'organization' => $this->context->organization(),
+            'summary' => $report['summary'],
+            'registration' => $report['registration'],
+            'attendance' => $report['attendance'],
+            'demographics' => $report['demographics'],
+            'evaluation' => $report['evaluation'],
+            'sports' => $report['sports'],
+            'cultural' => $report['cultural'],
+            'generatedAt' => now(),
+        ])->download(Str::kebab($event->title).'-report.pdf');
+    }
+
+    private function authorizeEvent(Event $event): void
+    {
+        abort_unless($event->isManagedBy($this->context->organization()), 403, 'You do not have access to this event.');
+    }
+
+    /**
+     * @return array{registration_status: ?string, department: ?string}
+     */
+    private function defaultParticipantFilters(?Request $request = null): array
+    {
+        return [
+            'registration_status' => $request?->query('registration_status'),
+            'department' => $request?->query('department') ?? $this->context->organization()->department,
+        ];
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private function relations(): array
+    {
+        // Mirrors OrganizationReportService::reportRelations(); kept local to avoid widening that API.
+        return [
+            'registrations.student',
+            'attendances.student',
+            'evaluationForm.questions.answers.response',
+            'evaluationForm.responses',
+            'sportEvents.teams.students',
+            'sportEvents.matches.homeTeam',
+            'sportEvents.matches.awayTeam',
+            'sportEvents.matches.awardedWinnerTeam',
+            'sportEvents.champion',
+            'culturalEvents',
+        ];
+    }
+
+    /**
+     * @param  resource  $handle
+     * @param  Collection<int, array<string, mixed>>  $rows
+     */
+    private function writePerformanceSection($handle, Collection $rows): void
+    {
+        $this->putCsvRow($handle, ['EVENT PERFORMANCE']);
+        $this->putCsvRow($handle, [
+            'Event', 'Category', 'Competition kind', 'Status', 'Starts at', 'Ends at',
+            'Registrations', 'Confirmed', 'Eligible', 'Attended', 'Attendance rate (%)',
+            'Evaluation responses', 'Evaluation response rate (%)', 'Average rating (of 5)',
+        ]);
+
+        foreach ($rows as $row) {
+            $this->putCsvRow($handle, [
+                $row['title'],
+                $row['category'],
+                $row['competition_kind'] !== null ? str_replace('_', ' ', (string) $row['competition_kind']) : '',
+                ucfirst((string) $row['status']),
+                $row['start_datetime'] ?? '',
+                $row['end_datetime'] ?? '',
+                $row['registrations'],
+                $row['confirmed'],
+                $row['eligible'],
+                $row['attended'],
+                $row['attendance_rate'],
+                $row['evaluation_responses'],
+                $row['evaluation_response_rate'],
+                $row['average_rating'] ?? 'No ratings',
+            ]);
+        }
+
+        $this->putCsvRow($handle, []);
+    }
+
+    /**
+     * @param  resource  $handle
+     * @param  Collection<int, Event>  $events
+     * @param  array<string, mixed>  $filters
+     */
+    private function writeRegistrationsSection($handle, Collection $events, array $filters): void
+    {
+        $this->putCsvRow($handle, ['REGISTRATIONS']);
+        $this->putCsvRow($handle, ['Event', 'Student', 'Department', 'Course', 'Year level', 'Status', 'Registered at', 'Fee paid at']);
+
+        foreach ($events as $event) {
+            $this->reports->registrationsFor($event, $filters)->each(
+                fn (EventRegistration $registration) => $this->putCsvRow($handle, [
+                    $event->title,
+                    $registration->student?->name,
+                    $registration->student?->department,
+                    $registration->student?->course,
+                    $registration->student?->year_level,
+                    $registration->status,
+                    $registration->registered_at?->toDateTimeString(),
+                    $registration->fee_paid_at?->toDateTimeString(),
+                ]),
+            );
+        }
+
+        $this->putCsvRow($handle, []);
+    }
+
+    /**
+     * @param  resource  $handle
+     * @param  Collection<int, Event>  $events
+     * @param  array<string, mixed>  $filters
+     */
+    private function writeAttendanceSection($handle, Collection $events, array $filters): void
+    {
+        $this->putCsvRow($handle, ['ATTENDANCE']);
+        $this->putCsvRow($handle, ['Event', 'Student', 'Department', 'Checked in at', 'Method']);
+
+        foreach ($events as $event) {
+            $this->reports->attendancesFor($event, $filters)->each(
+                fn (Attendance $attendance) => $this->putCsvRow($handle, [
+                    $event->title,
+                    $attendance->student?->name,
+                    $attendance->student?->department,
+                    $attendance->checked_in_at?->toDateTimeString(),
+                    $attendance->method,
+                ]),
+            );
+        }
+
+        $this->putCsvRow($handle, []);
+    }
+
+    /**
+     * @param  resource  $handle
+     * @param  Collection<int, Event>  $events
+     * @param  array<string, mixed>  $filters
+     */
+    private function writeEvaluationSection($handle, Collection $events, array $filters): void
+    {
+        $this->putCsvRow($handle, ['EVALUATIONS']);
+        $evaluation = $this->reports->evaluationSummary($events, $filters);
+        $this->putCsvRow($handle, ['Eligible participants', 'Responses', 'Response rate (%)', 'Average rating (of 5)']);
+        $this->putCsvRow($handle, [
+            $evaluation['eligible'],
+            $evaluation['responses'],
+            $evaluation['response_rate'],
+            $evaluation['average_rating'] ?? 'No ratings',
+        ]);
+
+        $this->putCsvRow($handle, []);
+        $this->putCsvRow($handle, ['Criterion averages']);
+        $this->putCsvRow($handle, ['Event', 'Criterion', 'Average (of 5)', 'Responses']);
+        foreach ($evaluation['rating_questions'] as $question) {
+            $this->putCsvRow($handle, [$question['event'], $question['question'], $question['average'], $question['responses']]);
+        }
+
+        if ($evaluation['comments'] !== []) {
+            $this->putCsvRow($handle, []);
+            $this->putCsvRow($handle, ['Written feedback']);
+            $this->putCsvRow($handle, ['Event', 'Question', 'Comment', 'Submitted at']);
+            foreach ($evaluation['comments'] as $comment) {
+                $this->putCsvRow($handle, [$comment['event'], $comment['question'], $comment['comment'], $comment['submitted_at'] ?? '']);
+            }
+        }
+
+        $this->putCsvRow($handle, []);
+    }
+
+    /**
+     * @param  resource  $handle
+     * @param  Collection<int, Event>  $events
+     * @param  array<string, mixed>  $filters
+     */
+    private function writeSportsSection($handle, Collection $events, array $filters): void
+    {
+        /** @var Collection<int, SportEvent> $tournaments */
+        $tournaments = $events->flatMap(fn (Event $event): Collection => $event->sportEvents)->values();
+
+        if ($tournaments->isEmpty()) {
+            return;
+        }
+
+        $this->putCsvRow($handle, ['SPORTS TOURNAMENTS']);
+        $this->putCsvRow($handle, ['Event', 'Sport', 'Format', 'Bracket', 'Teams', 'Participants', 'Matches', 'Completed', 'Remaining', 'Champion']);
+
+        foreach ($tournaments as $tournament) {
+            $sport = $this->reports->sportReport($tournament, $filters);
+            $this->putCsvRow($handle, [
+                $tournament->event?->title,
+                $sport['sport_type'],
+                $sport['format'],
+                $sport['bracket_format'] ?? '',
+                $sport['teams_count'],
+                $sport['participants_count'],
+                $sport['matches_count'],
+                $sport['completed_matches_count'],
+                $sport['remaining_matches_count'],
+                $sport['champion']['name'] ?? 'Not determined',
+            ]);
+        }
+
+        $this->putCsvRow($handle, []);
+    }
+
+    /**
+     * @param  resource  $handle
+     * @param  Collection<int, Event>  $events
+     */
+    private function writeCulturalSection($handle, Collection $events): void
+    {
+        $disciplines = $events->flatMap(fn (Event $event): Collection => $event->culturalEvents)->values();
+
+        if ($disciplines->isEmpty()) {
+            return;
+        }
+
+        $this->putCsvRow($handle, ['CULTURAL COMPETITION']);
+        $this->putCsvRow($handle, ['Event', 'Discipline', 'Venue', 'Schedule']);
+
+        foreach ($disciplines as $discipline) {
+            /** @var CulturalEvent $discipline */
+            $this->putCsvRow($handle, [
+                $discipline->event?->title,
+                $discipline->cultural_type,
+                $discipline->venue,
+                $discipline->schedule,
+            ]);
+        }
+
+        $this->putCsvRow($handle, []);
+    }
+
+    /**
+     * @param  resource  $handle
+     */
+    private function putCsvRow($handle, array $row): void
+    {
+        fputcsv($handle, array_map(
+            fn ($value): mixed => is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) === 1 ? "'".$value : $value,
+            array_map(fn ($value): mixed => $value ?? '', $row),
+        ));
+    }
+}

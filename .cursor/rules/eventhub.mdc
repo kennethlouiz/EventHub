@@ -1,0 +1,56 @@
+---
+description: EventHub conventions agents keep getting wrong
+alwaysApply: true
+---
+
+# EventHub (do not rewrite AGENTS.md)
+
+Keep Laravel Boost guidelines. This file only covers project-specific mistakes.
+
+## Auth
+
+Three session guards. Default is `student`. Always pass the guard:
+
+```php
+$this->actingAs($student, 'student');
+$this->actingAs($organization, 'organization');
+$this->actingAs($admin, 'admin');
+```
+
+`EnsureUserHasRole`: guests redirect to login; authenticated wrong-role users get 403.
+
+Controllers and Inertia pages are split by role: `Student\`, `Organization\`, `Admin\` and `resources/js/pages/{student,organization,admin}/`.
+
+## Shell (Windows PowerShell)
+
+Chain commands with `;`, not `&&`.
+
+## Wayfinder
+
+Vite uses `formVariants: true`. If you regenerate by hand:
+
+`php artisan wayfinder:generate --with-form --no-interaction`
+
+Never hardcode URLs in React. Import from `@/actions/` or `@/routes/`.
+
+## PHP vs TypeScript
+
+Do not use PHP helpers in TSX (`in_array`, `optional()`, `route()`). Use `.includes()`, optional chaining, and Wayfinder.
+
+## Events
+
+Statuses: `draft | published | ongoing | completed | cancelled`. Call `Event::syncLifecycleStatuses()` on student/org reads that depend on schedule.
+
+`abortIfConcluded()` blocks most org mutations after the event ends. Evaluation forms and certificate templates stay editable while `canManageEvaluationForm()` is true (`published|ongoing|completed`).
+
+## Files
+
+Store public-disk relative paths (`event-banners/…`, `certificate-templates/…`). Expose URLs via `PublicStoragePath::toUrl()` in resources. Reuse `EventPersistence` for uploads.
+
+## Boost MCP
+
+Use Boost `search-docs` / `database-schema` when the server is connected. If it is missing, do not stall: use Artisan, the codebase, and skills in `**/skills/**`. Pest feature-test skill lives at `.junie/skills/pest-testing/`.
+
+## Tests
+
+Feature = Pest + `RefreshDatabase`. Unit = PHPUnit; some unit tests extend `PHPUnit\Framework\TestCase` (no app container).

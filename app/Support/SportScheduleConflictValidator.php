@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\SportEvent;
+use App\Models\SportMatch;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+
+class SportScheduleConflictValidator
+{
+    /**
+     * @return list<string>
+     */
+    public function conflicts(
+        SportEvent $sportEvent,
+        ?int $homeTeamId,
+        ?int $awayTeamId,
+        CarbonInterface|string|null $scheduledAt,
+        ?string $venue,
+        ?int $ignoreMatchId = null,
+    ): array {
+        if ($scheduledAt === null) {
+            return [];
+        }
+
+        $sportEvent->loadMissing('event');
+        $timezone = config('app.timezone');
+        $start = $scheduledAt instanceof CarbonInterface
+            ? CarbonImmutable::instance($scheduledAt)->timezone($timezone)
+            : CarbonImmutable::parse($scheduledAt, $timezone);
+        $duration = max(1, (int) $sportEvent->match_duration_minutes);
+        $end = $start->addMinutes($duration);
+        $messages = [];
+
+        if (
+            $start->toDateString() < $sportEvent->event->start_datetime->timezone($timezone)->toDateString()
+            || $start->toDateString() > $sportEvent->event->end_datetime->timezone($timezone)->toDateString()
+        ) {
+            $messages[] = 'The match must be scheduled on one of the event dates.';
+        }
+
+        if ($sportEvent->schedule_start_time && $sportEvent->schedule_end_time) {
+            $windowStart = CarbonImmutable::parse(
+                $start->toDateString().' '.$sportEvent->schedule_start_time,
+                $timezone,
+            );
+            $windowEnd = CarbonImmutable::parse(
+                $start->toDateString().' '.$sportEvent->schedule_end_time,
+                $timezone,
+            );
+
+            if ($start->lessThan($windowStart) || $end->greaterThan($windowEnd)) {
+                $messages[] = 'The match falls outside the configured daily schedule window.';
+            }
+        }
+
+        $candidateTeamIds = collect([$homeTeamId, $awayTeamId])->filter()->values();
+        $candidateStudentIds = $sportEvent->teams()
+            ->whereIn('id', $candidateTeamIds)
+            ->with('students:id')
+            ->get()
+            ->flatMap->students
+            ->pluck('id')
+            ->unique();
+        $minimumRest = max(0, (int) $sportEvent->minimum_rest_minutes);
+
+        $existingMatches = $sportEvent->matches()
+            ->when($ignoreMatchId, fn ($query) => $query->where('id', '!=', $ignoreMatchId))
+            ->whereNotNull('scheduled_at')
+            ->where('status', '!=', SportMatch::STATUS_CANCELLED)
+            ->with(['homeTeam.students:id', 'awayTeam.students:id'])
+            ->get();
+
+        foreach ($existingMatches as $existingMatch) {
+            $existingStart = CarbonImmutable::instance($existingMatch->scheduled_at)->timezone($timezone);
+            $existingEnd = $existingStart->addMinutes($duration);
+            $overlaps = $start->lessThan($existingEnd) && $end->greaterThan($existingStart);
+            $sameVenue = $venue !== null
+                && $existingMatch->venue !== null
+                && mb_strtolower(trim($venue)) === mb_strtolower(trim($existingMatch->venue));
+
+            if ($overlaps && $sameVenue) {
+                $messages[] = 'The selected venue already has another match at that time.';
+            }
+
+            $existingTeamIds = collect([
+                $existingMatch->home_team_id,
+                $existingMatch->away_team_id,
+            ])->filter();
+            $existingStudentIds = collect([
+                ...($existingMatch->homeTeam?->students->modelKeys() ?? []),
+                ...($existingMatch->awayTeam?->students->modelKeys() ?? []),
+            ])->unique();
+            $sharesParticipant = $candidateTeamIds->intersect($existingTeamIds)->isNotEmpty()
+                || $candidateStudentIds->intersect($existingStudentIds)->isNotEmpty();
+
+            if (! $sharesParticipant) {
+                continue;
+            }
+
+            if ($overlaps) {
+                $messages[] = 'A team or student participant already has another match at that time.';
+
+                continue;
+            }
+
+            $restMinutes = $start->greaterThanOrEqualTo($existingEnd)
+                ? $existingEnd->diffInMinutes($start)
+                : $end->diffInMinutes($existingStart);
+
+            if ($restMinutes < $minimumRest) {
+                $messages[] = "A team or student participant needs at least {$minimumRest} minutes of rest.";
+            }
+        }
+
+        return array_values(array_unique($messages));
+    }
+}

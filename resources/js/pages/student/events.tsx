@@ -1,0 +1,276 @@
+import { Head, Link, router } from '@inertiajs/react';
+import {
+    Search,
+    Calendar,
+    MapPin,
+    Clock,
+    Filter,
+    CheckCircle2,
+} from 'lucide-react';
+import { useMemo, useState, useEffect } from 'react';
+
+import { show as eventShow } from '@/actions/App/Http/Controllers/Student/EventController';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import AppLayout from '@/layouts/app-layout';
+import {
+    formatEventDateRange,
+    formatEventTimeRange,
+} from '@/lib/event-datetime';
+import {
+    getAllowedDepartmentCodes,
+    isEventCompleted,
+} from '@/lib/event-registration';
+import type {
+    BreadcrumbItem,
+    EventResource,
+    OrganizationSummary,
+} from '@/types';
+
+interface EventsProps {
+    events: { data: EventResource[] };
+}
+
+const breadcrumbs: BreadcrumbItem[] = [
+    { title: 'Student', href: '/student/dashboard' },
+    { title: 'Browse Events', href: '/student/events' },
+];
+
+const FALLBACK_IMAGE =
+    'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&q=80&w=800';
+
+function organizationName(event: EventResource): string {
+    return event.organization?.name || 'CSPC Organization';
+}
+
+function organizationNames(event: EventResource): string {
+    const organizations = [
+        event.organization,
+        ...(event.collaborators ?? []),
+    ].filter((organization): organization is OrganizationSummary =>
+        Boolean(organization),
+    );
+
+    return organizations
+        .filter(
+            (organization, index) =>
+                organizations.findIndex(
+                    (item) => item.id === organization.id,
+                ) === index,
+        )
+        .map((organization) => organization.name)
+        .join(', ');
+}
+
+export default function Events({ events }: EventsProps) {
+    const [searchQuery, setSearchQuery] = useState('');
+    const [selectedCategory, setSelectedCategory] = useState('all');
+
+    const categories = useMemo(() => {
+        const unique = new Set<string>();
+        events.data.forEach((event) => unique.add(event.category));
+        return ['all', ...Array.from(unique)];
+    }, [events.data]);
+
+    const filteredEvents = useMemo(() => {
+        return events.data.filter((event) => {
+            const query = searchQuery.toLowerCase();
+            const matchesSearch =
+                event.title.toLowerCase().includes(query) ||
+                organizationNames(event).toLowerCase().includes(query);
+            const matchesCategory =
+                selectedCategory === 'all' ||
+                event.category === selectedCategory;
+            return matchesSearch && matchesCategory;
+        });
+    }, [events.data, searchQuery, selectedCategory]);
+
+    useEffect(() => {
+        const interval = setInterval(() => {
+            router.reload({
+                only: ['events'],
+            });
+        }, 3000);
+
+        return () => clearInterval(interval);
+    }, []);
+
+    return (
+        <AppLayout breadcrumbs={breadcrumbs}>
+            <Head title="Browse Events" />
+
+            <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
+                <div className="flex flex-col gap-4 border-b border-border pb-8">
+                    <h1 className="text-3xl font-bold tracking-tight">
+                        Browse Campus Events
+                    </h1>
+                    <p className="text-lg text-muted-foreground">
+                        Find and register for exciting activities happening
+                        around campus.
+                    </p>
+                </div>
+
+                <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
+                    <div className="relative w-full md:w-96">
+                        <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            placeholder="Search events or organizations..."
+                            className="pl-10"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                    </div>
+
+                    <div className="flex w-full items-center gap-2 overflow-x-auto pb-2 md:w-auto md:pb-0">
+                        <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <div className="flex gap-2">
+                            {categories.map((category) => (
+                                <Badge
+                                    key={category}
+                                    variant={
+                                        selectedCategory === category
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    className="cursor-pointer px-4 py-1 whitespace-nowrap capitalize"
+                                    onClick={() =>
+                                        setSelectedCategory(category)
+                                    }
+                                >
+                                    {category}
+                                </Badge>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {filteredEvents.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                        {filteredEvents.map((event) => (
+                            <Card
+                                key={event.id}
+                                className="flex h-full flex-col overflow-hidden border-border transition-shadow hover:shadow-lg"
+                            >
+                                <div className="relative aspect-video">
+                                    <img
+                                        src={
+                                            event.banner_image || FALLBACK_IMAGE
+                                        }
+                                        alt={event.title}
+                                        className="h-full w-full object-cover"
+                                    />
+                                    <Badge className="absolute top-2 right-2 capitalize shadow-sm">
+                                        {event.category_label ?? event.category}
+                                    </Badge>
+                                    {isEventCompleted(event) && (
+                                        <Badge className="absolute right-2 bottom-2 border-none bg-slate-600/95 text-white shadow-sm">
+                                            Completed
+                                        </Badge>
+                                    )}
+                                    {getAllowedDepartmentCodes(event).length >
+                                        0 && (
+                                        <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-1">
+                                            {getAllowedDepartmentCodes(
+                                                event,
+                                            ).map((code) => (
+                                                <Badge
+                                                    key={code}
+                                                    className="border border-border bg-background/90 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-foreground shadow-sm"
+                                                >
+                                                    {code}
+                                                </Badge>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {event.is_registered && (
+                                        <Badge className="absolute top-2 left-2 border-none bg-green-500/90 text-white shadow-sm">
+                                            <CheckCircle2 className="mr-1 size-3" />{' '}
+                                            Registered
+                                        </Badge>
+                                    )}
+                                </div>
+                                <CardHeader className="flex-1">
+                                    <CardTitle className="line-clamp-2">
+                                        {event.title}
+                                    </CardTitle>
+                                    <CardDescription className="font-medium text-primary">
+                                        {organizationNames(event) ||
+                                            organizationName(event)}
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-3 font-medium">
+                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <Calendar className="h-4 w-4" />
+                                        <span>
+                                            {formatEventDateRange(
+                                                event.start_datetime,
+                                                event.end_datetime,
+                                            )}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <Clock className="h-4 w-4" />
+                                        <span>
+                                            {formatEventTimeRange(
+                                                event.start_datetime,
+                                                event.end_datetime,
+                                            )}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <MapPin className="h-4 w-4" />
+                                        <span>
+                                            {event.venue ?? 'Venue TBA'}
+                                        </span>
+                                    </div>
+                                </CardContent>
+                                <CardFooter className="pt-0 pr-6 pb-6 pl-6">
+                                    <Button
+                                        className="w-full"
+                                        variant="secondary"
+                                        asChild
+                                    >
+                                        <Link href={eventShow.url(event.id)}>
+                                            View Details
+                                        </Link>
+                                    </Button>
+                                </CardFooter>
+                            </Card>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
+                        <div className="rounded-full bg-muted p-4">
+                            <Search className="h-10 w-10 text-muted-foreground" />
+                        </div>
+                        <h3 className="text-xl font-semibold">
+                            No events found
+                        </h3>
+                        <p className="max-w-xs text-muted-foreground">
+                            We couldn't find any events matching your search or
+                            filters. Try checking other categories.
+                        </p>
+                        <Button
+                            variant="outline"
+                            onClick={() => {
+                                setSearchQuery('');
+                                setSelectedCategory('all');
+                            }}
+                        >
+                            Clear all filters
+                        </Button>
+                    </div>
+                )}
+            </div>
+        </AppLayout>
+    );
+}

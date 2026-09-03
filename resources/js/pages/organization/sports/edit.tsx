@@ -1,0 +1,324 @@
+import { Head, Link, useForm } from '@inertiajs/react';
+
+import { show } from '@/actions/App/Http/Controllers/Organization/EventController';
+import {
+    edit,
+    index as sportsIndex,
+    update,
+} from '@/actions/App/Http/Controllers/Organization/SportController';
+import AlertError from '@/components/alert-error';
+import { EventFormFields } from '@/components/events/event-form-fields';
+import type { EventFormData } from '@/components/events/event-form-fields';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import AppLayout from '@/layouts/app-layout';
+import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
+import { toDateTimeLocalValue } from '@/lib/event-datetime';
+import {
+    createEmptyCulturalEntry,
+    createEmptySportEntry,
+    stripInactiveFormFields,
+} from '@/lib/event-form-sections';
+import { isEventCompleted } from '@/lib/event-registration';
+import type {
+    BreadcrumbItem,
+    EventResource,
+    OrganizationSummary,
+} from '@/types';
+
+interface EditCompetitionProps {
+    event: { data: EventResource };
+    categories: string[];
+    statuses: string[];
+    sportTypes: string[];
+    culturalTypes: string[];
+    competitionKinds: string[];
+    competitionKindLabels: Record<string, string>;
+    bracketFormats: string[];
+    bracketFormatLabels: Record<string, string>;
+    departments: Array<{ code: string; label: string }>;
+    venues: string[];
+    organizations: OrganizationSummary[];
+}
+
+export default function EditCompetition({
+    event,
+    statuses,
+    sportTypes,
+    culturalTypes,
+    competitionKinds,
+    competitionKindLabels,
+    bracketFormats,
+    bracketFormatLabels,
+    departments,
+    venues,
+    organizations,
+}: EditCompetitionProps) {
+    const current = event.data;
+    const concluded = isEventCompleted(current);
+
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: 'Organization', href: '/organization/dashboard' },
+        { title: 'Sports and Cultural', href: sportsIndex.url() },
+        { title: current.title, href: show.url(current.id) },
+        {
+            title: concluded ? 'Reschedule' : 'Edit Competition',
+            href: edit.url(current.id),
+        },
+    ];
+
+    const { data, setData, post, processing, errors, transform } =
+        useForm<EventFormData>({
+            title: current.title ?? '',
+            description: current.description ?? '',
+            category: 'competition',
+            competition_kind:
+                current.competition_kind ?? competitionKinds[0] ?? 'sports',
+            is_published: ['published', 'ongoing', 'completed'].includes(
+                current.status ?? 'draft',
+            ),
+            venue: current.venue ?? '',
+            location_url: current.location_url ?? '',
+            start_datetime: toDateTimeLocalValue(current.start_datetime),
+            end_datetime: toDateTimeLocalValue(current.end_datetime),
+            registration_deadline: toDateTimeLocalValue(
+                current.registration_deadline,
+            ),
+            max_participants: current.max_participants
+                ? String(current.max_participants)
+                : '',
+            is_featured: current.is_featured,
+            attendance_required: current.attendance_required ?? true,
+            has_fee: current.fee != null && current.fee > 0,
+            fee:
+                current.fee != null && current.fee > 0
+                    ? String(current.fee)
+                    : '',
+            sports:
+                (current.sport_events?.length ?? 0) > 0
+                    ? current.sport_events!.map((sport) => ({
+                          id: sport.id ?? null,
+                          sport_type: sport.sport_type,
+                          format: sport.format ?? 'team',
+                          sport_venue: sport.sport_venue ?? '',
+                          schedule: sport.schedule ?? '',
+                          officials: sport.officials ?? '',
+                          bracket_format: sport.bracket_format ?? '',
+                          has_third_place_match: sport.has_third_place_match ?? false,
+                          allow_draws: sport.allow_draws ?? true,
+                          win_points: String(sport.win_points ?? 3),
+                          draw_points: String(sport.draw_points ?? 1),
+                          loss_points: String(sport.loss_points ?? 0),
+                          tie_breakers: sport.tie_breakers ?? [
+                              'head_to_head',
+                              'point_diff',
+                              'points_for',
+                              'wins',
+                              'organizer_decision',
+                          ],
+                          playoff_format: sport.playoff_format ?? 'none',
+                          playoff_qualifiers: sport.playoff_qualifiers
+                              ? String(sport.playoff_qualifiers)
+                              : '',
+                          schedule_start_time:
+                              sport.schedule_start_time?.slice(0, 5) ?? '08:00',
+                          schedule_end_time:
+                              sport.schedule_end_time?.slice(0, 5) ?? '18:00',
+                          match_duration_minutes: String(
+                              sport.match_duration_minutes ?? 60,
+                          ),
+                          minimum_rest_minutes: String(
+                              sport.minimum_rest_minutes ?? 30,
+                          ),
+                          schedule_venues: sport.schedule_venues ?? [],
+                      }))
+                    : current.sport_event
+                      ? [
+                            {
+                                id: current.sport_event.id ?? null,
+                                sport_type: current.sport_event.sport_type,
+                                format: current.sport_event.format ?? 'team',
+                                sport_venue:
+                                    current.sport_event.sport_venue ?? '',
+                                schedule: current.sport_event.schedule ?? '',
+                                officials: current.sport_event.officials ?? '',
+                                bracket_format:
+                                    current.sport_event.bracket_format ?? '',
+                                allow_draws:
+                                    current.sport_event.allow_draws ?? true,
+                                win_points: String(
+                                    current.sport_event.win_points ?? 3,
+                                ),
+                                draw_points: String(
+                                    current.sport_event.draw_points ?? 1,
+                                ),
+                                loss_points: String(
+                                    current.sport_event.loss_points ?? 0,
+                                ),
+                                tie_breakers: current.sport_event
+                                    .tie_breakers ?? [
+                                    'head_to_head',
+                                    'point_diff',
+                                    'points_for',
+                                    'wins',
+                                    'organizer_decision',
+                                ],
+                                playoff_format:
+                                    current.sport_event.playoff_format ??
+                                    'none',
+                                playoff_qualifiers: current.sport_event
+                                    .playoff_qualifiers
+                                    ? String(
+                                          current.sport_event
+                                              .playoff_qualifiers,
+                                      )
+                                    : '',
+                                schedule_start_time:
+                                    current.sport_event.schedule_start_time?.slice(
+                                        0,
+                                        5,
+                                    ) ?? '08:00',
+                                schedule_end_time:
+                                    current.sport_event.schedule_end_time?.slice(
+                                        0,
+                                        5,
+                                    ) ?? '18:00',
+                                match_duration_minutes: String(
+                                    current.sport_event
+                                        .match_duration_minutes ?? 60,
+                                ),
+                                minimum_rest_minutes: String(
+                                    current.sport_event.minimum_rest_minutes ??
+                                        30,
+                                ),
+                                schedule_venues:
+                                    current.sport_event.schedule_venues ?? [],
+                            },
+                        ]
+                      : [createEmptySportEntry()],
+            culturals:
+                (current.cultural_events?.length ?? 0) > 0
+                    ? current.cultural_events!.map((cultural) => ({
+                          id: cultural.id ?? null,
+                          cultural_type: cultural.cultural_type,
+                          venue: cultural.venue ?? '',
+                          schedule: cultural.schedule ?? '',
+                      }))
+                    : current.cultural_event
+                      ? [
+                            {
+                                id: current.cultural_event.id ?? null,
+                                cultural_type:
+                                    current.cultural_event.cultural_type,
+                                venue: current.cultural_event.venue ?? '',
+                                schedule: current.cultural_event.schedule ?? '',
+                            },
+                        ]
+                      : [createEmptyCulturalEntry(culturalTypes[0] ?? '')],
+            restrict_departments: current.is_open_to_all_departments === false,
+            allowed_departments: current.allowed_departments ?? [],
+            collaborator_ids:
+                current.collaborators?.map((organization) => organization.id) ??
+                [],
+            banner_image: null,
+        });
+
+    const setDataMany = (patch: Partial<EventFormData>) => {
+        Object.entries(patch).forEach(([key, value]) => {
+            setData(
+                key as keyof EventFormData,
+                value as EventFormData[keyof EventFormData],
+            );
+        });
+    };
+
+    transform((formData) => {
+        const stripped = stripInactiveFormFields(formData);
+
+        return {
+            ...stripped,
+            category: 'competition',
+            is_featured: stripped.is_featured ? '1' : '0',
+            attendance_required: stripped.attendance_required ? '1' : '0',
+            restrict_departments: stripped.restrict_departments ? '1' : '0',
+            allowed_departments: stripped.restrict_departments
+                ? stripped.allowed_departments
+                : [],
+            fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
+            _method: 'put',
+        };
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        post(update.url(current.id), { forceFormData: true });
+    };
+
+    return (
+        <AppLayout breadcrumbs={breadcrumbs}>
+            <Head title={`Edit ${current.title}`} />
+            <EventWorkspaceLayout event={current}>
+                <Card className="border-border">
+                    <CardHeader>
+                        <CardTitle>
+                            {concluded
+                                ? 'Reschedule Competition'
+                                : 'Edit Competition'}
+                        </CardTitle>
+                        <p className="text-sm text-muted-foreground">
+                            {concluded
+                                ? 'Postpone, move, or extend this concluded competition. Saving a future end date reopens it.'
+                                : 'Update sports, cultural, and competition details.'}
+                        </p>
+                    </CardHeader>
+                    <CardContent>
+                        <form onSubmit={submit} className="grid gap-6">
+                            {Object.keys(errors).length > 0 && (
+                                <AlertError
+                                    title="Please fix the highlighted fields."
+                                    errors={Object.values(errors).filter(
+                                        (message): message is string =>
+                                            typeof message === 'string',
+                                    )}
+                                />
+                            )}
+                            <EventFormFields
+                                data={data}
+                                setData={setData}
+                                setDataMany={setDataMany}
+                                errors={errors}
+                                categories={['competition']}
+                                statuses={statuses}
+                                sportTypes={sportTypes}
+                                culturalTypes={culturalTypes}
+                                competitionKinds={competitionKinds}
+                                competitionKindLabels={competitionKindLabels}
+                                bracketFormats={bracketFormats}
+                                bracketFormatLabels={bracketFormatLabels}
+                                departments={departments}
+                                venues={venues}
+                                organizations={organizations}
+                                lockCategory
+                                rescheduleOnly={concluded}
+                            />
+                            <div className="flex justify-end gap-3 border-t border-border pt-6">
+                                <Button type="button" variant="outline" asChild>
+                                    <Link href={show.url(current.id)}>
+                                        Cancel
+                                    </Link>
+                                </Button>
+                                <Button type="submit" disabled={processing}>
+                                    {processing
+                                        ? 'Saving...'
+                                        : concluded
+                                          ? 'Save schedule'
+                                          : 'Save Changes'}
+                                </Button>
+                            </div>
+                        </form>
+                    </CardContent>
+                </Card>
+            </EventWorkspaceLayout>
+        </AppLayout>
+    );
+}

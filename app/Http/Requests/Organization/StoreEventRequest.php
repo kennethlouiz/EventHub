@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Http\Requests\Organization;
+
+use App\Concerns\AuthorizesOrganizationTools;
+use App\Support\Departments;
+use App\Support\EventCompetitionSections;
+use App\Support\OrganizationContext;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreEventRequest extends FormRequest
+{
+    use AuthorizesOrganizationTools;
+
+    /**
+     * Allowed event categories for Events Management (non-competition).
+     *
+     * @var list<string>
+     */
+    public const CATEGORIES = ['academic', 'seminar', 'workshop'];
+
+    /**
+     * Competition kinds when category is competition.
+     *
+     * @var list<string>
+     */
+    public const COMPETITION_KINDS = ['sports', 'cultural', 'sports_and_cultural'];
+
+    /**
+     * Human-readable labels for competition kinds.
+     *
+     * @var array<string, string>
+     */
+    public const COMPETITION_KIND_LABELS = [
+        'sports' => 'Sports',
+        'cultural' => 'Cultural',
+        'sports_and_cultural' => 'Sports & Cultural',
+    ];
+
+    /**
+     * Statuses an organization may set when managing an event.
+     *
+     * @var list<string>
+     */
+    public const STATUSES = ['draft', 'published', 'ongoing', 'completed', 'cancelled'];
+
+    /**
+     * Allowed sport types for sports/competition events.
+     *
+     * @var list<string>
+     */
+    public const SPORT_TYPES = [
+        "Basketball (Men's)",
+        "Basketball (Women's)",
+        "Volleyball (Men's)",
+        "Volleyball (Women's)",
+        "Badminton (Men's)",
+        "Badminton (Women's)",
+        'Badminton (Mixed Doubles)',
+        "Table Tennis (Men's)",
+        "Table Tennis (Women's)",
+        'Table Tennis (Mixed Doubles)',
+        "Lawn Tennis (Men's)",
+        "Lawn Tennis (Women's)",
+        "Chess (Men's)",
+        "Chess (Women's)",
+        "Taekwondo (Men's)",
+        "Taekwondo (Women's)",
+        "Arnis (Men's)",
+        "Arnis (Women's)",
+        "Athletics (Men's)",
+        "Athletics (Women's)",
+        "Sepak Takraw (Men's)",
+        "Sepak Takraw (Women's)",
+        'Mobile Legends: Bang Bang',
+        'Call of Duty Mobile',
+        'VALORANT',
+        'Honor of Kings',
+    ];
+
+    /**
+     * Allowed cultural contest types for cultural competitions.
+     *
+     * @var list<string>
+     */
+    public const CULTURAL_TYPES = [
+        'Dance',
+        'Vocal Solo',
+        'Band',
+        'Cheerdance',
+        'Spoken Word',
+        'Theatrical Play',
+    ];
+
+    /**
+     * Allowed sport event formats.
+     *
+     * @var list<string>
+     */
+    public const SPORT_FORMATS = ['individual', 'team'];
+
+    /**
+     * Allowed bracket formats for sports events.
+     *
+     * @var list<string>
+     */
+    public const BRACKET_FORMATS = ['none', 'single_elimination', 'double_elimination', 'round_robin'];
+
+    /**
+     * Human-readable labels for bracket formats.
+     *
+     * @var array<string, string>
+     */
+    public const BRACKET_FORMAT_LABELS = [
+        'none' => 'None',
+        'single_elimination' => 'Single Elimination',
+        'double_elimination' => 'Double Elimination',
+        'round_robin' => 'Round Robin',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const PLAYOFF_FORMATS = ['none', 'single_elimination', 'double_elimination'];
+
+    protected function prepareForValidation(): void
+    {
+        $this->replace(EventCompetitionSections::stripInactiveInput($this->all()));
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'category' => ['required', 'string', Rule::in(self::CATEGORIES)],
+            'competition_kind' => ['prohibited'],
+            'venue' => ['nullable', 'string', 'max:255'],
+            'location_url' => ['nullable', 'url', 'max:2048'],
+            'start_datetime' => ['required', 'date'],
+            'end_datetime' => ['required', 'date', 'after:start_datetime'],
+            'registration_deadline' => ['nullable', 'date', 'before_or_equal:start_datetime'],
+            'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'status' => ['sometimes', 'string'],
+            'is_published' => ['sometimes', 'boolean'],
+            'is_featured' => ['boolean'],
+            'attendance_required' => ['boolean'],
+            'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
+            'banner_image' => ['nullable', 'image', 'max:4096'],
+            'collaborator_ids' => ['sometimes', 'array', 'max:20'],
+            'collaborator_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('organizations', 'id')->where(
+                    fn ($query) => $query->where('status', 'approved'),
+                ),
+                Rule::notIn([app(OrganizationContext::class)->organization()->id]),
+            ],
+            'restrict_departments' => ['boolean'],
+            'allowed_departments' => [
+                'nullable',
+                'array',
+                Rule::requiredIf(fn () => $this->boolean('restrict_departments')),
+                Rule::when($this->boolean('restrict_departments'), ['min:1']),
+            ],
+            'allowed_departments.*' => ['string', Rule::in(Departments::CODES)],
+            ...collect([
+                ...EventCompetitionSections::sportRequestKeys(),
+                ...EventCompetitionSections::culturalRequestKeys(),
+            ])->mapWithKeys(fn (string $key) => [$key => ['prohibited']])->all(),
+        ];
+    }
+}

@@ -1,0 +1,241 @@
+<?php
+
+namespace App\Http\Controllers\Organization;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\StoreEventRequest;
+use App\Http\Requests\Organization\UpdateEventRequest;
+use App\Http\Resources\EventResource;
+use App\Models\Event;
+use App\Models\Organization;
+use App\Support\Departments;
+use App\Support\EventPersistence;
+use App\Support\OrganizationContext;
+use App\Support\Venues;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class EventController extends Controller
+{
+    /**
+     * Display the organization's events.
+     */
+    public function index(Request $request): Response
+    {
+        $organization = $this->organization($request);
+
+        Event::syncLifecycleStatuses();
+
+        $events = Event::query()
+            ->accessibleTo($organization)
+            ->with(['organization', 'collaborators'])
+            ->withCount(['registrations', 'attendances'])
+            ->latest('start_datetime')
+            ->paginate(9)
+            ->withQueryString();
+
+        return Inertia::render('organization/events', [
+            'events' => EventResource::collection($events),
+            'categories' => StoreEventRequest::CATEGORIES,
+            'statuses' => StoreEventRequest::STATUSES,
+        ]);
+    }
+
+    /**
+     * Show the form for creating a new event.
+     */
+    public function create(): Response
+    {
+        return Inertia::render('organization/events/create', $this->formProps());
+    }
+
+    /**
+     * Store a newly created event.
+     */
+    public function store(StoreEventRequest $request): RedirectResponse
+    {
+        $organization = $this->organization($request);
+
+        $validated = $request->validated();
+        $data = EventPersistence::withOrganizationPublicationStatus(
+            EventPersistence::eventAttributes($validated),
+            $validated,
+        );
+        $data['banner_image'] = EventPersistence::storeBannerImage($request);
+
+        $event = $organization->events()->create($data);
+        $event->applyScheduleLifecycleStatus();
+        if ($event->organization_id === $organization->id && array_key_exists('collaborator_ids', $validated)) {
+            $event->collaborators()->sync($validated['collaborator_ids']);
+        }
+        app(OrganizationContext::class)->stamp($event);
+
+        return to_route('organization.events.index')
+            ->with('toast_success', 'Event created successfully.');
+    }
+
+    /**
+     * Display the event detail dashboard.
+     */
+    public function show(Request $request, Event $event): Response
+    {
+        Gate::forUser($this->organization($request))->authorize('view', $event);
+
+        Event::syncLifecycleStatuses();
+
+        $event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])
+            ->loadCount(['registrations', 'attendances']);
+
+        return Inertia::render('organization/events/show', [
+            'event' => new EventResource($event),
+        ]);
+    }
+
+    /**
+     * Show the form for editing an event.
+     */
+    public function edit(Request $request, Event $event): Response|RedirectResponse
+    {
+        Gate::forUser($this->organization($request))->authorize('update', $event);
+
+        if ($event->category === 'competition') {
+            return to_route('organization.sports.edit', $event);
+        }
+
+        return Inertia::render('organization/events/edit', [
+            'event' => new EventResource($event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])),
+            ...$this->formProps($event),
+        ]);
+    }
+
+    /**
+     * Update the given event.
+     */
+    public function update(UpdateEventRequest $request, Event $event): RedirectResponse
+    {
+        $organization = $this->organization($request);
+
+        Gate::forUser($organization)->authorize('update', $event);
+
+        if ($event->category === 'competition') {
+            return to_route('organization.sports.edit', $event)
+                ->with('toast_error', 'Competition events must be edited from Competitions & Sports.');
+        }
+
+        $validated = $request->validated();
+
+        $this->ensureCollaboratorsAreManagedByOwner($event, $organization, $validated);
+
+        if ($event->hasConcluded()) {
+            $event->reschedule($validated);
+            app(OrganizationContext::class)->stamp($event);
+
+            return to_route('organization.events.show', $event)
+                ->with('toast_success', $event->hasConcluded()
+                    ? 'Event schedule updated.'
+                    : 'Event rescheduled and reopened.');
+        }
+
+        $data = EventPersistence::withOrganizationPublicationStatus(
+            EventPersistence::eventAttributes($validated),
+            $validated,
+            $event,
+        );
+
+        if ($request->hasFile('banner_image')) {
+            $data['banner_image'] = EventPersistence::storeBannerImage($request);
+        } else {
+            unset($data['banner_image']);
+        }
+
+        $event->update($data);
+        $event->applyScheduleLifecycleStatus();
+        $event->collaborators()->sync($validated['collaborator_ids'] ?? []);
+        app(OrganizationContext::class)->stamp($event);
+
+        return to_route('organization.events.show', $event)
+            ->with('toast_success', 'Event updated successfully.');
+    }
+
+    /**
+     * Remove the given event.
+     */
+    public function destroy(Request $request, Event $event): RedirectResponse
+    {
+        $organization = $this->organization($request);
+
+        if ($event->organization_id !== $organization->id) {
+            $creator = $event->organization?->name ?? 'the primary organizer';
+
+            return back()->with('toast_error', "Cannot delete event. Only {$creator} (the event creator) can delete this event.");
+        }
+
+        $event->delete();
+
+        return to_route('organization.events.index')
+            ->with('toast_success', 'Event deleted successfully.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formProps(?Event $event = null): array
+    {
+        $excludedOrganizationIds = [
+            app(OrganizationContext::class)->organization()->id,
+            $event?->organization_id,
+        ];
+
+        return [
+            'categories' => StoreEventRequest::CATEGORIES,
+            'statuses' => StoreEventRequest::STATUSES,
+            'departments' => Departments::options(),
+            'venues' => Venues::options(),
+            'organizations' => Organization::query()
+                ->where('status', 'approved')
+                ->whereNotIn('id', array_filter($excludedOrganizationIds))
+                ->orderBy('name')
+                ->get(['id', 'name', 'acronym', 'department', 'logo']),
+        ];
+    }
+
+    /**
+     * Resolve the authenticated organization.
+     */
+    private function organization(Request $request): Organization
+    {
+        return app(OrganizationContext::class)->organization();
+    }
+
+    /**
+     * Prevent collaborator organizations from changing the collaboration roster.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function ensureCollaboratorsAreManagedByOwner(
+        Event $event,
+        Organization $organization,
+        array $validated,
+    ): void {
+        if ($event->organization_id === $organization->id || ! array_key_exists('collaborator_ids', $validated)) {
+            return;
+        }
+
+        $submittedIds = collect($validated['collaborator_ids'] ?? [])
+            ->map(fn (mixed $id): int => (int) $id)
+            ->sort()
+            ->values()
+            ->all();
+        $existingIds = $event->collaborators()
+            ->pluck('organizations.id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->sort()
+            ->values()
+            ->all();
+
+        abort_if($submittedIds !== $existingIds, 403, 'Only the primary organization can manage collaborators.');
+    }
+}

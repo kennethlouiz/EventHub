@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Event;
+use App\Models\SportEvent;
+use Illuminate\Http\Request;
+
+class EventPersistence
+{
+    /**
+     * Map validated request data to Event fillable attributes.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    public static function eventAttributes(array $validated): array
+    {
+        $data = $validated;
+
+        foreach ([
+            ...EventCompetitionSections::sportRequestKeys(),
+            ...EventCompetitionSections::culturalRequestKeys(),
+        ] as $key) {
+            unset($data[$key]);
+        }
+
+        if (($data['category'] ?? null) !== 'competition') {
+            $data['competition_kind'] = null;
+        } else {
+            $data['registration_deadline'] = null;
+        }
+
+        unset($data['restrict_departments']);
+        unset($data['collaborator_ids']);
+        unset($data['is_published']);
+
+        if (empty($data['allowed_departments'])) {
+            $data['allowed_departments'] = null;
+        } else {
+            $data['allowed_departments'] = array_values(array_unique($data['allowed_departments']));
+        }
+
+        if (array_key_exists('fee', $data) && ($data['fee'] === '' || $data['fee'] === null)) {
+            $data['fee'] = null;
+        }
+
+        return $data;
+    }
+
+    /**
+     * Apply organization-controlled draft and publishing state.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    public static function withOrganizationPublicationStatus(array $data, array $validated, ?Event $event = null): array
+    {
+        if ($event !== null && ! in_array($event->status, ['draft', 'published'], true)) {
+            return $data;
+        }
+
+        $isPublished = array_key_exists('is_published', $validated)
+            ? (bool) $validated['is_published']
+            : (($validated['status'] ?? 'draft') !== 'draft');
+        $data['status'] = $isPublished ? 'published' : 'draft';
+
+        return $data;
+    }
+
+    /**
+     * Persist an uploaded banner image and return its storage path.
+     */
+    public static function storeBannerImage(Request $request): ?string
+    {
+        if (! $request->hasFile('banner_image')) {
+            return null;
+        }
+
+        return $request->file('banner_image')->store('event-banners', 'public');
+    }
+
+    /**
+     * Persist an uploaded certificate background and return its storage path.
+     */
+    public static function storeCertificateTemplate(Request $request): ?string
+    {
+        if (! $request->hasFile('certificate_template')) {
+            return null;
+        }
+
+        return $request->file('certificate_template')->store('certificate-templates', 'public');
+    }
+
+    /**
+     * Sync one or more sport event records for an event.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    public static function syncSportEvents(Event $event, array $validated): void
+    {
+        $includesSports = EventCompetitionSections::includesSports(
+            $validated['category'] ?? null,
+            $validated['competition_kind'] ?? null,
+        );
+
+        if (! $includesSports) {
+            $event->sportEvents()->delete();
+
+            return;
+        }
+
+        $keptIds = [];
+
+        foreach (array_values($validated['sports'] ?? []) as $sportData) {
+            $attributes = [
+                'sport_type' => $sportData['sport_type'],
+                'format' => $sportData['format'],
+                'sport_venue' => $sportData['sport_venue'] ?? null,
+                'schedule' => $sportData['schedule'] ?? null,
+                'officials' => $sportData['officials'] ?? null,
+                'bracket_format' => $sportData['bracket_format'] ?? null,
+                'has_third_place_match' => (bool) ($sportData['has_third_place_match'] ?? false),
+                'allow_draws' => (bool) ($sportData['allow_draws'] ?? true),
+                'win_points' => (int) ($sportData['win_points'] ?? 3),
+                'draw_points' => (int) ($sportData['draw_points'] ?? 1),
+                'loss_points' => (int) ($sportData['loss_points'] ?? 0),
+                'tie_breakers' => array_values($sportData['tie_breakers'] ?? SportEvent::TIE_BREAKERS),
+                'playoff_format' => $sportData['playoff_format'] ?? 'none',
+                'playoff_qualifiers' => $sportData['playoff_qualifiers'] ?? null,
+                'schedule_start_time' => $sportData['schedule_start_time'] ?? null,
+                'schedule_end_time' => $sportData['schedule_end_time'] ?? null,
+                'match_duration_minutes' => (int) ($sportData['match_duration_minutes'] ?? 60),
+                'minimum_rest_minutes' => (int) ($sportData['minimum_rest_minutes'] ?? 30),
+                'schedule_venues' => array_values(array_filter(
+                    $sportData['schedule_venues'] ?? [],
+                    fn (mixed $venue): bool => is_string($venue) && trim($venue) !== '',
+                )),
+            ];
+
+            $existingId = $sportData['id'] ?? null;
+
+            if ($existingId !== null) {
+                $existing = $event->sportEvents()->whereKey($existingId)->first();
+
+                if ($existing !== null) {
+                    $existing->update($attributes);
+                    $keptIds[] = $existing->id;
+
+                    continue;
+                }
+            }
+
+            $created = $event->sportEvents()->create($attributes);
+            $keptIds[] = $created->id;
+        }
+
+        $event->sportEvents()
+            ->when(
+                $keptIds !== [],
+                fn ($query) => $query->whereNotIn('id', $keptIds),
+                fn ($query) => $query,
+            )
+            ->delete();
+    }
+
+    /**
+     * Sync one or more cultural event records for an event.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    public static function syncCulturalEvents(Event $event, array $validated): void
+    {
+        $includesCultural = EventCompetitionSections::includesCultural(
+            $validated['category'] ?? null,
+            $validated['competition_kind'] ?? null,
+        );
+
+        if (! $includesCultural) {
+            $event->culturalEvents()->delete();
+
+            return;
+        }
+
+        $keptIds = [];
+
+        foreach (array_values($validated['culturals'] ?? []) as $culturalData) {
+            $attributes = [
+                'cultural_type' => $culturalData['cultural_type'],
+                'venue' => $culturalData['venue'] ?? null,
+                'schedule' => $culturalData['schedule'] ?? null,
+            ];
+
+            $existingId = $culturalData['id'] ?? null;
+
+            if ($existingId !== null) {
+                $existing = $event->culturalEvents()->whereKey($existingId)->first();
+
+                if ($existing !== null) {
+                    $existing->update($attributes);
+                    $keptIds[] = $existing->id;
+
+                    continue;
+                }
+            }
+
+            $created = $event->culturalEvents()->create($attributes);
+            $keptIds[] = $created->id;
+        }
+
+        $event->culturalEvents()
+            ->when(
+                $keptIds !== [],
+                fn ($query) => $query->whereNotIn('id', $keptIds),
+                fn ($query) => $query,
+            )
+            ->delete();
+    }
+
+    /**
+     * Apply sport and cultural section sync for the validated payload.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    public static function syncCompetitionSections(Event $event, array $validated): void
+    {
+        self::syncSportEvents($event, $validated);
+        self::syncCulturalEvents($event, $validated);
+    }
+}

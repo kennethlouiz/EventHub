@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Http\Controllers\Organization;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\StoreSportMatchRequest;
+use App\Http\Requests\Organization\UpdateSportMatchRequest;
+use App\Models\Event;
+use App\Models\Organization;
+use App\Models\SportEvent;
+use App\Models\SportMatch;
+use App\Support\OrganizationContext;
+use App\Support\SportFixtureGenerator;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+
+class SportMatchController extends Controller
+{
+    public function store(StoreSportMatchRequest $request, Event $event, SportEvent $sportEvent): RedirectResponse
+    {
+        $this->authorizeSport($request, $event, $sportEvent);
+
+        $validated = $request->validated();
+
+        $match = $sportEvent->matches()->create([
+            'home_team_id' => $validated['home_team_id'] ?? null,
+            'away_team_id' => $validated['away_team_id'] ?? null,
+            'round' => $validated['round'] ?? 1,
+            'phase' => $sportEvent->bracket_format === 'round_robin'
+                ? SportMatch::PHASE_ROUND_ROBIN
+                : SportMatch::PHASE_MAIN,
+            'scheduled_at' => $validated['scheduled_at'] ?? null,
+            'venue' => $validated['venue'] ?? null,
+            'status' => $validated['status'] ?? SportMatch::STATUS_SCHEDULED,
+            'home_score' => $validated['home_score'] ?? null,
+            'away_score' => $validated['away_score'] ?? null,
+        ]);
+        app(OrganizationContext::class)->stamp($match);
+
+        return back()->with('toast_success', 'Match scheduled.');
+    }
+
+    public function update(
+        UpdateSportMatchRequest $request,
+        Event $event,
+        SportEvent $sportEvent,
+        SportMatch $match,
+        SportFixtureGenerator $generator,
+    ): RedirectResponse {
+        $this->authorizeSport($request, $event, $sportEvent);
+        $this->ensureMatchBelongsToSport($sportEvent, $match);
+
+        $validated = $request->validated();
+
+        DB::transaction(function () use ($match, $validated, $generator): void {
+            /** @var SportMatch $lockedMatch */
+            $lockedMatch = SportMatch::query()->lockForUpdate()->findOrFail($match->id);
+            $wasCompleted = $lockedMatch->status === SportMatch::STATUS_COMPLETED;
+            $nextStatus = $validated['status'] ?? $lockedMatch->status;
+            $nextResultType = $validated['result_type'] ?? $lockedMatch->result_type;
+            $startsNow = $nextStatus === SportMatch::STATUS_IN_PROGRESS
+                && $lockedMatch->status === SportMatch::STATUS_SCHEDULED;
+            $scheduledAt = array_key_exists('scheduled_at', $validated)
+                ? $validated['scheduled_at']
+                : ($startsNow && $lockedMatch->scheduled_at === null ? now() : $lockedMatch->scheduled_at);
+
+            $lockedMatch->update([
+                'home_team_id' => array_key_exists('home_team_id', $validated) ? $validated['home_team_id'] : $lockedMatch->home_team_id,
+                'away_team_id' => array_key_exists('away_team_id', $validated) ? $validated['away_team_id'] : $lockedMatch->away_team_id,
+                'round' => $validated['round'] ?? $lockedMatch->round,
+                'scheduled_at' => $scheduledAt,
+                'venue' => array_key_exists('venue', $validated) ? $validated['venue'] : $lockedMatch->venue,
+                'status' => $nextStatus,
+                'home_score' => $nextResultType === SportMatch::RESULT_FORFEIT
+                    ? null
+                    : (array_key_exists('home_score', $validated)
+                        ? $validated['home_score']
+                        : ($startsNow ? ($lockedMatch->home_score ?? 0) : $lockedMatch->home_score)),
+                'away_score' => $nextResultType === SportMatch::RESULT_FORFEIT
+                    ? null
+                    : (array_key_exists('away_score', $validated)
+                        ? $validated['away_score']
+                        : ($startsNow ? ($lockedMatch->away_score ?? 0) : $lockedMatch->away_score)),
+                'result_type' => $nextResultType,
+                'awarded_winner_team_id' => $nextResultType === SportMatch::RESULT_FORFEIT
+                    ? $validated['awarded_winner_team_id']
+                    : ($nextResultType === SportMatch::RESULT_BYE
+                        ? $lockedMatch->awarded_winner_team_id
+                        : null),
+            ]);
+
+            $lockedMatch->refresh();
+
+            if (
+                ! $wasCompleted
+                && $lockedMatch->status === SportMatch::STATUS_COMPLETED
+            ) {
+                $generator->advanceWinner($lockedMatch);
+            }
+        });
+        app(OrganizationContext::class)->stamp($match->fresh());
+
+        return back()->with('toast_success', 'Match updated.');
+    }
+
+    public function destroy(Request $request, Event $event, SportEvent $sportEvent, SportMatch $match): RedirectResponse
+    {
+        $this->authorizeSport($request, $event, $sportEvent);
+        $this->ensureMatchBelongsToSport($sportEvent, $match);
+
+        if ($match->isPlayoff()) {
+            throw ValidationException::withMessages([
+                'match' => 'Generated playoff matches cannot be deleted.',
+            ]);
+        }
+
+        $match->newQuery()->whereKey($match->getKey())->delete();
+
+        return back()->with('toast_success', 'Match removed.');
+    }
+
+    private function authorizeSport(Request $request, Event $event, SportEvent $sportEvent): void
+    {
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+        Gate::forUser($organization)->authorize('update', $event);
+
+        if ($sportEvent->event_id !== $event->id) {
+            abort(404);
+        }
+
+        $event->abortIfConcluded();
+    }
+
+    private function ensureMatchBelongsToSport(SportEvent $sportEvent, SportMatch $match): void
+    {
+        if ($match->sport_event_id !== $sportEvent->id) {
+            abort(404);
+        }
+    }
+}

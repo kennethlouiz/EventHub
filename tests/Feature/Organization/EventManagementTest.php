@@ -1,0 +1,587 @@
+<?php
+
+use App\Models\CulturalEvent;
+use App\Models\Event;
+use App\Models\Organization;
+use App\Models\SportEvent;
+use App\Support\EventCompetitionSections;
+use App\Support\Venues;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function eventUpdatePayload(Event $event, array $overrides = []): array
+{
+    $category = $overrides['category'] ?? $event->category;
+    $competitionKind = array_key_exists('competition_kind', $overrides)
+        ? $overrides['competition_kind']
+        : ($event->category === 'competition' ? ($event->competition_kind ?? 'sports') : null);
+
+    $payload = [
+        'title' => $event->title,
+        'category' => $category,
+        'competition_kind' => $category === 'competition' ? $competitionKind : null,
+        'status' => $event->status,
+        'start_datetime' => $event->start_datetime->format('Y-m-d H:i:s'),
+        'end_datetime' => $event->end_datetime->format('Y-m-d H:i:s'),
+        'is_featured' => '0',
+        'attendance_required' => '1',
+    ];
+
+    if (EventCompetitionSections::includesSports($category, $competitionKind)) {
+        $existingSports = $event->relationLoaded('sportEvents')
+            ? $event->sportEvents
+            : $event->sportEvents()->get();
+
+        if ($existingSports->isEmpty()) {
+            $existingSports = collect(array_filter([$event->sportEvent]));
+        }
+
+        $payload['sports'] = $existingSports->map(fn (SportEvent $sport) => [
+            'id' => $sport->id,
+            'sport_type' => $sport->sport_type,
+            'format' => $sport->format ?? 'team',
+            'sport_venue' => $sport->sport_venue,
+            'schedule' => $sport->schedule,
+            'officials' => $sport->officials,
+            'bracket_format' => $sport->bracket_format,
+        ])->values()->all();
+
+        if ($payload['sports'] === []) {
+            $payload['sports'] = [[
+                'sport_type' => 'Basketball',
+                'format' => 'team',
+                'sport_venue' => null,
+                'schedule' => null,
+                'officials' => null,
+                'bracket_format' => null,
+            ]];
+        }
+    }
+
+    if (! empty($event->allowed_departments)) {
+        $payload['restrict_departments'] = '1';
+        $payload['allowed_departments'] = $event->allowed_departments;
+    } else {
+        $payload['restrict_departments'] = '0';
+        $payload['allowed_departments'] = [];
+    }
+
+    return array_merge($payload, $overrides);
+}
+
+test('organization can view its events index', function () {
+    $organization = Organization::factory()->create();
+    Event::factory()->count(3)->create(['organization_id' => $organization->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.index'))
+        ->assertOk();
+});
+
+test('organization event create form includes venue presets', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events/create')
+            ->where('venues', Venues::options())
+            ->where('organizations.0.id', $collaborator->id)
+        );
+});
+
+test('organization can create an event with collaborators', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Collaborative Workshop',
+            'category' => 'workshop',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'collaborator_ids' => [$collaborator->id],
+        ])
+        ->assertRedirect(route('organization.events.index'));
+
+    $event = Event::query()->where('title', 'Collaborative Workshop')->firstOrFail();
+
+    expect($event->collaborators()->pluck('organizations.id')->all())
+        ->toBe([$collaborator->id]);
+});
+
+test('collaborator can view and manage a shared event', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $organization->id]);
+    $event->collaborators()->attach($collaborator);
+
+    $this->actingAs($collaborator, 'organization')
+        ->get(route('organization.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('event.data.collaborators.0.id', $collaborator->id)
+        );
+
+    $this->actingAs($collaborator, 'organization')
+        ->get(route('organization.events.participants', $event))
+        ->assertOk();
+
+    $this->actingAs($collaborator, 'organization')
+        ->get(route('organization.events.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('events.data.0.id', $event->id)
+        );
+});
+
+test('collaborator cannot change the collaboration roster', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+    $other = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $organization->id]);
+    $event->collaborators()->attach($collaborator);
+
+    $this->actingAs($collaborator, 'organization')
+        ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
+            'collaborator_ids' => [$collaborator->id],
+            'title' => 'Updated by Collaborator',
+        ]))
+        ->assertRedirect(route('organization.events.show', $event));
+
+    $this->actingAs($collaborator, 'organization')
+        ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
+            'collaborator_ids' => [$other->id],
+        ]))
+        ->assertForbidden();
+
+    expect($event->fresh()->collaborators()->pluck('organizations.id')->all())
+        ->toBe([$collaborator->id]);
+});
+
+test('organization can create an event with a custom venue', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Custom Venue Workshop',
+            'category' => 'workshop',
+            'status' => 'draft',
+            'venue' => 'Building B Room 204',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+        ])
+        ->assertRedirect(route('organization.events.index'));
+
+    $this->assertDatabaseHas('events', [
+        'title' => 'Custom Venue Workshop',
+        'venue' => 'Building B Room 204',
+    ]);
+});
+
+test('past published events are marked completed on events index', function () {
+    $organization = Organization::factory()->create();
+    $pastEvent = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'start_datetime' => now()->subDays(2),
+        'end_datetime' => now()->subDay(),
+    ]);
+    $upcomingEvent = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'start_datetime' => now()->addWeek(),
+        'end_datetime' => now()->addWeek()->addHours(3),
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events')
+            ->where('events.data', fn ($events) => collect($events)->contains(
+                fn ($event) => $event['id'] === $pastEvent->id && $event['status'] === 'completed'
+            ) && collect($events)->contains(
+                fn ($event) => $event['id'] === $upcomingEvent->id && $event['status'] === 'published'
+            ))
+        );
+
+    expect($pastEvent->fresh()->status)->toBe('completed');
+    expect($upcomingEvent->fresh()->status)->toBe('published');
+});
+
+test('organization only sees its own events', function () {
+    $organization = Organization::factory()->create();
+    $other = Organization::factory()->create();
+
+    Event::factory()->count(2)->create(['organization_id' => $organization->id]);
+    Event::factory()->count(4)->create(['organization_id' => $other->id]);
+
+    expect($organization->events()->count())->toBe(2);
+});
+
+test('organization can view its event dashboard', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Org Dashboard Event',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events/show')
+            ->where('event.data.id', $event->id)
+            ->where('event.data.title', 'Org Dashboard Event')
+        );
+});
+
+test('organization cannot view another organizations event dashboard', function () {
+    $organization = Organization::factory()->create();
+    $other = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $other->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.show', $event))
+        ->assertForbidden();
+});
+
+test('event dashboard includes sports and cultural details', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->competition('sports_and_cultural')->published()->create([
+        'organization_id' => $organization->id,
+    ]);
+    SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Basketball',
+        'format' => 'team',
+    ]);
+    CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Dance',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events/show')
+            ->where('event.data.sport_event.sport_type', 'Basketball')
+            ->where('event.data.cultural_event.cultural_type', 'Dance')
+            ->has('event.data.cultural_events', 1)
+            ->has('event.data.registrations_count')
+            ->has('event.data.attendances_count')
+        );
+});
+
+test('organization can view nested event participants workspace', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Participant Workspace Event',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.participants', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events/participants')
+            ->where('event.data.id', $event->id)
+            ->where('event.data.title', 'Participant Workspace Event')
+            ->has('participants.data')
+        );
+});
+
+test('organization cannot view another organizations nested event participants', function () {
+    $organization = Organization::factory()->create();
+    $other = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $other->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.participants', $event))
+        ->assertForbidden();
+});
+
+test('organization can create an event', function () {
+    $organization = Organization::factory()->create();
+
+    $response = $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Tech Summit 2026',
+            'description' => 'A great event.',
+            'category' => 'academic',
+            'status' => 'published',
+            'venue' => 'Main Auditorium',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'fee' => '150.00',
+        ]);
+
+    $response->assertRedirect(route('organization.events.index'));
+
+    $this->assertDatabaseHas('events', [
+        'title' => 'Tech Summit 2026',
+        'organization_id' => $organization->id,
+        'status' => 'published',
+        'attendance_required' => true,
+        'fee' => '150.00',
+    ]);
+});
+
+test('organization event banner is stored as a relative path', function () {
+    Storage::fake('public');
+
+    $organization = Organization::factory()->create();
+    $banner = UploadedFile::fake()->image('banner.jpg', 800, 400);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Banner Path Event',
+            'category' => 'workshop',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'banner_image' => $banner,
+        ])
+        ->assertRedirect(route('organization.events.index'));
+
+    $event = Event::query()->where('title', 'Banner Path Event')->first();
+
+    expect($event)->not->toBeNull()
+        ->and($event->banner_image)->toStartWith('event-banners/')
+        ->and($event->banner_image)->not->toContain('http')
+        ->and($event->banner_image)->not->toContain('/storage/');
+
+    Storage::disk('public')->assertExists($event->banner_image);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('event.data.banner_image', fn ($url) => is_string($url) && str_contains($url, '/storage/event-banners/'))
+        );
+});
+
+test('non-competition create ignores leftover sport form defaults', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Academic Seminar',
+            'category' => 'seminar',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'sport_type' => 'Basketball',
+            'sport_format' => 'team',
+            'sport_venue' => 'Court A',
+        ])
+        ->assertRedirect(route('organization.events.index'))
+        ->assertSessionDoesntHaveErrors();
+
+    $event = Event::query()->where('title', 'Academic Seminar')->first();
+
+    expect($event)->not->toBeNull()
+        ->and($event->sportEvents)->toBeEmpty();
+});
+
+test('organization can create a free event without a fee', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Free Workshop',
+            'category' => 'workshop',
+            'status' => 'published',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+        ])
+        ->assertRedirect(route('organization.events.index'));
+
+    $this->assertDatabaseHas('events', [
+        'title' => 'Free Workshop',
+        'organization_id' => $organization->id,
+        'fee' => null,
+    ]);
+});
+
+test('organization can remove an event fee on update', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'workshop',
+        'competition_kind' => null,
+        'fee' => 200.00,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
+            'fee' => '',
+        ]))
+        ->assertRedirect(route('organization.events.show', $event));
+
+    expect($event->fresh()->fee)->toBeNull();
+});
+
+test('event creation rejects a negative fee', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Paid Event',
+            'category' => 'academic',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
+            'fee' => '-10',
+        ])
+        ->assertSessionHasErrors('fee');
+});
+
+test('academic event does not persist competition or section data', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Academic Talk',
+            'category' => 'academic',
+            'status' => 'published',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+        ])
+        ->assertRedirect(route('organization.events.index'));
+
+    $event = Event::query()->where('title', 'Academic Talk')->first();
+
+    expect($event->competition_kind)->toBeNull();
+    $this->assertDatabaseMissing('sport_events', ['event_id' => $event->id]);
+    $this->assertDatabaseMissing('cultural_events', ['event_id' => $event->id]);
+});
+
+test('event creation fails when end is before start', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Bad Event',
+            'category' => 'academic',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addDay()->format('Y-m-d H:i:s'),
+        ])
+        ->assertSessionHasErrors('end_datetime');
+});
+
+test('organization can create event restricted to specific departments', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'CCS Only Workshop',
+            'category' => 'workshop',
+            'status' => 'published',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'restrict_departments' => '1',
+            'allowed_departments' => ['CCS'],
+        ])
+        ->assertRedirect(route('organization.events.index'));
+
+    $event = Event::query()->where('title', 'CCS Only Workshop')->first();
+
+    expect($event)->not->toBeNull();
+    expect($event->allowed_departments)->toBe(['CCS']);
+    expect($event->isOpenToAllDepartments())->toBeFalse();
+});
+
+test('event creation rejects invalid department code', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Invalid Department Event',
+            'category' => 'workshop',
+            'status' => 'published',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'restrict_departments' => '1',
+            'allowed_departments' => ['INVALID'],
+        ])
+        ->assertSessionHasErrors('allowed_departments.0');
+});
+
+test('organization can update its own event', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'academic',
+        'competition_kind' => null,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
+            'title' => 'Updated Title',
+        ]))
+        ->assertRedirect(route('organization.events.show', $event));
+
+    expect($event->fresh()->title)->toBe('Updated Title');
+});
+
+test('organization cannot update another organization event', function () {
+    $organization = Organization::factory()->create();
+    $other = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $other->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
+            'title' => 'Hijacked',
+        ]))
+        ->assertForbidden();
+
+    expect($event->fresh()->title)->not->toBe('Hijacked');
+});
+
+test('organization can delete its own event', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->delete(route('organization.events.destroy', $event))
+        ->assertRedirect(route('organization.events.index'));
+
+    $this->assertDatabaseMissing('events', ['id' => $event->id]);
+});
+
+test('organization cannot delete another organization event', function () {
+    $organization = Organization::factory()->create();
+    $other = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $other->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->delete(route('organization.events.destroy', $event))
+        ->assertForbidden();
+
+    $this->assertDatabaseHas('events', ['id' => $event->id]);
+});

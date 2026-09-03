@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Providers;
+
+use App\Support\OrganizationContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
+
+class AppServiceProvider extends ServiceProvider
+{
+    /**
+     * Register any application services.
+     */
+    public function register(): void
+    {
+        $this->app->scoped(OrganizationContext::class);
+    }
+
+    /**
+     * Bootstrap any application services.
+     */
+    public function boot(): void
+    {
+        $this->configureDefaults();
+        Schema::defaultStringLength(191);
+
+        try {
+            if (Schema::hasTable('sport_events') && ! Schema::hasColumn('sport_events', 'has_third_place_match')) {
+                Schema::table('sport_events', function (Blueprint $table) {
+                    $table->boolean('has_third_place_match')->default(false);
+                });
+            }
+        } catch (\Throwable $e) {
+            // Ignore
+        }
+
+        if (! $this->app->runningInConsole()) {
+            try {
+                $rootUrl = request()->root();
+                if ($rootUrl && ! str_contains($rootUrl, 'localhost') && ! str_contains($rootUrl, '127.0.0.1')) {
+                    URL::forceRootUrl($rootUrl);
+                    if (request()->secure() || str_starts_with($rootUrl, 'https://')) {
+                        URL::forceScheme('https');
+                    }
+                } elseif (config('app.url') && ! str_contains((string) config('app.url'), 'localhost')) {
+                    URL::forceRootUrl((string) config('app.url'));
+                }
+            } catch (\Throwable $e) {
+                // Fallback if request is not available during boot
+            }
+        }
+    }
+
+    /**
+     * Configure default behaviors for production-ready applications.
+     */
+    protected function configureDefaults(): void
+    {
+        Date::use(CarbonImmutable::class);
+
+        DB::prohibitDestructiveCommands(
+            app()->isProduction(),
+        );
+
+        Password::defaults(fn (): ?Password => app()->isProduction()
+            ? Password::min(12)
+                ->mixedCase()
+                ->letters()
+                ->numbers()
+                ->symbols()
+                ->uncompromised()
+            : null,
+        );
+    }
+}

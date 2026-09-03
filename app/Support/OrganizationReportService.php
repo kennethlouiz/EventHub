@@ -1,0 +1,766 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Attendance;
+use App\Models\EvaluationAnswer;
+use App\Models\EvaluationQuestion;
+use App\Models\Event;
+use App\Models\EventRegistration;
+use App\Models\Organization;
+use App\Models\SportEvent;
+use App\Models\SportMatch;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+
+class OrganizationReportService
+{
+    public const PER_PAGE = 10;
+
+    public function __construct(
+        private readonly SportStandingsCalculator $standingsCalculator,
+        private readonly DepartmentStandingsCalculator $deptCalculator = new DepartmentStandingsCalculator,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function dashboard(Organization $organization, array $filters): array
+    {
+        $allAccessibleEvents = Event::query()
+            ->accessibleTo($organization)
+            ->orderByDesc('start_datetime')
+            ->get(['id', 'title', 'category', 'competition_kind']);
+        $events = $this->filteredEventQuery($organization, $filters)
+            ->with($this->reportRelations())
+            ->get();
+        $rows = $events
+            ->map(fn (Event $event): array => $this->performanceRow($event, $filters));
+        $sortedRows = $this->sortPerformanceRows($rows, $filters);
+        $lastPage = max(1, (int) ceil($sortedRows->count() / self::PER_PAGE));
+        $page = min((int) $filters['page'], $lastPage);
+        $pageRows = $sortedRows
+            ->forPage($page, self::PER_PAGE)
+            ->values()
+            ->all();
+        $evaluation = $this->evaluationSummary($events, $filters);
+        $summary = $this->dashboardSummary($rows);
+        $summary['average_rating'] = $evaluation['average_rating'];
+
+        return [
+            'eventOptions' => $allAccessibleEvents
+                ->map(fn (Event $event): array => ['id' => $event->id, 'title' => $event->title])
+                ->values()
+                ->all(),
+            'filterOptions' => [
+                'categories' => $this->categoryOptions($allAccessibleEvents),
+                'statuses' => ['draft', 'published', 'ongoing', 'completed', 'cancelled'],
+                'registration_statuses' => ['registered', 'waitlisted', 'cancelled'],
+                'departments' => $this->departmentOptions($organization),
+                'sorts' => [
+                    'title',
+                    'category',
+                    'start_datetime',
+                    'status',
+                    'registrations',
+                    'confirmed',
+                    'eligible',
+                    'attended',
+                    'attendance_rate',
+                    'evaluation_response_rate',
+                    'average_rating',
+                ],
+            ],
+            'summary' => $summary,
+            'registration' => $this->registrationSummary($events, $filters),
+            'attendance' => $this->attendanceSummary($events, $filters),
+            'evaluation' => $evaluation,
+            'eventPerformance' => [
+                'data' => $pageRows,
+                'current_page' => $page,
+                'last_page' => $lastPage,
+                'per_page' => self::PER_PAGE,
+                'total' => $sortedRows->count(),
+                'from' => $pageRows === [] ? null : (($page - 1) * self::PER_PAGE) + 1,
+                'to' => $pageRows === [] ? null : (($page - 1) * self::PER_PAGE) + count($pageRows),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function dashboardRows(Organization $organization, array $filters): Collection
+    {
+        return $this->filteredEventQuery($organization, $filters)
+            ->with($this->reportRelations())
+            ->get()
+            ->map(fn (Event $event): array => $this->performanceRow($event, $filters))
+            ->pipe(fn (Collection $rows): Collection => $this->sortPerformanceRows($rows, $filters));
+    }
+
+    /**
+     * Filtered events with all report relations eager loaded.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, Event>
+     */
+    public function filteredEvents(Organization $organization, array $filters): Collection
+    {
+        return $this->filteredEventQuery($organization, $filters)
+            ->with($this->reportRelations())
+            ->orderByDesc('start_datetime')
+            ->get();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function eventReport(Event $event, array $filters = []): array
+    {
+        $event->load($this->reportRelations());
+        $filters = [...$this->emptyParticipantFilters(), ...$filters];
+        $performance = $this->performanceRow($event, $filters);
+
+        return [
+            'event' => [
+                'id' => $event->id,
+                'title' => $event->title,
+                'description' => $event->description,
+                'category' => $event->category,
+                'competition_kind' => $event->competition_kind,
+                'status' => $event->status,
+                'venue' => $event->venue,
+                'organization' => $event->organization?->name,
+                'start_datetime' => $event->start_datetime?->toIso8601String(),
+                'end_datetime' => $event->end_datetime?->toIso8601String(),
+            ],
+            'summary' => [
+                'confirmed' => $performance['confirmed'],
+                'eligible' => $performance['eligible'],
+                'attended' => $performance['attended'],
+                'attendance_rate' => $performance['attendance_rate'],
+                'evaluation_responses' => $performance['evaluation_responses'],
+                'evaluation_response_rate' => $performance['evaluation_response_rate'],
+                'average_rating' => $performance['average_rating'],
+            ],
+            'registration' => $this->registrationSummary(collect([$event]), $filters),
+            'attendance' => $this->attendanceSummary(collect([$event]), $filters),
+            'demographics' => $this->demographics($event, $filters),
+            'evaluation' => $this->evaluationSummary(collect([$event]), $filters),
+            'sports' => $event->sportEvents
+                ->map(fn (SportEvent $sportEvent): array => $this->sportReport($sportEvent, $filters))
+                ->values()
+                ->all(),
+            'overall_department_standings' => $event->sportEvents->isNotEmpty()
+                ? $this->deptCalculator->calculateForEvent($event)
+                : null,
+            'cultural' => [
+                'scored_results_available' => false,
+                'message' => 'Scored cultural results are unavailable because EventHub currently stores cultural event metadata only.',
+                'disciplines' => $event->culturalEvents
+                    ->map(fn ($culturalEvent): array => [
+                        'id' => $culturalEvent->id,
+                        'cultural_type' => $culturalEvent->cultural_type,
+                        'venue' => $culturalEvent->venue,
+                        'schedule' => $culturalEvent->schedule,
+                    ])
+                    ->values()
+                    ->all(),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function filteredEventQuery(Organization $organization, array $filters): Builder
+    {
+        Event::syncLifecycleStatuses();
+
+        return Event::query()
+            ->accessibleTo($organization)
+            ->when($filters['event_id'], fn (Builder $query, int $eventId): Builder => $query->whereKey($eventId))
+            ->when($filters['category'], function (Builder $query, string $category): void {
+                $query->where(function (Builder $query) use ($category): void {
+                    $query->where('category', $category)
+                        ->orWhere('competition_kind', $category);
+                });
+            })
+            ->when($filters['status'], fn (Builder $query, string $status): Builder => $query->where('status', $status))
+            ->when($filters['date_from'], fn (Builder $query, string $date): Builder => $query->whereDate('start_datetime', '>=', $date))
+            ->when($filters['date_to'], fn (Builder $query, string $date): Builder => $query->whereDate('start_datetime', '<=', $date))
+            ->when($filters['search'], function (Builder $query, string $search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    $query->where('title', 'like', "%{$search}%")
+                        ->orWhere('venue', 'like', "%{$search}%");
+                });
+            })
+            ->when(
+                $filters['registration_status'],
+                fn (Builder $query): Builder => $query->whereHas(
+                    'registrations',
+                    fn (Builder $registrationQuery): Builder => $this->applyRegistrationFilters($registrationQuery, $filters),
+                ),
+            );
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private function reportRelations(): array
+    {
+        return [
+            'registrations.student',
+            'attendances.student',
+            'evaluationForm.questions.answers.response',
+            'evaluationForm.responses',
+            'sportEvents.teams.students',
+            'sportEvents.matches.homeTeam',
+            'sportEvents.matches.awayTeam',
+            'sportEvents.matches.awardedWinnerTeam',
+            'sportEvents.champion',
+            'culturalEvents',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function performanceRow(Event $event, array $filters): array
+    {
+        $registrations = $this->registrationsFor($event, $filters);
+        $confirmed = $registrations->where('status', 'registered')->pluck('student_id')->unique()->count();
+        $eligibleStudentIds = $registrations
+            ->whereIn('status', ['registered', 'waitlisted'])
+            ->pluck('student_id')
+            ->unique();
+        $attendedStudentIds = $this->attendancesFor($event, $filters)
+            ->pluck('student_id')
+            ->unique();
+        $responses = $event->evaluationForm?->responses
+            ->whereIn('student_id', $eligibleStudentIds)
+            ->pluck('student_id')
+            ->unique()
+            ->count() ?? 0;
+        $ratingAnswers = $this->ratingAnswers($event, $eligibleStudentIds);
+
+        return [
+            'id' => $event->id,
+            'title' => $event->title,
+            'category' => $event->category,
+            'competition_kind' => $event->competition_kind,
+            'start_datetime' => $event->start_datetime?->toIso8601String(),
+            'end_datetime' => $event->end_datetime?->toIso8601String(),
+            'status' => $event->status,
+            'registrations' => $registrations->count(),
+            'confirmed' => $confirmed,
+            'eligible' => $eligibleStudentIds->count(),
+            'attended' => $attendedStudentIds->count(),
+            'attendance_rate' => $this->percentage($attendedStudentIds->count(), $eligibleStudentIds->count()),
+            'evaluation_responses' => $responses,
+            'evaluation_response_rate' => $this->percentage($responses, $eligibleStudentIds->count()),
+            'average_rating' => $ratingAnswers->isEmpty() ? null : round((float) $ratingAnswers->avg('answer_rating'), 2),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function sortPerformanceRows(Collection $rows, array $filters): Collection
+    {
+        $sort = (string) $filters['sort'];
+        $descending = $filters['direction'] === 'desc';
+
+        return $rows
+            ->sortBy(
+                fn (array $row): int|float|string => $row[$sort] ?? '',
+                SORT_NATURAL | SORT_FLAG_CASE,
+                $descending,
+            )
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     * @return array<string, int|float|null>
+     */
+    private function dashboardSummary(Collection $rows): array
+    {
+        $eligible = (int) $rows->sum('eligible');
+        $attended = (int) $rows->sum('attended');
+        $responses = (int) $rows->sum('evaluation_responses');
+        $ratingRows = $rows->whereNotNull('average_rating');
+
+        return [
+            'managed_events' => $rows->count(),
+            'total_registrations' => (int) $rows->sum('registrations'),
+            'confirmed_registrations' => (int) $rows->sum('confirmed'),
+            'eligible_registrations' => $eligible,
+            'distinct_attendees' => $attended,
+            'attendance_rate' => $this->percentage($attended, $eligible),
+            'evaluation_responses' => $responses,
+            'evaluation_response_rate' => $this->percentage($responses, $eligible),
+            'average_rating' => $ratingRows->isEmpty() ? null : round((float) $ratingRows->avg('average_rating'), 2),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Event>  $events
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function registrationSummary(Collection $events, array $filters): array
+    {
+        $registrations = $events->flatMap(
+            fn (Event $event): Collection => $this->registrationsFor($event, $filters),
+        );
+
+        return [
+            'total' => $registrations->count(),
+            'confirmed' => $registrations->where('status', 'registered')->count(),
+            'waitlisted' => $registrations->where('status', 'waitlisted')->count(),
+            'cancelled' => $registrations->where('status', 'cancelled')->count(),
+            'fee_paid' => $registrations->whereNotNull('fee_paid_at')->count(),
+            'attended' => $events
+                ->flatMap(fn (Event $event): Collection => $this->attendancesFor($event, $filters)->pluck('student_id'))
+                ->map(fn ($studentId): int => (int) $studentId)
+                ->unique()
+                ->filter()
+                ->count(),
+            'status_distribution' => collect(['registered', 'waitlisted', 'cancelled'])
+                ->map(fn (string $status): array => [
+                    'label' => match ($status) {
+                        'registered' => 'Confirmed',
+                        'waitlisted' => 'Waitlisted',
+                        default => 'Cancelled',
+                    },
+                    'status' => $status,
+                    'total' => $registrations->where('status', $status)->count(),
+                ])
+                ->all(),
+            'departments' => $this->breakdown(
+                $registrations,
+                fn (EventRegistration $registration): ?string => $registration->student?->department,
+            ),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Event>  $events
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function attendanceSummary(Collection $events, array $filters): array
+    {
+        $byEvent = $events->map(function (Event $event) use ($filters): array {
+            $eligible = $this->registrationsFor($event, $filters)
+                ->whereIn('status', ['registered', 'waitlisted'])
+                ->pluck('student_id')
+                ->unique()
+                ->count();
+            $attended = $this->attendancesFor($event, $filters)
+                ->pluck('student_id')
+                ->unique()
+                ->count();
+
+            return [
+                'event_id' => $event->id,
+                'event' => $event->title,
+                'eligible' => $eligible,
+                'attended' => $attended,
+                'no_shows' => max(0, $eligible - $attended),
+                'attendance_rate' => $this->percentage($attended, $eligible),
+            ];
+        })->values();
+        $attendanceRecords = $events->flatMap(
+            fn (Event $event): Collection => $this->attendancesFor($event, $filters)
+                ->map(fn (Attendance $attendance): array => [
+                    'key' => "{$attendance->event_id}:{$attendance->student_id}",
+                    'date' => $attendance->checked_in_at?->toDateString(),
+                ]),
+        );
+
+        return [
+            'distinct_attendees' => (int) $byEvent->sum('attended'),
+            'no_shows' => (int) $byEvent->sum('no_shows'),
+            'by_event' => $byEvent->all(),
+            'trend' => $attendanceRecords
+                ->filter(fn (array $attendance): bool => $attendance['date'] !== null)
+                ->unique(fn (array $attendance): string => $attendance['date'].':'.$attendance['key'])
+                ->groupBy('date')
+                ->map(fn (Collection $records, string $date): array => [
+                    'date' => $date,
+                    'attended' => $records->count(),
+                ])
+                ->sortKeys()
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Event>  $events
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function evaluationSummary(Collection $events, array $filters): array
+    {
+        $eligible = 0;
+        $responseCount = 0;
+        $questionRows = collect();
+        $comments = collect();
+
+        foreach ($events as $event) {
+            $eligibleStudentIds = $this->registrationsFor($event, $filters)
+                ->whereIn('status', ['registered', 'waitlisted'])
+                ->pluck('student_id')
+                ->unique();
+            $eligible += $eligibleStudentIds->count();
+            $responseCount += $event->evaluationForm?->responses
+                ->whereIn('student_id', $eligibleStudentIds)
+                ->pluck('student_id')
+                ->unique()
+                ->count() ?? 0;
+
+            foreach ($event->evaluationForm?->questions ?? collect() as $question) {
+                $answers = $question->answers
+                    ->whereIn('response.student_id', $eligibleStudentIds);
+
+                if ($question->type === EvaluationQuestion::TYPE_RATING) {
+                    $ratings = $answers
+                        ->filter(fn (EvaluationAnswer $answer): bool => $answer->answer_rating >= 1 && $answer->answer_rating <= 5);
+
+                    if ($ratings->isNotEmpty()) {
+                        $questionRows->push([
+                            'question_id' => $question->id,
+                            'event_id' => $event->id,
+                            'event' => $event->title,
+                            'question' => $question->question_text,
+                            'average' => round((float) $ratings->avg('answer_rating'), 2),
+                            'responses' => $ratings->count(),
+                            'distribution' => collect(range(1, 5))
+                                ->mapWithKeys(fn (int $rating): array => [
+                                    (string) $rating => $ratings->where('answer_rating', $rating)->count(),
+                                ])
+                                ->all(),
+                        ]);
+                    }
+                }
+
+                if ($question->type === EvaluationQuestion::TYPE_TEXT) {
+                    foreach ($answers as $answer) {
+                        $text = trim((string) $answer->answer_text);
+
+                        if ($text !== '') {
+                            $comments->push([
+                                'event_id' => $event->id,
+                                'event' => $event->title,
+                                'question' => $question->question_text,
+                                'comment' => $text,
+                                'submitted_at' => $answer->response?->submitted_at?->toIso8601String(),
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+
+        $ratingResponseCount = (int) $questionRows->sum('responses');
+        $overallAverage = $ratingResponseCount === 0
+            ? null
+            : round(
+                (float) $questionRows->sum(
+                    fn (array $question): float => $question['average'] * $question['responses'],
+                ) / $ratingResponseCount,
+                2,
+            );
+
+        return [
+            'eligible' => $eligible,
+            'responses' => $responseCount,
+            'response_rate' => $this->percentage($responseCount, $eligible),
+            'average_rating' => $overallAverage,
+            'rating_questions' => $questionRows->values()->all(),
+            'highest_rated' => $questionRows->sortByDesc('average')->first(),
+            'lowest_rated' => $questionRows->sortBy('average')->first(),
+            'comments' => $comments->sortByDesc('submitted_at')->values()->all(),
+        ];
+    }
+
+    /**
+     * @return array<string, list<array{label: string, total: int}>>
+     */
+    public function demographics(Event $event, array $filters = []): array
+    {
+        $registrations = $this->registrationsFor($event, $filters)
+            ->whereIn('status', ['registered', 'waitlisted']);
+
+        return [
+            'departments' => $this->breakdown(
+                $registrations,
+                fn (EventRegistration $registration): ?string => $registration->student?->department,
+            ),
+            'courses' => $this->breakdown(
+                $registrations,
+                fn (EventRegistration $registration): ?string => $registration->student?->course,
+            ),
+            'year_levels' => $this->breakdown(
+                $registrations,
+                fn (EventRegistration $registration): ?string => $registration->student?->year_level,
+            ),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function sportReport(SportEvent $sportEvent, array $filters = []): array
+    {
+        $teams = $sportEvent->teams
+            ->when(
+                $filters['department'] ?? null,
+                fn (Collection $teams, string $department): Collection => $teams->filter(
+                    fn ($team): bool => Departments::resolveCode($team->department) === Departments::resolveCode($department)
+                        || $team->students->contains(
+                            fn ($student): bool => Departments::resolveCode($student->department) === Departments::resolveCode($department),
+                        ),
+                ),
+            )
+            ->values();
+        $teamIds = $teams->pluck('id');
+        $matches = $sportEvent->matches
+            ->when(
+                $filters['department'] ?? null,
+                fn (Collection $matches): Collection => $matches->filter(
+                    fn (SportMatch $match): bool => $teamIds->contains($match->home_team_id)
+                        || $teamIds->contains($match->away_team_id),
+                ),
+            )
+            ->sortBy([
+                ['scheduled_at', 'asc'],
+                ['round', 'asc'],
+                ['id', 'asc'],
+            ])->values();
+        $standings = $this->standingsCalculator->calculate(
+            $teams,
+            $matches,
+            $sportEvent->win_points ?? 3,
+            $sportEvent->draw_points ?? 1,
+            $sportEvent->loss_points ?? 0,
+            $sportEvent->tie_breakers,
+        );
+
+        return [
+            'id' => $sportEvent->id,
+            'sport_type' => $sportEvent->sport_type,
+            'format' => $sportEvent->format,
+            'bracket_format' => $sportEvent->bracket_format,
+            'teams_count' => $teams->count(),
+            'participants_count' => $teams
+                ->flatMap(fn ($team): Collection => $team->students)
+                ->pluck('id')
+                ->unique()
+                ->count(),
+            'matches_count' => $matches->count(),
+            'completed_matches_count' => $matches->where('status', SportMatch::STATUS_COMPLETED)->count(),
+            'remaining_matches_count' => $matches
+                ->whereNotIn('status', [SportMatch::STATUS_COMPLETED, SportMatch::STATUS_CANCELLED])
+                ->count(),
+            'champion' => $sportEvent->champion === null || ($teamIds->isNotEmpty() && ! $teamIds->contains($sportEvent->champion->id)) ? null : [
+                'id' => $sportEvent->champion->id,
+                'name' => $sportEvent->champion->name,
+                'department' => $sportEvent->champion->department,
+            ],
+            'teams' => $teams
+                ->map(fn ($team): array => [
+                    'id' => $team->id,
+                    'name' => $team->name,
+                    'department' => $team->department,
+                    'seed' => $team->seed,
+                    'qualification_status' => $team->qualification_status,
+                    'roster' => $team->students
+                        ->map(fn ($student): array => [
+                            'id' => $student->id,
+                            'name' => $student->name,
+                            'department' => $student->department,
+                            'course' => $student->course,
+                            'year_level' => $student->year_level,
+                        ])
+                        ->values()
+                        ->all(),
+                ])
+                ->values()
+                ->all(),
+            'standings' => $standings,
+            'matches' => $matches
+                ->map(fn (SportMatch $match): array => [
+                    'id' => $match->id,
+                    'round' => $match->round,
+                    'phase' => $match->phase,
+                    'scheduled_at' => $match->scheduled_at?->toIso8601String(),
+                    'venue' => $match->venue,
+                    'status' => $match->status,
+                    'home_team' => $match->homeTeam === null ? null : [
+                        'id' => $match->homeTeam->id,
+                        'name' => $match->homeTeam->name,
+                    ],
+                    'away_team' => $match->awayTeam === null ? null : [
+                        'id' => $match->awayTeam->id,
+                        'name' => $match->awayTeam->name,
+                    ],
+                    'home_score' => $match->home_score,
+                    'away_score' => $match->away_score,
+                    'result_type' => $match->result_type,
+                    'winner_team_id' => $match->winnerTeamId(),
+                ])
+                ->all(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, EventRegistration>
+     */
+    public function registrationsFor(Event $event, array $filters): Collection
+    {
+        return $event->registrations
+            ->when(
+                $filters['registration_status'] ?? null,
+                fn (Collection $registrations, string $status): Collection => $registrations->where('status', $status),
+            )
+            ->when(
+                $filters['department'] ?? null,
+                fn (Collection $registrations, string $department): Collection => $registrations
+                    ->filter(fn (EventRegistration $registration): bool => Departments::resolveCode($registration->student?->department) === Departments::resolveCode($department)),
+            )
+            ->values();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, Attendance>
+     */
+    public function attendancesFor(Event $event, array $filters): Collection
+    {
+        $hasParticipantFilter = ($filters['registration_status'] ?? null) !== null
+            || ($filters['department'] ?? null) !== null;
+        $studentIds = $hasParticipantFilter
+            ? $this->registrationsFor($event, $filters)->pluck('student_id')->unique()
+            : collect();
+
+        return $event->attendances
+            ->when(
+                $hasParticipantFilter,
+                fn (Collection $attendances): Collection => $attendances->whereIn('student_id', $studentIds),
+            )
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, int>  $eligibleStudentIds
+     * @return Collection<int, EvaluationAnswer>
+     */
+    private function ratingAnswers(Event $event, Collection $eligibleStudentIds): Collection
+    {
+        return ($event->evaluationForm?->questions ?? collect())
+            ->where('type', EvaluationQuestion::TYPE_RATING)
+            ->flatMap(fn (EvaluationQuestion $question): Collection => $question->answers)
+            ->whereIn('response.student_id', $eligibleStudentIds)
+            ->filter(fn (EvaluationAnswer $answer): bool => $answer->answer_rating >= 1 && $answer->answer_rating <= 5)
+            ->values();
+    }
+
+    /**
+     * @param  Builder<EventRegistration>  $query
+     * @param  array<string, mixed>  $filters
+     * @return Builder<EventRegistration>
+     */
+    private function applyRegistrationFilters(Builder $query, array $filters): Builder
+    {
+        return $query
+            ->when(
+                $filters['registration_status'],
+                fn (Builder $query, string $status): Builder => $query->where('status', $status),
+            )
+            ->when(
+                $filters['department'],
+                fn (Builder $query, string $department): Builder => $query->whereHas(
+                    'student',
+                    fn (Builder $studentQuery): Builder => $studentQuery->where('department', $department),
+                ),
+            );
+    }
+
+    /**
+     * @param  Collection<int, EventRegistration>  $registrations
+     * @param  callable(EventRegistration): ?string  $value
+     * @return list<array{label: string, total: int}>
+     */
+    private function breakdown(Collection $registrations, callable $value): array
+    {
+        return $registrations
+            ->groupBy(fn (EventRegistration $registration): string => $value($registration) ?: 'Unspecified')
+            ->map(fn (Collection $group, string $label): array => [
+                'label' => $label,
+                'total' => $group->count(),
+            ])
+            ->sortByDesc('total')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  Collection<int, Event>  $events
+     * @return list<array{value: string, label: string}>
+     */
+    private function categoryOptions(Collection $events): array
+    {
+        return $events
+            ->flatMap(fn (Event $event): array => array_filter([
+                $event->category => ucfirst((string) $event->category),
+                $event->competition_kind => $event->competition_kind === null
+                    ? null
+                    : str($event->competition_kind)->replace('_', ' ')->title()->toString(),
+            ]))
+            ->map(fn (string $label, string $value): array => [
+                'value' => $value,
+                'label' => $label,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function departmentOptions(Organization $organization): array
+    {
+        $department = Departments::resolveCode($organization->department);
+
+        return $department === null ? [] : [$department];
+    }
+
+    /**
+     * @return array{registration_status: null, department: null}
+     */
+    private function emptyParticipantFilters(): array
+    {
+        return [
+            'registration_status' => null,
+            'department' => null,
+        ];
+    }
+
+    private function percentage(int $numerator, int $denominator): float
+    {
+        return $denominator === 0
+            ? 0.0
+            : round(($numerator / $denominator) * 100, 1);
+    }
+}
