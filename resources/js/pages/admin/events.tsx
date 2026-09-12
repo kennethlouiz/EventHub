@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     CalendarDays,
+    LayoutGrid,
     Search,
     MoreHorizontal,
     XCircle,
@@ -268,10 +269,23 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
             )}
 
             <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                         <h2 className="text-2xl font-bold tracking-tight">Events</h2>
-                        <p className="text-muted-foreground">Monitor and control all events across the EventHub platform.</p>
+                        <p className="text-muted-foreground text-sm">Monitor and control all events across the EventHub platform.</p>
+                    </div>
+
+                    <div className="flex items-center rounded-lg border border-border bg-muted/40 p-1 shadow-2xs self-start sm:self-auto">
+                        <Button variant="secondary" size="sm" className="h-8 text-xs gap-1.5 font-semibold shadow-xs">
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                            <span>List View</span>
+                        </Button>
+                        <Button asChild variant="ghost" size="sm" className="h-8 text-xs gap-1.5 font-medium">
+                            <Link href="/admin/calendar">
+                                <CalendarDays className="h-3.5 w-3.5" />
+                                <span>Calendar View</span>
+                            </Link>
+                        </Button>
                     </div>
                 </div>
 

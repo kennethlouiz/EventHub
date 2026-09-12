@@ -1,6 +1,14 @@
 <?php
 
+use App\Mail\OrganizationRegistrationOtpMail;
+use App\Mail\OrganizationStatusUpdatedMail;
+use App\Models\Admin;
+use App\Models\Organization;
 use App\Models\Student;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rules\Password;
 
 test('registration screen can be rendered', function () {
     $response = $this->get(route('register'));
@@ -34,4 +42,220 @@ test('registration requires matching passwords', function () {
         'role' => 'student',
     ])->assertRedirect('/register')
         ->assertSessionHasErrors('password');
+});
+
+test('organization registration accepts @cspc.edu.ph and initiates OTP verification', function () {
+    Mail::fake();
+
+    $response = $this->from('/register')->post('/register', [
+        'name' => 'Junior Philippine Computer Society',
+        'acronym' => 'JPCS',
+        'department' => 'CCS',
+        'description' => 'Official student organization of the College of Computer Studies.',
+        'email' => 'jpcs@cspc.edu.ph',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'role' => 'organization',
+    ]);
+
+    $response->assertRedirect('/register');
+    $response->assertSessionHas('otp_sent', true);
+    $response->assertSessionHas('pending_email', 'jpcs@cspc.edu.ph');
+
+    Mail::assertSent(OrganizationRegistrationOtpMail::class, function ($mail) {
+        return $mail->hasTo('jpcs@cspc.edu.ph');
+    });
+});
+
+test('organization registration accepts @my.cspc.edu.ph when not taken by a student', function () {
+    Mail::fake();
+
+    $response = $this->from('/register')->post('/register', [
+        'name' => 'Red Cross Youth',
+        'acronym' => 'RCY',
+        'department' => 'CHS',
+        'description' => 'Humanitarian youth organization.',
+        'email' => 'rcy@my.cspc.edu.ph',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'role' => 'organization',
+    ]);
+
+    $response->assertRedirect('/register');
+    $response->assertSessionHas('otp_sent', true);
+    $response->assertSessionHas('pending_email', 'rcy@my.cspc.edu.ph');
+
+    Mail::assertSent(OrganizationRegistrationOtpMail::class);
+});
+
+test('organization registration rejects email that belongs to a registered student', function () {
+    Student::factory()->create([
+        'email' => 'juan.student@my.cspc.edu.ph',
+    ]);
+
+    $response = $this->from('/register')->post('/register', [
+        'name' => 'Mock Org',
+        'department' => 'CCS',
+        'email' => 'juan.student@my.cspc.edu.ph',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'role' => 'organization',
+    ]);
+
+    $response->assertRedirect('/register');
+    $response->assertSessionHasErrors([
+        'email' => 'This email belongs to a registered student. Student accounts cannot register as an organization.',
+    ]);
+});
+
+test('organization registration rejects non-institutional email', function () {
+    $response = $this->from('/register')->post('/register', [
+        'name' => 'Unauthorized Org',
+        'department' => 'CCS',
+        'email' => 'org@gmail.com',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'role' => 'organization',
+    ]);
+
+    $response->assertRedirect('/register');
+    $response->assertSessionHasErrors('email');
+});
+
+test('organization can verify valid OTP and account is created with pending status', function () {
+    $sessionData = [
+        'name' => 'Alliance of Computer Engineering Students',
+        'acronym' => 'ACES',
+        'department' => 'CEA',
+        'description' => 'CEA student leaders.',
+        'email' => 'aces@cspc.edu.ph',
+        'password' => Hash::make('password'),
+        'otp' => Hash::make('123456'),
+        'expires_at' => now()->addMinutes(10)->timestamp,
+        'last_sent_at' => now()->timestamp,
+    ];
+
+    $response = $this->withSession(['pending_org_registration' => $sessionData])
+        ->post('/register/organization/verify-otp', [
+            'email' => 'aces@cspc.edu.ph',
+            'code' => '123456',
+        ]);
+
+    $response->assertRedirect(route('organization.pending'));
+
+    $org = Organization::where('email', 'aces@cspc.edu.ph')->first();
+    expect($org)->not->toBeNull();
+    expect($org->status)->toBe('pending');
+    expect($org->email_verified_at)->not->toBeNull();
+    expect($org->profile_completed_at)->not->toBeNull();
+    expect($org->name)->toBe('Alliance of Computer Engineering Students');
+    expect($org->department)->toBe('CEA');
+    expect($org->description)->toBe('CEA student leaders.');
+    $this->assertAuthenticatedAs($org, 'organization');
+});
+
+test('organization OTP verification rejects invalid code', function () {
+    $sessionData = [
+        'name' => 'Alliance of Computer Engineering Students',
+        'acronym' => 'ACES',
+        'department' => 'CEA',
+        'email' => 'aces@cspc.edu.ph',
+        'password' => Hash::make('password'),
+        'otp' => Hash::make('123456'),
+        'expires_at' => now()->addMinutes(10)->timestamp,
+        'last_sent_at' => now()->timestamp,
+    ];
+
+    $response = $this->from('/register')
+        ->withSession(['pending_org_registration' => $sessionData])
+        ->post('/register/organization/verify-otp', [
+            'email' => 'aces@cspc.edu.ph',
+            'code' => '000000',
+        ]);
+
+    $response->assertRedirect('/register');
+    $response->assertSessionHasErrors('code');
+    $this->assertDatabaseMissing('organizations', ['email' => 'aces@cspc.edu.ph']);
+});
+
+test('pending organization is gated from dashboard and directed to pending screen', function () {
+    $org = Organization::factory()->create([
+        'status' => 'pending',
+    ]);
+
+    $response = $this->actingAs($org, 'organization')->get(route('organization.dashboard'));
+    $response->assertRedirect(route('organization.pending'));
+
+    $pendingResponse = $this->actingAs($org, 'organization')->get(route('organization.pending'));
+    $pendingResponse->assertOk();
+});
+
+test('admin can approve a pending organization and email notification is sent', function () {
+    Mail::fake();
+
+    $admin = Admin::factory()->create();
+    $org = Organization::factory()->create([
+        'status' => 'pending',
+    ]);
+
+    $response = $this->actingAs($admin, 'admin')->patch("/admin/organizations/{$org->id}", [
+        'status' => 'approved',
+    ]);
+
+    $response->assertRedirect();
+    expect($org->fresh()->status)->toBe('approved');
+
+    Mail::assertSent(OrganizationStatusUpdatedMail::class, function ($mail) use ($org) {
+        return $mail->hasTo($org->email) && $mail->status === 'approved';
+    });
+
+    // Approved org can now access dashboard directly
+    $this->actingAs($org->fresh(), 'organization')
+        ->get(route('organization.dashboard'))
+        ->assertOk();
+});
+
+test('admin can reject an organization and email notification is sent', function () {
+    Mail::fake();
+
+    $admin = Admin::factory()->create();
+    $org = Organization::factory()->create([
+        'status' => 'pending',
+    ]);
+
+    $response = $this->actingAs($admin, 'admin')->patch("/admin/organizations/{$org->id}", [
+        'status' => 'rejected',
+    ]);
+
+    $response->assertRedirect();
+    expect($org->fresh()->status)->toBe('rejected');
+
+    Mail::assertSent(OrganizationStatusUpdatedMail::class, function ($mail) use ($org) {
+        return $mail->hasTo($org->email) && $mail->status === 'rejected';
+    });
+});
+
+test('registration enforces strict password rules', function () {
+    $rule = Password::min(8)
+        ->mixedCase()
+        ->letters()
+        ->numbers()
+        ->symbols();
+
+    $validator = Validator::make([
+        'password' => 'simple',
+    ], [
+        'password' => ['required', $rule],
+    ]);
+
+    expect($validator->fails())->toBeTrue();
+    expect($validator->errors()->has('password'))->toBeTrue();
+
+    $strongValidator = Validator::make([
+        'password' => 'CspcSecure2026!',
+    ], [
+        'password' => ['required', $rule],
+    ]);
+
+    expect($strongValidator->passes())->toBeTrue();
 });

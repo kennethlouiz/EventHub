@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Plus, Search, Users, Pencil, Trash2, Calendar, MapPin, Clock, ShieldAlert } from 'lucide-react';
+import { Plus, Search, Users, Pencil, Trash2, Calendar, CalendarDays, LayoutGrid, MapPin, Clock, ShieldAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { create, destroy, edit, show } from '@/actions/App/Http/Controllers/Organization/EventController';
@@ -68,17 +68,32 @@ export default function Events({ events }: EventsProps) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Events Management" />
             <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-8">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-6">
                     <div>
                         <h2 className="text-3xl font-bold tracking-tight">Events Management</h2>
-                        <p className="text-muted-foreground text-lg">Create, edit, and manage your organization's activities.</p>
+                        <p className="text-muted-foreground text-sm md:text-base mt-1">Create, edit, and manage your organization's activities.</p>
                     </div>
-                    <Button size="lg" className="h-12 px-6" asChild>
-                        <Link href={create.url()}>
-                            <Plus className="mr-2 h-5 w-5" />
-                            Create New Event
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex items-center rounded-lg border border-border bg-muted/40 p-1 shadow-2xs">
+                            <Button variant="secondary" size="sm" className="h-9 text-xs gap-1.5 font-semibold shadow-xs">
+                                <LayoutGrid className="h-3.5 w-3.5" />
+                                <span>List View</span>
+                            </Button>
+                            <Button asChild variant="ghost" size="sm" className="h-9 text-xs gap-1.5 font-medium">
+                                <Link href="/organization/calendar">
+                                    <CalendarDays className="h-3.5 w-3.5" />
+                                    <span>Calendar View</span>
+                                </Link>
+                            </Button>
+                        </div>
+
+                        <Button size="default" className="h-9 px-4 gap-2" asChild>
+                            <Link href={create.url()}>
+                                <Plus className="h-4 w-4" />
+                                Create New Event
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="flex flex-col md:flex-row gap-4 items-center justify-between">

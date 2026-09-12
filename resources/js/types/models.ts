@@ -45,8 +45,26 @@ export interface LastActor {
     acted_at: string | null;
 }
 
+export interface CompetitionTeam {
+    id: number;
+    event_id?: number;
+    name: string;
+    code?: string | null;
+    color?: string | null;
+    department?: string | null;
+    logo_path?: string | null;
+}
+
 export interface SportTeamResource {
     id: number;
+    competition_team_id?: number | null;
+    competition_team?: {
+        id: number;
+        name: string;
+        code?: string | null;
+        color?: string | null;
+        department?: string | null;
+    } | null;
     name: string;
     logo_url?: string | null;
     department: string | null;
@@ -55,6 +73,8 @@ export interface SportTeamResource {
     members_count?: number | null;
     member_ids?: number[];
     member_names?: string[];
+    custom_member_names?: string[];
+    players?: Array<{ id: number | null; name: string; is_account: boolean }>;
     last_actor?: LastActor;
 }
 
@@ -67,6 +87,10 @@ export interface SportMatchResource {
     status: SportMatchStatus | string;
     home_score: number | null;
     away_score: number | null;
+    score_details?: Record<string, any> | null;
+    score_display?: string | null;
+    scoring_profile?: string | null;
+    sport_type?: string | null;
     result_type: SportMatchResultType | string;
     awarded_winner_team_id: number | null;
     bracket_key: string | null;
@@ -95,6 +119,7 @@ export interface SportStandingRow {
     points_against: number;
     point_diff: number;
     points: number;
+    logo_url?: string | null;
     qualification_status?: QualificationStatus;
     seed?: number | null;
     tie_group?: string | null;
@@ -209,6 +234,7 @@ export interface SportEventResource {
     schedule?: string | null;
     officials?: string | null;
     bracket_format?: BracketFormat | string | null;
+    has_third_place_match?: boolean;
     allow_draws: boolean;
     win_points: number;
     draw_points: number;
@@ -235,7 +261,59 @@ export type TournamentTieBreaker =
     | 'wins'
     | 'organizer_decision';
 
-export type QualificationStatus = 'pending' | 'qualified' | 'eliminated';
+export type QualificationStatus = 'pending' | 'qualified' | 'eliminated' | 'disqualified';
+
+export type ProtestStatus = 'pending' | 'under_review' | 'upheld' | 'dismissed';
+
+export interface CompetitionProtest {
+    id: number;
+    event_id: number;
+    sport_event_id?: number | null;
+    cultural_event_id?: number | null;
+    sport_match_id?: number | null;
+    organization_id: number;
+    game_name: string;
+    contested_decision: string;
+    reason: string;
+    fee_amount: number;
+    fee_paid: boolean;
+    status: ProtestStatus;
+    adjudication_notes?: string | null;
+    adjudicated_by?: string | null;
+    adjudicated_at?: string | null;
+    filed_at: string;
+    created_at: string;
+}
+
+export interface CulturalCriterion {
+    name: string;
+    weight: number;
+}
+
+export interface CulturalScore {
+    id: number;
+    judge_name: string;
+    criteria_scores: Record<string, number>;
+    subtotal: number;
+    deductions: number;
+    total_score: number;
+    remarks?: string | null;
+}
+
+export interface CulturalEntry {
+    id: number;
+    department: string;
+    department_label?: string;
+    contestant_name: string;
+    entry_number?: number | null;
+    materials_submitted: boolean;
+    deductions: number;
+    deduction_details?: Record<string, unknown> | null;
+    final_score?: number | null;
+    rank?: number | null;
+    notes?: string | null;
+    scores?: CulturalScore[];
+}
 
 export interface CulturalEventResource {
     id?: number;
@@ -243,15 +321,20 @@ export interface CulturalEventResource {
     cultural_type: string;
     venue?: string | null;
     schedule?: string | null;
+    entries?: CulturalEntry[];
+    protests?: CompetitionProtest[];
 }
 
 export type OrganizationStatus = 'pending' | 'approved' | 'rejected';
 
 export interface EventResource {
     id: number;
+    organization_id?: number | null;
+    is_organizer_event?: boolean;
     title: string;
     description: string | null;
     banner_image: string | null;
+    cover_image?: string | null;
     category: EventCategory | string;
     competition_kind?: CompetitionKind | null;
     category_label?: string;
@@ -268,6 +351,8 @@ export interface EventResource {
     fee?: number | null;
     allowed_departments?: string[];
     allowed_department_labels?: string[];
+    allowed_programs?: string[];
+    allowed_program_labels?: string[];
     is_open_to_all_departments?: boolean;
     can_register?: boolean;
     registration_blocked_reason?: string | null;

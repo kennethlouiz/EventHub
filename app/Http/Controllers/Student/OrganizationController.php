@@ -106,7 +106,7 @@ class OrganizationController extends Controller
             ->first();
 
         if ($membership === null) {
-            return back()->with('toast_error', 'You are not an officer of this organization.');
+            abort(403, 'You are not an officer of this organization.');
         }
 
         $duty = $request->validate([
@@ -115,8 +115,7 @@ class OrganizationController extends Controller
 
         if (! $membership->hasDuty($duty)) {
             $dutyLabel = OfficerDuties::LABELS[$duty] ?? $duty;
-
-            return back()->with('toast_error', "Access Restricted: You are not assigned the '{$dutyLabel}' duty for this organization.");
+            abort(403, "Access Restricted: You are not assigned the '{$dutyLabel}' duty for this organization.");
         }
 
         app(OrganizationContext::class)->enter($organization);

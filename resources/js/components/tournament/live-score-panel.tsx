@@ -16,12 +16,14 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SportScorer } from '@/components/tournament/scoring/sport-scorer';
 import type { SportMatchResource } from '@/types';
 
 interface LiveScorePanelProps {
     eventId: number;
     sportEventId: number;
     matches: SportMatchResource[];
+    sportType?: string | null;
     readOnly?: boolean;
 }
 
@@ -93,6 +95,7 @@ export function LiveScorePanel({
     eventId,
     sportEventId,
     matches,
+    sportType,
     readOnly = false,
 }: LiveScorePanelProps) {
     const route = { event: eventId, sportEvent: sportEventId };
@@ -101,9 +104,15 @@ export function LiveScorePanel({
     const [confirmReopenMatch, setConfirmReopenMatch] = useState<SportMatchResource | null>(null);
     const [confirmForfeit, setConfirmForfeit] = useState<{ match: SportMatchResource; winnerId: number } | null>(null);
 
-    const form = useForm({
+    const form = useForm<{
+        home_score: string | number;
+        away_score: string | number;
+        score_details: Record<string, any> | null;
+        status: string;
+    }>({
         home_score: '0',
         away_score: '0',
+        score_details: null,
         status: 'in_progress',
     });
 
@@ -118,8 +127,9 @@ export function LiveScorePanel({
         const awayScoreNum = Number(form.data.away_score);
         const matchHomeScore = editingMatch.home_score ?? 0;
         const matchAwayScore = editingMatch.away_score ?? 0;
+        const detailsChanged = JSON.stringify(form.data.score_details) !== JSON.stringify(editingMatch.score_details ?? null);
 
-        if (homeScoreNum === matchHomeScore && awayScoreNum === matchAwayScore) {
+        if (homeScoreNum === matchHomeScore && awayScoreNum === matchAwayScore && !detailsChanged) {
             return;
         }
 
@@ -127,6 +137,7 @@ export function LiveScorePanel({
             form.transform((data) => ({
                 home_score: Number(data.home_score),
                 away_score: Number(data.away_score),
+                score_details: data.score_details,
                 status: 'in_progress',
             }));
             form.patch(update.url({ event: eventId, sportEvent: sportEventId, match: editingId }), {
@@ -136,7 +147,7 @@ export function LiveScorePanel({
         }, 500);
 
         return () => clearTimeout(timer);
-    }, [form.data.home_score, form.data.away_score, editingId, eventId, sportEventId, editingMatch]);
+    }, [form.data.home_score, form.data.away_score, form.data.score_details, editingId, eventId, sportEventId, editingMatch]);
 
     const playableMatches = useMemo(() => {
         return matches.filter(
@@ -224,8 +235,9 @@ export function LiveScorePanel({
     const openEditor = (match: SportMatchResource, justStarted = false) => {
         setEditingId(match.id);
         form.setData({
-            home_score: String(justStarted ? 0 : (match.home_score ?? 0)),
-            away_score: String(justStarted ? 0 : (match.away_score ?? 0)),
+            home_score: justStarted ? 0 : (match.home_score ?? 0),
+            away_score: justStarted ? 0 : (match.away_score ?? 0),
+            score_details: match.score_details ?? null,
             status: 'in_progress',
         });
         form.clearErrors();
@@ -264,6 +276,7 @@ export function LiveScorePanel({
         form.transform((data) => ({
             home_score: Number(data.home_score),
             away_score: Number(data.away_score),
+            score_details: data.score_details,
             status: finish ? 'completed' : 'in_progress',
         }));
         form.patch(update.url({ ...route, match: editingId }), {
@@ -324,40 +337,26 @@ export function LiveScorePanel({
                         </div>
                     </CardHeader>
                     <CardContent className="space-y-6 pt-2">
-                        <form className="space-y-6">
-                            <div className="grid grid-cols-2 gap-6">
-                                <div className="grid gap-2">
-                                    <label className="text-sm font-semibold truncate">
-                                        {editingMatch.home_team?.name}
-                                    </label>
-                                    <Input
-                                        type="number"
-                                        min={0}
-                                        value={form.data.home_score}
-                                        onChange={(event) =>
-                                            form.setData('home_score', event.target.value)
-                                        }
-                                        className="h-16 text-center text-3xl font-black rounded-xl"
-                                        autoFocus
-                                    />
-                                    <InputError message={form.errors.home_score} />
-                                </div>
-                                <div className="grid gap-2">
-                                    <label className="text-sm font-semibold truncate">
-                                        {editingMatch.away_team?.name}
-                                    </label>
-                                    <Input
-                                        type="number"
-                                        min={0}
-                                        value={form.data.away_score}
-                                        onChange={(event) =>
-                                            form.setData('away_score', event.target.value)
-                                        }
-                                        className="h-16 text-center text-3xl font-black rounded-xl"
-                                    />
-                                    <InputError message={form.errors.away_score} />
-                                </div>
-                            </div>
+                        <div className="space-y-6">
+                            <SportScorer
+                                homeName={editingMatch.home_team?.name ?? 'Home'}
+                                awayName={editingMatch.away_team?.name ?? 'Away'}
+                                sportType={editingMatch.sport_type || sportType}
+                                scoringProfile={editingMatch.scoring_profile}
+                                scoreDetails={form.data.score_details}
+                                homeScore={Number(form.data.home_score)}
+                                awayScore={Number(form.data.away_score)}
+                                onChange={(newHome, newAway, newDetails) => {
+                                    form.setData({
+                                        ...form.data,
+                                        home_score: newHome,
+                                        away_score: newAway,
+                                        score_details: newDetails ?? null,
+                                    });
+                                }}
+                            />
+                            <InputError message={form.errors.home_score || form.errors.away_score} />
+                        </div>
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/50">
                                 <div className="flex items-center gap-2">
                                     <Button
@@ -390,7 +389,6 @@ export function LiveScorePanel({
                                     )}
                                 </div>
                             </div>
-                        </form>
                     </CardContent>
                 </Card>
             </div>
@@ -555,6 +553,14 @@ export function LiveScorePanel({
                                                     </p>
                                                 </div>
                                             </div>
+
+                                            {match.score_display && match.result_type !== 'forfeit' && (
+                                                <div className="text-center pt-0.5">
+                                                    <Badge variant="outline" className="text-[11px] font-mono border-primary/20 bg-primary/5 text-primary">
+                                                        {match.score_display}
+                                                    </Badge>
+                                                </div>
+                                            )}
 
                                             {!readOnly && (
                                                 <div className="space-y-3 pt-1">

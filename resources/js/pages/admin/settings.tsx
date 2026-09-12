@@ -1,9 +1,8 @@
 import { Head, useForm } from '@inertiajs/react';
-import { Globe, Shield, Save, Facebook, Calendar } from 'lucide-react';
+import { Globe, Save, Facebook, Calendar } from 'lucide-react';
 import { useState } from 'react';
 
 import { update as updateSettings } from '@/actions/App/Http/Controllers/Admin/SettingsController';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -173,88 +172,6 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
                                                     <option value="summer">Summer / Mid-year</option>
                                                 </select>
                                                 {errors.semester && <p className="text-xs text-destructive">{errors.semester}</p>}
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="pt-6 border-t space-y-4">
-                                        <div className="flex items-center gap-2 text-primary">
-                                            <Shield className="h-4 w-4" />
-                                            <h3 className="text-sm font-bold uppercase tracking-wider">Event Policies</h3>
-                                        </div>
-                                        <div className="grid gap-4">
-                                            <div className="flex items-center justify-between p-4 rounded-2xl bg-muted/30 border border-border/50">
-                                                <div className="space-y-0.5">
-                                                    <p className="text-sm font-bold">Public Registration</p>
-                                                    <p className="text-xs text-muted-foreground">Allow new students to register accounts.</p>
-                                                </div>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="rounded-lg"
-                                                    onClick={() =>
-                                                        setData('public_registration_enabled', !data.public_registration_enabled)
-                                                    }
-                                                >
-                                                    <Badge
-                                                        className={
-                                                            data.public_registration_enabled
-                                                                ? 'bg-green-500/10 text-green-600 border-green-500/20'
-                                                                : 'bg-muted text-muted-foreground'
-                                                        }
-                                                    >
-                                                        {data.public_registration_enabled ? 'Enabled' : 'Disabled'}
-                                                    </Badge>
-                                                </Button>
-                                            </div>
-                                            <div className="flex items-center justify-between p-4 rounded-2xl bg-muted/30 border border-border/50">
-                                                <div className="space-y-0.5">
-                                                    <p className="text-sm font-bold">Event Auto-Approval</p>
-                                                    <p className="text-xs text-muted-foreground">
-                                                        Automatically approve events from verified organizations.
-                                                    </p>
-                                                </div>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="rounded-lg"
-                                                    onClick={() =>
-                                                        setData('event_auto_approval_enabled', !data.event_auto_approval_enabled)
-                                                    }
-                                                >
-                                                    <Badge
-                                                        variant="outline"
-                                                        className={
-                                                            data.event_auto_approval_enabled
-                                                                ? 'bg-green-500/10 text-green-600 border-green-500/20'
-                                                                : 'text-muted-foreground'
-                                                        }
-                                                    >
-                                                        {data.event_auto_approval_enabled ? 'Enabled' : 'Disabled'}
-                                                    </Badge>
-                                                </Button>
-                                            </div>
-                                            <div className="grid gap-2 max-w-xs">
-                                                <Label htmlFor="max_reg_days" className="text-xs font-bold text-muted-foreground">
-                                                    Max Registration Days
-                                                </Label>
-                                                <div className="flex items-center gap-2">
-                                                    <Input
-                                                        id="max_reg_days"
-                                                        type="number"
-                                                        min={1}
-                                                        max={365}
-                                                        value={data.max_registration_days}
-                                                        onChange={(e) => setData('max_registration_days', Number(e.target.value))}
-                                                        className="h-11 bg-muted/30 rounded-xl w-24"
-                                                    />
-                                                    <span className="text-xs text-muted-foreground">days before event</span>
-                                                </div>
-                                                {errors.max_registration_days && (
-                                                    <p className="text-xs text-destructive">{errors.max_registration_days}</p>
-                                                )}
                                             </div>
                                         </div>
                                     </div>

@@ -1,6 +1,8 @@
+import { useMemo } from 'react';
+
 import { VenueSelect } from '@/components/events/venue-select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { DateTimePicker } from '@/components/ui/date-time-picker';
+import { DateTimePicker, resolveDateTime } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -28,6 +30,8 @@ interface EventFormSharedFieldsProps {
     culturalTypes?: string[];
     lockCategory?: boolean;
     rescheduleOnly?: boolean;
+    isCreate?: boolean;
+    hideCompetitionType?: boolean;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -51,8 +55,38 @@ export function EventFormSharedFields({
     culturalTypes = [],
     lockCategory = false,
     rescheduleOnly = false,
+    isCreate = false,
+    hideCompetitionType = false,
 }: EventFormSharedFieldsProps) {
     const context = resolveFormContext(data.category, data.competition_kind);
+
+    const now = useMemo(() => new Date(), []);
+    const minStart = (isCreate || rescheduleOnly) ? now : undefined;
+    const minEnd = useMemo(() => {
+        if (data.start_datetime) {
+            const start = resolveDateTime(data.start_datetime);
+            if (start) {
+                return new Date(start.getTime() + 60 * 1000);
+            }
+        }
+        return (isCreate || rescheduleOnly) ? now : undefined;
+    }, [data.start_datetime, isCreate, rescheduleOnly, now]);
+
+    const minDeadline = (isCreate || rescheduleOnly) ? now : undefined;
+    const maxDeadline = data.start_datetime ? data.start_datetime : undefined;
+
+    const handleStartChange = (value: string) => {
+        const patch: Partial<EventFormData> = { start_datetime: value };
+        if (value) {
+            if (data.end_datetime && data.end_datetime <= value) {
+                patch.end_datetime = '';
+            }
+            if (data.registration_deadline && data.registration_deadline > value) {
+                patch.registration_deadline = '';
+            }
+        }
+        setDataMany(patch);
+    };
 
     const applyContextChange = (nextCategory: string, nextCompetitionKind: string) => {
         const previousContext = resolveFormContext(data.category, data.competition_kind);
@@ -135,7 +169,7 @@ export function EventFormSharedFields({
                 </div>
             </div>
 
-            {context.showCompetitionType && (
+            {!hideCompetitionType && context.showCompetitionType && (
                 <div className="grid gap-2">
                     <Label htmlFor="competition_kind">Competition Type</Label>
                     <Select
@@ -201,7 +235,8 @@ export function EventFormSharedFields({
                     <DateTimePicker
                         id="start_datetime"
                         value={data.start_datetime}
-                        onChange={(value) => setData('start_datetime', value)}
+                        onChange={handleStartChange}
+                        minDateTime={minStart}
                         placeholder="Select start date and time"
                     />
                     <FieldError message={errors.start_datetime} />
@@ -213,6 +248,7 @@ export function EventFormSharedFields({
                         id="end_datetime"
                         value={data.end_datetime}
                         onChange={(value) => setData('end_datetime', value)}
+                        minDateTime={minEnd}
                         placeholder="Select end date and time"
                     />
                     <FieldError message={errors.end_datetime} />
@@ -225,6 +261,8 @@ export function EventFormSharedFields({
                             id="registration_deadline"
                             value={data.registration_deadline}
                             onChange={(value) => setData('registration_deadline', value)}
+                            minDateTime={minDeadline}
+                            maxDateTime={maxDeadline}
                             placeholder="Select registration deadline"
                             disabled={rescheduleOnly}
                         />

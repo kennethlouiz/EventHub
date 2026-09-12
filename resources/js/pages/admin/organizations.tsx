@@ -8,8 +8,13 @@ import {
     GraduationCap,
     Eye,
     X,
+    CheckCircle2,
+    Clock,
+    XCircle,
+    Check,
 } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { destroy as destroyOrg } from '@/actions/App/Http/Controllers/Admin/OrganizationController';
 import { Pagination } from '@/components/pagination';
@@ -38,7 +43,11 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 interface OrganizationsProps {
     organizations: PaginatedResponse<OrganizationResource>;
-    stats: { total: number };
+    stats: {
+        total: number;
+        approved?: number;
+        pending?: number;
+    };
     departmentCounts: Record<string, number>;
     filters: { search: string };
 }
@@ -46,9 +55,11 @@ interface OrganizationsProps {
 function OrganizationProfileModal({
     org,
     onClose,
+    onStatusChange,
 }: {
     org: OrganizationResource;
     onClose: () => void;
+    onStatusChange: (org: OrganizationResource, status: 'approved' | 'rejected' | 'pending') => void;
 }) {
     return (
         <div
@@ -69,7 +80,7 @@ function OrganizationProfileModal({
                             </AvatarFallback>
                         </Avatar>
                         <div className="space-y-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <h3 className="font-bold text-xl leading-tight">
                                     {org.name}
                                 </h3>
@@ -82,11 +93,28 @@ function OrganizationProfileModal({
                             <p className="text-sm text-muted-foreground">
                                 {org.email}
                             </p>
-                            {org.department && (
-                                <Badge variant="outline" className="text-[10px]">
-                                    {getDepartmentLabel(org.department)}
-                                </Badge>
-                            )}
+                            <div className="flex items-center gap-2 pt-0.5">
+                                {org.department && (
+                                    <Badge variant="outline" className="text-[10px]">
+                                        {getDepartmentLabel(org.department)}
+                                    </Badge>
+                                )}
+                                {org.status === 'approved' && (
+                                    <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] gap-1">
+                                        <CheckCircle2 className="h-3 w-3" /> Approved
+                                    </Badge>
+                                )}
+                                {org.status === 'pending' && (
+                                    <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[10px] gap-1">
+                                        <Clock className="h-3 w-3" /> Pending Review
+                                    </Badge>
+                                )}
+                                {org.status === 'rejected' && (
+                                    <Badge className="bg-destructive/15 text-destructive border-destructive/30 text-[10px] gap-1">
+                                        <XCircle className="h-3 w-3" /> Rejected
+                                    </Badge>
+                                )}
+                            </div>
                         </div>
                     </div>
                     <Button
@@ -153,9 +181,36 @@ function OrganizationProfileModal({
                     )}
                 </div>
 
-                {/* Modal Footer */}
-                <div className="p-4 bg-muted/20 border-t border-border flex items-center justify-end">
-                    <Button variant="outline" size="sm" className="rounded-xl" onClick={onClose}>
+                {/* Actions Footer */}
+                <div className="p-4 border-t bg-muted/20 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                        {org.status !== 'approved' && (
+                            <Button
+                                size="sm"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                                onClick={() => {
+                                    onStatusChange(org, 'approved');
+                                    onClose();
+                                }}
+                            >
+                                <Check className="h-4 w-4" /> Approve
+                            </Button>
+                        )}
+                        {org.status !== 'rejected' && (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-destructive hover:bg-destructive/10 border-destructive/30 gap-1.5"
+                                onClick={() => {
+                                    onStatusChange(org, 'rejected');
+                                    onClose();
+                                }}
+                            >
+                                <XCircle className="h-4 w-4" /> Reject
+                            </Button>
+                        )}
+                    </div>
+                    <Button variant="outline" size="sm" onClick={onClose}>
                         Close
                     </Button>
                 </div>
@@ -164,22 +219,44 @@ function OrganizationProfileModal({
     );
 }
 
-export default function Organizations({ organizations, stats, departmentCounts, filters }: OrganizationsProps) {
-    const [search, setSearch] = useState(filters.search ?? '');
+export default function Organizations({
+    organizations,
+    stats,
+    departmentCounts,
+    filters,
+}: OrganizationsProps) {
+    const [search, setSearch] = useState(filters.search || '');
     const [selectedDept, setSelectedDept] = useState<string>('all');
+    const [selectedStatus, setSelectedStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
     const [viewingOrg, setViewingOrg] = useState<OrganizationResource | null>(null);
 
     const submitSearch = (e: React.FormEvent) => {
         e.preventDefault();
-        router.get('/admin/organizations', { search }, { preserveState: true, preserveScroll: true });
+        router.get('/admin/organizations', { search }, { preserveState: true });
+    };
+
+    const handleStatusChange = (org: OrganizationResource, status: 'approved' | 'rejected' | 'pending') => {
+        router.patch(`/admin/organizations/${org.id}`, { status }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success(`Organization ${status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : 'status updated'}.`);
+            },
+        });
     };
 
     const remove = (org: OrganizationResource) => {
-        router.delete(destroyOrg.url(org.id), { preserveScroll: true });
+        if (!confirm(`Are you sure you want to remove ${org.name}? This cannot be undone.`)) {
+            return;
+        }
+
+        router.delete(destroyOrg({ organization: org.id }).url, {
+            onSuccess: () => toast.success('Organization removed successfully'),
+        });
     };
 
     const filteredOrganizations = organizations.data.filter((org) => {
         if (selectedDept !== 'all' && org.department !== selectedDept) return false;
+        if (selectedStatus !== 'all' && org.status !== selectedStatus) return false;
         if (search.trim()) {
             const q = search.toLowerCase();
             return (
@@ -193,6 +270,8 @@ export default function Organizations({ organizations, stats, departmentCounts, 
     });
 
     const departments = getAllDepartments();
+    const pendingCount = stats.pending ?? 0;
+    const approvedCount = stats.approved ?? 0;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -202,6 +281,7 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                 <OrganizationProfileModal
                     org={viewingOrg}
                     onClose={() => setViewingOrg(null)}
+                    onStatusChange={handleStatusChange}
                 />
             )}
 
@@ -209,20 +289,60 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                         <h2 className="text-2xl font-bold tracking-tight">Organizations Management</h2>
-                        <p className="text-muted-foreground">View and manage all registered student organizations.</p>
+                        <p className="text-muted-foreground">Review, approve, and manage registered campus organizations.</p>
                     </div>
                 </div>
 
                 {/* Stats Row */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <Card className="border-border shadow-sm col-span-1 md:col-span-3">
-                        <CardContent className="p-6 flex items-center gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <Card
+                        className={`border-border shadow-sm cursor-pointer transition-all hover:shadow-md ${selectedStatus === 'all' ? 'ring-2 ring-primary' : ''}`}
+                        onClick={() => setSelectedStatus('all')}
+                    >
+                        <CardContent className="p-5 flex items-center gap-4">
                             <div className="p-3 rounded-2xl bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300">
                                 <Building2 className="h-6 w-6" />
                             </div>
                             <div>
                                 <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Organizations</p>
                                 <p className="text-2xl font-black">{stats.total}</p>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card
+                        className={`border-border shadow-sm cursor-pointer transition-all hover:shadow-md ${selectedStatus === 'pending' ? 'ring-2 ring-amber-500' : ''} ${pendingCount > 0 ? 'border-amber-500/40 bg-amber-500/5' : ''}`}
+                        onClick={() => setSelectedStatus(selectedStatus === 'pending' ? 'all' : 'pending')}
+                    >
+                        <CardContent className="p-5 flex items-center gap-4">
+                            <div className="p-3 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                                <Clock className="h-6 w-6" />
+                            </div>
+                            <div>
+                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Pending Approvals</p>
+                                <div className="flex items-center gap-2">
+                                    <p className="text-2xl font-black text-amber-600 dark:text-amber-400">{pendingCount}</p>
+                                    {pendingCount > 0 && (
+                                        <Badge variant="outline" className="text-[10px] border-amber-500/30 text-amber-600 bg-amber-500/10 font-bold">
+                                            Needs Review
+                                        </Badge>
+                                    )}
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card
+                        className={`border-border shadow-sm cursor-pointer transition-all hover:shadow-md ${selectedStatus === 'approved' ? 'ring-2 ring-emerald-500' : ''}`}
+                        onClick={() => setSelectedStatus(selectedStatus === 'approved' ? 'all' : 'approved')}
+                    >
+                        <CardContent className="p-5 flex items-center gap-4">
+                            <div className="p-3 rounded-2xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                                <CheckCircle2 className="h-6 w-6" />
+                            </div>
+                            <div>
+                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Approved</p>
+                                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{approvedCount}</p>
                             </div>
                         </CardContent>
                     </Card>
@@ -276,39 +396,78 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                             </form>
                         </div>
 
-                        {/* Filter Tabs by Department */}
-                        <div className="flex flex-wrap items-center gap-1 bg-muted/40 rounded-xl p-1 w-fit">
-                            <button
-                                type="button"
-                                onClick={() => setSelectedDept('all')}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                                    selectedDept === 'all'
-                                        ? 'bg-background shadow text-foreground'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                            >
-                                All Organizations
-                                <span className={`text-[10px] tabular-nums px-1.5 py-0.5 rounded-full ${selectedDept === 'all' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
-                                    {stats.total}
-                                </span>
-                            </button>
-                            {departments.map((dept) => (
+                        {/* Status & Department Filter Controls */}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-1 bg-muted/40 rounded-xl p-1 w-fit">
                                 <button
-                                    key={dept.code}
                                     type="button"
-                                    onClick={() => setSelectedDept(dept.code)}
+                                    onClick={() => setSelectedDept('all')}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                                        selectedDept === dept.code
+                                        selectedDept === 'all'
                                             ? 'bg-background shadow text-foreground'
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    {dept.code}
-                                    <span className={`text-[10px] tabular-nums px-1.5 py-0.5 rounded-full ${selectedDept === dept.code ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
-                                        {departmentCounts[dept.code] ?? 0}
+                                    All Departments
+                                    <span className={`text-[10px] tabular-nums px-1.5 py-0.5 rounded-full ${selectedDept === 'all' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                                        {stats.total}
                                     </span>
                                 </button>
-                            ))}
+                                {departments.map((dept) => (
+                                    <button
+                                        key={dept.code}
+                                        type="button"
+                                        onClick={() => setSelectedDept(dept.code)}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                                            selectedDept === dept.code
+                                                ? 'bg-background shadow text-foreground'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {dept.code}
+                                        <span className={`text-[10px] tabular-nums px-1.5 py-0.5 rounded-full ${selectedDept === dept.code ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                                            {departmentCounts[dept.code] ?? 0}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Status Filter Pills */}
+                            <div className="flex items-center gap-1 bg-muted/40 rounded-xl p-1 text-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedStatus('all')}
+                                    className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                                        selectedStatus === 'all'
+                                            ? 'bg-background shadow text-foreground'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    All ({stats.total})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedStatus('pending')}
+                                    className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                                        selectedStatus === 'pending'
+                                            ? 'bg-background shadow text-amber-600 font-bold'
+                                            : 'text-muted-foreground hover:text-amber-600'
+                                    }`}
+                                >
+                                    Pending ({pendingCount})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedStatus('approved')}
+                                    className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                                        selectedStatus === 'approved'
+                                            ? 'bg-background shadow text-emerald-600 font-bold'
+                                            : 'text-muted-foreground hover:text-emerald-600'
+                                    }`}
+                                >
+                                    Approved ({approvedCount})
+                                </button>
+                            </div>
                         </div>
                     </CardHeader>
                     <CardContent className="p-0">
@@ -318,6 +477,7 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                                     <TableHead className="font-bold">Organization</TableHead>
                                     <TableHead className="font-bold">Contact Email</TableHead>
                                     <TableHead className="font-bold">Department</TableHead>
+                                    <TableHead className="font-bold text-center">Status</TableHead>
                                     <TableHead className="font-bold text-center">Events</TableHead>
                                     <TableHead className="text-right font-bold">Actions</TableHead>
                                 </TableRow>
@@ -348,32 +508,86 @@ export default function Organizations({ organizations, stats, departmentCounts, 
                                                 {org.department ? getDepartmentLabel(org.department) : 'N/A'}
                                             </Badge>
                                         </TableCell>
+                                        <TableCell className="text-center">
+                                            {org.status === 'approved' && (
+                                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] gap-1">
+                                                    <CheckCircle2 className="h-3 w-3" /> Approved
+                                                </Badge>
+                                            )}
+                                            {org.status === 'pending' && (
+                                                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[10px] gap-1">
+                                                    <Clock className="h-3 w-3" /> Pending
+                                                </Badge>
+                                            )}
+                                            {org.status === 'rejected' && (
+                                                <Badge className="bg-destructive/15 text-destructive border-destructive/30 text-[10px] gap-1">
+                                                    <XCircle className="h-3 w-3" /> Rejected
+                                                </Badge>
+                                            )}
+                                        </TableCell>
                                         <TableCell className="text-center text-sm font-medium">{org.events_count ?? 0}</TableCell>
                                         <TableCell className="text-right">
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg">
-                                                        <MoreHorizontal className="h-4 w-4" />
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end" className="w-48 rounded-xl">
-                                                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                    <DropdownMenuSeparator />
-                                                    <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => setViewingOrg(org)}>
-                                                        <Eye className="h-4 w-4" /> View Profile
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuSeparator />
-                                                    <DropdownMenuItem className="gap-2 cursor-pointer text-destructive" onClick={() => remove(org)}>
-                                                        <Trash2 className="h-4 w-4" /> Delete
-                                                    </DropdownMenuItem>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
+                                            <div className="flex items-center justify-end gap-1.5">
+                                                {org.status === 'pending' && (
+                                                    <>
+                                                        <Button
+                                                            size="sm"
+                                                            className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 gap-1 shadow-sm"
+                                                            onClick={() => handleStatusChange(org, 'approved')}
+                                                        >
+                                                            <Check className="h-3.5 w-3.5" /> Approve
+                                                        </Button>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="h-8 text-destructive border-destructive/30 hover:bg-destructive/10 text-xs px-2.5 gap-1"
+                                                            onClick={() => handleStatusChange(org, 'rejected')}
+                                                        >
+                                                            <X className="h-3.5 w-3.5" /> Reject
+                                                        </Button>
+                                                    </>
+                                                )}
+
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg">
+                                                            <MoreHorizontal className="h-4 w-4" />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end" className="w-48 rounded-xl">
+                                                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                                                        <DropdownMenuSeparator />
+                                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => setViewingOrg(org)}>
+                                                            <Eye className="h-4 w-4" /> View Details
+                                                        </DropdownMenuItem>
+                                                        {org.status !== 'approved' && (
+                                                            <DropdownMenuItem className="gap-2 cursor-pointer text-emerald-600" onClick={() => handleStatusChange(org, 'approved')}>
+                                                                <Check className="h-4 w-4" /> Mark as Approved
+                                                            </DropdownMenuItem>
+                                                        )}
+                                                        {org.status !== 'pending' && (
+                                                            <DropdownMenuItem className="gap-2 cursor-pointer text-amber-600" onClick={() => handleStatusChange(org, 'pending')}>
+                                                                <Clock className="h-4 w-4" /> Mark as Pending
+                                                            </DropdownMenuItem>
+                                                        )}
+                                                        {org.status !== 'rejected' && (
+                                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive" onClick={() => handleStatusChange(org, 'rejected')}>
+                                                                <XCircle className="h-4 w-4" /> Mark as Rejected
+                                                            </DropdownMenuItem>
+                                                        )}
+                                                        <DropdownMenuSeparator />
+                                                        <DropdownMenuItem className="gap-2 cursor-pointer text-destructive" onClick={() => remove(org)}>
+                                                            <Trash2 className="h-4 w-4" /> Delete
+                                                        </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 ))}
                                 {filteredOrganizations.length === 0 && (
                                     <TableRow>
-                                        <TableCell colSpan={5} className="text-center text-muted-foreground py-10">
+                                        <TableCell colSpan={6} className="text-center text-muted-foreground py-10">
                                             No organizations found.
                                         </TableCell>
                                     </TableRow>

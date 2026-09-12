@@ -26,6 +26,8 @@ import { EliminationBracket } from '@/components/tournament/elimination-bracket'
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { TournamentMatchCard } from '@/components/tournament/match-card';
 import type { TournamentDisplayMatch } from '@/components/tournament/match-card';
+import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
+import { ProtestDialog } from '@/components/tournament/protest-dialog';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import type { OverallDepartmentStandings } from '@/types/models';
 import { Badge } from '@/components/ui/badge';
@@ -795,7 +797,7 @@ export default function Sports({
                                                     : ''}
                                             </p>
                                         </div>
-                                        <div className="flex items-center gap-1.5 self-start sm:self-center">
+                                        <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center">
                                             <Badge
                                                 variant="secondary"
                                                 className="capitalize text-xs font-semibold"
@@ -805,6 +807,13 @@ export default function Sports({
                                                     tournament.format
                                                 ).replaceAll('_', ' ')}
                                             </Badge>
+                                            <OfficialRulesModal sportType={tournament.sport_type} />
+                                            <ProtestDialog
+                                                eventId={tournament.event_id}
+                                                sportEventId={tournament.id}
+                                                gameName={tournament.sport_type}
+                                                triggerText="Protest"
+                                            />
                                         </div>
                                     </div>
                                     <FixtureSchedule
@@ -915,6 +924,15 @@ export default function Sports({
                                                 {bracketTournament.loss_points}{' '}
                                                 loss
                                             </p>
+                                            <div className="flex items-center gap-2 ml-auto">
+                                                <OfficialRulesModal sportType={bracketTournament.sport_type} />
+                                                <ProtestDialog
+                                                    eventId={bracketTournament.event_id}
+                                                    sportEventId={bracketTournament.id}
+                                                    gameName={bracketTournament.sport_type}
+                                                    triggerText="File Protest"
+                                                />
+                                            </div>
                                         </div>
                                         <EliminationBracket
                                             matches={bracketTournament.matches}

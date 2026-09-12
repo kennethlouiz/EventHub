@@ -11,6 +11,7 @@ use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Support\OrganizationContext;
 use App\Support\SportFixtureGenerator;
+use App\Support\SportScoring\SportScoringEngine;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,7 @@ class SportMatchController extends Controller
             'status' => $validated['status'] ?? SportMatch::STATUS_SCHEDULED,
             'home_score' => $validated['home_score'] ?? null,
             'away_score' => $validated['away_score'] ?? null,
+            'score_details' => $validated['score_details'] ?? null,
         ]);
         app(OrganizationContext::class)->stamp($match);
 
@@ -55,7 +57,7 @@ class SportMatchController extends Controller
 
         $validated = $request->validated();
 
-        DB::transaction(function () use ($match, $validated, $generator): void {
+        DB::transaction(function () use ($match, $sportEvent, $validated, $generator): void {
             /** @var SportMatch $lockedMatch */
             $lockedMatch = SportMatch::query()->lockForUpdate()->findOrFail($match->id);
             $wasCompleted = $lockedMatch->status === SportMatch::STATUS_COMPLETED;
@@ -67,6 +69,28 @@ class SportMatchController extends Controller
                 ? $validated['scheduled_at']
                 : ($startsNow && $lockedMatch->scheduled_at === null ? now() : $lockedMatch->scheduled_at);
 
+            $scoreDetails = array_key_exists('score_details', $validated)
+                ? $validated['score_details']
+                : $lockedMatch->score_details;
+
+            $homeScore = array_key_exists('home_score', $validated)
+                ? $validated['home_score']
+                : ($startsNow ? ($lockedMatch->home_score ?? 0) : $lockedMatch->home_score);
+            $awayScore = array_key_exists('away_score', $validated)
+                ? $validated['away_score']
+                : ($startsNow ? ($lockedMatch->away_score ?? 0) : $lockedMatch->away_score);
+
+            if (array_key_exists('score_details', $validated) && is_array($scoreDetails) && ! empty($scoreDetails)) {
+                $computed = app(SportScoringEngine::class)
+                    ->computeSummary($sportEvent->sport_type, $scoreDetails, $homeScore, $awayScore);
+                if (! array_key_exists('home_score', $validated) || $homeScore === null) {
+                    $homeScore = $computed['home_score'];
+                }
+                if (! array_key_exists('away_score', $validated) || $awayScore === null) {
+                    $awayScore = $computed['away_score'];
+                }
+            }
+
             $lockedMatch->update([
                 'home_team_id' => array_key_exists('home_team_id', $validated) ? $validated['home_team_id'] : $lockedMatch->home_team_id,
                 'away_team_id' => array_key_exists('away_team_id', $validated) ? $validated['away_team_id'] : $lockedMatch->away_team_id,
@@ -76,14 +100,13 @@ class SportMatchController extends Controller
                 'status' => $nextStatus,
                 'home_score' => $nextResultType === SportMatch::RESULT_FORFEIT
                     ? null
-                    : (array_key_exists('home_score', $validated)
-                        ? $validated['home_score']
-                        : ($startsNow ? ($lockedMatch->home_score ?? 0) : $lockedMatch->home_score)),
+                    : $homeScore,
                 'away_score' => $nextResultType === SportMatch::RESULT_FORFEIT
                     ? null
-                    : (array_key_exists('away_score', $validated)
-                        ? $validated['away_score']
-                        : ($startsNow ? ($lockedMatch->away_score ?? 0) : $lockedMatch->away_score)),
+                    : $awayScore,
+                'score_details' => $nextResultType === SportMatch::RESULT_FORFEIT
+                    ? null
+                    : $scoreDetails,
                 'result_type' => $nextResultType,
                 'awarded_winner_team_id' => $nextResultType === SportMatch::RESULT_FORFEIT
                     ? $validated['awarded_winner_team_id']

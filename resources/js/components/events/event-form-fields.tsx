@@ -34,6 +34,9 @@ interface EventFormFieldsProps {
     organizations: OrganizationSummary[];
     lockCategory?: boolean;
     rescheduleOnly?: boolean;
+    isCreate?: boolean;
+    hideCustomEventSections?: boolean;
+    hideCompetitionType?: boolean;
 }
 
 export function EventFormFields({
@@ -54,6 +57,9 @@ export function EventFormFields({
     organizations,
     lockCategory = false,
     rescheduleOnly = false,
+    isCreate = false,
+    hideCustomEventSections = false,
+    hideCompetitionType = false,
 }: EventFormFieldsProps) {
     const { visibleSections } = resolveFormContext(
         data.category,
@@ -168,9 +174,11 @@ export function EventFormFields({
                 culturalTypes={culturalTypes}
                 lockCategory={lockCategory}
                 rescheduleOnly={rescheduleOnly}
+                isCreate={isCreate}
+                hideCompetitionType={hideCompetitionType}
             />
 
-            {!rescheduleOnly && visibleSections.includes('sports') && (
+            {!rescheduleOnly && !hideCustomEventSections && visibleSections.includes('sports') && (
                 <EventFormSportsSection
                     data={data}
                     setData={setData}
@@ -182,7 +190,7 @@ export function EventFormFields({
                 />
             )}
 
-            {!rescheduleOnly && visibleSections.includes('cultural') && (
+            {!rescheduleOnly && !hideCustomEventSections && visibleSections.includes('cultural') && (
                 <EventFormCulturalSection
                     data={data}
                     setData={setData}

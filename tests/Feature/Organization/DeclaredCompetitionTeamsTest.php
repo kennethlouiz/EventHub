@@ -1,0 +1,345 @@
+<?php
+
+use App\Models\Event;
+use App\Models\EventRegistration;
+use App\Models\Organization;
+use App\Models\SportEvent;
+use App\Models\SportTeam;
+use App\Models\Student;
+
+test('competition event creation auto-provisions official sports templates when sports omitted', function () {
+    $organization = Organization::factory()->create();
+
+    $payload = [
+        'title' => 'CCS Sportsfest 2026',
+        'description' => 'Annual CCS intramural sports fest.',
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'venue' => 'Main Gymnasium',
+        'start_datetime' => now()->addDays(2)->format('Y-m-d H:i:s'),
+        'end_datetime' => now()->addDays(4)->format('Y-m-d H:i:s'),
+        'is_published' => false,
+        'declared_teams' => [
+            ['name' => 'Zephyr', 'code' => 'ZPH', 'color' => '#0284c7'],
+            ['name' => 'Wind', 'code' => 'WND', 'color' => '#10b981'],
+            ['name' => 'Fire', 'code' => 'FIR', 'color' => '#ef4444'],
+            ['name' => 'Water', 'code' => 'WTR', 'color' => '#3b82f6'],
+        ],
+    ];
+
+    $response = $this->actingAs($organization, 'organization')
+        ->post(route('organization.sports.store'), $payload);
+
+    $response->assertRedirect(route('organization.sports'));
+
+    $event = Event::where('title', 'CCS Sportsfest 2026')->first();
+    expect($event)->not->toBeNull();
+
+    // Check declared teams
+    expect($event->competitionTeams()->count())->toBe(4);
+    expect($event->competitionTeams()->pluck('name')->all())
+        ->toContain('Zephyr', 'Wind', 'Fire', 'Water');
+
+    // Check that official sport templates were automatically provisioned (10 sports x Men's/Women's = 20)
+    expect($event->sportEvents()->count())->toBe(20);
+    $sportTypes = $event->sportEvents()->pluck('sport_type')->all();
+    expect($sportTypes)->toContain(
+        "Basketball (Men's)",
+        "Basketball (Women's)",
+        "Volleyball (Men's)",
+        "Volleyball (Women's)",
+        "Sepak Takraw (Men's)",
+        "Sepak Takraw (Women's)",
+        "Chess (Men's)",
+        "Chess (Women's)",
+        "Badminton (Men's)",
+        "Badminton (Women's)",
+    );
+
+    // Check basketball has official FIBA rules and single elimination attached
+    $basketball = $event->sportEvents()->where('sport_type', "Basketball (Men's)")->first();
+    expect($basketball->bracket_format)->toBe('single_elimination');
+    expect($basketball->match_duration_minutes)->toBe(40);
+});
+
+test('organization can only add declared teams to a sport event', function () {
+    $organization = Organization::factory()->create();
+
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+    ]);
+
+    // Declare teams: Zephyr, Wind, Fire, Water
+    $event->syncDeclaredTeams([
+        ['name' => 'Zephyr', 'code' => 'ZPH'],
+        ['name' => 'Wind', 'code' => 'WND'],
+        ['name' => 'Fire', 'code' => 'FIR'],
+        ['name' => 'Water', 'code' => 'WTR'],
+    ]);
+
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Basketball',
+        'format' => 'team',
+    ]);
+
+    $zephyr = $event->competitionTeams()->where('name', 'Zephyr')->first();
+
+    // 1. Adding declared team Zephyr succeeds
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Zephyr',
+            'competition_team_id' => $zephyr->id,
+        ])
+        ->assertRedirect();
+
+    expect($sportEvent->teams()->count())->toBe(1);
+    expect($sportEvent->teams()->first()->name)->toBe('Zephyr');
+    expect($sportEvent->teams()->first()->competition_team_id)->toBe($zephyr->id);
+
+    // 2. Adding undeclared team "Earth" fails validation
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Earth',
+        ])
+        ->assertSessionHasErrors(['name']);
+
+    expect($sportEvent->teams()->count())->toBe(1);
+
+    // 3. Adding Zephyr again to the same sport fails validation (duplicate team in sport)
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Zephyr',
+            'competition_team_id' => $zephyr->id,
+        ])
+        ->assertSessionHasErrors(['name']);
+
+    expect($sportEvent->teams()->count())->toBe(1);
+});
+
+test('organization can declare a team directly and then assign it to a sport', function () {
+    $organization = Organization::factory()->create();
+
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+    ]);
+
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Volleyball',
+        'format' => 'team',
+    ]);
+
+    // Declare team via competition-teams endpoint
+    $response = $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.competition-teams.store', $event), [
+            'name' => 'Storm',
+            'code' => 'STM',
+            'color' => '#8b5cf6',
+        ]);
+
+    $response->assertRedirect();
+
+    $declaredTeam = $event->competitionTeams()->where('name', 'Storm')->first();
+    expect($declaredTeam)->not->toBeNull();
+    expect($declaredTeam->code)->toBe('STM');
+
+    // Now assign Storm to Volleyball
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Storm',
+            'competition_team_id' => $declaredTeam->id,
+        ])
+        ->assertRedirect();
+
+    expect($sportEvent->teams()->where('name', 'Storm')->exists())->toBeTrue();
+});
+
+test('roster enforces sport template player limits', function () {
+    $organization = Organization::factory()->create();
+
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+    ]);
+
+    // Sepak Takraw: max_players = 4 according to official CSPC rules
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Sepak Takraw',
+        'format' => 'team',
+    ]);
+
+    $team = SportTeam::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'name' => 'Takraw Warriors',
+    ]);
+
+    // Create 5 students
+    $students = Student::factory()->count(5)->create();
+
+    // Register all students to the event
+    foreach ($students as $student) {
+        EventRegistration::factory()->create([
+            'event_id' => $event->id,
+            'student_id' => $student->id,
+            'status' => 'registered',
+        ]);
+    }
+
+    // Updating roster with 4 players succeeds (limit is 4)
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $team]), [
+            'name' => 'Shuttle Masters',
+            'student_ids' => [
+                $students[0]->id,
+                $students[1]->id,
+                $students[2]->id,
+                $students[3]->id,
+            ],
+        ])
+        ->assertRedirect();
+
+    expect($team->students()->count())->toBe(4);
+
+    // Updating roster with 5 players fails because Badminton max is 4
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $team]), [
+            'name' => 'Shuttle Masters',
+            'student_ids' => [
+                $students[0]->id,
+                $students[1]->id,
+                $students[2]->id,
+                $students[3]->id,
+                $students[4]->id,
+            ],
+        ])
+        ->assertSessionHasErrors(['student_ids']);
+});
+
+test('organization can add team players by typing names directly without mentioning accounts', function () {
+    $organization = Organization::factory()->create();
+
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+    ]);
+
+    $event->syncDeclaredTeams([
+        ['name' => 'Fire', 'code' => 'FIR'],
+    ]);
+
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Basketball',
+        'format' => 'team',
+    ]);
+
+    $fire = $event->competitionTeams()->where('name', 'Fire')->first();
+
+    // Add Fire team with 3 typed player names directly without any account
+    $response = $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Fire',
+            'competition_team_id' => $fire->id,
+            'player_names' => [
+                'Juan Dela Cruz',
+                'Pedro Penduko',
+                'Jose Rizal',
+            ],
+        ]);
+
+    $response->assertRedirect();
+
+    $team = $sportEvent->teams()->where('name', 'Fire')->first();
+    expect($team)->not->toBeNull();
+    expect($team->memberships()->count())->toBe(3);
+
+    $memberNames = $team->memberships()->pluck('name')->all();
+    expect($memberNames)->toContain('Juan Dela Cruz', 'Pedro Penduko', 'Jose Rizal');
+
+    // All student_ids are null because no accounts were mentioned
+    expect($team->memberships()->whereNull('student_id')->count())->toBe(3);
+
+    // Now update the team: add another custom player name
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $team]), [
+            'name' => 'Fire',
+            'player_names' => [
+                'Juan Dela Cruz',
+                'Pedro Penduko',
+                'Jose Rizal',
+                'Andres Bonifacio',
+            ],
+        ])
+        ->assertRedirect();
+
+    expect($team->refresh()->memberships()->count())->toBe(4);
+    expect($team->memberships()->pluck('name')->all())->toContain('Andres Bonifacio');
+});
+
+test('organization must tag individual participants to a declared team in competition events', function () {
+    $organization = Organization::factory()->create();
+
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+    ]);
+
+    $event->syncDeclaredTeams([
+        ['name' => 'Zephyr', 'code' => 'ZPH', 'color' => '#0284c7'],
+        ['name' => 'Fire', 'code' => 'FIR', 'color' => '#ef4444'],
+    ]);
+
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Badminton',
+        'format' => 'individual',
+    ]);
+
+    $zephyr = $event->competitionTeams()->where('name', 'Zephyr')->first();
+    $fire = $event->competitionTeams()->where('name', 'Fire')->first();
+
+    // 1. Adding individual without declared team fails
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Juan Dela Cruz',
+        ])
+        ->assertSessionHasErrors(['competition_team_id']);
+
+    // 2. Adding individual with declared team Zephyr succeeds
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Juan Dela Cruz',
+            'competition_team_id' => $zephyr->id,
+        ])
+        ->assertRedirect();
+
+    $player = $sportEvent->teams()->where('name', 'Juan Dela Cruz')->first();
+    expect($player)->not->toBeNull();
+    expect($player->competition_team_id)->toBe($zephyr->id);
+    expect($player->competitionTeam->name)->toBe('Zephyr');
+
+    // 3. Updating individual to represent Fire succeeds
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $player]), [
+            'name' => 'Juan Dela Cruz',
+            'competition_team_id' => $fire->id,
+        ])
+        ->assertRedirect();
+
+    expect($player->refresh()->competition_team_id)->toBe($fire->id);
+    expect($player->competitionTeam->name)->toBe('Fire');
+});

@@ -18,6 +18,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { getDepartmentLabel } from '@/config/department-colors';
 import { logout } from '@/routes';
 
 interface OrganizationData {
@@ -122,7 +123,7 @@ export default function CompleteOrganizationProfile({ organization, departments 
                                 <SelectContent>
                                     {departments.map((dept) => (
                                         <SelectItem key={dept} value={dept}>
-                                            {dept}
+                                            {dept} — {getDepartmentLabel(dept)}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

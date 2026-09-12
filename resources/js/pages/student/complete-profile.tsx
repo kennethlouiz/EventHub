@@ -68,7 +68,6 @@ function buildSectionOptions(program: string): string[] {
 
 export default function CompleteStudentProfile({ student, yearLevels, programsByDepartment }: CompleteProfileProps) {
     const { data, setData, post, processing, errors } = useForm({
-        name: student.name ?? '',
         student_number: student.student_number ?? '',
         department: student.department ?? '',
         course: student.course ?? '',
@@ -127,8 +126,7 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
 
                         <div className="grid gap-2">
                             <Label htmlFor="name">Full Name</Label>
-                            <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} placeholder="Juan Dela Cruz" />
-                            <InputError message={errors.name} />
+                            <Input id="name" type="text" value={student.name} readOnly disabled className="cursor-not-allowed opacity-70" />
                         </div>
 
                         <div className="grid gap-5 md:grid-cols-2">

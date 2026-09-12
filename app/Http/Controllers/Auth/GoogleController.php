@@ -16,7 +16,7 @@ class GoogleController extends Controller
     /**
      * The allowed roles for Google sign-in.
      */
-    private const ALLOWED_ROLES = ['student', 'organization'];
+    private const ALLOWED_ROLES = ['student'];
 
     private function getGoogleRedirectUrl(): string
     {
@@ -35,7 +35,9 @@ class GoogleController extends Controller
     public function redirect(Request $request, string $role): RedirectResponse
     {
         if (! in_array($role, self::ALLOWED_ROLES)) {
-            abort(404);
+            return redirect()->route('login')->withErrors([
+                'google' => 'Google sign-in is only available for students. Organizations must sign in with email and password.',
+            ]);
         }
 
         return Socialite::driver('google')
@@ -54,7 +56,7 @@ class GoogleController extends Controller
 
         if (! in_array($role, self::ALLOWED_ROLES)) {
             return redirect()->route('login')->withErrors([
-                'google' => 'Invalid role specified.',
+                'google' => 'Google sign-in is only available for students. Organizations must sign in with email and password.',
             ]);
         }
 

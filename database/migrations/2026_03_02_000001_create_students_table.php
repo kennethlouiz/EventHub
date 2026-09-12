@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->string('password')->nullable(); // nullable for Google-only users
             $table->string('google_id')->nullable()->unique();
-            $table->string('avatar')->nullable();
+            $table->text('avatar')->nullable();
             $table->string('department')->nullable();
             $table->string('student_number')->nullable();
             $table->string('year_level')->nullable();

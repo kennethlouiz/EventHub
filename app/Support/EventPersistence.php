@@ -37,8 +37,14 @@ class EventPersistence
 
         if (empty($data['allowed_departments'])) {
             $data['allowed_departments'] = null;
+            $data['allowed_programs'] = null;
         } else {
             $data['allowed_departments'] = array_values(array_unique($data['allowed_departments']));
+            if (empty($data['allowed_programs'])) {
+                $data['allowed_programs'] = null;
+            } else {
+                $data['allowed_programs'] = array_values(array_unique($data['allowed_programs']));
+            }
         }
 
         if (array_key_exists('fee', $data) && ($data['fee'] === '' || $data['fee'] === null)) {
@@ -224,7 +230,15 @@ class EventPersistence
      */
     public static function syncCompetitionSections(Event $event, array $validated): void
     {
+        if (isset($validated['declared_teams']) && is_array($validated['declared_teams'])) {
+            $event->syncDeclaredTeams($validated['declared_teams']);
+        }
+
         self::syncSportEvents($event, $validated);
         self::syncCulturalEvents($event, $validated);
+
+        if (empty($validated['sports']) && empty($validated['culturals']) && ($validated['category'] ?? $event->category) === 'competition') {
+            $event->provisionOfficialTemplates($validated['competition_kind'] ?? $event->competition_kind);
+        }
     }
 }

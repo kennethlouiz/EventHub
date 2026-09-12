@@ -1,22 +1,23 @@
 <?php
 
+use App\Models\Admin;
 use App\Models\Student;
 
 test('profile page is displayed', function () {
     $user = Student::factory()->create();
 
     $response = $this
-        ->actingAs($user)
+        ->actingAs($user, 'student')
         ->get(route('profile.edit'));
 
     $response->assertOk();
 });
 
-test('profile information can be updated', function () {
-    $user = Student::factory()->create();
+test('admin profile information can be updated', function () {
+    $user = Admin::factory()->create();
 
     $response = $this
-        ->actingAs($user)
+        ->actingAs($user, 'admin')
         ->patch(route('profile.update'), [
             'name' => 'Test User',
             'email' => 'test@example.com',
@@ -33,11 +34,32 @@ test('profile information can be updated', function () {
     expect($user->email_verified_at)->toBeNull();
 });
 
-test('email verification status is unchanged when the email address is unchanged', function () {
-    $user = Student::factory()->create();
+test('student cannot change profile information', function () {
+    $user = Student::factory()->create([
+        'name' => 'Original Name',
+        'email' => 'original@my.cspc.edu.ph',
+    ]);
 
     $response = $this
-        ->actingAs($user)
+        ->actingAs($user, 'student')
+        ->patch(route('profile.update'), [
+            'name' => 'Fake Name',
+            'email' => 'fake@example.com',
+        ]);
+
+    $response->assertRedirect(route('profile.edit'));
+
+    $user->refresh();
+
+    expect($user->name)->toBe('Original Name');
+    expect($user->email)->toBe('original@my.cspc.edu.ph');
+});
+
+test('email verification status is unchanged when the email address is unchanged', function () {
+    $user = Admin::factory()->create();
+
+    $response = $this
+        ->actingAs($user, 'admin')
         ->patch(route('profile.update'), [
             'name' => 'Test User',
             'email' => $user->email,

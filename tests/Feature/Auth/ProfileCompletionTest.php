@@ -46,7 +46,7 @@ test('student profile completion requires all fields', function () {
 
     $this->actingAs($student, 'student')
         ->post(route('student.profile.complete.store'), [])
-        ->assertSessionHasErrors(['name', 'student_number', 'department', 'course', 'year_level', 'section']);
+        ->assertSessionHasErrors(['student_number', 'department', 'course', 'year_level', 'section']);
 
     expect($student->fresh()->profile_completed_at)->toBeNull();
 });
@@ -56,7 +56,6 @@ test('student profile completion rejects a course outside the selected departmen
 
     $this->actingAs($student, 'student')
         ->post(route('student.profile.complete.store'), [
-            'name' => 'Juan Dela Cruz',
             'student_number' => '2024-1234',
             'department' => 'College of Computer Studies (CCS)',
             'course' => 'Bachelor of Science in Nursing',
@@ -83,6 +82,22 @@ test('student cannot change email through the completion form', function () {
         ]);
 
     expect($student->fresh()->email)->toBe('original@my.cspc.edu.ph');
+});
+
+test('student cannot change name through the completion form', function () {
+    $student = Student::factory()->incompleteProfile()->create(['name' => 'Original Name']);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.profile.complete.store'), [
+            'name' => 'Fake Name',
+            'student_number' => '2024-1234',
+            'department' => 'College of Computer Studies (CCS)',
+            'course' => 'BSCS',
+            'year_level' => '2nd',
+            'section' => 'A',
+        ]);
+
+    expect($student->fresh()->name)->toBe('Original Name');
 });
 
 test('student with completed profile is not gated', function () {

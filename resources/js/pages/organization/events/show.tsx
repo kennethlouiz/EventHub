@@ -191,8 +191,16 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                         value={
                                             event.is_open_to_all_departments
                                                 ? 'Open to all departments'
-                                                : (event.allowed_department_labels ?? []).join(', ') ||
-                                                  'Restricted'
+                                                : (
+                                                    <div>
+                                                        <p>{(event.allowed_department_labels ?? []).join(', ') || 'Restricted'}</p>
+                                                        {event.allowed_programs && event.allowed_programs.length > 0 && (
+                                                            <p className="text-xs text-muted-foreground mt-0.5">
+                                                                Programs: {event.allowed_programs.join(', ')}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )
                                         }
                                     />
                                     <DetailRow

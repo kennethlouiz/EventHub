@@ -1,0 +1,89 @@
+<?php
+
+use App\Support\CspcIntramuralsRules;
+
+test('intramurals rules support official formats from 2025 proposal', function () {
+    expect(CspcIntramuralsRules::defaultFormatForSport("Basketball (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Volleyball (Women's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Sepak Takraw (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Arnis (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Taekwondo (Women's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Athletics (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
+
+    expect(CspcIntramuralsRules::defaultFormatForSport("Badminton (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_DOUBLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Table Tennis (Women's)"))->toBe(CspcIntramuralsRules::FORMAT_DOUBLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Lawn Tennis (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_DOUBLE_ELIMINATION);
+
+    expect(CspcIntramuralsRules::defaultFormatForSport("Chess (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_ROUND_ROBIN);
+});
+
+test('intramurals rules award official general points per tier', function () {
+    // Tier 25
+    expect(CspcIntramuralsRules::getGeneralPoints('Basketball', 1))->toBe(25);
+    expect(CspcIntramuralsRules::getGeneralPoints('Volleyball', 2))->toBe(20);
+    expect(CspcIntramuralsRules::getGeneralPoints('Athletics', 3))->toBe(15);
+    expect(CspcIntramuralsRules::getGeneralPoints('Taekwondo', 4))->toBe(5);
+
+    // Tier 20
+    expect(CspcIntramuralsRules::getGeneralPoints('Badminton', 1))->toBe(20);
+    expect(CspcIntramuralsRules::getGeneralPoints('Table Tennis', 2))->toBe(15);
+    expect(CspcIntramuralsRules::getGeneralPoints('Sepak Takraw', 3))->toBe(10);
+    expect(CspcIntramuralsRules::getGeneralPoints('Hip Hop Dance', 4))->toBe(5);
+
+    // Tier 8
+    expect(CspcIntramuralsRules::getGeneralPoints('Chess', 1))->toBe(8);
+    expect(CspcIntramuralsRules::getGeneralPoints('Dance Sports', 2))->toBe(6);
+    expect(CspcIntramuralsRules::getGeneralPoints('Vocal Duet', 3))->toBe(4);
+    expect(CspcIntramuralsRules::getGeneralPoints('Chess', 4))->toBe(2);
+
+    // Tier 5
+    expect(CspcIntramuralsRules::getGeneralPoints('Pop Solo', 1))->toBe(5);
+    expect(CspcIntramuralsRules::getGeneralPoints('Extemporaneous Speech / Dagliang Talumpati', 2))->toBe(4);
+    expect(CspcIntramuralsRules::getGeneralPoints('Story Telling / Pagkukwento', 3))->toBe(3);
+    expect(CspcIntramuralsRules::getGeneralPoints('Painting', 4))->toBe(1);
+});
+
+test('cultural event rubrics have criteria that sum to exactly 100 percent', function () {
+    $specs = CspcIntramuralsRules::culturalEventSpecs();
+
+    expect($specs)->toHaveKey('Extemporaneous Speech / Dagliang Talumpati');
+    expect($specs)->toHaveKey('Story Telling / Pagkukwento');
+    expect($specs)->toHaveKey('Essay Writing / Pagsulat ng Sanaysay');
+    expect($specs)->toHaveKey('Radio Drama');
+    expect($specs)->toHaveKey('Pop Solo');
+    expect($specs)->toHaveKey('Vocal Solo (Kundiman)');
+    expect($specs)->toHaveKey('Vocal Duet');
+    expect($specs)->toHaveKey('Instrumental Solo');
+    expect($specs)->toHaveKey('Philippine Folk Dance');
+    expect($specs)->toHaveKey('Hip Hop Dance');
+    expect($specs)->toHaveKey('Contemporary Dance');
+    expect($specs)->toHaveKey('Dance Sports');
+    expect($specs)->toHaveKey('Cheer Dance Competition');
+    expect($specs)->toHaveKey('Charcoal Rendering');
+    expect($specs)->toHaveKey('Pencil Drawing');
+    expect($specs)->toHaveKey('Painting');
+    expect($specs)->toHaveKey('On-the-Spot Poster Making');
+    expect($specs)->toHaveKey('Photography');
+    expect($specs)->toHaveKey('Academic Contest / Quiz Bowl');
+
+    foreach ($specs as $name => $spec) {
+        $totalWeight = array_sum(array_column($spec['criteria'], 'weight'));
+        expect($totalWeight)->toBe(100, "Criteria weights for {$name} must sum to 100");
+    }
+});
+
+test('sport mechanics text accurately reflects house rules', function () {
+    $bb = CspcIntramuralsRules::getSportMechanics('Basketball');
+    expect($bb['duration'])->toContain('4 quarters × 10 minutes');
+    expect($bb['clock_rule'])->toContain('Running time');
+    expect($bb['overtime'])->toContain('sudden death');
+
+    $vb = CspcIntramuralsRules::getSportMechanics('Volleyball');
+    expect($vb['sets'])->toContain('20 points');
+    expect($vb['sets'])->toContain('15 points');
+    expect($vb['default_rule'])->toContain('six (6) eligible players');
+
+    $tkd = CspcIntramuralsRules::getSportMechanics('Taekwondo');
+    expect($tkd['round_victory'])->toContain('12-point difference');
+    expect($tkd['round_victory'])->toContain('Gam-jeom');
+});

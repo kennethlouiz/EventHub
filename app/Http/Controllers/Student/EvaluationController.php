@@ -38,6 +38,7 @@ class EvaluationController extends Controller
 
         $pending = Event::query()
             ->whereIn('status', ['published', 'ongoing', 'completed'])
+            ->where('end_datetime', '<=', now())
             ->whereIn('id', $registeredEventIds)
             ->whereHas('evaluationForm', fn ($query) => $query
                 ->where('is_active', true)

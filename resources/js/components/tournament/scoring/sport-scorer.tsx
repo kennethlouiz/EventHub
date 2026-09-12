@@ -1,0 +1,211 @@
+import { Edit3, SlidersHorizontal, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { BadmintonTableTennisScorer } from './badminton-table-tennis-scorer';
+import { BasketballScorer } from './basketball-scorer';
+import { CombatScorer } from './combat-scorer';
+import { ChessScorer } from './chess-scorer';
+import { EsportsScorer } from './esports-scorer';
+import { VolleyballScorer } from './volleyball-scorer';
+
+interface SportScorerProps {
+    homeName: string;
+    awayName: string;
+    sportType?: string | null;
+    scoringProfile?: string | null;
+    scoreDetails?: Record<string, any> | null;
+    homeScore: number;
+    awayScore: number;
+    onChange: (homeScore: number, awayScore: number, scoreDetails?: Record<string, any> | null) => void;
+}
+
+export function SportScorer({
+    homeName,
+    awayName,
+    sportType,
+    scoringProfile,
+    scoreDetails,
+    homeScore,
+    awayScore,
+    onChange,
+}: SportScorerProps) {
+    const [mode, setMode] = useState<'sport' | 'manual'>('sport');
+
+    const profile = scoringProfile || resolveProfileFallback(sportType);
+
+    function resolveProfileFallback(type?: string | null): string {
+        if (!type) return 'simple';
+        const lower = type.toLowerCase();
+        if (lower.includes('volleyball')) return 'volleyball';
+        if (lower.includes('basketball')) return 'basketball';
+        if (lower.includes('badminton') || lower.includes('table tennis') || lower.includes('sepak takraw')) {
+            return 'racket';
+        }
+        if (lower.includes('chess')) return 'chess';
+        if (lower.includes('taekwondo') || lower.includes('arnis')) return 'combat';
+        if (
+            lower.includes('mobile legends') ||
+            lower.includes('valorant') ||
+            lower.includes('call of duty') ||
+            lower.includes('honor of kings') ||
+            lower.includes('esport')
+        ) {
+            return 'esports';
+        }
+        return 'simple';
+    }
+
+    const renderSportSpecificScorer = () => {
+        const lower = (sportType ?? '').toLowerCase();
+
+        if (profile === 'set_based' && lower.includes('volleyball')) {
+            return (
+                <VolleyballScorer
+                    homeName={homeName}
+                    awayName={awayName}
+                    scoreDetails={scoreDetails as any}
+                    onChange={(details, homeWon, awayWon) => {
+                        onChange(homeWon, awayWon, details);
+                    }}
+                />
+            );
+        }
+
+        if (profile === 'set_based' || profile === 'racket') {
+            return (
+                <BadmintonTableTennisScorer
+                    homeName={homeName}
+                    awayName={awayName}
+                    sportType={sportType}
+                    scoreDetails={scoreDetails as any}
+                    onChange={(details, homeWon, awayWon) => {
+                        onChange(homeWon, awayWon, details);
+                    }}
+                />
+            );
+        }
+
+        if (profile === 'period_based' || profile === 'basketball') {
+            return (
+                <BasketballScorer
+                    homeName={homeName}
+                    awayName={awayName}
+                    scoreDetails={scoreDetails as any}
+                    onChange={(details, homeTotal, awayTotal) => {
+                        onChange(homeTotal, awayTotal, details);
+                    }}
+                />
+            );
+        }
+
+        if (profile === 'chess') {
+            return (
+                <ChessScorer
+                    homeName={homeName}
+                    awayName={awayName}
+                    scoreDetails={scoreDetails as any}
+                    onChange={(details, hScore, aScore) => {
+                        onChange(hScore, aScore, details);
+                    }}
+                />
+            );
+        }
+
+        if (profile === 'esports') {
+            return (
+                <EsportsScorer
+                    homeName={homeName}
+                    awayName={awayName}
+                    sportType={sportType}
+                    scoreDetails={scoreDetails as any}
+                    onChange={(details, homeMaps, awayMaps) => {
+                        onChange(homeMaps, awayMaps, details);
+                    }}
+                />
+            );
+        }
+
+        if (profile === 'combat') {
+            return (
+                <CombatScorer
+                    homeName={homeName}
+                    awayName={awayName}
+                    sportType={sportType}
+                    scoreDetails={scoreDetails as any}
+                    onChange={(details, hScore, aScore) => {
+                        onChange(hScore, aScore, details);
+                    }}
+                />
+            );
+        }
+
+        // Simple fallback
+        return renderManualInputs();
+    };
+
+    const renderManualInputs = () => (
+        <div className="grid grid-cols-2 gap-6 p-4 rounded-2xl bg-muted/20 border border-border/60">
+            <div className="space-y-2 text-center">
+                <label className="text-sm font-semibold truncate block">
+                    {homeName}
+                </label>
+                <Input
+                    type="number"
+                    min={0}
+                    value={homeScore}
+                    onChange={(e) => onChange(Number(e.target.value), awayScore, scoreDetails)}
+                    className="h-16 text-center text-3xl font-black rounded-xl"
+                />
+            </div>
+            <div className="space-y-2 text-center">
+                <label className="text-sm font-semibold truncate block">
+                    {awayName}
+                </label>
+                <Input
+                    type="number"
+                    min={0}
+                    value={awayScore}
+                    onChange={(e) => onChange(homeScore, Number(e.target.value), scoreDetails)}
+                    className="h-16 text-center text-3xl font-black rounded-xl"
+                />
+            </div>
+        </div>
+    );
+
+    return (
+        <div className="space-y-4">
+            {/* Mode Switcher */}
+            <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                    <Sparkles className="size-3.5 text-primary" />
+                    Sport Scoring Mode: <strong className="text-foreground">{sportType ?? 'Standard'}</strong>
+                </span>
+
+                <div className="flex items-center gap-1 bg-muted/40 p-0.5 rounded-xl border border-border/50 text-xs">
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={mode === 'sport' ? 'default' : 'ghost'}
+                        onClick={() => setMode('sport')}
+                        className="h-7 text-xs rounded-lg px-2.5 gap-1"
+                    >
+                        <SlidersHorizontal className="size-3" /> Sport Scorer
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={mode === 'manual' ? 'default' : 'ghost'}
+                        onClick={() => setMode('manual')}
+                        className="h-7 text-xs rounded-lg px-2.5 gap-1"
+                    >
+                        <Edit3 className="size-3" /> Direct Score
+                    </Button>
+                </div>
+            </div>
+
+            {mode === 'sport' ? renderSportSpecificScorer() : renderManualInputs()}
+        </div>
+    );
+}

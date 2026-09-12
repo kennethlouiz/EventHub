@@ -2,10 +2,13 @@ import { Head, Link, router } from '@inertiajs/react';
 import {
     Search,
     Calendar,
+    CalendarDays,
+    LayoutGrid,
     MapPin,
     Clock,
     Filter,
     CheckCircle2,
+    ShieldAlert,
 } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
 
@@ -28,7 +31,9 @@ import {
 } from '@/lib/event-datetime';
 import {
     getAllowedDepartmentCodes,
+    getExclusivityBadgeText,
     isEventCompleted,
+    isEventExclusive,
 } from '@/lib/event-registration';
 import type {
     BreadcrumbItem,
@@ -109,14 +114,38 @@ export default function Events({ events }: EventsProps) {
             <Head title="Browse Events" />
 
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
-                <div className="flex flex-col gap-4 border-b border-border pb-8">
-                    <h1 className="text-3xl font-bold tracking-tight">
-                        Browse Campus Events
-                    </h1>
-                    <p className="text-lg text-muted-foreground">
-                        Find and register for exciting activities happening
-                        around campus.
-                    </p>
+                <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h1 className="text-3xl font-bold tracking-tight">
+                            Browse Campus Events
+                        </h1>
+                        <p className="mt-1 text-sm text-muted-foreground md:text-base">
+                            Find and register for exciting activities happening
+                            around campus.
+                        </p>
+                    </div>
+
+                    <div className="flex items-center self-start rounded-lg border border-border bg-muted/40 p-1 shadow-2xs sm:self-auto">
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs font-semibold shadow-xs"
+                        >
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                            <span>Cards View</span>
+                        </Button>
+                        <Button
+                            asChild
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs font-medium"
+                        >
+                            <Link href="/student/calendar">
+                                <CalendarDays className="h-3.5 w-3.5" />
+                                <span>Calendar View</span>
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
@@ -176,19 +205,17 @@ export default function Events({ events }: EventsProps) {
                                             Completed
                                         </Badge>
                                     )}
-                                    {getAllowedDepartmentCodes(event).length >
-                                        0 && (
+                                    {isEventExclusive(event) && (
                                         <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-1">
-                                            {getAllowedDepartmentCodes(
-                                                event,
-                                            ).map((code) => (
-                                                <Badge
-                                                    key={code}
-                                                    className="border border-border bg-background/90 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-foreground shadow-sm"
-                                                >
-                                                    {code}
-                                                </Badge>
-                                            ))}
+                                            <Badge className="flex items-center gap-1 border border-amber-500/40 bg-background/95 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-amber-600 shadow-sm backdrop-blur-xs dark:text-amber-400">
+                                                <ShieldAlert className="size-3 shrink-0" />
+                                                <span className="truncate">
+                                                    Exclusive:{' '}
+                                                    {getExclusivityBadgeText(
+                                                        event,
+                                                    )}
+                                                </span>
+                                            </Badge>
                                         </div>
                                     )}
                                     {event.is_registered && (

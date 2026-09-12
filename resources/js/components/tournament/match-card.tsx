@@ -209,6 +209,12 @@ export function TournamentMatchCard({
                                 <Trophy className="inline-block ml-1 size-3 text-amber-400" />
                             )}
                         </span>
+                        {match.home_team?.competition_team &&
+                            match.home_team.name !== match.home_team.competition_team.name && (
+                                <span className="text-[10px] text-muted-foreground font-medium -mt-1 block truncate">
+                                    ({match.home_team.competition_team.code || match.home_team.competition_team.name})
+                                </span>
+                            )}
                     </div>
 
                     {/* VS / Score Center Display */}
@@ -239,6 +245,11 @@ export function TournamentMatchCard({
                                 ? 'In Progress'
                                 : formatDateTime(match.scheduled_at)}
                         </Badge>
+                        {match.score_display && match.result_type !== 'forfeit' && (
+                            <span className="mt-1 text-[10px] font-mono text-muted-foreground/80 whitespace-nowrap text-center max-w-[130px] truncate" title={match.score_display}>
+                                {match.score_display}
+                            </span>
+                        )}
                     </div>
 
                     {/* Away Team */}
@@ -255,6 +266,12 @@ export function TournamentMatchCard({
                                 <Trophy className="inline-block ml-1 size-3 text-amber-400" />
                             )}
                         </span>
+                        {match.away_team?.competition_team &&
+                            match.away_team.name !== match.away_team.competition_team.name && (
+                                <span className="text-[10px] text-muted-foreground font-medium -mt-1 block truncate">
+                                    ({match.away_team.competition_team.code || match.away_team.competition_team.name})
+                                </span>
+                            )}
                     </div>
                 </div>
             </CardContent>

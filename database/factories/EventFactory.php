@@ -81,6 +81,14 @@ class EventFactory extends Factory
         ]);
     }
 
+    public function cultural(): static
+    {
+        return $this->state(fn () => [
+            'category' => 'competition',
+            'competition_kind' => 'cultural',
+        ]);
+    }
+
     public function competition(string $kind = 'sports'): static
     {
         return $this->state(fn () => [

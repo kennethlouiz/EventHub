@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportTeam;
 use App\Models\SportTeamMember;
+use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,11 +24,14 @@ class UpdateSportTeamRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'competition_team_id' => ['nullable', 'integer', 'exists:competition_teams,id'],
             'name' => ['nullable', 'string', 'max:255'],
             'department' => ['nullable', 'string', Rule::in($this->eligibleDepartmentCodes())],
             'student_id' => ['nullable', 'integer', 'exists:students,id'],
             'student_ids' => ['nullable', 'array'],
             'student_ids.*' => ['integer', 'distinct', 'exists:students,id'],
+            'player_names' => ['nullable', 'array'],
+            'player_names.*' => ['string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'remove_logo' => ['nullable', 'boolean'],
         ];
@@ -42,74 +46,99 @@ class UpdateSportTeamRequest extends FormRequest
             function (Validator $validator): void {
                 /** @var SportEvent $sportEvent */
                 $sportEvent = $this->route('sportEvent');
+                /** @var Event $event */
+                $event = $this->route('event');
+                /** @var SportTeam $team */
+                $team = $this->route('team');
 
                 if ($sportEvent->format === 'team') {
                     if (trim((string) $this->input('name')) === '') {
                         $validator->errors()->add('name', 'The team name is required.');
                     }
 
-                    $studentIds = $this->input('student_ids', []);
-                    if (! is_array($studentIds)) {
-                        return;
-                    }
+                    $studentIds = (array) $this->input('student_ids', []);
+                    $studentIds = array_values(array_filter($studentIds, fn ($id) => ! empty($id)));
 
-                    /** @var Event $event */
-                    $event = $this->route('event');
-                    /** @var SportTeam $team */
-                    $team = $this->route('team');
-                    $registeredStudentIds = $event->registrations()
-                        ->active()
-                        ->whereIn('student_id', $studentIds)
-                        ->pluck('student_id');
+                    $playerNames = (array) $this->input('player_names', []);
+                    $playerNames = array_values(array_filter(array_map('trim', $playerNames), fn ($p) => $p !== ''));
 
-                    foreach (array_diff($studentIds, $registeredStudentIds->all()) as $studentId) {
+                    $totalPlayers = count($studentIds) + count($playerNames);
+
+                    // Enforce official sport roster limits
+                    $limits = CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type);
+                    if ($totalPlayers > $limits['max_players']) {
+                        $errorKey = ! empty($playerNames) ? 'player_names' : 'student_ids';
                         $validator->errors()->add(
-                            'student_ids',
-                            "Student {$studentId} is not registered for this event.",
+                            $errorKey,
+                            "The maximum number of players for {$sportEvent->sport_type} is {$limits['max_players']} (entered: {$totalPlayers}).",
                         );
                     }
 
-                    $assignedStudentIds = SportTeamMember::query()
-                        ->whereIn('student_id', $studentIds)
-                        ->where('sport_team_id', '!=', $team->id)
-                        ->whereHas('team', fn ($query) => $query->where('sport_event_id', $sportEvent->id))
-                        ->pluck('student_id');
+                    if (! empty($studentIds)) {
+                        $registeredStudentIds = $event->registrations()
+                            ->active()
+                            ->whereIn('student_id', $studentIds)
+                            ->pluck('student_id');
 
-                    if ($assignedStudentIds->isNotEmpty()) {
-                        $validator->errors()->add(
-                            'student_ids',
-                            'One or more selected students are already entered in this sport.',
-                        );
+                        foreach (array_diff($studentIds, $registeredStudentIds->all()) as $studentId) {
+                            $validator->errors()->add(
+                                'student_ids',
+                                "Student {$studentId} is not registered for this event.",
+                            );
+                        }
+
+                        $assignedStudentIds = SportTeamMember::query()
+                            ->whereIn('student_id', $studentIds)
+                            ->where('sport_team_id', '!=', $team->id)
+                            ->whereHas('team', fn ($query) => $query->where('sport_event_id', $sportEvent->id))
+                            ->pluck('student_id');
+
+                        if ($assignedStudentIds->isNotEmpty()) {
+                            $validator->errors()->add(
+                                'student_ids',
+                                'One or more selected students are already entered in this sport.',
+                            );
+                        }
                     }
 
                     return;
                 }
 
                 $studentId = $this->integer('student_id');
+                $name = trim((string) $this->input('name'));
 
-                if ($studentId === 0) {
-                    $validator->errors()->add('student_id', 'Select a registered student.');
+                if ($studentId === 0 && $name === '') {
+                    $validator->errors()->add('name', 'Enter a participant name or select a registered student.');
 
                     return;
                 }
 
-                /** @var Event $event */
-                $event = $this->route('event');
-                /** @var SportTeam $team */
-                $team = $this->route('team');
-
-                if (! $event->registrations()->active()->where('student_id', $studentId)->exists()) {
-                    $validator->errors()->add('student_id', 'The selected student is not registered for this event.');
+                if ($event->competitionTeams()->exists()) {
+                    $compId = $this->input('competition_team_id');
+                    if (! $compId) {
+                        $validator->errors()->add('competition_team_id', 'Please select a declared team for this participant.');
+                    } else {
+                        $isDeclared = $event->competitionTeams()->whereKey($compId)->exists();
+                        if (! $isDeclared) {
+                            $validator->errors()->add('competition_team_id', 'The selected team is not a declared team for this competition.');
+                        }
+                    }
                 }
 
-                $isAlreadyEntered = SportTeamMember::query()
-                    ->where('student_id', $studentId)
-                    ->where('sport_team_id', '!=', $team->id)
-                    ->whereHas('team', fn ($query) => $query->where('sport_event_id', $sportEvent->id))
-                    ->exists();
+                if ($studentId > 0) {
+                    if (! $event->registrations()->active()->where('student_id', $studentId)->exists()) {
+                        $validator->errors()->add('student_id', 'The selected student is not registered for this event.');
+                    }
 
-                if ($isAlreadyEntered) {
-                    $validator->errors()->add('student_id', 'This student is already entered in this sport.');
+                    $isAlreadyEntered = SportTeamMember::query()
+                        ->where('student_id', $studentId)
+                        ->where('sport_team_id', '!=', $team->id)
+                        ->whereHas('team', fn ($query) => $query->where('sport_event_id', $sportEvent->id))
+                        ->exists();
+
+                    if ($isAlreadyEntered) {
+                        $validator->errors()->add('student_id', 'This student is already entered in this sport.');
+                    }
                 }
             },
         ];

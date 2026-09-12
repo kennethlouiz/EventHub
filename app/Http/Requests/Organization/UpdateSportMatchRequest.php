@@ -6,6 +6,7 @@ use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Support\SportScheduleConflictValidator;
+use App\Support\SportScoring\SportScoringEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -51,6 +52,7 @@ class UpdateSportMatchRequest extends FormRequest
                 'integer',
                 Rule::exists('sport_teams', 'id')->where('sport_event_id', $sportEvent->id),
             ],
+            'score_details' => ['nullable', 'array'],
         ];
     }
 
@@ -172,6 +174,18 @@ class UpdateSportMatchRequest extends FormRequest
 
                 $homeScore = $this->input('home_score', $match->home_score);
                 $awayScore = $this->input('away_score', $match->away_score);
+                $scoreDetails = $this->input('score_details', $match->score_details);
+
+                if (is_array($scoreDetails) && ! empty($scoreDetails)) {
+                    $computed = app(SportScoringEngine::class)
+                        ->computeSummary($sportEvent->sport_type, $scoreDetails, $homeScore, $awayScore);
+                    if ($homeScore === null) {
+                        $homeScore = $computed['home_score'];
+                    }
+                    if ($awayScore === null) {
+                        $awayScore = $computed['away_score'];
+                    }
+                }
 
                 if ($resultType === SportMatch::RESULT_FORFEIT) {
                     $winnerId = $this->integer('awarded_winner_team_id');

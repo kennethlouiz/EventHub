@@ -30,17 +30,22 @@ class SportTeamController extends Controller
             $logoPath = $request->file('logo')->store('team-logos', 'public');
         }
 
+        $competitionTeamId = $validated['competition_team_id'] ?? null;
+        if (! $competitionTeamId && $sportEvent->format !== 'individual') {
+            $compTeam = $event->competitionTeams()->where('name', $attributes['name'])->first();
+            if ($compTeam) {
+                $competitionTeamId = $compTeam->id;
+            }
+        }
+
         $team = $sportEvent->teams()->create([
             ...$attributes,
+            'competition_team_id' => $competitionTeamId,
             'logo_path' => $logoPath,
             'seed' => null,
         ]);
 
-        if ($sportEvent->format === 'individual') {
-            $team->students()->sync([$validated['student_id']]);
-        } else {
-            $team->students()->sync($validated['student_ids'] ?? []);
-        }
+        $this->syncTeamMembers($team, $sportEvent, $validated, $attributes);
 
         app(OrganizationContext::class)->stamp($team);
 
@@ -67,16 +72,19 @@ class SportTeamController extends Controller
             $logoPath = $request->file('logo')->store('team-logos', 'public');
         }
 
+        $attributes = $this->participantAttributes($event, $sportEvent, $validated);
+
+        $competitionTeamId = array_key_exists('competition_team_id', $validated)
+            ? $validated['competition_team_id']
+            : $team->competition_team_id;
+
         $team->update([
-            ...$this->participantAttributes($event, $sportEvent, $validated),
+            ...$attributes,
+            'competition_team_id' => $competitionTeamId,
             'logo_path' => $logoPath,
         ]);
 
-        if ($sportEvent->format === 'individual') {
-            $team->students()->sync([$validated['student_id']]);
-        } else {
-            $team->students()->sync($validated['student_ids'] ?? []);
-        }
+        $this->syncTeamMembers($team, $sportEvent, $validated, $attributes);
 
         app(OrganizationContext::class)->stamp($team);
 
@@ -169,23 +177,79 @@ class SportTeamController extends Controller
      */
     private function participantAttributes(Event $event, SportEvent $sportEvent, array $validated): array
     {
+        $eligibleDepartments = $event->allowed_departments ?: Departments::CODES;
+        $singleDepartment = count($eligibleDepartments) === 1 ? $eligibleDepartments[0] : null;
+
         if ($sportEvent->format === 'individual') {
-            /** @var Student $student */
-            $student = Student::query()->findOrFail($validated['student_id']);
+            $studentId = ! empty($validated['student_id']) ? (int) $validated['student_id'] : null;
+
+            if ($studentId) {
+                /** @var Student $student */
+                $student = Student::query()->findOrFail($studentId);
+
+                return [
+                    'name' => trim((string) ($validated['name'] ?? '')) ?: $student->name,
+                    'department' => $validated['department']
+                        ?? Departments::resolveCode($student->department)
+                        ?? $singleDepartment,
+                ];
+            }
 
             return [
-                'name' => $student->name,
-                'department' => Departments::resolveCode($student->department),
+                'name' => trim((string) $validated['name']),
+                'department' => $singleDepartment ?? ($validated['department'] ?? null),
             ];
         }
 
-        $eligibleDepartments = $event->allowed_departments ?: Departments::CODES;
-
         return [
             'name' => trim($validated['name']),
-            'department' => count($eligibleDepartments) === 1
-                ? $eligibleDepartments[0]
-                : ($validated['department'] ?? null),
+            'department' => $singleDepartment ?? ($validated['department'] ?? null),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @param  array{name: string, department: string|null}  $attributes
+     */
+    private function syncTeamMembers(SportTeam $team, SportEvent $sportEvent, array $validated, array $attributes): void
+    {
+        $team->memberships()->delete();
+
+        if ($sportEvent->format === 'individual') {
+            $studentId = ! empty($validated['student_id']) ? (int) $validated['student_id'] : null;
+            if ($studentId) {
+                $team->memberships()->create([
+                    'student_id' => $studentId,
+                    'name' => null,
+                ]);
+            } elseif (! empty($attributes['name'])) {
+                $team->memberships()->create([
+                    'student_id' => null,
+                    'name' => $attributes['name'],
+                ]);
+            }
+        } else {
+            $studentIds = (array) ($validated['student_ids'] ?? []);
+            $playerNames = (array) ($validated['player_names'] ?? []);
+
+            foreach ($studentIds as $studentId) {
+                if ($studentId) {
+                    $team->memberships()->create([
+                        'student_id' => (int) $studentId,
+                        'name' => null,
+                    ]);
+                }
+            }
+
+            foreach ($playerNames as $playerName) {
+                $trimmed = trim((string) $playerName);
+                if ($trimmed !== '') {
+                    $team->memberships()->create([
+                        'student_id' => null,
+                        'name' => $trimmed,
+                    ]);
+                }
+            }
+        }
     }
 }

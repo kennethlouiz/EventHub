@@ -204,15 +204,17 @@ export default function Profile({
                                                         <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                                                         <Input
                                                             id="name"
-                                                            className="pl-9 h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
+                                                            className={isStudent ? "pl-9 h-11 bg-muted/10 border-dashed cursor-not-allowed opacity-70 shadow-xs" : "pl-9 h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"}
                                                             defaultValue={auth.user.name}
                                                             name="name"
                                                             required
+                                                            readOnly={isStudent}
+                                                            disabled={isStudent}
                                                             autoComplete="name"
                                                             placeholder="Enter your full name"
                                                         />
                                                     </div>
-                                                    <InputError className="mt-1" message={errors.name} />
+                                                    {!isStudent && <InputError className="mt-1" message={errors.name} />}
                                                 </div>
 
                                                 <div className="grid gap-2">
@@ -226,12 +228,13 @@ export default function Profile({
                                                             defaultValue={auth.user.email}
                                                             name="email"
                                                             required
-                                                            disabled
+                                                            readOnly
+                                                            disabled={isStudent}
                                                             autoComplete="username"
                                                             placeholder="Email address"
                                                         />
                                                     </div>
-                                                    <InputError className="mt-1" message={errors.email} />
+                                                    {!isStudent && <InputError className="mt-1" message={errors.email} />}
                                                 </div>
                                             </div>
 
@@ -258,16 +261,20 @@ export default function Profile({
 
                                             <div className="pt-6 border-t flex flex-col md:flex-row items-center justify-between gap-4">
                                                 <p className="text-xs text-muted-foreground max-w-sm">
-                                                    Ensure your information is up to date. This name will appear on your event certificates and team rosters.
+                                                    {isStudent
+                                                        ? "Your name and institutional email are linked to your official student records and cannot be edited to avoid fake profiles. This name will appear on your event certificates and team rosters."
+                                                        : "Ensure your information is up to date. This name will appear on your event certificates and team rosters."}
                                                 </p>
-                                                <div className="flex items-center gap-4 w-full md:w-auto">
-                                                    <Button
-                                                        disabled={processing}
-                                                        className="w-full md:w-32 h-11 rounded-xl shadow-lg shadow-primary/20"
-                                                    >
-                                                        Save Changes
-                                                    </Button>
-                                                </div>
+                                                {!isStudent && (
+                                                    <div className="flex items-center gap-4 w-full md:w-auto">
+                                                        <Button
+                                                            disabled={processing}
+                                                            className="w-full md:w-32 h-11 rounded-xl shadow-lg shadow-primary/20"
+                                                        >
+                                                            Save Changes
+                                                        </Button>
+                                                    </div>
+                                                )}
                                             </div>
 
                                             <Transition

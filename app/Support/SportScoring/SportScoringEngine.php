@@ -1,0 +1,599 @@
+<?php
+
+namespace App\Support\SportScoring;
+
+class SportScoringEngine
+{
+    public const PROFILE_SET_BASED = 'set_based';
+
+    public const PROFILE_TENNIS = 'tennis';
+
+    public const PROFILE_PERIOD_BASED = 'period_based';
+
+    public const PROFILE_CHESS = 'chess';
+
+    public const PROFILE_COMBAT = 'combat';
+
+    public const PROFILE_ESPORTS = 'esports';
+
+    public const PROFILE_METRICS = 'metrics';
+
+    public const PROFILE_SIMPLE = 'simple';
+
+    /**
+     * Resolve the scoring profile based on sport name.
+     */
+    public function resolveProfile(?string $sportType): string
+    {
+        if (! $sportType) {
+            return self::PROFILE_SIMPLE;
+        }
+
+        $lower = strtolower($sportType);
+
+        if (str_contains($lower, 'volleyball') ||
+            str_contains($lower, 'badminton') ||
+            str_contains($lower, 'table tennis') ||
+            str_contains($lower, 'sepak takraw')
+        ) {
+            return self::PROFILE_SET_BASED;
+        }
+
+        if (str_contains($lower, 'lawn tennis') || str_contains($lower, 'tennis')) {
+            return self::PROFILE_TENNIS;
+        }
+
+        if (str_contains($lower, 'basketball')) {
+            return self::PROFILE_PERIOD_BASED;
+        }
+
+        if (str_contains($lower, 'chess')) {
+            return self::PROFILE_CHESS;
+        }
+
+        if (str_contains($lower, 'taekwondo') || str_contains($lower, 'arnis')) {
+            return self::PROFILE_COMBAT;
+        }
+
+        if (
+            str_contains($lower, 'mobile legends') ||
+            str_contains($lower, 'call of duty') ||
+            str_contains($lower, 'valorant') ||
+            str_contains($lower, 'honor of kings') ||
+            str_contains($lower, 'esport')
+        ) {
+            return self::PROFILE_ESPORTS;
+        }
+
+        if (str_contains($lower, 'athletics')) {
+            return self::PROFILE_METRICS;
+        }
+
+        return self::PROFILE_SIMPLE;
+    }
+
+    /**
+     * Get default scoring parameters and metadata for a given sport type.
+     *
+     * @return array<string, mixed>
+     */
+    public function getProfileConfig(?string $sportType): array
+    {
+        $profile = $this->resolveProfile($sportType);
+        $lower = strtolower((string) $sportType);
+
+        $base = [
+            'sport_type' => $sportType,
+            'profile' => $profile,
+        ];
+
+        switch ($profile) {
+            case self::PROFILE_SET_BASED:
+                if (str_contains($lower, 'volleyball')) {
+                    return array_merge($base, [
+                        'unit_name' => 'Set',
+                        'target_sets' => 2, // Best of 3 sets (first to 2 sets)
+                        'max_sets' => 3,
+                        'regular_set_points' => 20, // Sets 1 and 2 to 20 points
+                        'deciding_set_points' => 15, // Set 3 to 15 points
+                        'court_switch_at' => 8, // Switch courts at 8 points in 3rd set
+                        'win_by_two' => true,
+                        'cap' => null,
+                        'allow_draw' => false,
+                    ]);
+                }
+
+                if (str_contains($lower, 'badminton')) {
+                    return array_merge($base, [
+                        'unit_name' => 'Game',
+                        'target_sets' => 2, // Best of 3
+                        'max_sets' => 3,
+                        'regular_set_points' => 21,
+                        'deciding_set_points' => 21,
+                        'win_by_two' => true,
+                        'cap' => 30, // 29-29 sudden death: 30th point wins
+                        'allow_draw' => false,
+                    ]);
+                }
+
+                if (str_contains($lower, 'table tennis')) {
+                    return array_merge($base, [
+                        'unit_name' => 'Set',
+                        'target_sets' => 2, // First to 2 sets wins (best of 3)
+                        'max_sets' => 3,
+                        'regular_set_points' => 11,
+                        'deciding_set_points' => 11,
+                        'win_by_two' => true,
+                        'cap' => null,
+                        'allow_draw' => false,
+                    ]);
+                }
+
+                if (str_contains($lower, 'sepak takraw')) {
+                    return array_merge($base, [
+                        'unit_name' => 'Set',
+                        'target_sets' => 2, // Best of 3 sets (2 out of 3)
+                        'max_sets' => 3,
+                        'regular_set_points' => 15,
+                        'deciding_set_points' => 15,
+                        'court_switch_at' => 8, // Switch sides at 8 points in 3rd set
+                        'win_by_two' => true,
+                        'cap' => 17, // At 14-all, first to 17 or 2-pt lead
+                        'allow_draw' => false,
+                    ]);
+                }
+
+                return array_merge($base, [
+                    'unit_name' => 'Set',
+                    'target_sets' => 2,
+                    'max_sets' => 3,
+                    'regular_set_points' => 21,
+                    'deciding_set_points' => 21,
+                    'win_by_two' => true,
+                    'cap' => null,
+                    'allow_draw' => false,
+                ]);
+
+            case self::PROFILE_TENNIS:
+                return array_merge($base, [
+                    'unit_name' => 'Game',
+                    'format' => 'pro_set', // Straight 8 games format
+                    'games_to_win' => 8,
+                    'no_advantage' => true, // Deciding point at 40-all (receiver's choice)
+                    'no_tiebreak' => true,
+                    'target_sets' => 1,
+                    'max_sets' => 1,
+                    'allow_draw' => false,
+                ]);
+
+            case self::PROFILE_PERIOD_BASED:
+                return array_merge($base, [
+                    'unit_name' => 'Quarter',
+                    'periods' => ['Q1', 'Q2', 'Q3', 'Q4'],
+                    'quick_increments' => [1, 2, 3],
+                    'allow_overtime' => true,
+                    'allow_draw' => false,
+                ]);
+
+            case self::PROFILE_CHESS:
+                return array_merge($base, [
+                    'unit_name' => 'Game',
+                    'result_types' => ['1-0', '0.5-0.5', '0-1'],
+                    'methods' => [
+                        'Checkmate',
+                        'Resignation',
+                        'Time Out',
+                        'Stalemate',
+                        'Draw Agreement',
+                        'Threefold Repetition',
+                        '50-Move Rule',
+                    ],
+                    'allow_draw' => true,
+                ]);
+
+            case self::PROFILE_COMBAT:
+                return array_merge($base, [
+                    'unit_name' => 'Round',
+                    'rounds' => 3,
+                    'methods' => [
+                        'Points (PTF)',
+                        'Point Gap (PTG)',
+                        'Knockout (KO)',
+                        'Referee Stops Contest (RSC)',
+                        'Disqualification (DSQ)',
+                        'Superiority (SUP)',
+                    ],
+                    'allow_draw' => false,
+                ]);
+
+            case self::PROFILE_ESPORTS:
+                return array_merge($base, [
+                    'unit_name' => 'Game',
+                    'target_sets' => 2, // Best of 3
+                    'max_sets' => 3,
+                    'stat_label' => str_contains($lower, 'valorant') ? 'Rounds' : 'Kills',
+                    'allow_draw' => false,
+                ]);
+
+            case self::PROFILE_METRICS:
+                return array_merge($base, [
+                    'unit_name' => 'Mark',
+                    'mode' => str_contains($lower, 'track') ? 'time' : 'distance',
+                    'allow_draw' => false,
+                ]);
+
+            default:
+                return array_merge($base, [
+                    'unit_name' => 'Points',
+                    'allow_draw' => true,
+                ]);
+        }
+    }
+
+    /**
+     * Compute aggregate home_score and away_score from score_details.
+     *
+     * @param  array<string, mixed>|null  $scoreDetails
+     * @return array{
+     *     home_score: int|null,
+     *     away_score: int|null,
+     *     winner_side: 'home'|'away'|'draw'|null,
+     *     formatted: string|null
+     * }
+     */
+    public function computeSummary(?string $sportType, ?array $scoreDetails, ?int $fallbackHome = null, ?int $fallbackAway = null): array
+    {
+        if (empty($scoreDetails)) {
+            $winnerSide = null;
+            if ($fallbackHome !== null && $fallbackAway !== null) {
+                if ($fallbackHome > $fallbackAway) {
+                    $winnerSide = 'home';
+                } elseif ($fallbackAway > $fallbackHome) {
+                    $winnerSide = 'away';
+                } else {
+                    $winnerSide = 'draw';
+                }
+            }
+
+            return [
+                'home_score' => $fallbackHome,
+                'away_score' => $fallbackAway,
+                'winner_side' => $winnerSide,
+                'formatted' => $fallbackHome !== null && $fallbackAway !== null ? "{$fallbackHome} - {$fallbackAway}" : null,
+            ];
+        }
+
+        $profile = $this->resolveProfile($sportType);
+
+        switch ($profile) {
+            case self::PROFILE_SET_BASED:
+                return $this->computeSetBasedSummary($scoreDetails);
+
+            case self::PROFILE_PERIOD_BASED:
+                return $this->computePeriodBasedSummary($scoreDetails);
+
+            case self::PROFILE_TENNIS:
+                return $this->computeTennisSummary($scoreDetails);
+
+            case self::PROFILE_CHESS:
+                return $this->computeChessSummary($scoreDetails);
+
+            case self::PROFILE_COMBAT:
+                return $this->computeCombatSummary($scoreDetails);
+
+            case self::PROFILE_ESPORTS:
+                return $this->computeEsportsSummary($scoreDetails);
+
+            default:
+                $home = isset($scoreDetails['home_score']) ? (int) $scoreDetails['home_score'] : $fallbackHome;
+                $away = isset($scoreDetails['away_score']) ? (int) $scoreDetails['away_score'] : $fallbackAway;
+                $winnerSide = null;
+                if ($home !== null && $away !== null) {
+                    $winnerSide = $home > $away ? 'home' : ($away > $home ? 'away' : 'draw');
+                }
+
+                return [
+                    'home_score' => $home,
+                    'away_score' => $away,
+                    'winner_side' => $winnerSide,
+                    'formatted' => $home !== null && $away !== null ? "{$home} - {$away}" : null,
+                ];
+        }
+    }
+
+    /**
+     * Compute sets won and breakdown string for Volleyball, Badminton, Table Tennis, Sepak Takraw.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     */
+    private function computeSetBasedSummary(array $details): array
+    {
+        $sets = $details['sets'] ?? [];
+        $homeSetsWon = 0;
+        $awaySetsWon = 0;
+        $setBreakdown = [];
+
+        foreach ($sets as $set) {
+            $h = (int) ($set['home'] ?? 0);
+            $a = (int) ($set['away'] ?? 0);
+            $setBreakdown[] = "{$h}-{$a}";
+
+            if (! empty($set['is_completed'])) {
+                if ($h > $a) {
+                    $homeSetsWon++;
+                } elseif ($a > $h) {
+                    $awaySetsWon++;
+                }
+            }
+        }
+
+        $winnerSide = null;
+        if ($homeSetsWon > $awaySetsWon) {
+            $winnerSide = 'home';
+        } elseif ($awaySetsWon > $homeSetsWon) {
+            $winnerSide = 'away';
+        } elseif (! empty($sets)) {
+            $winnerSide = 'draw';
+        }
+
+        $breakdownStr = ! empty($setBreakdown) ? ' ('.implode(', ', $setBreakdown).')' : '';
+        $formatted = "{$homeSetsWon} - {$awaySetsWon}{$breakdownStr}";
+
+        return [
+            'home_score' => $homeSetsWon,
+            'away_score' => $awaySetsWon,
+            'winner_side' => $winnerSide,
+            'formatted' => $formatted,
+        ];
+    }
+
+    /**
+     * Compute total points and breakdown string for Basketball quarters.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     */
+    private function computePeriodBasedSummary(array $details): array
+    {
+        $periods = $details['periods'] ?? [];
+        $homeTotal = 0;
+        $awayTotal = 0;
+        $breakdown = [];
+
+        foreach ($periods as $p) {
+            $h = (int) ($p['home'] ?? 0);
+            $a = (int) ($p['away'] ?? 0);
+            $name = $p['name'] ?? 'P';
+            $homeTotal += $h;
+            $awayTotal += $a;
+            $breakdown[] = "{$name}: {$h}-{$a}";
+        }
+
+        $overtimes = $details['overtimes'] ?? [];
+        foreach ($overtimes as $idx => $ot) {
+            $h = (int) ($ot['home'] ?? 0);
+            $a = (int) ($ot['away'] ?? 0);
+            $otNum = $idx + 1;
+            $homeTotal += $h;
+            $awayTotal += $a;
+            $breakdown[] = "OT{$otNum}: {$h}-{$a}";
+        }
+
+        $winnerSide = null;
+        if ($homeTotal > $awayTotal) {
+            $winnerSide = 'home';
+        } elseif ($awayTotal > $homeTotal) {
+            $winnerSide = 'away';
+        } else {
+            $winnerSide = 'draw';
+        }
+
+        $breakdownStr = ! empty($breakdown) ? ' ('.implode(', ', $breakdown).')' : '';
+        $formatted = "{$homeTotal} - {$awayTotal}{$breakdownStr}";
+
+        return [
+            'home_score' => $homeTotal,
+            'away_score' => $awayTotal,
+            'winner_side' => $winnerSide,
+            'formatted' => $formatted,
+        ];
+    }
+
+    /**
+     * Compute Tennis sets won and games breakdown.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     */
+    private function computeTennisSummary(array $details): array
+    {
+        if (isset($details['games']) && is_array($details['games'])) {
+            $h = (int) ($details['games']['home'] ?? 0);
+            $a = (int) ($details['games']['away'] ?? 0);
+            $winnerSide = $h > $a ? 'home' : ($a > $h ? 'away' : null);
+
+            return [
+                'home_score' => $h,
+                'away_score' => $a,
+                'winner_side' => $winnerSide,
+                'formatted' => "{$h} - {$a} (8-game pro set)",
+            ];
+        }
+
+        $sets = $details['sets'] ?? [];
+        $homeSetsWon = 0;
+        $awaySetsWon = 0;
+        $breakdown = [];
+
+        foreach ($sets as $set) {
+            $h = (int) ($set['home'] ?? 0);
+            $a = (int) ($set['away'] ?? 0);
+            $tiebreak = isset($set['tiebreak']) ? "({$set['tiebreak']['home']}-{$set['tiebreak']['away']})" : '';
+            $breakdown[] = "{$h}-{$a}{$tiebreak}";
+
+            if (! empty($set['is_completed'])) {
+                if ($h > $a) {
+                    $homeSetsWon++;
+                } elseif ($a > $h) {
+                    $awaySetsWon++;
+                }
+            }
+        }
+
+        $winnerSide = $homeSetsWon > $awaySetsWon ? 'home' : ($awaySetsWon > $homeSetsWon ? 'away' : null);
+        $breakdownStr = ! empty($breakdown) ? ' ('.implode(', ', $breakdown).')' : '';
+
+        return [
+            'home_score' => $homeSetsWon,
+            'away_score' => $awaySetsWon,
+            'winner_side' => $winnerSide,
+            'formatted' => "{$homeSetsWon} - {$awaySetsWon}{$breakdownStr}",
+        ];
+    }
+
+    /**
+     * Compute Chess match result.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     */
+    private function computeChessSummary(array $details): array
+    {
+        $result = $details['result'] ?? '1-0';
+        $method = $details['method'] ?? null;
+
+        $homeScore = 0;
+        $awayScore = 0;
+        $winnerSide = 'draw';
+        $displayScore = '½ - ½';
+
+        if ($result === '1-0') {
+            $homeScore = 1;
+            $awayScore = 0;
+            $winnerSide = 'home';
+            $displayScore = '1 - 0';
+        } elseif ($result === '0-1') {
+            $homeScore = 0;
+            $awayScore = 1;
+            $winnerSide = 'away';
+            $displayScore = '0 - 1';
+        }
+
+        $methodSuffix = $method ? " ({$method})" : '';
+        $formatted = "{$displayScore}{$methodSuffix}";
+
+        return [
+            'home_score' => $homeScore,
+            'away_score' => $awayScore,
+            'winner_side' => $winnerSide,
+            'formatted' => $formatted,
+        ];
+    }
+
+    /**
+     * Compute Combat sports summary (Taekwondo, Arnis).
+     *
+     * @param  array<string, mixed>  $details
+     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     */
+    private function computeCombatSummary(array $details): array
+    {
+        $rounds = $details['rounds'] ?? [];
+        $homeRoundsWon = 0;
+        $awayRoundsWon = 0;
+        $homeTotal = 0;
+        $awayTotal = 0;
+        $breakdown = [];
+
+        foreach ($rounds as $idx => $r) {
+            $h = (int) ($r['home'] ?? 0);
+            $a = (int) ($r['away'] ?? 0);
+            $homeTotal += $h;
+            $awayTotal += $a;
+            $rNum = $idx + 1;
+            $breakdown[] = "R{$rNum}: {$h}-{$a}";
+
+            if (! empty($r['is_completed'])) {
+                if ($h > $a) {
+                    $homeRoundsWon++;
+                } elseif ($a > $h) {
+                    $awayRoundsWon++;
+                }
+            }
+        }
+
+        $method = $details['method'] ?? null;
+        $winnerSide = $homeRoundsWon > $awayRoundsWon ? 'home' : ($awayRoundsWon > $homeRoundsWon ? 'away' : null);
+
+        if (! $winnerSide && ($homeTotal > 0 || $awayTotal > 0)) {
+            $winnerSide = $homeTotal > $awayTotal ? 'home' : ($awayTotal > $homeTotal ? 'away' : null);
+        }
+
+        $methodSuffix = $method ? " · {$method}" : '';
+        $breakdownStr = ! empty($breakdown) ? ' ('.implode(', ', $breakdown).')' : '';
+
+        return [
+            'home_score' => $homeRoundsWon > 0 || $awayRoundsWon > 0 ? $homeRoundsWon : $homeTotal,
+            'away_score' => $homeRoundsWon > 0 || $awayRoundsWon > 0 ? $awayRoundsWon : $awayTotal,
+            'winner_side' => $winnerSide,
+            'formatted' => "{$homeRoundsWon} - {$awayRoundsWon}{$breakdownStr}{$methodSuffix}",
+        ];
+    }
+
+    /**
+     * Compute Esports summary (MLBB, Valorant, CODM).
+     *
+     * @param  array<string, mixed>  $details
+     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     */
+    private function computeEsportsSummary(array $details): array
+    {
+        $games = $details['games'] ?? [];
+        $homeMapsWon = 0;
+        $awayMapsWon = 0;
+        $breakdown = [];
+
+        foreach ($games as $idx => $g) {
+            $winner = $g['winner'] ?? null;
+            $gNum = $idx + 1;
+            $hStat = $g['home_stat'] ?? 0;
+            $aStat = $g['away_stat'] ?? 0;
+            $breakdown[] = "G{$gNum}: {$hStat}-{$aStat}";
+
+            if ($winner === 'home') {
+                $homeMapsWon++;
+            } elseif ($winner === 'away') {
+                $awayMapsWon++;
+            }
+        }
+
+        $winnerSide = $homeMapsWon > $awayMapsWon ? 'home' : ($awayMapsWon > $homeMapsWon ? 'away' : null);
+        $breakdownStr = ! empty($breakdown) ? ' ('.implode(', ', $breakdown).')' : '';
+
+        return [
+            'home_score' => $homeMapsWon,
+            'away_score' => $awayMapsWon,
+            'winner_side' => $winnerSide,
+            'formatted' => "{$homeMapsWon} - {$awayMapsWon}{$breakdownStr}",
+        ];
+    }
+
+    /**
+     * Render a formatted score string for any match.
+     */
+    public function formatScore(?string $sportType, ?int $homeScore, ?int $awayScore, ?array $scoreDetails): ?string
+    {
+        if ($scoreDetails !== null && ! empty($scoreDetails)) {
+            $summary = $this->computeSummary($sportType, $scoreDetails, $homeScore, $awayScore);
+
+            return $summary['formatted'];
+        }
+
+        if ($homeScore !== null && $awayScore !== null) {
+            return "{$homeScore} - {$awayScore}";
+        }
+
+        return null;
+    }
+}

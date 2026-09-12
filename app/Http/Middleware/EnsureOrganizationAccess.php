@@ -19,6 +19,11 @@ class EnsureOrganizationAccess
     public function handle(Request $request, Closure $next): Response
     {
         if (Auth::guard('organization')->check()) {
+            $org = Auth::guard('organization')->user();
+            if ($org->status !== 'approved') {
+                return redirect()->route('organization.pending');
+            }
+
             return $next($request);
         }
 
@@ -31,7 +36,7 @@ class EnsureOrganizationAccess
         }
 
         if (! session()->has(OrganizationContext::SESSION_KEY)) {
-            return redirect()->route('student.organizations.index')->with('toast_error', 'Please enter an organization workspace from My Organization first.');
+            abort(403, 'Please enter an organization workspace from My Organization first.');
         }
 
         $context = app(OrganizationContext::class);
@@ -41,16 +46,7 @@ class EnsureOrganizationAccess
 
         if ($duty !== null && ! $context->hasDuty($duty)) {
             $dutyLabel = OfficerDuties::LABELS[$duty] ?? $duty;
-            $message = "Access Restricted: You are not assigned the '{$dutyLabel}' duty.";
-
-            $previousUrl = url()->previous();
-            $currentUrl = $request->fullUrl();
-
-            if ($previousUrl === $currentUrl || empty($previousUrl)) {
-                return redirect()->route('student.organizations.index')->with('toast_error', $message);
-            }
-
-            return back()->with('toast_error', $message);
+            abort(403, "Access Restricted: You are not assigned the '{$dutyLabel}' duty.");
         }
 
         return $next($request);

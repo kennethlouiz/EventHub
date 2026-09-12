@@ -1,5 +1,18 @@
+import { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import {
+    ArrowLeft,
+    Check,
+    CheckCircle2,
+    Compass,
+    Info,
+    Layers,
+    Plus,
+    Sparkles,
+    Trash2,
+    Trophy,
+    Users,
+} from 'lucide-react';
 
 import {
     create,
@@ -9,15 +22,39 @@ import {
 import AlertError from '@/components/alert-error';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
-import {
-    createEmptyCulturalEntry,
-    createEmptySportEntry,
-    stripInactiveFormFields,
-} from '@/lib/event-form-sections';
+import { stripInactiveFormFields } from '@/lib/event-form-sections';
 import type { BreadcrumbItem, OrganizationSummary } from '@/types';
+
+interface OfficialSportTemplate {
+    sport_type: string;
+    format: string;
+    bracket_format: string;
+    min_players: number;
+    max_players: number;
+    has_third_place_match: boolean;
+    match_duration_minutes: number;
+    default_venue: string;
+}
+
+interface OfficialCulturalTemplate {
+    cultural_type: string;
+    category: string;
+    criteria_count: number;
+    scoring_scale: string;
+}
+
+interface DeclaredTeamInput {
+    name: string;
+    code?: string;
+    color?: string;
+    department?: string;
+}
 
 interface CreateCompetitionProps {
     categories: string[];
@@ -28,9 +65,15 @@ interface CreateCompetitionProps {
     competitionKindLabels: Record<string, string>;
     bracketFormats: string[];
     bracketFormatLabels: Record<string, string>;
-    departments: Array<{ code: string; label: string }>;
+    departments: Array<{
+        code: string;
+        label: string;
+        programs?: Array<{ code: string; name: string }>;
+    }>;
     venues: string[];
     organizations: OrganizationSummary[];
+    officialSportsTemplates?: OfficialSportTemplate[];
+    officialCulturalTemplates?: OfficialCulturalTemplate[];
 }
 
 export default function CreateCompetition({
@@ -44,6 +87,8 @@ export default function CreateCompetition({
     departments,
     venues,
     organizations,
+    officialSportsTemplates = [],
+    officialCulturalTemplates = [],
 }: CreateCompetitionProps) {
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
@@ -51,12 +96,65 @@ export default function CreateCompetition({
         { title: 'Create Competition', href: create.url() },
     ];
 
+    const [declaredTeams, setDeclaredTeams] = useState<DeclaredTeamInput[]>([
+        { name: 'CCS', code: 'CCS', color: '#0ea5e9', department: 'CCS' },
+        { name: 'CAS', code: 'CAS', color: '#10b981', department: 'CAS' },
+        { name: 'CEA', code: 'CEA', color: '#f59e0b', department: 'CEA' },
+        { name: 'CBA', code: 'CBA', color: '#8b5cf6', department: 'CBA' },
+    ]);
+
+    const [newTeamName, setNewTeamName] = useState('');
+    const [newTeamCode, setNewTeamCode] = useState('');
+    const [newTeamColor, setNewTeamColor] = useState('#3b82f6');
+
+    const handleAddTeam = () => {
+        const trimmed = newTeamName.trim();
+        if (!trimmed) return;
+        if (declaredTeams.some((t) => t.name.toLowerCase() === trimmed.toLowerCase())) return;
+
+        setDeclaredTeams((prev) => [
+            ...prev,
+            {
+                name: trimmed,
+                code: newTeamCode.trim().toUpperCase() || undefined,
+                color: newTeamColor,
+            },
+        ]);
+        setNewTeamName('');
+        setNewTeamCode('');
+    };
+
+    const handleRemoveTeam = (index: number) => {
+        setDeclaredTeams((prev) => prev.filter((_, i) => i !== index));
+    };
+
+    const applyCollegePreset = () => {
+        setDeclaredTeams([
+            { name: 'College of Computer Studies', code: 'CCS', color: '#0284c7', department: 'CCS' },
+            { name: 'College of Arts and Sciences', code: 'CAS', color: '#059669', department: 'CAS' },
+            { name: 'College of Engineering and Architecture', code: 'CEA', color: '#d97706', department: 'CEA' },
+            { name: 'College of Business Administration', code: 'CBA', color: '#7c3aed', department: 'CBA' },
+            { name: 'College of Education', code: 'CED', color: '#db2777', department: 'CED' },
+            { name: 'College of Health Sciences', code: 'CHS', color: '#dc2626', department: 'CHS' },
+            { name: 'College of Tourism & Hospitality', code: 'CTHM', color: '#ea580c', department: 'CTHM' },
+        ]);
+    };
+
+    const applyHousePreset = () => {
+        setDeclaredTeams([
+            { name: 'Zephyr', code: 'ZPH', color: '#0284c7' },
+            { name: 'Wind', code: 'WND', color: '#10b981' },
+            { name: 'Fire', code: 'FIR', color: '#ef4444' },
+            { name: 'Water', code: 'WTR', color: '#3b82f6' },
+        ]);
+    };
+
     const { data, setData, post, processing, errors, transform } =
         useForm<EventFormData>({
             title: '',
             description: '',
             category: 'competition',
-            competition_kind: competitionKinds[0] ?? 'sports',
+            competition_kind: 'sports',
             is_published: false,
             venue: '',
             location_url: '',
@@ -68,12 +166,14 @@ export default function CreateCompetition({
             attendance_required: true,
             has_fee: false,
             fee: '',
-            sports: [createEmptySportEntry()],
-            culturals: [createEmptyCulturalEntry(culturalTypes[0] ?? '')],
+            sports: [],
+            culturals: [],
             restrict_departments: false,
             allowed_departments: [],
+            allowed_programs: [],
             collaborator_ids: [],
             banner_image: null,
+            declared_teams: [],
         });
 
     const setDataMany = (patch: Partial<EventFormData>) => {
@@ -97,7 +197,18 @@ export default function CreateCompetition({
             allowed_departments: stripped.restrict_departments
                 ? stripped.allowed_departments
                 : [],
+            allowed_programs: stripped.restrict_departments
+                ? (stripped.allowed_programs ?? [])
+                : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
+            declared_teams: declaredTeams.map((t) => ({
+                name: t.name,
+                code: t.code || null,
+                color: t.color || '#3b82f6',
+                department: t.department || null,
+            })),
+            sports: [],
+            culturals: [],
         };
     });
 
@@ -105,6 +216,9 @@ export default function CreateCompetition({
         e.preventDefault();
         post(store.url(), { forceFormData: true });
     };
+
+    const isSports = data.competition_kind === 'sports' || data.competition_kind === 'sports_and_cultural';
+    const isCultural = data.competition_kind === 'cultural' || data.competition_kind === 'sports_and_cultural';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -121,27 +235,295 @@ export default function CreateCompetition({
                             Create Competition
                         </h2>
                         <p className="text-muted-foreground">
-                            Set up a sports, cultural, or combined competition
-                            event.
+                            Template-based setup with declared teams & official CSPC Intramurals rules.
                         </p>
                     </div>
                 </div>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Competition Details</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submit} className="grid gap-6">
-                            {Object.keys(errors).length > 0 && (
-                                <AlertError
-                                    title="Please fix the highlighted fields."
-                                    errors={Object.values(errors).filter(
-                                        (message): message is string =>
-                                            typeof message === 'string',
-                                    )}
-                                />
+                <form onSubmit={submit} className="space-y-8">
+                    {Object.keys(errors).length > 0 && (
+                        <AlertError
+                            title="Please fix the highlighted fields."
+                            errors={Object.values(errors).filter(
+                                (message): message is string =>
+                                    typeof message === 'string',
                             )}
+                        />
+                    )}
+
+                    {/* STEP 1: Select Competition Type */}
+                    <Card className="border-primary/20 bg-gradient-to-b from-primary/5 via-background to-background">
+                        <CardHeader>
+                            <div className="flex items-center gap-2">
+                                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                                    1
+                                </span>
+                                <CardTitle>Choose Competition Type</CardTitle>
+                            </div>
+                            <CardDescription>
+                                Predefined event templates and official CSPC Intramurals guidelines will be automatically attached.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setData('competition_kind', 'sports')}
+                                    className={`relative flex flex-col p-4 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                                        data.competition_kind === 'sports'
+                                            ? 'border-primary bg-primary/10 shadow-sm'
+                                            : 'border-border/70 hover:border-border hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between mb-2">
+                                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500">
+                                            <Trophy className="h-5 w-5" />
+                                        </div>
+                                        {data.competition_kind === 'sports' && (
+                                            <div className="h-5 w-5 rounded-full bg-primary flex items-center justify-center text-primary-foreground">
+                                                <Check className="h-3.5 w-3.5 stroke-[3]" />
+                                            </div>
+                                        )}
+                                    </div>
+                                    <span className="font-semibold text-foreground">Sports Only</span>
+                                    <span className="text-xs text-muted-foreground mt-1">
+                                        Includes all 10 official sports templates (Basketball, Volleyball, Sepak Takraw, Chess, etc.)
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setData('competition_kind', 'cultural')}
+                                    className={`relative flex flex-col p-4 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                                        data.competition_kind === 'cultural'
+                                            ? 'border-primary bg-primary/10 shadow-sm'
+                                            : 'border-border/70 hover:border-border hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between mb-2">
+                                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-500/10 text-purple-500">
+                                            <Sparkles className="h-5 w-5" />
+                                        </div>
+                                        {data.competition_kind === 'cultural' && (
+                                            <div className="h-5 w-5 rounded-full bg-primary flex items-center justify-center text-primary-foreground">
+                                                <Check className="h-3.5 w-3.5 stroke-[3]" />
+                                            </div>
+                                        )}
+                                    </div>
+                                    <span className="font-semibold text-foreground">Cultural Only</span>
+                                    <span className="text-xs text-muted-foreground mt-1">
+                                        Includes all 18 official cultural & special events templates (Vocal Solo, Hip Hop, Mr. & Ms. CSPC, etc.)
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setData('competition_kind', 'sports_and_cultural')}
+                                    className={`relative flex flex-col p-4 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                                        data.competition_kind === 'sports_and_cultural'
+                                            ? 'border-primary bg-primary/10 shadow-sm'
+                                            : 'border-border/70 hover:border-border hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between mb-2">
+                                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+                                            <Layers className="h-5 w-5" />
+                                        </div>
+                                        {data.competition_kind === 'sports_and_cultural' && (
+                                            <div className="h-5 w-5 rounded-full bg-primary flex items-center justify-center text-primary-foreground">
+                                                <Check className="h-3.5 w-3.5 stroke-[3]" />
+                                            </div>
+                                        )}
+                                    </div>
+                                    <span className="font-semibold text-foreground">Sports & Cultural</span>
+                                    <span className="text-xs text-muted-foreground mt-1">
+                                        Full Intramurals package with both sports and cultural competition suites.
+                                    </span>
+                                </button>
+                            </div>
+
+                            {/* Templates Included Live Summary */}
+                            <div className="rounded-xl border border-border/80 bg-background/50 p-4 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2 text-sm font-medium">
+                                        <CheckCircle2 className="h-4 w-4 text-primary" />
+                                        <span>Automatically Included Templates</span>
+                                    </div>
+                                    <Badge variant="outline" className="text-xs">
+                                        {isSports && isCultural
+                                            ? `${officialSportsTemplates.length} Sports + ${officialCulturalTemplates.length} Cultural`
+                                            : isSports
+                                              ? `${officialSportsTemplates.length} Sports`
+                                              : `${officialCulturalTemplates.length} Cultural`}
+                                    </Badge>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
+                                    {isSports &&
+                                        officialSportsTemplates.map((template) => (
+                                            <span
+                                                key={template.sport_type}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 capitalize"
+                                            >
+                                                {template.sport_type}
+                                                <span className="text-[10px] opacity-75 font-mono">
+                                                    ({template.min_players}-{template.max_players}p)
+                                                </span>
+                                            </span>
+                                        ))}
+                                    {isCultural &&
+                                        officialCulturalTemplates.map((template) => (
+                                            <span
+                                                key={template.cultural_type}
+                                                className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 capitalize"
+                                            >
+                                                {template.cultural_type}
+                                            </span>
+                                        ))}
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* STEP 2: Declare Teams First */}
+                    <Card className="border-amber-500/20 bg-gradient-to-b from-amber-500/5 via-background to-background">
+                        <CardHeader>
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white">
+                                        2
+                                    </span>
+                                    <CardTitle>Declare Official Teams First</CardTitle>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={applyHousePreset}
+                                        className="text-xs h-7 rounded-lg"
+                                    >
+                                        Preset: Houses (Zephyr, Wind...)
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={applyCollegePreset}
+                                        className="text-xs h-7 rounded-lg"
+                                    >
+                                        Preset: CSPC Colleges
+                                    </Button>
+                                </div>
+                            </div>
+                            <CardDescription>
+                                Declare the participating teams for this competition (e.g. Zephyr, Wind, Fire, Water). Later, each sport can only pick from these declared teams.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            {/* Current declared teams chips */}
+                            <div className="flex flex-wrap gap-2 min-h-[44px] p-3 rounded-xl border border-border bg-background items-center">
+                                {declaredTeams.length === 0 ? (
+                                    <span className="text-xs text-muted-foreground italic">
+                                        No teams declared yet. Type a team name below and press Add.
+                                    </span>
+                                ) : (
+                                    declaredTeams.map((team, index) => (
+                                        <div
+                                            key={`${team.name}-${index}`}
+                                            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-medium bg-muted/40"
+                                            style={{
+                                                borderColor: team.color ? `${team.color}50` : undefined,
+                                            }}
+                                        >
+                                            <span
+                                                className="h-2.5 w-2.5 rounded-full"
+                                                style={{ backgroundColor: team.color || '#3b82f6' }}
+                                            />
+                                            <span>{team.name}</span>
+                                            {team.code && (
+                                                <span className="text-xs text-muted-foreground font-mono">
+                                                    ({team.code})
+                                                </span>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveTeam(index)}
+                                                className="text-muted-foreground hover:text-destructive cursor-pointer"
+                                                title="Remove team"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </button>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+
+                            {/* Add team inputs */}
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                                <div className="sm:col-span-6 grid gap-1.5">
+                                    <Label htmlFor="new-team-name" className="text-xs">Team Name</Label>
+                                    <Input
+                                        id="new-team-name"
+                                        value={newTeamName}
+                                        onChange={(e) => setNewTeamName(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleAddTeam();
+                                            }
+                                        }}
+                                        placeholder="e.g. Zephyr, CCS, Wind..."
+                                    />
+                                </div>
+                                <div className="sm:col-span-3 grid gap-1.5">
+                                    <Label htmlFor="new-team-code" className="text-xs">Code / Tag (optional)</Label>
+                                    <Input
+                                        id="new-team-code"
+                                        value={newTeamCode}
+                                        onChange={(e) => setNewTeamCode(e.target.value)}
+                                        placeholder="e.g. ZPH, WND"
+                                        maxLength={10}
+                                    />
+                                </div>
+                                <div className="sm:col-span-1 grid gap-1.5">
+                                    <Label htmlFor="new-team-color" className="text-xs">Color</Label>
+                                    <input
+                                        id="new-team-color"
+                                        type="color"
+                                        value={newTeamColor}
+                                        onChange={(e) => setNewTeamColor(e.target.value)}
+                                        className="h-9 w-full rounded-md border border-input p-0.5 cursor-pointer bg-background"
+                                    />
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        onClick={handleAddTeam}
+                                        disabled={!newTeamName.trim()}
+                                        className="w-full gap-1.5 rounded-xl cursor-pointer"
+                                    >
+                                        <Plus className="h-4 w-4" /> Add Team
+                                    </Button>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* STEP 3: Basic Event Details */}
+                    <Card>
+                        <CardHeader>
+                            <div className="flex items-center gap-2">
+                                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                                    3
+                                </span>
+                                <CardTitle>Event Information</CardTitle>
+                            </div>
+                            <CardDescription>
+                                Main schedule, description, venue, and attendance settings for this competition.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-6">
                             <EventFormFields
                                 data={data}
                                 setData={setData}
@@ -159,21 +541,32 @@ export default function CreateCompetition({
                                 venues={venues}
                                 organizations={organizations}
                                 lockCategory
+                                isCreate
+                                hideCustomEventSections
+                                hideCompetitionType
                             />
-                            <div className="flex justify-end gap-3 border-t border-border pt-6">
-                                <Button type="button" variant="outline" asChild>
-                                    <Link href={sportsIndex.url()}>Cancel</Link>
-                                </Button>
-                                <Button type="submit" disabled={processing}>
-                                    {processing
-                                        ? 'Creating...'
-                                        : 'Create Competition'}
-                                </Button>
-                            </div>
-                        </form>
-                    </CardContent>
-                </Card>
+                        </CardContent>
+                    </Card>
+
+                    <div className="flex items-center justify-between border-t border-border pt-6">
+                        <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                            <Info className="h-4 w-4 text-primary" />
+                            <span>
+                                On submit, CSPC EventHub will automatically provision official sports/cultural event templates with rules and bracket engines attached.
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <Button type="button" variant="outline" asChild>
+                                <Link href={sportsIndex.url()}>Cancel</Link>
+                            </Button>
+                            <Button type="submit" disabled={processing} className="rounded-xl px-6">
+                                {processing ? 'Creating...' : 'Create Competition'}
+                            </Button>
+                        </div>
+                    </div>
+                </form>
             </div>
         </AppLayout>
     );
 }
+

@@ -36,6 +36,7 @@ class SportTeam extends Model
      */
     protected $fillable = [
         'sport_event_id',
+        'competition_team_id',
         'name',
         'logo_path',
         'department',
@@ -56,6 +57,11 @@ class SportTeam extends Model
     public function sportEvent(): BelongsTo
     {
         return $this->belongsTo(SportEvent::class);
+    }
+
+    public function competitionTeam(): BelongsTo
+    {
+        return $this->belongsTo(CompetitionTeam::class);
     }
 
     public function memberships(): HasMany

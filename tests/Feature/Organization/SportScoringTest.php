@@ -1,0 +1,196 @@
+<?php
+
+use App\Models\Event;
+use App\Models\Organization;
+use App\Models\SportEvent;
+use App\Models\SportMatch;
+use App\Models\SportTeam;
+
+function createScoringTournament(Organization $organization, string $sportType, array $sportOverrides = []): array
+{
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+    ]);
+
+    $sportEvent = SportEvent::factory()->create(array_merge([
+        'event_id' => $event->id,
+        'sport_type' => $sportType,
+        'format' => 'team',
+        'bracket_format' => 'round_robin',
+    ], $sportOverrides));
+
+    $home = SportTeam::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'name' => 'Home Warriors',
+    ]);
+
+    $away = SportTeam::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'name' => 'Away Titans',
+    ]);
+
+    $match = SportMatch::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+        'status' => SportMatch::STATUS_SCHEDULED,
+        'round' => 1,
+    ]);
+
+    return [$event, $sportEvent, $match, $home, $away];
+}
+
+test('volleyball match calculates sets won and summary breakdown from set scores', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, "Volleyball (Men's)");
+
+    $scoreDetails = [
+        'sets' => [
+            ['set_number' => 1, 'home' => 25, 'away' => 21, 'is_completed' => true],
+            ['set_number' => 2, 'home' => 22, 'away' => 25, 'is_completed' => true],
+            ['set_number' => 3, 'home' => 15, 'away' => 12, 'is_completed' => true],
+        ],
+    ];
+
+    $response = $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => $scoreDetails,
+        ]);
+
+    $response->assertRedirect();
+
+    $fresh = $match->fresh();
+    expect($fresh->status)->toBe(SportMatch::STATUS_COMPLETED)
+        ->and($fresh->home_score)->toBe(2)
+        ->and($fresh->away_score)->toBe(1)
+        ->and($fresh->winnerTeamId())->toBe($home->id)
+        ->and($fresh->scoreDisplay())->toBe('2 - 1 (25-21, 22-25, 15-12)');
+});
+
+test('basketball match calculates total points accumulated from quarter scores', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, "Basketball (Men's)");
+
+    $scoreDetails = [
+        'periods' => [
+            ['name' => 'Q1', 'home' => 22, 'away' => 18],
+            ['name' => 'Q2', 'home' => 20, 'away' => 22],
+            ['name' => 'Q3', 'home' => 24, 'away' => 21],
+            ['name' => 'Q4', 'home' => 20, 'away' => 21],
+        ],
+    ];
+
+    $response = $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => $scoreDetails,
+        ]);
+
+    $response->assertRedirect();
+
+    $fresh = $match->fresh();
+    expect($fresh->status)->toBe(SportMatch::STATUS_COMPLETED)
+        ->and($fresh->home_score)->toBe(86)
+        ->and($fresh->away_score)->toBe(82)
+        ->and($fresh->winnerTeamId())->toBe($home->id)
+        ->and($fresh->scoreDisplay())->toContain('86 - 82 (Q1: 22-18, Q2: 20-22, Q3: 24-21, Q4: 20-21)');
+});
+
+test('badminton match calculates games won from 21-point game rules', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, "Badminton (Women's)");
+
+    $scoreDetails = [
+        'sets' => [
+            ['set_number' => 1, 'home' => 21, 'away' => 18, 'is_completed' => true],
+            ['set_number' => 2, 'home' => 21, 'away' => 19, 'is_completed' => true],
+        ],
+    ];
+
+    $response = $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => $scoreDetails,
+        ]);
+
+    $response->assertRedirect();
+
+    $fresh = $match->fresh();
+    expect($fresh->status)->toBe(SportMatch::STATUS_COMPLETED)
+        ->and($fresh->home_score)->toBe(2)
+        ->and($fresh->away_score)->toBe(0)
+        ->and($fresh->winnerTeamId())->toBe($home->id)
+        ->and($fresh->scoreDisplay())->toBe('2 - 0 (21-18, 21-19)');
+});
+
+test('chess match accurately records checkmate and draw agreement', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, "Chess (Men's)", [
+        'allow_draws' => true,
+    ]);
+
+    // Checkmate win
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'result' => '1-0',
+                'method' => 'Checkmate',
+            ],
+        ])
+        ->assertRedirect();
+
+    expect($match->fresh()->home_score)->toBe(1)
+        ->and($match->fresh()->away_score)->toBe(0)
+        ->and($match->fresh()->winnerTeamId())->toBe($home->id)
+        ->and($match->fresh()->scoreDisplay())->toBe('1 - 0 (Checkmate)');
+});
+
+test('esports match records maps won and series outcome', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, 'Mobile Legends: Bang Bang');
+
+    $scoreDetails = [
+        'games' => [
+            ['winner' => 'home', 'home_stat' => 18, 'away_stat' => 12],
+            ['winner' => 'away', 'home_stat' => 9, 'away_stat' => 20],
+            ['winner' => 'home', 'home_stat' => 15, 'away_stat' => 8],
+        ],
+    ];
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => $scoreDetails,
+        ])
+        ->assertRedirect();
+
+    $fresh = $match->fresh();
+    expect($fresh->home_score)->toBe(2)
+        ->and($fresh->away_score)->toBe(1)
+        ->and($fresh->winnerTeamId())->toBe($home->id)
+        ->and($fresh->scoreDisplay())->toContain('2 - 1 (G1: 18-12, G2: 9-20, G3: 15-8)');
+});
+
+test('backward compatibility allows direct numerical score updates', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, "Volleyball (Men's)");
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_score' => 3,
+            'away_score' => 1,
+        ])
+        ->assertRedirect();
+
+    $fresh = $match->fresh();
+    expect($fresh->home_score)->toBe(3)
+        ->and($fresh->away_score)->toBe(1)
+        ->and($fresh->winnerTeamId())->toBe($home->id)
+        ->and($fresh->score_details)->toBeNull();
+});

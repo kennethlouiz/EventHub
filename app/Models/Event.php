@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Concerns\HasLastActor;
+use App\Support\CourseCatalog;
+use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,6 +43,7 @@ class Event extends Model
         'attendance_required',
         'fee',
         'allowed_departments',
+        'allowed_programs',
         'certificate_template',
         'certificate_name_offset_y',
         'certificate_name_font_size',
@@ -60,6 +63,7 @@ class Event extends Model
             'fee' => 'decimal:2',
             'max_participants' => 'integer',
             'allowed_departments' => 'array',
+            'allowed_programs' => 'array',
             'certificate_name_offset_y' => 'integer',
             'certificate_name_font_size' => 'integer',
         ];
@@ -151,6 +155,94 @@ class Event extends Model
     public function announcements(): HasMany
     {
         return $this->hasMany(Announcement::class)->orderByDesc('created_at')->orderByDesc('id');
+    }
+
+    public function protests(): HasMany
+    {
+        return $this->hasMany(CompetitionProtest::class)->latest('filed_at');
+    }
+
+    public function competitionTeams(): HasMany
+    {
+        return $this->hasMany(CompetitionTeam::class)->orderBy('name');
+    }
+
+    /**
+     * Synchronize declared teams for this competition.
+     *
+     * @param  list<string|array{name: string, code?: ?string, color?: ?string, department?: ?string}>  $teams
+     */
+    public function syncDeclaredTeams(array $teams): void
+    {
+        $keptNames = [];
+
+        foreach ($teams as $teamData) {
+            $name = is_array($teamData) ? trim($teamData['name'] ?? '') : trim((string) $teamData);
+            if ($name === '') {
+                continue;
+            }
+
+            $attributes = [
+                'code' => is_array($teamData) ? ($teamData['code'] ?? null) : null,
+                'color' => is_array($teamData) ? ($teamData['color'] ?? null) : null,
+                'department' => is_array($teamData) ? ($teamData['department'] ?? null) : null,
+            ];
+
+            $team = $this->competitionTeams()->firstOrNew(['name' => $name]);
+            $team->fill(array_filter($attributes, fn ($v) => $v !== null));
+            $team->save();
+
+            $keptNames[] = $name;
+        }
+
+        if (! empty($keptNames)) {
+            $this->competitionTeams()
+                ->whereNotIn('name', $keptNames)
+                ->whereDoesntHave('sportTeams.memberships')
+                ->whereDoesntHave('culturalEntries')
+                ->delete();
+        }
+    }
+
+    /**
+     * Provision official templates according to competition kind.
+     */
+    public function provisionOfficialTemplates(?string $competitionKind = null): void
+    {
+        $kind = $competitionKind ?? $this->competition_kind;
+        if (! $kind) {
+            return;
+        }
+
+        $includesSports = in_array($kind, ['sports', 'sports_and_cultural'], true);
+        $includesCultural = in_array($kind, ['cultural', 'sports_and_cultural'], true);
+
+        if ($includesSports) {
+            foreach (CspcIntramuralsRules::getOfficialSportsTemplates() as $tpl) {
+                $this->sportEvents()->firstOrCreate(
+                    ['sport_type' => $tpl['sport_type']],
+                    [
+                        'format' => $tpl['format'],
+                        'bracket_format' => $tpl['bracket_format'],
+                        'has_third_place_match' => $tpl['has_third_place_match'] ?? true,
+                        'allow_draws' => $tpl['allow_draws'] ?? false,
+                        'match_duration_minutes' => $tpl['match_duration_minutes'] ?? 60,
+                        'sport_venue' => $tpl['default_venue'] ?? null,
+                    ]
+                );
+            }
+        }
+
+        if ($includesCultural) {
+            foreach (CspcIntramuralsRules::getOfficialCulturalTemplates() as $tpl) {
+                $this->culturalEvents()->firstOrCreate(
+                    ['cultural_type' => $tpl['cultural_type']],
+                    [
+                        'venue' => $tpl['default_venue'] ?? null,
+                    ]
+                );
+            }
+        }
     }
 
     /** Scope for published events visible to students. */
@@ -271,9 +363,48 @@ class Event extends Model
         return in_array($departmentCode, $this->allowed_departments ?? [], true);
     }
 
+    public function isOpenToAllProgramsForDepartment(?string $departmentCode): bool
+    {
+        if ($departmentCode === null || empty($this->allowed_programs)) {
+            return true;
+        }
+
+        $deptProgramCodes = CourseCatalog::programCodesForDepartmentCode($departmentCode);
+        $restrictedDeptPrograms = array_intersect($deptProgramCodes, $this->allowed_programs);
+
+        return empty($restrictedDeptPrograms);
+    }
+
+    public function allowsProgram(?string $departmentCode, ?string $course): bool
+    {
+        if ($this->isOpenToAllDepartments()) {
+            return true;
+        }
+
+        if ($this->isOpenToAllProgramsForDepartment($departmentCode)) {
+            return true;
+        }
+
+        if ($course === null) {
+            return false;
+        }
+
+        $resolvedCode = CourseCatalog::resolveCode($course);
+        $allowed = $this->allowed_programs ?? [];
+
+        return in_array($resolvedCode, $allowed, true)
+            || in_array($course, $allowed, true);
+    }
+
     public function allowsStudent(Student $student): bool
     {
-        return $this->allowsDepartment(Departments::resolveCode($student->department));
+        $deptCode = Departments::resolveCode($student->department);
+
+        if (! $this->allowsDepartment($deptCode)) {
+            return false;
+        }
+
+        return $this->allowsProgram($deptCode, $student->course);
     }
 
     public function registrationBlockedReasonFor(?Student $student): ?string
@@ -282,7 +413,33 @@ class Event extends Model
             return null;
         }
 
-        return Departments::restrictionMessage($this->allowed_departments ?? []);
+        $deptCode = Departments::resolveCode($student->department);
+
+        if (! $this->allowsDepartment($deptCode)) {
+            return Departments::restrictionMessage($this->allowed_departments ?? []);
+        }
+
+        $allowedDeptPrograms = array_values(array_intersect(
+            CourseCatalog::programCodesForDepartmentCode($deptCode),
+            $this->allowed_programs ?? [],
+        ));
+
+        return Departments::restrictionMessage([$deptCode], $allowedDeptPrograms);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function allowedProgramLabels(): array
+    {
+        if (empty($this->allowed_programs)) {
+            return [];
+        }
+
+        return array_values(array_map(
+            fn (string $code) => CourseCatalog::nameForCode($code) ?? $code,
+            $this->allowed_programs,
+        ));
     }
 
     public function applyStudentRegistrationContext(Student $student): void

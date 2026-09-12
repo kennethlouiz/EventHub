@@ -307,6 +307,12 @@ function MatchCard({
                                     title={participant?.name ?? 'TBD'}
                                 >
                                     {participant?.name ?? 'TBD'}
+                                    {participant?.competition_team &&
+                                        participant.name !== participant.competition_team.name && (
+                                            <span className="ml-1 text-[10px] opacity-75 font-normal">
+                                                [{participant.competition_team.code || participant.competition_team.name}]
+                                            </span>
+                                        )}
                                 </span>
                             </div>
 
@@ -373,6 +379,12 @@ function MatchCard({
                                 <p className="text-amber-500 font-semibold pt-0.5">
                                     Result: Won by forfeit
                                 </p>
+                            )}
+                            {match.score_display && match.result_type !== 'forfeit' && (
+                                <div className="border-t border-border/40 pt-1">
+                                    <span className="text-[10px] uppercase font-bold text-muted-foreground block">Breakdown</span>
+                                    <span className="font-mono text-primary font-bold text-xs">{match.score_display}</span>
+                                </div>
                             )}
                             {(match.winner_to_match_id || match.loser_to_match_id) && (
                                 <div className="border-t border-border/40 pt-1 text-[10px] text-muted-foreground/80 space-y-0.5">

@@ -13,6 +13,7 @@ class SportTeamMember extends Model
     protected $fillable = [
         'sport_team_id',
         'student_id',
+        'name',
     ];
 
     public function team(): BelongsTo

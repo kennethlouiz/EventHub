@@ -42,7 +42,6 @@ class CompleteProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
             'student_number' => ['required', 'string', 'max:50'],
             'department' => ['required', 'string', Rule::in(self::DEPARTMENTS)],
             'course' => ['required', 'string', 'max:100', Rule::in(CourseCatalog::acceptedForDepartment($this->input('department')))],

@@ -3,6 +3,7 @@ import {
     BarChart3,
     Building,
     Building2,
+    Calendar,
     CalendarDays,
     CalendarHeart,
     CalendarPlus,
@@ -26,6 +27,7 @@ const adminNavItems: NavItem[] = [
     { title: 'Organizations', href: '/admin/organizations', icon: Building2 },
     { title: 'Users', href: '/admin/users', icon: Users },
     { title: 'Events', href: '/admin/events', icon: CalendarDays },
+    { title: 'Event Calendar', href: '/admin/calendar', icon: Calendar },
     { title: 'Reports', href: '/admin/reports', icon: BarChart3 },
     { title: 'Settings', href: '/admin/settings', icon: Settings },
 ];
@@ -34,6 +36,7 @@ const adminNavItems: NavItem[] = [
 const organizationNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/organization/dashboard', icon: LayoutGrid },
     { title: 'Events Management', href: '/organization/events', icon: CalendarPlus },
+    { title: 'Event Calendar', href: '/organization/calendar', icon: CalendarDays },
     { title: 'Sports and Cultural', href: '/organization/sports', icon: Trophy },
     { title: 'Participants', href: '/organization/participants', icon: UserCheck },
     { title: 'QR Attendance', href: '/organization/attendance', icon: QrCode },
@@ -46,6 +49,7 @@ const organizationNavItems: NavItem[] = [
 const studentNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/student/dashboard', icon: LayoutGrid },
     { title: 'Browse Events', href: '/student/events', icon: Search },
+    { title: 'Event Calendar', href: '/student/calendar', icon: CalendarDays },
     { title: 'My Events', href: '/student/my-events', icon: CalendarHeart },
     { title: 'Sports and Cultural', href: '/student/sports', icon: Trophy },
     { title: 'Receipts', href: '/student/receipts', icon: Receipt },

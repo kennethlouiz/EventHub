@@ -26,7 +26,11 @@ interface EditEventProps {
     event: { data: EventResource };
     categories: string[];
     statuses: string[];
-    departments: Array<{ code: string; label: string }>;
+    departments: Array<{
+        code: string;
+        label: string;
+        programs?: Array<{ code: string; name: string }>;
+    }>;
     venues: string[];
     organizations: OrganizationSummary[];
 }
@@ -82,6 +86,7 @@ export default function EditEvent({
             culturals: [],
             restrict_departments: current.is_open_to_all_departments === false,
             allowed_departments: current.allowed_departments ?? [],
+            allowed_programs: current.allowed_programs ?? [],
             collaborator_ids:
                 current.collaborators?.map((organization) => organization.id) ??
                 [],
@@ -107,6 +112,9 @@ export default function EditEvent({
             restrict_departments: stripped.restrict_departments ? '1' : '0',
             allowed_departments: stripped.restrict_departments
                 ? stripped.allowed_departments
+                : [],
+            allowed_programs: stripped.restrict_departments
+                ? (stripped.allowed_programs ?? [])
                 : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
             _method: 'put',

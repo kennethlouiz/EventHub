@@ -52,7 +52,7 @@ function competitionUpdatePayload(Event $event, array $overrides = []): array
 
         if ($payload['sports'] === []) {
             $payload['sports'] = [[
-                'sport_type' => 'Basketball',
+                'sport_type' => "Basketball (Men's)",
                 'format' => 'team',
                 'sport_venue' => null,
                 'schedule' => null,
@@ -106,10 +106,7 @@ test('organization can view competitions and sports index', function () {
     $sportsEvent = Event::factory()->competition('sports')->published()->create([
         'organization_id' => $organization->id,
     ]);
-    SportEvent::factory()->create([
-        'event_id' => $sportsEvent->id,
-        'sport_type' => 'Basketball',
-    ]);
+    SportEvent::factory()->create(['event_id' => $sportsEvent->id, 'sport_type' => "Basketball (Men's)"]);
     $culturalEvent = Event::factory()->competition('cultural')->published()->create([
         'organization_id' => $organization->id,
         'title' => 'Cultural Night',
@@ -154,7 +151,7 @@ test('organization configures round robin draw and playoff rules', function () {
     ]);
     $sport = SportEvent::factory()->create([
         'event_id' => $event->id,
-        'sport_type' => 'Basketball',
+        'sport_type' => "Basketball (Men's)",
         'bracket_format' => 'round_robin',
     ]);
     $event->load('sportEvents');
@@ -191,7 +188,7 @@ test('organization can create a sports competition', function () {
             'is_featured' => '0',
             'attendance_required' => '1',
             'sports' => [[
-                'sport_type' => 'Basketball',
+                'sport_type' => "Basketball (Men's)",
                 'format' => 'team',
                 'sport_venue' => 'CSPC Gymnasium',
                 'bracket_format' => 'single_elimination',
@@ -206,7 +203,7 @@ test('organization can create a sports competition', function () {
 
     $this->assertDatabaseHas('sport_events', [
         'event_id' => $event->id,
-        'sport_type' => 'Basketball',
+        'sport_type' => "Basketball (Men's)",
         'format' => 'team',
         'sport_venue' => 'CSPC Gymnasium',
         'bracket_format' => 'single_elimination',
@@ -237,7 +234,7 @@ test('competition create ignores registration deadline', function () {
             'is_featured' => '0',
             'attendance_required' => '1',
             'sports' => [[
-                'sport_type' => 'Chess',
+                'sport_type' => "Chess (Men's)",
                 'format' => 'individual',
             ]],
         ])
@@ -247,6 +244,25 @@ test('competition create ignores registration deadline', function () {
 
     expect($event)->not->toBeNull()
         ->and($event->registration_deadline)->toBeNull();
+});
+
+test('competition creation fails when start datetime is in the past', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.sports.store'), [
+            'title' => 'Past Competition',
+            'category' => 'competition',
+            'competition_kind' => 'sports',
+            'status' => 'draft',
+            'start_datetime' => now()->subDay()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addDay()->format('Y-m-d H:i:s'),
+            'sports' => [[
+                'sport_type' => "Chess (Men's)",
+                'format' => 'individual',
+            ]],
+        ])
+        ->assertSessionHasErrors(['start_datetime']);
 });
 
 test('organization can create a cultural competition', function () {
@@ -308,7 +324,7 @@ test('organization can create a sports and cultural competition', function () {
             'is_featured' => '0',
             'attendance_required' => '1',
             'sports' => [[
-                'sport_type' => 'Volleyball',
+                'sport_type' => "Volleyball (Men's)",
                 'format' => 'team',
             ]],
             'culturals' => [[
@@ -321,7 +337,7 @@ test('organization can create a sports and cultural competition', function () {
 
     expect($event)->not->toBeNull();
 
-    $this->assertDatabaseHas('sport_events', ['event_id' => $event->id, 'sport_type' => 'Volleyball']);
+    $this->assertDatabaseHas('sport_events', ['event_id' => $event->id, 'sport_type' => "Volleyball (Men's)"]);
     $this->assertDatabaseHas('cultural_events', ['event_id' => $event->id, 'cultural_type' => 'Cheerdance']);
 });
 
@@ -330,7 +346,7 @@ test('organization can remove sports data when changing to cultural competition'
     $event = Event::factory()->competition('sports')->published()->create(['organization_id' => $organization->id]);
     SportEvent::factory()->create([
         'event_id' => $event->id,
-        'sport_type' => 'Volleyball',
+        'sport_type' => "Volleyball (Men's)",
         'format' => 'team',
     ]);
 
@@ -365,41 +381,47 @@ test('cultural competition rejects sport fields', function () {
                 'cultural_type' => 'Dance',
             ]],
             'sports' => [[
-                'sport_type' => 'Basketball',
+                'sport_type' => "Basketball (Men's)",
                 'format' => 'team',
             ]],
         ])
         ->assertSessionHasErrors('sports');
 });
 
-test('cultural competition requires at least one cultural type', function () {
+test('cultural competition auto-provisions cultural templates when omitted', function () {
     $organization = Organization::factory()->create();
 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.sports.store'), [
-            'title' => 'Incomplete Cultural Event',
+            'title' => 'Auto Provisioned Cultural Event',
             'category' => 'competition',
             'competition_kind' => 'cultural',
             'status' => 'published',
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
         ])
-        ->assertSessionHasErrors('culturals');
+        ->assertSessionHasNoErrors();
+
+    $event = Event::where('title', 'Auto Provisioned Cultural Event')->first();
+    expect($event->culturalEvents()->count())->toBeGreaterThan(0);
 });
 
-test('sports competition requires at least one sport', function () {
+test('sports competition auto-provisions sports templates when omitted', function () {
     $organization = Organization::factory()->create();
 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.sports.store'), [
-            'title' => 'Incomplete Sport Event',
+            'title' => 'Auto Provisioned Sport Event',
             'category' => 'competition',
             'competition_kind' => 'sports',
             'status' => 'published',
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
         ])
-        ->assertSessionHasErrors('sports');
+        ->assertSessionHasNoErrors();
+
+    $event = Event::where('title', 'Auto Provisioned Sport Event')->first();
+    expect($event->sportEvents()->count())->toBe(20);
 });
 
 test('organization can attach multiple sports to one competition', function () {
@@ -417,12 +439,12 @@ test('organization can attach multiple sports to one competition', function () {
             'attendance_required' => '1',
             'sports' => [
                 [
-                    'sport_type' => 'Basketball',
+                    'sport_type' => "Basketball (Men's)",
                     'format' => 'team',
                     'bracket_format' => 'single_elimination',
                 ],
                 [
-                    'sport_type' => 'Volleyball',
+                    'sport_type' => "Volleyball (Men's)",
                     'format' => 'team',
                     'bracket_format' => 'round_robin',
                 ],
@@ -435,8 +457,8 @@ test('organization can attach multiple sports to one competition', function () {
     expect($event)->not->toBeNull()
         ->and($event->sportEvents()->count())->toBe(2);
 
-    $this->assertDatabaseHas('sport_events', ['event_id' => $event->id, 'sport_type' => 'Basketball']);
-    $this->assertDatabaseHas('sport_events', ['event_id' => $event->id, 'sport_type' => 'Volleyball']);
+    $this->assertDatabaseHas('sport_events', ['event_id' => $event->id, 'sport_type' => "Basketball (Men's)"]);
+    $this->assertDatabaseHas('sport_events', ['event_id' => $event->id, 'sport_type' => "Volleyball (Men's)"]);
 });
 
 test('competition requires competition kind', function () {
@@ -492,7 +514,7 @@ test('events store rejects competition category', function () {
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
             'sports' => [[
-                'sport_type' => 'Basketball',
+                'sport_type' => "Basketball (Men's)",
                 'format' => 'team',
             ]],
         ])

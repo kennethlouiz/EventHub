@@ -12,6 +12,7 @@ use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
+use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use App\Support\DepartmentStandingsCalculator;
 use App\Support\OrganizationContext;
@@ -80,21 +81,21 @@ class TournamentController extends Controller
             ->loadCount(['registrations', 'attendances']);
 
         $teams = $sportEvent->teams()
-            ->withCount('students')
-            ->with('students')
+            ->withCount('memberships')
+            ->with(['memberships.student', 'students', 'competitionTeam'])
             ->orderBy('id')
             ->get();
 
         $matches = $sportEvent->matches()
-            ->with(['homeTeam', 'awayTeam'])
+            ->with(['homeTeam.competitionTeam', 'awayTeam.competitionTeam'])
             ->orderBy('phase')
             ->orderBy('round')
             ->orderBy('id')
             ->get();
-        $sportEvent->load('champion');
+        $sportEvent->load(['champion.competitionTeam']);
 
         $eligibleDepartmentCodes = $event->allowed_departments ?: Departments::CODES;
-        $assignedStudentIds = $teams->flatMap->students->filter()->pluck('id')->all();
+        $assignedStudentIds = $teams->flatMap->memberships->pluck('student_id')->filter()->all();
         $registeredStudents = $event->registrations()
             ->active()
             ->whereHas('student')
@@ -162,6 +163,9 @@ class TournamentController extends Controller
             'matchStatuses' => SportMatch::STATUSES,
             'participantLabel' => $sportEvent->format === 'individual' ? 'Individual' : 'Team',
             'registeredStudents' => $registeredStudents,
+            'declaredTeams' => $event->competitionTeams()->get(['id', 'name', 'code', 'color', 'department']),
+            'templateLimits' => CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type),
+            'sportRules' => CspcIntramuralsRules::getSportMechanics($sportEvent->sport_type),
             'departmentOptions' => collect(Departments::options())
                 ->whereIn('code', $eligibleDepartmentCodes)
                 ->values()

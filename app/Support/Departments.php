@@ -81,30 +81,56 @@ class Departments
     public static function labelsFor(array $codes): array
     {
         return array_values(array_map(
-            fn (string $code) => self::LABELS[$code] ?? $code,
+            fn (string $code) => self::label($code),
             $codes,
         ));
     }
 
     /**
-     * @return list<array{code: string, label: string}>
+     * Get human-readable label for a department code.
+     */
+    public static function label(string $code): string
+    {
+        return self::LABELS[$code] ?? $code;
+    }
+
+    /**
+     * @return list<array{code: string, label: string, programs: list<array{code: string, name: string}>}>
      */
     public static function options(): array
     {
         return array_map(
-            fn (string $code) => ['code' => $code, 'label' => self::LABELS[$code]],
+            fn (string $code) => [
+                'code' => $code,
+                'label' => self::LABELS[$code],
+                'programs' => CourseCatalog::programsForDepartmentCode($code),
+            ],
             self::CODES,
         );
     }
 
     /**
-     * Build a student-facing restriction message for the given department codes.
+     * Build a student-facing restriction message for the given department and program codes.
      *
      * @param  list<string>  $codes
+     * @param  list<string>  $programCodes
      */
-    public static function restrictionMessage(array $codes): string
+    public static function restrictionMessage(array $codes, array $programCodes = []): string
     {
         $labels = self::labelsFor($codes);
+
+        if (! empty($programCodes)) {
+            $programNames = array_map(
+                fn (string $p) => CourseCatalog::nameForCode($p) ?? $p,
+                $programCodes,
+            );
+
+            if (count($labels) === 1) {
+                return 'This event is limited to '.$labels[0].' students in: '.implode(', ', $programNames).'.';
+            }
+
+            return 'This event is limited to: '.implode(', ', $programNames).' students in '.implode(', ', $labels).'.';
+        }
 
         if (count($labels) === 1) {
             return 'This event is limited to '.$labels[0].' students.';

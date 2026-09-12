@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureOrganizationAccess;
+use App\Http\Middleware\EnsureOrganizationApproved;
 use App\Http\Middleware\EnsureProfileComplete;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleAppearance;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserHasRole::class,
             'profile.complete' => EnsureProfileComplete::class,
             'organization.access' => EnsureOrganizationAccess::class,
+            'organization.approved' => EnsureOrganizationApproved::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

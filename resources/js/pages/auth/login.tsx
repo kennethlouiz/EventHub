@@ -165,8 +165,8 @@ export default function Login({ canRegister, recaptchaEnabled, recaptchaSiteKey,
                     </button>
                 </form>
 
-                {/* Google Sign-in (students & organizations only) */}
-                {selectedRole !== 'admin' && (
+                {/* Google Sign-in (students only) */}
+                {selectedRole === 'student' && (
                     <div className="grid gap-4">
                         <div className="relative flex items-center">
                             <div className="flex-grow border-t border-border" />

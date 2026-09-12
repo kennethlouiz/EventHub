@@ -41,8 +41,10 @@ import { DepartmentStandingsCard } from '@/components/tournament/department-stan
 import { EliminationBracket } from '@/components/tournament/elimination-bracket';
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { LiveScorePanel } from '@/components/tournament/live-score-panel';
+import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
 import { ParticipantManager } from '@/components/tournament/participant-manager';
 import type { RegisteredTournamentStudent } from '@/components/tournament/participant-manager';
+import { ProtestDialog } from '@/components/tournament/protest-dialog';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -96,6 +98,8 @@ interface TournamentPageProps {
     canGeneratePlayoffs: boolean;
     playoffsGenerated: boolean;
     qualification: TournamentQualificationPreview | null;
+    declaredTeams?: Array<{ id: number; name: string; code?: string | null; color?: string | null; department?: string | null }>;
+    templateLimits?: { min_players: number; max_players: number; student_coaches: number; faculty_coaches: number };
 }
 
 type TournamentTab =
@@ -137,6 +141,8 @@ export default function TournamentPage({
     canGeneratePlayoffs,
     playoffsGenerated,
     qualification,
+    declaredTeams = [],
+    templateLimits,
 }: TournamentPageProps) {
     const event = eventProp.data;
     const sportEvent = sportEventProp.data;
@@ -321,36 +327,92 @@ export default function TournamentPage({
                                     {sportEvent.loss_points}
                                 </Badge>
                             </div>
-                            <div>
-                                <h1 className="text-2xl font-bold tracking-tight">
-                                    {sportEvent.sport_type}
-                                </h1>
+                                <div className="flex items-center gap-2">
+                                    <h1 className="text-2xl font-bold tracking-tight">
+                                        {sportEvent.sport_type}
+                                    </h1>
+                                    {(() => {
+                                        const lower = sportEvent.sport_type.toLowerCase();
+                                        if (lower.includes("women's") || lower.includes("women")) {
+                                            return (
+                                                <span className="text-xs px-2 py-0.5 rounded-full font-bold border bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30">
+                                                    Women's
+                                                </span>
+                                            );
+                                        }
+                                        if (lower.includes("men's") || lower.includes("men")) {
+                                            return (
+                                                <span className="text-xs px-2 py-0.5 rounded-full font-bold border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30">
+                                                    Men's
+                                                </span>
+                                            );
+                                        }
+                                        if (lower.includes("mixed")) {
+                                            return (
+                                                <span className="text-xs px-2 py-0.5 rounded-full font-bold border bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30">
+                                                    Mixed
+                                                </span>
+                                            );
+                                        }
+                                        return null;
+                                    })()}
+                                </div>
                                 <p className="text-muted-foreground">
                                     {concluded
                                         ? 'This event has concluded. Tournament results remain viewable.'
                                         : `Add ${participantPlural.toLowerCase()}, generate fair fixtures, schedule games, and record live scores.`}
                                 </p>
                             </div>
-                        </div>
 
-                        <div className="flex flex-col gap-2 sm:flex-row">
+                        <div className="flex flex-wrap items-center gap-2 sm:flex-row">
+                            <OfficialRulesModal sportType={sportEvent.sport_type} />
+                            <ProtestDialog
+                                eventId={event.id}
+                                sportEventId={sportEvent.id}
+                                gameName={sportEvent.sport_type}
+                                isOrganizer={true}
+                            />
                             {sports.data.length > 1 && (
                                 <Select
                                     value={String(sportEvent.id)}
                                     onValueChange={switchSport}
                                 >
-                                    <SelectTrigger className="w-full sm:w-56">
+                                    <SelectTrigger className="w-full sm:w-64">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {sports.data.map((sport) => (
-                                            <SelectItem
-                                                key={sport.id}
-                                                value={String(sport.id)}
-                                            >
-                                                {sport.sport_type}
-                                            </SelectItem>
-                                        ))}
+                                        {sports.data.map((sport) => {
+                                            const lower = sport.sport_type.toLowerCase();
+                                            const isWomen = lower.includes("women's") || lower.includes("women");
+                                            const isMen = lower.includes("men's") || lower.includes("men");
+                                            const isMixed = lower.includes("mixed");
+
+                                            return (
+                                                <SelectItem
+                                                    key={sport.id}
+                                                    value={String(sport.id)}
+                                                >
+                                                    <div className="flex items-center justify-between w-full gap-2">
+                                                        <span className="truncate">{sport.sport_type}</span>
+                                                        {isWomen && (
+                                                            <span className="text-[9px] px-1.5 py-0.5 rounded font-bold border shrink-0 bg-rose-500/10 text-rose-500 border-rose-500/30">
+                                                                Women's
+                                                            </span>
+                                                        )}
+                                                        {isMen && (
+                                                            <span className="text-[9px] px-1.5 py-0.5 rounded font-bold border shrink-0 bg-blue-500/10 text-blue-500 border-blue-500/30">
+                                                                Men's
+                                                            </span>
+                                                        )}
+                                                        {isMixed && (
+                                                            <span className="text-[9px] px-1.5 py-0.5 rounded font-bold border shrink-0 bg-purple-500/10 text-purple-500 border-purple-500/30">
+                                                                Mixed
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </SelectItem>
+                                            );
+                                        })}
                                     </SelectContent>
                                 </Select>
                             )}
@@ -550,6 +612,8 @@ export default function TournamentPage({
                                 departmentOptions={departmentOptions}
                                 showDepartmentField={showDepartmentField}
                                 readOnly={concluded}
+                                declaredTeams={declaredTeams}
+                                templateLimits={templateLimits}
                             />
                         </TabsContent>
 
@@ -576,6 +640,7 @@ export default function TournamentPage({
                                 eventId={event.id}
                                 sportEventId={sportEvent.id!}
                                 matches={matches.data}
+                                sportType={sportEvent.sport_type}
                                 readOnly={concluded}
                             />
                         </TabsContent>

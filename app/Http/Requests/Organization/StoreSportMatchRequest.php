@@ -41,6 +41,7 @@ class StoreSportMatchRequest extends FormRequest
             'status' => ['nullable', Rule::in([SportMatch::STATUS_SCHEDULED])],
             'home_score' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'away_score' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'score_details' => ['nullable', 'array'],
         ];
     }
 

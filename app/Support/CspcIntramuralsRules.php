@@ -1,0 +1,1080 @@
+<?php
+
+namespace App\Support;
+
+class CspcIntramuralsRules
+{
+    /**
+     * Official competition formats per sport (Proposal Page 11, Item 2).
+     */
+    public const FORMAT_SINGLE_ELIMINATION = 'single_elimination';
+
+    public const FORMAT_DOUBLE_ELIMINATION = 'double_elimination';
+
+    public const FORMAT_ROUND_ROBIN = 'round_robin';
+
+    /**
+     * Default bracket format mapped to each official sport.
+     *
+     * @var array<string, string>
+     */
+    public const SPORT_FORMATS = [
+        'Basketball' => self::FORMAT_SINGLE_ELIMINATION,
+        "Basketball (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
+        "Basketball (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
+        'Volleyball' => self::FORMAT_SINGLE_ELIMINATION,
+        "Volleyball (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
+        "Volleyball (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
+        'Sepak Takraw' => self::FORMAT_SINGLE_ELIMINATION,
+        "Sepak Takraw (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
+        "Sepak Takraw (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
+        'Arnis' => self::FORMAT_SINGLE_ELIMINATION,
+        "Arnis (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
+        "Arnis (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
+        'Taekwondo' => self::FORMAT_SINGLE_ELIMINATION,
+        "Taekwondo (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
+        "Taekwondo (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
+        'Athletics' => self::FORMAT_SINGLE_ELIMINATION,
+        "Athletics (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
+        "Athletics (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
+        'Badminton' => self::FORMAT_DOUBLE_ELIMINATION,
+        "Badminton (Men's)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Badminton (Women's)" => self::FORMAT_DOUBLE_ELIMINATION,
+        'Table Tennis' => self::FORMAT_DOUBLE_ELIMINATION,
+        "Table Tennis (Men's)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Table Tennis (Women's)" => self::FORMAT_DOUBLE_ELIMINATION,
+        'Lawn Tennis' => self::FORMAT_DOUBLE_ELIMINATION,
+        "Lawn Tennis (Men's)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Lawn Tennis (Women's)" => self::FORMAT_DOUBLE_ELIMINATION,
+        'Chess' => self::FORMAT_ROUND_ROBIN,
+        "Chess (Men's)" => self::FORMAT_ROUND_ROBIN,
+        "Chess (Women's)" => self::FORMAT_ROUND_ROBIN,
+    ];
+
+    /**
+     * General Points Table (Proposal Page 4, Item 16).
+     */
+    public const TIER_25 = [
+        'champion' => 25,
+        'first_runner_up' => 20,
+        'second_runner_up' => 15,
+        'participation' => 5,
+    ];
+
+    public const TIER_20 = [
+        'champion' => 20,
+        'first_runner_up' => 15,
+        'second_runner_up' => 10,
+        'participation' => 5,
+    ];
+
+    public const TIER_8 = [
+        'champion' => 8,
+        'first_runner_up' => 6,
+        'second_runner_up' => 4,
+        'participation' => 2,
+    ];
+
+    public const TIER_5 = [
+        'champion' => 5,
+        'first_runner_up' => 4,
+        'second_runner_up' => 3,
+        'participation' => 1,
+    ];
+
+    public const TIER_PAGEANT = [
+        'champion' => 8,
+        'first_runner_up' => 7,
+        'second_runner_up' => 6,
+        'third_runner_up' => 5,
+        'fourth_runner_up' => 4,
+        'participation' => 2,
+    ];
+
+    /**
+     * Mapping of event names to their General Points Tier.
+     *
+     * @var array<string, string>
+     */
+    public const EVENT_TIERS = [
+        // Tier 25
+        'Basketball' => 'TIER_25',
+        "Basketball (Men's)" => 'TIER_25',
+        "Basketball (Women's)" => 'TIER_25',
+        'Volleyball' => 'TIER_25',
+        "Volleyball (Men's)" => 'TIER_25',
+        "Volleyball (Women's)" => 'TIER_25',
+        'Athletics' => 'TIER_25',
+        "Athletics (Men's)" => 'TIER_25',
+        "Athletics (Women's)" => 'TIER_25',
+        'Arnis' => 'TIER_25',
+        "Arnis (Men's)" => 'TIER_25',
+        "Arnis (Women's)" => 'TIER_25',
+        'Taekwondo' => 'TIER_25',
+        "Taekwondo (Men's)" => 'TIER_25',
+        "Taekwondo (Women's)" => 'TIER_25',
+
+        // Tier 20
+        'Badminton' => 'TIER_20',
+        "Badminton (Men's)" => 'TIER_20',
+        "Badminton (Women's)" => 'TIER_20',
+        'Sepak Takraw' => 'TIER_20',
+        "Sepak Takraw (Men's)" => 'TIER_20',
+        "Sepak Takraw (Women's)" => 'TIER_20',
+        'Table Tennis' => 'TIER_20',
+        "Table Tennis (Men's)" => 'TIER_20',
+        "Table Tennis (Women's)" => 'TIER_20',
+        'Hip Hop Dance' => 'TIER_20',
+        'Hiphop Dance' => 'TIER_20',
+        'Folk Dance' => 'TIER_20',
+        'Philippine Folk Dance' => 'TIER_20',
+        'Contemporary Dance' => 'TIER_20',
+        'E-Games' => 'TIER_20',
+        'Radio Drama' => 'TIER_20',
+        'Lawn Tennis' => 'TIER_20',
+        "Lawn Tennis (Men's)" => 'TIER_20',
+        "Lawn Tennis (Women's)" => 'TIER_20',
+        'Quiz Bowl-Academic Contest' => 'TIER_20',
+        'Academic Contest / Quiz Bowl' => 'TIER_20',
+
+        // Tier 8
+        'Dance Sports' => 'TIER_8',
+        'Dancesports' => 'TIER_8',
+        'Vocal Duet' => 'TIER_8',
+        'Chess' => 'TIER_8',
+        "Chess (Men's)" => 'TIER_8',
+        "Chess (Women's)" => 'TIER_8',
+
+        // Tier 5
+        'Extemporaneous Speaking' => 'TIER_5',
+        'Extemporaneous Speech / Dagliang Talumpati' => 'TIER_5',
+        'Dagliang Talumpati' => 'TIER_5',
+        'Story Telling' => 'TIER_5',
+        'Story Telling / Pagkukwento' => 'TIER_5',
+        'Pagkwekwento' => 'TIER_5',
+        'Pagsulat ng Sanaysay' => 'TIER_5',
+        'Essay Writing' => 'TIER_5',
+        'Essay Writing / Pagsulat ng Sanaysay' => 'TIER_5',
+        'Pop Solo' => 'TIER_5',
+        'Kundiman' => 'TIER_5',
+        'Vocal Solo (Kundiman)' => 'TIER_5',
+        'Instrumental Solo' => 'TIER_5',
+        'Instrumental Solo (Bandurria)' => 'TIER_5',
+        'Instrumental Solo (Piano/Keyboard)' => 'TIER_5',
+        'Instrumental Solo (Classical Guitar)' => 'TIER_5',
+        'Photography' => 'TIER_5',
+        'Charcoal Rendering' => 'TIER_5',
+        'Pencil Drawing' => 'TIER_5',
+        'On the Spot Poster Making' => 'TIER_5',
+        'Painting' => 'TIER_5',
+
+        // Special
+        'Mr. and Ms. Intrams' => 'TIER_PAGEANT',
+        'Mr. and Ms. Intrams 2025' => 'TIER_PAGEANT',
+    ];
+
+    /**
+     * Sub-point system tables (Proposal Page 11 Item 10 & Page 13).
+     */
+    public const SUBPOINTS_ATHLETICS_INDIVIDUAL = [
+        'first' => 5,
+        'second' => 4,
+        'third' => 3,
+        'participation' => 1,
+    ];
+
+    public const SUBPOINTS_ATHLETICS_RELAY = [
+        'first' => 10,
+        'second' => 8,
+        'third' => 6,
+        'participation' => 2,
+    ];
+
+    public const SUBPOINTS_COMBAT_CATEGORY = [
+        'first' => 5,
+        'second' => 4,
+        'third' => 3,
+        'participation' => 1,
+    ];
+
+    /**
+     * Official Weight Divisions.
+     */
+    public const TAEKWONDO_WEIGHTS = [
+        'men' => ['63kg', '68kg', '73kg', '79kg', '85kg', '86kg & above'],
+        'women' => ['53kg', '57kg', '62kg', '67kg', '73kg', '74kg & above'],
+    ];
+
+    public const ARNIS_WEIGHTS = [
+        'men' => ['65kg', '72kg', '80kg', '89kg', '99kg', '100kg & above'],
+        'women' => ['56kg', '62kg', '69kg', '77kg', '86kg', '87kg & above'],
+    ];
+
+    /**
+     * Official Athletics Events.
+     */
+    public const ATHLETICS_EVENTS = [
+        'track' => [
+            '100m Dash',
+            '200m Dash',
+            '400m Run',
+            '800m Run',
+            '1500m Run',
+            '3000m Run',
+            '4x100m Relay',
+            '4x400m Relay',
+        ],
+        'field' => [
+            'Shot Put', // Men: 7.26kg, Women: 4kg
+            'Discus Throw', // Men: 2.0kg, Women: 1kg
+            'Long Jump',
+            'Triple Jump',
+        ],
+    ];
+
+    /**
+     * Get the default format for a sport.
+     */
+    public static function defaultFormatForSport(string $sportType): string
+    {
+        foreach (self::SPORT_FORMATS as $key => $format) {
+            if (stripos($sportType, $key) !== false) {
+                return $format;
+            }
+        }
+
+        return self::FORMAT_SINGLE_ELIMINATION;
+    }
+
+    /**
+     * Get general championship points awarded for a given placement.
+     */
+    public static function getGeneralPoints(string $eventName, int $rank): int
+    {
+        $tierName = 'TIER_5';
+        foreach (self::EVENT_TIERS as $key => $tier) {
+            if (stripos($eventName, $key) !== false) {
+                $tierName = $tier;
+                break;
+            }
+        }
+
+        $table = match ($tierName) {
+            'TIER_25' => self::TIER_25,
+            'TIER_20' => self::TIER_20,
+            'TIER_8' => self::TIER_8,
+            'TIER_PAGEANT' => self::TIER_PAGEANT,
+            default => self::TIER_5,
+        };
+
+        return match ($rank) {
+            1 => $table['champion'],
+            2 => $table['first_runner_up'],
+            3 => $table['second_runner_up'],
+            4 => $table['third_runner_up'] ?? $table['participation'],
+            5 => $table['fourth_runner_up'] ?? $table['participation'],
+            default => $table['participation'],
+        };
+    }
+
+    /**
+     * Official Sports Templates based on the 2025 CSPC Intramurals Proposal.
+     *
+     * @return list<array{sport_type: string, format: string, bracket_format: string, has_third_place_match: bool, allow_draws: bool, match_duration_minutes: int, min_players: int, max_players: int, student_coaches: int, faculty_coaches: int, default_venue: string}>
+     */
+    public static function getOfficialSportsTemplates(): array
+    {
+        return [
+            // Basketball
+            [
+                'sport_type' => "Basketball (Men's)",
+                'format' => 'team',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 40,
+                'min_players' => 5,
+                'max_players' => 15,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Gymnasium',
+            ],
+            [
+                'sport_type' => "Basketball (Women's)",
+                'format' => 'team',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 40,
+                'min_players' => 5,
+                'max_players' => 15,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Gymnasium',
+            ],
+            // Volleyball
+            [
+                'sport_type' => "Volleyball (Men's)",
+                'format' => 'team',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 60,
+                'min_players' => 6,
+                'max_players' => 15,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Gymnasium',
+            ],
+            [
+                'sport_type' => "Volleyball (Women's)",
+                'format' => 'team',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 60,
+                'min_players' => 6,
+                'max_players' => 15,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Gymnasium',
+            ],
+            // Sepak Takraw
+            [
+                'sport_type' => "Sepak Takraw (Men's)",
+                'format' => 'team',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 45,
+                'min_players' => 3,
+                'max_players' => 4,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Takraw Court',
+            ],
+            [
+                'sport_type' => "Sepak Takraw (Women's)",
+                'format' => 'team',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 45,
+                'min_players' => 3,
+                'max_players' => 4,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Takraw Court',
+            ],
+            // Badminton
+            [
+                'sport_type' => "Badminton (Men's)",
+                'format' => 'team',
+                'bracket_format' => 'double_elimination',
+                'has_third_place_match' => false,
+                'allow_draws' => false,
+                'match_duration_minutes' => 45,
+                'min_players' => 4,
+                'max_players' => 8,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Gymnasium',
+            ],
+            [
+                'sport_type' => "Badminton (Women's)",
+                'format' => 'team',
+                'bracket_format' => 'double_elimination',
+                'has_third_place_match' => false,
+                'allow_draws' => false,
+                'match_duration_minutes' => 45,
+                'min_players' => 4,
+                'max_players' => 8,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Gymnasium',
+            ],
+            // Table Tennis
+            [
+                'sport_type' => "Table Tennis (Men's)",
+                'format' => 'team',
+                'bracket_format' => 'double_elimination',
+                'has_third_place_match' => false,
+                'allow_draws' => false,
+                'match_duration_minutes' => 30,
+                'min_players' => 3,
+                'max_players' => 6,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Duran Hall',
+            ],
+            [
+                'sport_type' => "Table Tennis (Women's)",
+                'format' => 'team',
+                'bracket_format' => 'double_elimination',
+                'has_third_place_match' => false,
+                'allow_draws' => false,
+                'match_duration_minutes' => 30,
+                'min_players' => 3,
+                'max_players' => 6,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Duran Hall',
+            ],
+            // Lawn Tennis
+            [
+                'sport_type' => "Lawn Tennis (Men's)",
+                'format' => 'team',
+                'bracket_format' => 'double_elimination',
+                'has_third_place_match' => false,
+                'allow_draws' => false,
+                'match_duration_minutes' => 60,
+                'min_players' => 3,
+                'max_players' => 6,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'NCPS',
+            ],
+            [
+                'sport_type' => "Lawn Tennis (Women's)",
+                'format' => 'team',
+                'bracket_format' => 'double_elimination',
+                'has_third_place_match' => false,
+                'allow_draws' => false,
+                'match_duration_minutes' => 60,
+                'min_players' => 3,
+                'max_players' => 6,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'NCPS',
+            ],
+            // Chess
+            [
+                'sport_type' => "Chess (Men's)",
+                'format' => 'individual',
+                'bracket_format' => 'round_robin',
+                'has_third_place_match' => false,
+                'allow_draws' => true,
+                'match_duration_minutes' => 60,
+                'min_players' => 1,
+                'max_players' => 4,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Library',
+            ],
+            [
+                'sport_type' => "Chess (Women's)",
+                'format' => 'individual',
+                'bracket_format' => 'round_robin',
+                'has_third_place_match' => false,
+                'allow_draws' => true,
+                'match_duration_minutes' => 60,
+                'min_players' => 1,
+                'max_players' => 4,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'CSPC Library',
+            ],
+            // Taekwondo
+            [
+                'sport_type' => "Taekwondo (Men's)",
+                'format' => 'individual',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 30,
+                'min_players' => 1,
+                'max_players' => 8,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'Acad. Building III Ground Floor',
+            ],
+            [
+                'sport_type' => "Taekwondo (Women's)",
+                'format' => 'individual',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 30,
+                'min_players' => 1,
+                'max_players' => 8,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'Acad. Building III Ground Floor',
+            ],
+            // Arnis
+            [
+                'sport_type' => "Arnis (Men's)",
+                'format' => 'individual',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 20,
+                'min_players' => 1,
+                'max_players' => 8,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'Acad. Building III Ground Floor',
+            ],
+            [
+                'sport_type' => "Arnis (Women's)",
+                'format' => 'individual',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 20,
+                'min_players' => 1,
+                'max_players' => 8,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'Acad. Building III Ground Floor',
+            ],
+            // Athletics
+            [
+                'sport_type' => "Athletics (Men's)",
+                'format' => 'individual',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 30,
+                'min_players' => 1,
+                'max_players' => 12,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'NCPS Oval',
+            ],
+            [
+                'sport_type' => "Athletics (Women's)",
+                'format' => 'individual',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 30,
+                'min_players' => 1,
+                'max_players' => 12,
+                'student_coaches' => 1,
+                'faculty_coaches' => 2,
+                'default_venue' => 'NCPS Oval',
+            ],
+        ];
+    }
+
+    /**
+     * Get official participant limits for a sport type.
+     *
+     * @return array{min_players: int, max_players: int, student_coaches: int, faculty_coaches: int}
+     */
+    public static function getSportParticipantLimits(string $sportType): array
+    {
+        $normalized = trim((string) preg_replace('/\s*\((Men\'?s?|Women\'?s?|Mixed.*?)\)/i', '', $sportType));
+
+        foreach (self::getOfficialSportsTemplates() as $template) {
+            $templateBase = trim((string) preg_replace('/\s*\((Men\'?s?|Women\'?s?|Mixed.*?)\)/i', '', $template['sport_type']));
+
+            if (strcasecmp($sportType, $template['sport_type']) === 0 || strcasecmp($normalized, $templateBase) === 0 || stripos($sportType, $templateBase) !== false) {
+                return [
+                    'min_players' => $template['min_players'],
+                    'max_players' => $template['max_players'],
+                    'student_coaches' => $template['student_coaches'],
+                    'faculty_coaches' => $template['faculty_coaches'],
+                ];
+            }
+        }
+
+        return [
+            'min_players' => 1,
+            'max_players' => 20,
+            'student_coaches' => 1,
+            'faculty_coaches' => 2,
+        ];
+    }
+
+    /**
+     * Official Cultural Event Templates based on the 2025 CSPC Intramurals Proposal.
+     *
+     * @return list<array{cultural_type: string, default_venue: string}>
+     */
+    public static function getOfficialCulturalTemplates(): array
+    {
+        return [
+            ['cultural_type' => 'Extemporaneous Speech / Dagliang Talumpati', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Story Telling / Pagkukwento', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Essay Writing / Pagsulat ng Sanaysay', 'default_venue' => 'CSPC Computer Laboratory'],
+            ['cultural_type' => 'Radio Drama', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Pop Solo', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Vocal Solo (Kundiman)', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Vocal Duet', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Instrumental Solo (Bandurria)', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Instrumental Solo (Piano/Keyboard)', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Instrumental Solo (Classical Guitar)', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Philippine Folk Dance', 'default_venue' => 'CSPC Gymnasium'],
+            ['cultural_type' => 'Hip Hop Dance', 'default_venue' => 'CSPC Gymnasium'],
+            ['cultural_type' => 'Contemporary Dance', 'default_venue' => 'CSPC Gymnasium'],
+            ['cultural_type' => 'Dance Sports', 'default_venue' => 'CSPC Gymnasium'],
+            ['cultural_type' => 'Cheer Dance Competition', 'default_venue' => 'CSPC Gymnasium'],
+            ['cultural_type' => 'Charcoal Rendering', 'default_venue' => 'CEA Drafting Room'],
+            ['cultural_type' => 'Pencil Drawing', 'default_venue' => 'CEA Drafting Room'],
+            ['cultural_type' => 'Painting', 'default_venue' => 'CEA Drafting Room'],
+            ['cultural_type' => 'On-the-Spot Poster Making', 'default_venue' => 'CEA Drafting Room'],
+            ['cultural_type' => 'Photography', 'default_venue' => 'CSPC Grounds'],
+            ['cultural_type' => 'Academic Contest / Quiz Bowl', 'default_venue' => 'CSPC Pearl Function Hall'],
+            ['cultural_type' => 'Mr. and Ms. Intramurals', 'default_venue' => 'CSPC Grounds'],
+        ];
+    }
+
+    /**
+     * Official Socio-Cultural and Special Events Definitions with exact rubrics.
+     */
+    public static function culturalEventSpecs(): array
+    {
+        return [
+            'Extemporaneous Speech / Dagliang Talumpati' => [
+                'category' => 'Literary',
+                'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
+                'prep_time' => '4 minutes',
+                'delivery_time' => '4 minutes',
+                'attire' => 'School Uniform',
+                'prohibited' => 'Sound effects and props are not allowed.',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Content, clear organization', 'weight' => 35],
+                    ['name' => 'Delivery', 'weight' => 35],
+                    ['name' => 'Pronunciation, enunciation, diction', 'weight' => 20],
+                    ['name' => 'Stage presence (eye contact, poise, personality)', 'weight' => 10],
+                ],
+                'deductions' => [],
+            ],
+            'Story Telling / Pagkukwento' => [
+                'category' => 'Literary',
+                'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
+                'prep_time' => 'Drawn 5 minutes after ongoing speaker begins',
+                'delivery_time' => '5 to 7 minutes',
+                'attire' => 'School Uniform',
+                'prohibited' => 'No recorded sound effects, microphone, background, or props allowed.',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Content, clear organization', 'weight' => 35],
+                    ['name' => 'Delivery', 'weight' => 35],
+                    ['name' => 'Pronunciation, enunciation, diction', 'weight' => 20],
+                    ['name' => 'Stage presence (eye contact, poise, personality)', 'weight' => 10],
+                ],
+                'deductions' => [
+                    'rule' => 'One (1) point deducted for every 30 seconds of undertime or overtime.',
+                    'rate_per_30s' => 1.0,
+                    'min_seconds' => 300,
+                    'max_seconds' => 420,
+                ],
+            ],
+            'Essay Writing / Pagsulat ng Sanaysay' => [
+                'category' => 'Literary',
+                'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
+                'duration' => '1.5 hours',
+                'word_limit' => '600 to 800 words',
+                'format' => 'Times New Roman 12, 1.5 spacing, 1 inch margin, 8.5x11 in short bond',
+                'venue_rule' => 'Held in computer laboratory. No printed materials or electronic storage devices.',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Content and Relevance', 'weight' => 30],
+                    ['name' => 'Organization and Structure', 'weight' => 25],
+                    ['name' => 'Creativity and Originality', 'weight' => 20],
+                    ['name' => 'Grammar and Mechanics', 'weight' => 10],
+                    ['name' => 'Impact and Persuasiveness', 'weight' => 15],
+                ],
+                'deductions' => [
+                    'rule' => 'Deduction of two (2) points when words are less than 600 or more than 800.',
+                    'word_count_penalty' => 2.0,
+                    'min_words' => 600,
+                    'max_words' => 800,
+                ],
+            ],
+            'Radio Drama' => [
+                'category' => 'Literary',
+                'participants' => ['student' => 5, 'student_coach' => 2, 'faculty_coach' => 4],
+                'theme' => 'RESILIENCE',
+                'delivery_time' => '5 to 7 minutes (3 minutes setup)',
+                'staging' => 'Performance behind curtain. Voices not seen by judges.',
+                'copies' => '3 typed double-spaced copies submitted early.',
+                'general_tier' => 'TIER_20',
+                'criteria' => [
+                    ['name' => 'Radio Drama Script (Theme 10, Characters 10, Flow/Continuity 10)', 'weight' => 30],
+                    ['name' => 'Technical Quality (Sounds 10, Smoothness 10, Precision/Timing 10)', 'weight' => 30],
+                    ['name' => 'Vocal Quality (Flexibility 15, Creativity 15)', 'weight' => 30],
+                    ['name' => 'Over-all Appeal (Dramatic effect 5, Rendering/Delivery 5)', 'weight' => 10],
+                ],
+                'deductions' => [
+                    'rule' => 'Five (5) point deduction for any portion of thirty (30) second increments outside 5-7 minutes.',
+                    'rate_per_30s' => 5.0,
+                    'min_seconds' => 300,
+                    'max_seconds' => 420,
+                ],
+            ],
+            'Pop Solo' => [
+                'category' => 'Musical',
+                'participants' => ['student' => 1, 'student_coach' => 3, 'faculty_coach' => 4],
+                'repertoire' => 'Straight published Original Pilipino Music (OPM). No revival/foreign adaptations.',
+                'accompaniment' => 'Minus one tape or CD. Multiplex prohibited.',
+                'delivery_time' => '3 to 7 minutes',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Tone Quality (Vocal Technique/Intonation)', 'weight' => 40],
+                    ['name' => 'Musicianship (Dynamic nuances, interpretation, intonation, diction)', 'weight' => 40],
+                    ['name' => 'Deportment', 'weight' => 20],
+                ],
+                'deductions' => [],
+            ],
+            'Vocal Solo (Kundiman)' => [
+                'category' => 'Musical',
+                'participants' => ['student' => 1, 'student_coach' => 3, 'faculty_coach' => 4],
+                'repertoire' => 'Straight Kundiman. Transposition is NOT allowed.',
+                'accompaniment' => 'Live/multiplex accompaniment required (Piano). 3 photocopies submitted.',
+                'delivery_time' => '3 to 7 minutes',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Tone quality (Vocal Technique/Intonation)', 'weight' => 40],
+                    ['name' => 'Musicianship (Dynamic nuances, interpretation, intonation, diction)', 'weight' => 40],
+                    ['name' => 'Deportment', 'weight' => 20],
+                ],
+                'deductions' => [],
+            ],
+            'Vocal Duet' => [
+                'category' => 'Musical',
+                'participants' => ['student' => 2, 'student_coach' => 3, 'faculty_coach' => 4],
+                'repertoire' => 'Straight published OPM in any language. Two (2) voice parts.',
+                'accompaniment' => 'Minus one tape or CD. Multiplex prohibited.',
+                'delivery_time' => '3 to 7 minutes',
+                'general_tier' => 'TIER_8',
+                'criteria' => [
+                    ['name' => 'Tone quality / Vocal technique', 'weight' => 30],
+                    ['name' => 'Blending / Harmony', 'weight' => 30],
+                    ['name' => 'Musicianship (Interpretation, Dynamic Phrasing, diction)', 'weight' => 30],
+                    ['name' => 'Deportment', 'weight' => 10],
+                ],
+                'deductions' => [],
+            ],
+            'Instrumental Solo' => [
+                'category' => 'Musical',
+                'participants' => ['student' => 3, 'student_coach' => 3, 'faculty_coach' => 4],
+                'instruments' => 'Bandurria, Piano/Keyboard, Classical Guitar (nylon string)',
+                'accompaniment' => 'No back-up, accompaniment, or background music allowed.',
+                'delivery_time' => '3 to 5 minutes',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Technique (Clarity of tone, Intonation)', 'weight' => 30],
+                    ['name' => 'Mastery of piece', 'weight' => 30],
+                    ['name' => 'Interpretation / Expression', 'weight' => 30],
+                    ['name' => 'Stage deportment', 'weight' => 10],
+                ],
+                'deductions' => [],
+            ],
+            'Philippine Folk Dance' => [
+                'category' => 'Dance',
+                'participants' => ['student' => 8, 'student_coach' => 4, 'faculty_coach' => 4],
+                'repertoire' => 'Maria Clara Suite / Western Influence Dance from published literature. Max 8 dancers.',
+                'music' => 'Recorded tape/CD prescribed by literature. Live accompaniment not allowed.',
+                'general_tier' => 'TIER_20',
+                'criteria' => [
+                    ['name' => 'Performance (Skill and Mastery of the Dance)', 'weight' => 40],
+                    ['name' => 'Interpretation (Correct interpretation, no arrangement of figures)', 'weight' => 30],
+                    ['name' => 'Costume, Music and Equipment', 'weight' => 20],
+                    ['name' => 'Overall impact', 'weight' => 10],
+                ],
+                'deductions' => [],
+            ],
+            'Hip Hop Dance' => [
+                'category' => 'Dance',
+                'participants' => ['student' => 10, 'min_student' => 6, 'student_coach' => 4, 'faculty_coach' => 4],
+                'duration' => '3 to 5 minutes',
+                'prohibited' => 'No aerial skills. No props or backdrop allowed.',
+                'general_tier' => 'TIER_20',
+                'criteria' => [
+                    ['name' => 'Choreography', 'weight' => 20],
+                    ['name' => 'Rhythm and Timing', 'weight' => 20],
+                    ['name' => 'Costume', 'weight' => 10],
+                    ['name' => 'Technique', 'weight' => 25],
+                    ['name' => 'Performance', 'weight' => 25],
+                ],
+                'deductions' => [],
+            ],
+            'Contemporary Dance' => [
+                'category' => 'Dance',
+                'participants' => ['student' => 8, 'min_student' => 6, 'student_coach' => 4, 'faculty_coach' => 4],
+                'duration' => '3 to 5 minutes',
+                'props' => 'Hand props allowed (pole max 3m). Sets/risers/backdrops NOT allowed.',
+                'prohibited' => 'Real fighting weapons, liquids (blood/oil/water), fire/candles, breaking glass/pots, nudity.',
+                'general_tier' => 'TIER_20',
+                'criteria' => [
+                    ['name' => 'Choreography / Composition', 'weight' => 30],
+                    ['name' => 'Performance', 'weight' => 30],
+                    ['name' => 'Technique', 'weight' => 20],
+                    ['name' => 'Over-all impact', 'weight' => 20],
+                ],
+                'deductions' => [],
+            ],
+            'Dance Sports' => [
+                'category' => 'Dance',
+                'participants' => ['student' => 6, 'student_coach' => 4, 'faculty_coach' => 4],
+                'disciplines' => 'Latin (Cha cha cha, Rumba, Jive), Standard (Waltz, Tango, Quickstep), Third Kind',
+                'format' => 'Marathon dance',
+                'general_tier' => 'TIER_8',
+                'criteria' => [
+                    ['name' => 'Floor craft', 'weight' => 15],
+                    ['name' => 'Timing and basic rhythm', 'weight' => 15],
+                    ['name' => 'Body Lines', 'weight' => 15],
+                    ['name' => 'Movement', 'weight' => 15],
+                    ['name' => 'Rhythmic interpretation', 'weight' => 15],
+                    ['name' => 'Footwork', 'weight' => 15],
+                    ['name' => 'Dance Characterization', 'weight' => 10],
+                ],
+                'deductions' => [],
+            ],
+            'Cheer Dance Competition' => [
+                'category' => 'Special Events',
+                'participants' => ['student' => 30, 'min_student' => 25, 'student_coach' => 2, 'faculty_coach' => 3],
+                'duration' => '4 to 5 minutes',
+                'mandatory' => 'Mandatory Cheer integrated into routine. Spotters required.',
+                'stunt_limits' => 'Only moves/stunts/tosses/pyramids up to second level allowed.',
+                'prohibited' => 'Mini trampolines, springboards, pyro/fire, height-increasing apparatus.',
+                'general_tier' => 'TIER_20',
+                'criteria' => [
+                    ['name' => 'Choreography & Synchronization', 'weight' => 30],
+                    ['name' => 'Overall relevance to the theme', 'weight' => 25],
+                    ['name' => 'Cheers and Music', 'weight' => 15],
+                    ['name' => 'Costume and Props', 'weight' => 15],
+                    ['name' => 'Overall impact', 'weight' => 15],
+                ],
+                'deductions' => [
+                    'time_penalty_rate_per_30s' => 1.0,
+                    'stunt_level_violation_penalty' => 5.0,
+                    'min_seconds' => 240,
+                    'max_seconds' => 300,
+                ],
+            ],
+            'Charcoal Rendering' => [
+                'category' => 'Visual Arts',
+                'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
+                'duration' => '4 hours',
+                'materials' => '15"x20" master illustration board provided by host. Pantograph, airbrush, ruler prohibited.',
+                'subject' => 'Portrait picture decided by headmaster.',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Concept (Objective/Intent, Similarity/Likeness)', 'weight' => 35],
+                    ['name' => 'Techniques (Mastery of Specific Skills and Utilization of Media)', 'weight' => 35],
+                    ['name' => 'Composition (Organization of Visual Space)', 'weight' => 30],
+                ],
+                'deductions' => [],
+            ],
+            'Pencil Drawing' => [
+                'category' => 'Visual Arts',
+                'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
+                'duration' => '4 hours',
+                'materials' => '15"x20" board. Steadler/Rotring pencil (2H/3H, B/2B, 5B/6B). Smudging is NOT allowed.',
+                'subject' => 'Subject decided by headmaster.',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Concept (Objective/Intent, Similarity/Likeness)', 'weight' => 35],
+                    ['name' => 'Techniques (Mastery and Utilization of Media)', 'weight' => 35],
+                    ['name' => 'Composition (Organization of Visual Space)', 'weight' => 30],
+                ],
+                'deductions' => [],
+            ],
+            'Painting' => [
+                'category' => 'Visual Arts',
+                'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
+                'duration' => '4 hours',
+                'materials' => '17"x20" canvas provided by host. Water-based acrylic paint (red, blue, yellow, black, white).',
+                'style' => 'Naturalistic style.',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Concept (Objective/Intent, Similarity/Likeness)', 'weight' => 35],
+                    ['name' => 'Techniques (Mastery of Specific Skills and Utilization of Media)', 'weight' => 35],
+                    ['name' => 'Composition (Organization of Visual Space)', 'weight' => 30],
+                ],
+                'deductions' => [],
+            ],
+            'On-the-Spot Poster Making' => [
+                'category' => 'Visual Arts',
+                'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
+                'duration' => '3 hours',
+                'materials' => '17"x20" master illustration board provided. Oil paste soft provided.',
+                'theme' => 'Theme provided by organizer/headmaster.',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Concept (Objective/Intent, Similarity/Likeness)', 'weight' => 35],
+                    ['name' => 'Techniques (Mastery and Utilization of Media)', 'weight' => 35],
+                    ['name' => 'Composition (Organization of Visual Space)', 'weight' => 30],
+                ],
+                'deductions' => [],
+            ],
+            'Photography' => [
+                'category' => 'Visual Arts',
+                'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
+                'duration' => '30 min shooting, 1 hour editing/printing',
+                'materials' => 'Own digital camera, laptop for editing. Printed on A4 size photo paper provided.',
+                'general_tier' => 'TIER_5',
+                'criteria' => [
+                    ['name' => 'Concept (Objective/Intent, Similarity or Likeness)', 'weight' => 35],
+                    ['name' => 'Techniques (Mastery of Specific Skills and Utilization of Media)', 'weight' => 35],
+                    ['name' => 'Composition (Organization of Visual Space)', 'weight' => 30],
+                ],
+                'deductions' => [],
+            ],
+            'Academic Contest / Quiz Bowl' => [
+                'category' => 'Special Events',
+                'participants' => ['student' => 5, 'student_coach' => 1, 'faculty_coach' => 2],
+                'rounds' => [
+                    ['name' => 'Easy', 'points' => 1, 'time_seconds' => 20, 'questions' => 5],
+                    ['name' => 'Average', 'points' => 3, 'time_seconds' => 40, 'questions' => 5],
+                    ['name' => 'Difficult', 'points' => 5, 'time_seconds' => 60, 'questions' => 5],
+                    ['name' => 'Clincher', 'points' => 7, 'time_seconds' => 80, 'questions' => 5],
+                ],
+                'topics' => 'General Knowledge, Current Events, Science and Mathematics, English/Filipino, History',
+                'general_tier' => 'TIER_20',
+                'criteria' => [
+                    ['name' => 'Quiz Score Total', 'weight' => 100],
+                ],
+                'deductions' => [],
+            ],
+        ];
+    }
+
+    /**
+     * Get rule text summary for any sport.
+     */
+    public static function getSportMechanics(string $sportType): array
+    {
+        $lower = strtolower($sportType);
+
+        if (str_contains($lower, 'basketball')) {
+            return [
+                'title' => 'Basketball (FIBA & CSPC House Rules)',
+                'format' => 'Single Elimination',
+                'duration' => '4 quarters × 10 minutes',
+                'clock_rule' => 'Running time for quarters 1 to 3 (except timeouts and free throws). Stop time in the 4th quarter on all dead ball situations.',
+                'overtime' => '1st Overtime: extra 5 mins. 2nd Overtime: extra 3 mins. 3rd Overtime: sudden death (1st team to score wins).',
+                'timeouts' => '30 seconds each.',
+                'warm_up' => '5 minutes warm-up before match; 3 minutes to clear venue after match.',
+                'bench' => 'Only registered players, 1 faculty coach, and 1 student coach in official uniform are allowed on the bench.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'volleyball')) {
+            return [
+                'title' => 'Volleyball (FIVB & CSPC House Rules)',
+                'format' => 'Single Elimination',
+                'sets' => 'Best of 3 sets: 1st and 2nd sets to 20 points; 3rd set to 15 points. First team to win 2 sets wins.',
+                'court_switch' => 'In the 3rd set, teams switch courts after one team reaches 8 points.',
+                'warm_up' => '5 minutes warm-up before match.',
+                'default_rule' => 'Failure to gather six (6) eligible players after the 5-minute warm-up forfeits the game in favor of opponent.',
+                'bench' => 'Players, head coach, assistant coach/trainer, and Dean allowed on bench in official team uniform.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'badminton')) {
+            return [
+                'title' => 'Badminton (BWF & CSPC House Rules)',
+                'format' => 'Double Elimination',
+                'order_of_play' => 'Singles – Doubles – Singles (SDS).',
+                'scoring' => '21-point rally point system, best of 3 games. At 20-all, must lead by 2. At 29-all, first to 30 points wins.',
+                'entries' => '2 entries for singles, 1 entry for doubles per participating department (4 boys, 4 girls).',
+                'substitutions' => 'No substitution allowed, especially after the draw of lots.',
+                'succession' => 'Players must be in venue at all times. Forfeit if not in court 5 minutes after previous match.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'table tennis')) {
+            return [
+                'title' => 'Table Tennis (PATTA & CSPC House Rules)',
+                'format' => 'Double Elimination',
+                'order_of_play' => 'Singles – Doubles – Singles (SDS). Each win merits a point.',
+                'scoring' => 'First to 11 points wins set. First team to score 2 sets wins game.',
+                'equipment' => 'Players must bring their own racquet/paddle.',
+                'default_rule' => 'Player forfeited if not in playing court 5 minutes after previous match concludes.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'sepak takraw')) {
+            return [
+                'title' => 'Sepak Takraw (ISTAF 2024 & CSPC House Rules)',
+                'format' => 'Single Elimination',
+                'regu_size' => 'Regu event: minimum 3 players, maximum 4 players (1 regu of 3 players + 1 reserve). Fewer than 3 players disqualified.',
+                'sets' => 'Best of 3 sets (2 out of 3) with 2-minute breaks between sets.',
+                'scoring' => '15 points with minimum 2-point lead. At 14-all, first to 17 points or 2-point lead wins. 3rd set court switch at 8 points.',
+                'substitutions' => '2 substitutions permitted per set.',
+                'succession' => 'Teams must be in playing courts 15 minutes prior to match.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'lawn tennis')) {
+            return [
+                'title' => 'Lawn Tennis (CSPC House Rules)',
+                'format' => 'Double Elimination',
+                'order_of_play' => 'Singles – Doubles – Singles (SDS).',
+                'scoring' => 'Straight Eight (8) games format, No Advantage, No Tie-Break Set. First to 8 games wins game, set, and match.',
+                'deuce_rule' => 'Deciding Point Receiver\'s Choice at 40-all: receiver chooses service court; next point wins game.',
+                'defaulting' => 'Succession of games: 15 minutes plus 5 minutes grace period (20 minutes total defaulting time).',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'chess')) {
+            return [
+                'title' => 'Chess (FIDE & CSPC House Rules)',
+                'format' => 'Round Robin',
+                'rules' => 'Touch-move rule, check/checkmate, pawn promotion, castling, en passant, 50-move rule, 3-fold repetition.',
+                'clock_rule' => 'Tournament manager may put a clock on a game at any time if stalling or excessive time occurs.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'taekwondo')) {
+            return [
+                'title' => 'Taekwondo (WT & CSPC House Rules)',
+                'format' => 'Individual Single Elimination',
+                'system' => 'Best of Three (3) System: first competitor to win 2 rounds wins the match.',
+                'round_victory' => '1) Points, 2) Point-gap: 12-point difference stops contest, 3) 5 Gam-jeom infractions in a round awards round to opponent.',
+                'tied_round' => 'Superiority order: 1. Most points by turning/spinning kick; 2. High value techniques (Head -> Trunk -> Punch -> Gam-jeom); 3. Higher hits count; 4. Referee/judge decision.',
+                'scoring_values' => 'Body kick: 2 pts; Turning kick to body: 4 pts; Head kick: 3 pts; Turning kick to head: 5 pts.',
+                'subpoints' => '1st place: 5 pts, 2nd: 4 pts, 3rd: 3 pts, Participation: 1 pt per weight division. Men and Women computed separately.',
+                'weigh_in' => 'Nov 3, 2025 at CSPC Medical Clinic. Shirt with shorts, no footwear/jewelry. Strict weight limits, no allowances.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'arnis')) {
+            return [
+                'title' => 'Arnis Full Contact (CSPC House Rules)',
+                'format' => 'Single Elimination',
+                'rounds' => 'Two-out-of-three round system. Maximum 2 minutes per round.',
+                'scoring' => 'Strike with padded stick using one hand to specific body point, confirmed by at least 1 or 2 judges simultaneously. Max 3 points per spontaneous strike encounter.',
+                'penalties' => 'First offense: BABALA (warning). Second and succeeding: PAGLABAG (foul).',
+                'draw_rule' => 'Superiority based on: 1. Superiority/aggressiveness; 2. Major advance technique; 3. Artistic delivery.',
+                'roster_limit' => 'Maximum 6 participants distributed evenly among divisions. 1 entry per weight category.',
+                'subpoints' => '1st place: 5 pts, 2nd: 4 pts, 3rd: 3 pts, Participation: 1 pt per division. Men and Women computed separately.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'athletics')) {
+            return [
+                'title' => 'Athletics (IAAF / World Athletics & CSPC House Rules)',
+                'format' => 'Single Elimination / Track Heats & Field Finals',
+                'athlete_limits' => 'Maximum 3 individual events and 2 relays per athlete. Maximum 2 athletes per individual event per team.',
+                'relays' => 'Maximum 2 runner substitutions in qualifiers.',
+                'unfinished_finals' => 'Rankings based on time trials or semifinals results.',
+                'overlap_rule' => 'In 3000m run, overlapped runners are removed until only 6 runners remain on track.',
+                'subpoints' => 'Individual: 1st (5 pts), 2nd (4 pts), 3rd (3 pts), Participation (1 pt). Relay: 1st (10 pts), 2nd (8 pts), 3rd (6 pts), Participation (2 pts).',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        return [
+            'title' => $sportType,
+            'format' => self::defaultFormatForSport($sportType),
+            'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+        ];
+    }
+}

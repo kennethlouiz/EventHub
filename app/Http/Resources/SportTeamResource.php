@@ -20,21 +20,71 @@ class SportTeamResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'competition_team_id' => $this->competition_team_id,
+            'competition_team' => $this->when(
+                $this->competition_team_id !== null,
+                function () {
+                    $team = $this->relationLoaded('competitionTeam')
+                        ? $this->competitionTeam
+                        : $this->competitionTeam;
+
+                    return $team ? [
+                        'id' => $team->id,
+                        'name' => $team->name,
+                        'code' => $team->code,
+                        'color' => $team->color,
+                        'department' => $team->department,
+                    ] : null;
+                },
+            ),
             'logo_url' => PublicStoragePath::toUrl($this->logo_path),
             'department' => $this->department,
             'seed' => $this->seed,
             'qualification_status' => $this->qualification_status,
             'members_count' => $this->when(
-                isset($this->students_count) || $this->relationLoaded('students'),
-                fn () => (int) ($this->students_count ?? $this->students->count()),
+                isset($this->memberships_count) || $this->relationLoaded('memberships') || isset($this->students_count) || $this->relationLoaded('students'),
+                function () {
+                    if (isset($this->memberships_count)) {
+                        return (int) $this->memberships_count;
+                    }
+                    if ($this->relationLoaded('memberships')) {
+                        return $this->memberships->count();
+                    }
+
+                    return (int) ($this->students_count ?? $this->students->count());
+                },
             ),
             'member_ids' => $this->when(
-                $this->relationLoaded('students'),
-                fn () => $this->students->pluck('id')->values()->all(),
+                $this->relationLoaded('memberships') || $this->relationLoaded('students'),
+                function () {
+                    if ($this->relationLoaded('memberships')) {
+                        return $this->memberships->pluck('student_id')->filter()->values()->all();
+                    }
+
+                    return $this->students->pluck('id')->values()->all();
+                },
             ),
             'member_names' => $this->when(
-                $this->relationLoaded('students'),
-                fn () => $this->students->pluck('name')->values()->all(),
+                $this->relationLoaded('memberships') || $this->relationLoaded('students'),
+                function () {
+                    if ($this->relationLoaded('memberships')) {
+                        return $this->memberships->map(fn ($m) => $m->name ?: $m->student?->name)->filter()->values()->all();
+                    }
+
+                    return $this->students->pluck('name')->values()->all();
+                },
+            ),
+            'players' => $this->when(
+                $this->relationLoaded('memberships'),
+                fn () => $this->memberships->map(fn ($m) => [
+                    'id' => $m->student_id,
+                    'name' => $m->name ?: $m->student?->name,
+                    'is_account' => $m->student_id !== null,
+                ])->filter(fn ($p) => ! empty($p['name']))->values()->all(),
+            ),
+            'custom_member_names' => $this->when(
+                $this->relationLoaded('memberships'),
+                fn () => $this->memberships->whereNull('student_id')->pluck('name')->filter()->values()->all(),
             ),
             'last_actor' => $this->lastActorPayload(),
         ];

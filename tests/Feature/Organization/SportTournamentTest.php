@@ -222,6 +222,94 @@ test('organization adds a registered student as an individual participant', func
         ->assertSessionHasErrors('student_id');
 });
 
+test('organization can add an individual participant by just typing their name without an account', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        ['format' => 'individual'],
+        ['allowed_departments' => ['CCS', 'CEA']],
+    );
+    $sportEvent = $event->sportEvents->first();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Maria Clara',
+            'department' => 'CEA',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success');
+
+    $participant = $sportEvent->teams()->with('students')->firstOrFail();
+    expect($participant->name)->toBe('Maria Clara')
+        ->and($participant->department)->toBe('CEA')
+        ->and($participant->students)->toBeEmpty();
+});
+
+test('organization cannot add individual participant without name or student account', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['format' => 'individual']);
+    $sportEvent = $event->sportEvents->first();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => '',
+            'student_id' => null,
+        ])
+        ->assertSessionHasErrors('name');
+});
+
+test('organization can update an individual participant between custom name and linked student', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        ['format' => 'individual'],
+        ['allowed_departments' => ['CCS', 'CEA']],
+    );
+    $sportEvent = $event->sportEvents->first();
+
+    // Start with custom typed name
+    $participant = $sportEvent->teams()->create([
+        'name' => 'John Guest',
+        'department' => 'CCS',
+    ]);
+
+    $student = Student::factory()->create([
+        'name' => 'Sarah Connor',
+        'department' => 'CEA',
+    ]);
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    // Update to mention / link student account
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $participant]), [
+            'student_id' => $student->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success');
+
+    expect($participant->fresh('students')->name)->toBe('Sarah Connor')
+        ->and($participant->fresh('students')->department)->toBe('CEA')
+        ->and($participant->fresh('students')->students->pluck('id')->all())->toBe([$student->id]);
+
+    // Update back to custom typed name
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $participant]), [
+            'name' => 'Custom Solo Player',
+            'department' => 'CCS',
+            'student_id' => null,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success');
+
+    expect($participant->fresh('students')->name)->toBe('Custom Solo Player')
+        ->and($participant->fresh('students')->department)->toBe('CCS')
+        ->and($participant->fresh('students')->students)->toBeEmpty();
+});
+
 test('single eligible department is assigned without a department input', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament(
@@ -246,8 +334,8 @@ test('organization can generate round robin fixtures', function () {
         $organization,
         ['bracket_format' => 'round_robin'],
         [
-            'start_datetime' => '2026-09-10 08:00:00',
-            'end_datetime' => '2026-09-10 18:00:00',
+            'start_datetime' => now()->addDay()->format('Y-m-d 08:00:00'),
+            'end_datetime' => now()->addDays(2)->format('Y-m-d 18:00:00'),
         ],
     );
     $sportEvent = $event->sportEvents->first();
@@ -270,8 +358,8 @@ test('organizer can schedule a generated matchup from the schedule tab', functio
         $organization,
         ['bracket_format' => 'round_robin'],
         [
-            'start_datetime' => '2026-09-10 08:00:00',
-            'end_datetime' => '2026-09-10 18:00:00',
+            'start_datetime' => now()->addDay()->format('Y-m-d 08:00:00'),
+            'end_datetime' => now()->addDays(2)->format('Y-m-d 18:00:00'),
         ],
     );
     $sportEvent = $event->sportEvents->first();
@@ -283,15 +371,17 @@ test('organizer can schedule a generated matchup from the schedule tab', functio
 
     $match = $sportEvent->matches()->firstOrFail();
 
+    $matchDate = now()->addDay()->format('Y-m-d 10:30:00');
+
     $this->actingAs($organization, 'organization')
         ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
-            'scheduled_at' => '2026-09-10 10:30:00',
+            'scheduled_at' => $matchDate,
             'venue' => 'Court A',
         ])
         ->assertRedirect()
         ->assertSessionDoesntHaveErrors();
 
-    expect($match->fresh()->scheduled_at->format('Y-m-d H:i:s'))->toBe('2026-09-10 10:30:00')
+    expect($match->fresh()->scheduled_at->format('Y-m-d H:i:s'))->toBe($matchDate)
         ->and($match->fresh()->venue)->toBe('Court A');
 });
 
@@ -729,8 +819,8 @@ test('organization automatically schedules fixtures on generation when schedule 
             'schedule_venues' => ['Court A', 'Court B'],
         ],
         [
-            'start_datetime' => '2026-09-10 08:00:00',
-            'end_datetime' => '2026-09-10 18:00:00',
+            'start_datetime' => now()->addDay()->format('Y-m-d 08:00:00'),
+            'end_datetime' => now()->addDays(2)->format('Y-m-d 18:00:00'),
         ],
     );
     $sportEvent = $event->sportEvents->first();

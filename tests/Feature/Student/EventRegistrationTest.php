@@ -239,3 +239,93 @@ test('student can view my events', function () {
         ->get(route('student.my-events'))
         ->assertOk();
 });
+
+test('student can register when their program is allowed under department restriction', function () {
+    $student = Student::factory()->create([
+        'department' => 'CCS',
+        'course' => 'BSIT',
+    ]);
+    $event = Event::factory()->published()->create([
+        'allowed_departments' => ['CCS'],
+        'allowed_programs' => ['BSIT'],
+        'registration_deadline' => now()->addWeek(),
+        'start_datetime' => now()->addWeeks(2),
+        'end_datetime' => now()->addWeeks(2)->addHours(3),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+});
+
+test('student cannot register when department matches but their program is not allowed', function () {
+    $student = Student::factory()->create([
+        'department' => 'CCS',
+        'course' => 'BSCS',
+    ]);
+    $event = Event::factory()->published()->create([
+        'allowed_departments' => ['CCS'],
+        'allowed_programs' => ['BSIT'],
+        'registration_deadline' => now()->addWeek(),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertSessionHas('toast_error');
+
+    $this->assertDatabaseMissing('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+    ]);
+});
+
+test('student from another department without program restrictions can register if that department is allowed', function () {
+    $cbaStudent = Student::factory()->create([
+        'department' => 'CTHBM',
+        'course' => 'BSBA-FM',
+    ]);
+    $event = Event::factory()->published()->create([
+        'allowed_departments' => ['CCS', 'CTHBM'],
+        'allowed_programs' => ['BSIT'], // Only restricts CCS to BSIT; CTHBM has no program restrictions
+        'registration_deadline' => now()->addWeek(),
+        'start_datetime' => now()->addWeeks(2),
+        'end_datetime' => now()->addWeeks(2)->addHours(3),
+    ]);
+
+    $this->actingAs($cbaStudent, 'student')
+        ->post(route('student.events.register', $event))
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('event_registrations', [
+        'event_id' => $event->id,
+        'student_id' => $cbaStudent->id,
+        'status' => 'registered',
+    ]);
+});
+
+test('student event show page displays exclusivity restriction information when student is ineligible', function () {
+    $student = Student::factory()->create([
+        'department' => 'CCS',
+        'course' => 'BSCS',
+    ]);
+    $event = Event::factory()->published()->create([
+        'allowed_departments' => ['CCS'],
+        'allowed_programs' => ['BSIT'],
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/events/show')
+            ->where('event.data.can_register', false)
+            ->where('event.data.is_open_to_all_departments', false)
+            ->has('event.data.registration_blocked_reason')
+        );
+});

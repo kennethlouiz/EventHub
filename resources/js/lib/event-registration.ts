@@ -36,12 +36,17 @@ export function isDepartmentEligible(event: EventResource): boolean {
     return event.is_open_to_all_departments !== false;
 }
 
-export function getRegistrationBlockedReason(event: EventResource): string | null {
+export function getRegistrationBlockedReason(
+    event: EventResource,
+): string | null {
     if (isDepartmentEligible(event)) {
         return null;
     }
 
-    return event.registration_blocked_reason ?? 'This event is not open to your department.';
+    return (
+        event.registration_blocked_reason ??
+        'This event is not open to your department.'
+    );
 }
 
 /**
@@ -63,21 +68,37 @@ export function getAllowedDepartmentLabels(event: EventResource): string[] {
         return [];
     }
 
-    const labels = event.allowed_department_labels ?? event.allowed_departments ?? [];
+    const labels =
+        event.allowed_department_labels ?? event.allowed_departments ?? [];
 
     return labels.filter((label) => label.trim() !== '');
 }
 
-export function getDepartmentRestrictionLabel(event: EventResource): string | null {
-    const labels = getAllowedDepartmentLabels(event);
+export function isEventExclusive(event: EventResource): boolean {
+    return (
+        event.is_open_to_all_departments === false &&
+        Boolean(
+            (event.allowed_departments && event.allowed_departments.length > 0) ||
+                (event.allowed_programs && event.allowed_programs.length > 0),
+        )
+    );
+}
 
-    if (labels.length === 0) {
+export function getExclusivityBadgeText(event: EventResource): string | null {
+    if (!isEventExclusive(event)) {
         return null;
     }
 
-    if (labels.length === 1) {
-        return `${labels[0]} only`;
+    const depts = event.allowed_departments ?? [];
+    const progs = event.allowed_programs ?? [];
+
+    if (depts.length === 1 && progs.length > 0) {
+        return `${depts[0]} (${progs.join(', ')})`;
     }
 
-    return labels.join(', ');
+    if (depts.length > 0) {
+        return depts.join(', ');
+    }
+
+    return 'Exclusive';
 }

@@ -167,11 +167,7 @@ class EventController extends Controller
     {
         $organization = $this->organization($request);
 
-        if ($event->organization_id !== $organization->id) {
-            $creator = $event->organization?->name ?? 'the primary organizer';
-
-            return back()->with('toast_error', "Cannot delete event. Only {$creator} (the event creator) can delete this event.");
-        }
+        Gate::forUser($organization)->authorize('delete', $event);
 
         $event->delete();
 

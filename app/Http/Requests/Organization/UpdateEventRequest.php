@@ -4,6 +4,7 @@ namespace App\Http\Requests\Organization;
 
 use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\Event;
+use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
 use App\Support\OrganizationContext;
@@ -75,6 +76,8 @@ class UpdateEventRequest extends FormRequest
                 Rule::when($this->boolean('restrict_departments'), ['min:1']),
             ],
             'allowed_departments.*' => ['string', Rule::in(Departments::CODES)],
+            'allowed_programs' => ['nullable', 'array'],
+            'allowed_programs.*' => ['string', Rule::in(CourseCatalog::allProgramCodes())],
             ...collect([
                 ...EventCompetitionSections::sportRequestKeys(),
                 ...EventCompetitionSections::culturalRequestKeys(),
@@ -87,5 +90,19 @@ class UpdateEventRequest extends FormRequest
         $event = $this->route('event');
 
         return $event instanceof Event && $event->hasConcluded();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'start_datetime.after_or_equal' => 'The event start date and time cannot be in the past.',
+            'start_datetime.after' => 'The event start date and time cannot be in the past.',
+            'end_datetime.after' => 'The event end date and time must be after the start date and time.',
+            'registration_deadline.after_or_equal' => 'The registration deadline cannot be in the past.',
+            'registration_deadline.before_or_equal' => 'The registration deadline must be before or on the event start date and time.',
+        ];
     }
 }

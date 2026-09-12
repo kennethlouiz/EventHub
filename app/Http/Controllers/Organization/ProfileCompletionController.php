@@ -46,6 +46,11 @@ class ProfileCompletionController extends Controller
             'profile_completed_at' => now(),
         ]);
 
+        if ($organization->status !== 'approved') {
+            return redirect()->route('organization.pending')
+                ->with('toast_success', 'Profile updated! Your organization account is awaiting administrator approval.');
+        }
+
         return redirect()->route('organization.dashboard')
             ->with('toast_success', 'Welcome! Your organization profile is all set.');
     }

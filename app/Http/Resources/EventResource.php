@@ -46,6 +46,8 @@ class EventResource extends JsonResource
             'fee' => $this->fee !== null ? (float) $this->fee : null,
             'allowed_departments' => $this->allowed_departments ?? [],
             'allowed_department_labels' => Departments::labelsFor($this->allowed_departments ?? []),
+            'allowed_programs' => $this->allowed_programs ?? [],
+            'allowed_program_labels' => $this->allowedProgramLabels(),
             'is_open_to_all_departments' => $this->isOpenToAllDepartments(),
             'can_register' => $this->when(isset($this->can_register), fn () => (bool) $this->can_register),
             'registration_blocked_reason' => $this->when(isset($this->registration_blocked_reason), fn () => $this->registration_blocked_reason),

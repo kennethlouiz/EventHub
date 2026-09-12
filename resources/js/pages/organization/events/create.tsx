@@ -23,7 +23,11 @@ const breadcrumbs: BreadcrumbItem[] = [
 interface CreateEventProps {
     categories: string[];
     statuses: string[];
-    departments: Array<{ code: string; label: string }>;
+    departments: Array<{
+        code: string;
+        label: string;
+        programs?: Array<{ code: string; name: string }>;
+    }>;
     venues: string[];
     organizations: OrganizationSummary[];
 }
@@ -56,6 +60,7 @@ export default function CreateEvent({
             culturals: [],
             restrict_departments: false,
             allowed_departments: [],
+            allowed_programs: [],
             collaborator_ids: [],
             banner_image: null,
         });
@@ -79,6 +84,9 @@ export default function CreateEvent({
             restrict_departments: stripped.restrict_departments ? '1' : '0',
             allowed_departments: stripped.restrict_departments
                 ? stripped.allowed_departments
+                : [],
+            allowed_programs: stripped.restrict_departments
+                ? (stripped.allowed_programs ?? [])
                 : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
         };
@@ -141,6 +149,7 @@ export default function CreateEvent({
                                 departments={departments}
                                 venues={venues}
                                 organizations={organizations}
+                                isCreate
                             />
                             <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>

@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\OrganizationResource;
+use App\Mail\OrganizationStatusUpdatedMail;
 use App\Models\Organization;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -57,9 +60,28 @@ class OrganizationController extends Controller
             'status' => ['required', Rule::in(['pending', 'approved', 'rejected'])],
         ]);
 
-        $organization->update(['status' => $validated['status']]);
+        $newStatus = $validated['status'];
+        $statusChanged = $organization->status !== $newStatus;
 
-        return back()->with('toast_success', "Organization marked as {$validated['status']}.");
+        $organization->update(['status' => $newStatus]);
+
+        // Notify the organization email when approved or rejected
+        if ($statusChanged && in_array($newStatus, ['approved', 'rejected'], true)) {
+            try {
+                Mail::to($organization->email)->send(
+                    new OrganizationStatusUpdatedMail($organization, $newStatus)
+                );
+            } catch (\Throwable $e) {
+                Log::error('Failed to send organization status update email', [
+                    'organization_id' => $organization->id,
+                    'email' => $organization->email,
+                    'status' => $newStatus,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return back()->with('toast_success', "Organization marked as {$newStatus}. Notification sent.");
     }
 
     /**

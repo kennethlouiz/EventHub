@@ -147,4 +147,89 @@ final class CourseCatalog
             'search' => $value,
         ];
     }
+
+    /**
+     * @return list<string>
+     */
+    public static function allProgramCodes(): array
+    {
+        return array_values(array_unique(array_map(
+            fn (array $entry) => $entry['code'],
+            self::all(),
+        )));
+    }
+
+    /**
+     * @return array<string, list<array{code: string, name: string}>>
+     */
+    public static function programsByDepartmentCode(): array
+    {
+        $result = [];
+
+        foreach (self::byDepartment() as $deptLabel => $courses) {
+            $code = Departments::resolveCode($deptLabel);
+            if ($code === null) {
+                continue;
+            }
+
+            $result[$code] = array_values(array_map(function (string $course): array {
+                $resolved = self::resolve($course);
+
+                return [
+                    'code' => $resolved['code'] ?? $course,
+                    'name' => $resolved['name'] ?? $course,
+                ];
+            }, $courses));
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return list<array{code: string, name: string}>
+     */
+    public static function programsForDepartmentCode(?string $deptCode): array
+    {
+        if ($deptCode === null) {
+            return [];
+        }
+
+        return self::programsByDepartmentCode()[$deptCode] ?? [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function programCodesForDepartmentCode(?string $deptCode): array
+    {
+        return array_column(self::programsForDepartmentCode($deptCode), 'code');
+    }
+
+    /**
+     * Resolve a course string to its short code.
+     */
+    public static function resolveCode(?string $course): ?string
+    {
+        $resolved = self::resolve($course);
+
+        return $resolved['code'] ?? null;
+    }
+
+    /**
+     * Resolve a course code to its full name.
+     */
+    public static function nameForCode(?string $code): ?string
+    {
+        if ($code === null || trim($code) === '') {
+            return null;
+        }
+
+        foreach (self::all() as $entry) {
+            if (strcasecmp($entry['code'], trim($code)) === 0) {
+                return $entry['name'];
+            }
+        }
+
+        return $code;
+    }
 }

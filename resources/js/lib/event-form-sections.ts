@@ -52,8 +52,15 @@ export interface EventFormData {
     culturals: EventFormCulturalEntry[];
     restrict_departments: boolean;
     allowed_departments: string[];
+    allowed_programs: string[];
     collaborator_ids: number[];
     banner_image: File | null;
+    declared_teams?: Array<{
+        name: string;
+        code?: string;
+        color?: string;
+        department?: string;
+    }>;
 }
 
 export interface EventFormContext {
@@ -177,6 +184,9 @@ export function stripInactiveFormFields(
 
     if (data.category === 'competition') {
         delete payload.registration_deadline;
+        if (data.declared_teams && data.declared_teams.length > 0) {
+            payload.declared_teams = data.declared_teams;
+        }
     }
 
     if (!context.visibleSections.includes('sports')) {

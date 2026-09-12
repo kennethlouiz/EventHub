@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Organization;
 
 use App\Concerns\AuthorizesOrganizationTools;
+use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
 use App\Support\OrganizationContext;
@@ -86,6 +87,26 @@ class StoreEventRequest extends FormRequest
      * @var list<string>
      */
     public const CULTURAL_TYPES = [
+        'Extemporaneous Speech / Dagliang Talumpati',
+        'Story Telling / Pagkukwento',
+        'Essay Writing / Pagsulat ng Sanaysay',
+        'Radio Drama',
+        'Pop Solo',
+        'Vocal Solo (Kundiman)',
+        'Vocal Duet',
+        'Instrumental Solo',
+        'Philippine Folk Dance',
+        'Hip Hop Dance',
+        'Contemporary Dance',
+        'Dance Sports',
+        'Cheer Dance Competition',
+        'Charcoal Rendering',
+        'Pencil Drawing',
+        'Painting',
+        'On-the-Spot Poster Making',
+        'Photography',
+        'Academic Contest / Quiz Bowl',
+        // Legacy types for compatibility
         'Dance',
         'Vocal Solo',
         'Band',
@@ -142,9 +163,14 @@ class StoreEventRequest extends FormRequest
             'competition_kind' => ['prohibited'],
             'venue' => ['nullable', 'string', 'max:255'],
             'location_url' => ['nullable', 'url', 'max:2048'],
-            'start_datetime' => ['required', 'date'],
+            'start_datetime' => ['required', 'date', 'after_or_equal:'.now()->subMinutes(5)->toDateTimeString()],
             'end_datetime' => ['required', 'date', 'after:start_datetime'],
-            'registration_deadline' => ['nullable', 'date', 'before_or_equal:start_datetime'],
+            'registration_deadline' => [
+                'nullable',
+                'date',
+                'after_or_equal:'.now()->subMinutes(5)->toDateTimeString(),
+                'before_or_equal:start_datetime',
+            ],
             'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'status' => ['sometimes', 'string'],
             'is_published' => ['sometimes', 'boolean'],
@@ -169,10 +195,26 @@ class StoreEventRequest extends FormRequest
                 Rule::when($this->boolean('restrict_departments'), ['min:1']),
             ],
             'allowed_departments.*' => ['string', Rule::in(Departments::CODES)],
+            'allowed_programs' => ['nullable', 'array'],
+            'allowed_programs.*' => ['string', Rule::in(CourseCatalog::allProgramCodes())],
             ...collect([
                 ...EventCompetitionSections::sportRequestKeys(),
                 ...EventCompetitionSections::culturalRequestKeys(),
             ])->mapWithKeys(fn (string $key) => [$key => ['prohibited']])->all(),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'start_datetime.after_or_equal' => 'The event start date and time cannot be in the past.',
+            'start_datetime.after' => 'The event start date and time cannot be in the past.',
+            'end_datetime.after' => 'The event end date and time must be after the start date and time.',
+            'registration_deadline.after_or_equal' => 'The registration deadline cannot be in the past.',
+            'registration_deadline.before_or_equal' => 'The registration deadline must be before or on the event start date and time.',
         ];
     }
 }

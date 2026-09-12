@@ -12,6 +12,7 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Support\AppDateTime;
+use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use App\Support\EventPersistence;
 use App\Support\OrganizationContext;
@@ -81,14 +82,91 @@ class SportController extends Controller
                 'status' => $event->status,
                 'competition_kind' => $event->competition_kind,
                 'cultural_types' => $event->culturalEvents->pluck('cultural_type')->values()->all(),
+                'cultural_events' => $event->culturalEvents->map(fn ($ce) => [
+                    'id' => $ce->id,
+                    'cultural_type' => $ce->cultural_type,
+                ])->values()->all(),
                 'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                 'end_datetime' => AppDateTime::toAppString($event->end_datetime),
             ]);
 
+        $events = Event::query()
+            ->accessibleTo($organization)
+            ->where('category', 'competition')
+            ->with([
+                'sportEvents' => fn ($query) => $query->withCount([
+                    'teams',
+                    'matches',
+                    'matches as completed_matches_count' => fn ($q) => $q->where('status', SportMatch::STATUS_COMPLETED),
+                ])->orderBy('sport_type'),
+                'culturalEvents' => fn ($query) => $query->withCount('entries')->orderBy('cultural_type'),
+                'competitionTeams',
+            ])
+            ->latest('start_datetime')
+            ->get();
+
+        $competitions = $events->map(function (Event $event) {
+            $totalMatches = $event->sportEvents->sum('matches_count');
+            $completedMatches = $event->sportEvents->sum('completed_matches_count');
+            $sportsCount = $event->sportEvents->count();
+            $culturalCount = $event->culturalEvents->count();
+
+            return [
+                'id' => $event->id,
+                'title' => $event->title,
+                'description' => $event->description,
+                'status' => $event->status,
+                'venue' => $event->venue,
+                'competition_kind' => $event->competition_kind,
+                'start_datetime' => AppDateTime::toAppString($event->start_datetime),
+                'end_datetime' => AppDateTime::toAppString($event->end_datetime),
+                'declared_teams' => $event->competitionTeams->map(fn ($team) => [
+                    'id' => $team->id,
+                    'name' => $team->name,
+                    'code' => $team->code,
+                    'color' => $team->color,
+                    'department' => $team->department,
+                ])->values()->all(),
+                'sports' => $event->sportEvents->map(fn ($se) => [
+                    'id' => $se->id,
+                    'sport_type' => $se->sport_type,
+                    'format' => $se->format,
+                    'bracket_format' => $se->bracket_format,
+                    'sport_venue' => $se->sport_venue,
+                    'match_duration_minutes' => $se->match_duration_minutes,
+                    'teams_count' => (int) $se->teams_count,
+                    'matches_count' => (int) $se->matches_count,
+                    'completed_matches_count' => (int) $se->completed_matches_count,
+                ])->values()->all(),
+                'cultural_events' => $event->culturalEvents->map(fn ($ce) => [
+                    'id' => $ce->id,
+                    'cultural_type' => $ce->cultural_type,
+                    'venue' => $ce->venue,
+                    'schedule' => $ce->schedule,
+                    'entries_count' => (int) ($ce->entries_count ?? 0),
+                ])->values()->all(),
+                'stats' => [
+                    'sports_count' => $sportsCount,
+                    'cultural_count' => $culturalCount,
+                    'teams_count' => $event->competitionTeams->count(),
+                    'matches_count' => $totalMatches,
+                    'completed_matches_count' => $completedMatches,
+                    'progress_percent' => $totalMatches > 0
+                        ? (int) round(($completedMatches / $totalMatches) * 100)
+                        : 0,
+                ],
+            ];
+        });
+
         return Inertia::render('organization/sports', [
+            'competitions' => $competitions,
             'tournaments' => $tournaments,
             'culturalCompetitions' => $culturalCompetitions,
             'stats' => [
+                'competitions' => $competitions->count(),
+                'active_competitions' => $competitions->filter(
+                    fn ($c) => in_array($c['status'], ['published', 'ongoing'], true),
+                )->count(),
                 'tournaments' => $tournaments->count(),
                 'active' => $sportEvents->filter(
                     fn (SportEvent $sportEvent) => in_array($sportEvent->event?->status, ['published', 'ongoing'], true),
@@ -222,6 +300,9 @@ class SportController extends Controller
             'competitionKindLabels' => StoreEventRequest::COMPETITION_KIND_LABELS,
             'bracketFormats' => StoreEventRequest::BRACKET_FORMATS,
             'bracketFormatLabels' => StoreEventRequest::BRACKET_FORMAT_LABELS,
+            'officialSportsTemplates' => CspcIntramuralsRules::getOfficialSportsTemplates(),
+            'officialCulturalTemplates' => CspcIntramuralsRules::getOfficialCulturalTemplates(),
+            'declaredTeams' => $event ? $event->competitionTeams()->get(['id', 'name', 'code', 'color', 'department']) : [],
             'departments' => Departments::options(),
             'venues' => Venues::options(),
             'organizations' => Organization::query()

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Organization;
 
 use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\SportEvent;
+use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
 use App\Support\OrganizationContext;
@@ -44,7 +45,7 @@ class StoreCompetitionRequest extends FormRequest
             'competition_kind' => ['required', Rule::in(StoreEventRequest::COMPETITION_KINDS)],
             'venue' => ['nullable', 'string', 'max:255'],
             'location_url' => ['nullable', 'url', 'max:2048'],
-            'start_datetime' => ['required', 'date'],
+            'start_datetime' => ['required', 'date', 'after_or_equal:'.now()->subMinutes(5)->toDateTimeString()],
             'end_datetime' => ['required', 'date', 'after:start_datetime'],
             'registration_deadline' => ['prohibited'],
             'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
@@ -71,6 +72,8 @@ class StoreCompetitionRequest extends FormRequest
                 Rule::when($this->boolean('restrict_departments'), ['min:1']),
             ],
             'allowed_departments.*' => ['string', Rule::in(Departments::CODES)],
+            'allowed_programs' => ['nullable', 'array'],
+            'allowed_programs.*' => ['string', Rule::in(CourseCatalog::allProgramCodes())],
         ];
 
         foreach (EventCompetitionSections::sportRequestKeys() as $key) {
@@ -81,8 +84,11 @@ class StoreCompetitionRequest extends FormRequest
             $rules[$key] = ['prohibited'];
         }
 
+        $rules['declared_teams'] = ['nullable', 'array'];
+        $rules['declared_teams.*'] = ['nullable'];
+
         if ($includesSports) {
-            $rules['sports'] = ['required', 'array', 'min:1', 'max:20'];
+            $rules['sports'] = ['nullable', 'array', 'max:50'];
             $rules['sports.*.id'] = ['nullable', 'integer'];
             $rules['sports.*.sport_type'] = ['required', 'string', Rule::in(StoreEventRequest::SPORT_TYPES), 'distinct'];
             $rules['sports.*.format'] = ['required', Rule::in(StoreEventRequest::SPORT_FORMATS)];
@@ -114,7 +120,7 @@ class StoreCompetitionRequest extends FormRequest
         }
 
         if ($includesCultural) {
-            $rules['culturals'] = ['required', 'array', 'min:1', 'max:20'];
+            $rules['culturals'] = ['nullable', 'array', 'max:50'];
             $rules['culturals.*.id'] = ['nullable', 'integer'];
             $rules['culturals.*.cultural_type'] = ['required', 'string', Rule::in(StoreEventRequest::CULTURAL_TYPES), 'distinct'];
             $rules['culturals.*.venue'] = ['nullable', 'string', 'max:255'];
@@ -175,6 +181,18 @@ class StoreCompetitionRequest extends FormRequest
                     }
                 }
             },
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'start_datetime.after_or_equal' => 'The event start date and time cannot be in the past.',
+            'start_datetime.after' => 'The event start date and time cannot be in the past.',
+            'end_datetime.after' => 'The event end date and time must be after the start date and time.',
         ];
     }
 }

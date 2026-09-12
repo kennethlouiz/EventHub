@@ -243,10 +243,10 @@ class DepartmentStandingsCalculator
                     ];
                 }
 
-                // Check for Champion / Runner-up medals & bonus points
+                // Check for Champion / Runner-up medals & official general points
                 if ($sportEvent->champion_team_id !== null && $sportEvent->champion_team_id === $team->id) {
                     $row['gold_medals']++;
-                    $row['placement_points'] += 10; // Bonus champion points
+                    $row['placement_points'] += CspcIntramuralsRules::getGeneralPoints($sportEvent->sport_type, 1);
                 }
 
                 unset($row);

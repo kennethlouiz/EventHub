@@ -82,6 +82,19 @@ test('organization can view its events index', function () {
         ->assertOk();
 });
 
+test('organization events index properly resolves allowed programs with course catalog', function () {
+    $organization = Organization::factory()->create();
+    Event::factory()->create([
+        'organization_id' => $organization->id,
+        'allowed_departments' => ['CCS'],
+        'allowed_programs' => ['BSIT', 'BSCS'],
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.index'))
+        ->assertOk();
+});
+
 test('organization event create form includes venue presets', function () {
     $organization = Organization::factory()->create();
     $collaborator = Organization::factory()->create();
@@ -340,6 +353,33 @@ test('organization can create an event', function () {
     ]);
 });
 
+test('organization can create an event with department and program restrictions', function () {
+    $organization = Organization::factory()->create();
+
+    $response = $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'CCS Coding Cup',
+            'category' => 'academic',
+            'status' => 'published',
+            'venue' => 'Computer Lab 1',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'restrict_departments' => '1',
+            'allowed_departments' => ['CCS'],
+            'allowed_programs' => ['BSIT', 'BSCS'],
+        ]);
+
+    $response->assertRedirect(route('organization.events.index'))
+        ->assertSessionDoesntHaveErrors();
+
+    $event = Event::query()->where('title', 'CCS Coding Cup')->firstOrFail();
+
+    expect($event->allowed_departments)->toBe(['CCS'])
+        ->and($event->allowed_programs)->toBe(['BSIT', 'BSCS']);
+});
+
 test('organization event banner is stored as a relative path', function () {
     Storage::fake('public');
 
@@ -490,6 +530,35 @@ test('event creation fails when end is before start', function () {
             'end_datetime' => now()->addDay()->format('Y-m-d H:i:s'),
         ])
         ->assertSessionHasErrors('end_datetime');
+});
+
+test('event creation fails when start datetime is in the past', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Past Event',
+            'category' => 'academic',
+            'status' => 'draft',
+            'start_datetime' => now()->subDay()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addDay()->format('Y-m-d H:i:s'),
+        ])
+        ->assertSessionHasErrors(['start_datetime']);
+});
+
+test('event creation fails when registration deadline is in the past', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Past Deadline Event',
+            'category' => 'academic',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'registration_deadline' => now()->subDay()->format('Y-m-d H:i:s'),
+        ])
+        ->assertSessionHasErrors(['registration_deadline']);
 });
 
 test('organization can create event restricted to specific departments', function () {

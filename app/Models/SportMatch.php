@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\HasLastActor;
+use App\Support\SportScoring\SportScoringEngine;
 use Database\Factories\SportMatchFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -99,6 +100,7 @@ class SportMatch extends Model
         'winner_to_slot',
         'loser_to_match_id',
         'loser_to_slot',
+        'score_details',
     ];
 
     /**
@@ -111,6 +113,7 @@ class SportMatch extends Model
             'round' => 'integer',
             'home_score' => 'integer',
             'away_score' => 'integer',
+            'score_details' => 'array',
         ];
     }
 
@@ -187,5 +190,26 @@ class SportMatch extends Model
             self::PHASE_GRAND_FINAL_RESET,
             self::PHASE_THIRD_PLACE,
         ], true);
+    }
+
+    public function scoringProfile(): string
+    {
+        return app(SportScoringEngine::class)
+            ->resolveProfile($this->sportEvent?->sport_type);
+    }
+
+    public function scoreDisplay(): ?string
+    {
+        return app(SportScoringEngine::class)->formatScore(
+            $this->sportEvent?->sport_type,
+            $this->home_score,
+            $this->away_score,
+            $this->score_details,
+        );
+    }
+
+    public function protests(): HasMany
+    {
+        return $this->hasMany(CompetitionProtest::class);
     }
 }
