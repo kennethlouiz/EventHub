@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { format } from 'date-fns';
 import {
     ArrowLeft,
@@ -17,6 +17,7 @@ import {
     Trophy,
     Users,
     ShieldAlert,
+    ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -157,11 +158,28 @@ export default function EventDashboard({
         return () => clearInterval(interval);
     }, []);
 
-    const breadcrumbs: BreadcrumbItem[] = [
-        { title: 'Student', href: '/student/dashboard' },
-        { title: 'Browse Events', href: eventsIndex.url() },
-        { title: event.title, href: `/student/events/${event.id}` },
-    ];
+    const { auth } = usePage().props;
+    const userRole = (auth?.user as { role?: string })?.role;
+    const isAdmin = userRole === 'admin';
+    const isOrg = userRole === 'organization';
+
+    const breadcrumbs: BreadcrumbItem[] = isAdmin
+        ? [
+            { title: 'Admin', href: '/admin/dashboard' },
+            { title: 'Events', href: '/admin/events' },
+            { title: event.title, href: `/student/events/${event.id}` },
+        ]
+        : isOrg
+        ? [
+            { title: 'Organization', href: '/organization/dashboard' },
+            { title: 'Events', href: '/organization/events' },
+            { title: event.title, href: `/student/events/${event.id}` },
+        ]
+        : [
+            { title: 'Student', href: '/student/dashboard' },
+            { title: 'Browse Events', href: eventsIndex.url() },
+            { title: event.title, href: `/student/events/${event.id}` },
+        ];
 
     const setAnswer = (questionId: number, value: string) => {
         setAnswers((current) => ({ ...current, [String(questionId)]: value }));
@@ -211,6 +229,8 @@ export default function EventDashboard({
     };
 
     const canStillRegister =
+        !isAdmin &&
+        !isOrg &&
         !event.is_registered &&
         !isEventCompleted(event) &&
         !isRegistrationClosed(event) &&
@@ -241,7 +261,7 @@ export default function EventDashboard({
                             className="mt-0.5 shrink-0"
                             asChild
                         >
-                            <Link href={eventsIndex.url()}>
+                            <Link href={isAdmin ? '/admin/events' : isOrg ? '/organization/events' : eventsIndex.url()}>
                                 <ArrowLeft className="h-5 w-5" />
                             </Link>
                         </Button>
@@ -535,7 +555,72 @@ export default function EventDashboard({
                     </div>
 
                     <div className="space-y-6">
-                        {!event.is_registered ? (
+                        {isAdmin ? (
+                            <Card className="border-border shadow-sm">
+                                <CardHeader>
+                                    <div className="flex items-center justify-between">
+                                        <CardTitle className="text-base flex items-center gap-2">
+                                            <ShieldCheck className="h-5 w-5 text-primary" /> Admin Overview
+                                        </CardTitle>
+                                        <Badge variant="secondary" className="capitalize">
+                                            {event.status}
+                                        </Badge>
+                                    </div>
+                                    <CardDescription>
+                                        Platform administrator view
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    <div className="space-y-2 text-sm">
+                                        <div className="flex justify-between py-1.5 border-b border-border/60">
+                                            <span className="text-muted-foreground">Total Registrations</span>
+                                            <span className="font-bold">{registrationsCount}</span>
+                                        </div>
+                                        <div className="flex justify-between py-1.5 border-b border-border/60">
+                                            <span className="text-muted-foreground">Max Capacity</span>
+                                            <span className="font-medium">{event.max_participants ? `${event.max_participants} slots` : 'Unlimited'}</span>
+                                        </div>
+                                        <div className="flex justify-between py-1.5 border-b border-border/60">
+                                            <span className="text-muted-foreground">Attendance</span>
+                                            <span className="font-medium">{event.attendance_required ? 'Required' : 'Optional'}</span>
+                                        </div>
+                                        <div className="flex justify-between py-1.5 border-b border-border/60">
+                                            <span className="text-muted-foreground">Registration Fee</span>
+                                            <span className="font-medium">{Number(event.fee) > 0 ? `₱${event.fee}` : 'Free'}</span>
+                                        </div>
+                                        <div className="flex justify-between py-1.5 border-b border-border/60">
+                                            <span className="text-muted-foreground">Featured Event</span>
+                                            <span className="font-medium">{event.is_featured ? '⭐ Featured' : 'Standard'}</span>
+                                        </div>
+                                    </div>
+
+                                    {(event.attendance_sessions?.length ?? 0) > 0 && (
+                                        <div className="space-y-2 pt-2">
+                                            <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                                Attendance Sessions ({event.attendance_sessions?.length})
+                                            </p>
+                                            {event.attendance_sessions?.map((session) => (
+                                                <div
+                                                    key={session.id}
+                                                    className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm"
+                                                >
+                                                    <span className="font-medium">{session.name}</span>
+                                                    <Badge variant={session.status === 'open' ? 'default' : 'outline'} className="capitalize text-xs">
+                                                        {session.status}
+                                                    </Badge>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    <Button className="w-full mt-2" variant="outline" asChild>
+                                        <Link href="/admin/events">
+                                            <ArrowLeft className="mr-2 h-4 w-4" /> Back to Events Management
+                                        </Link>
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        ) : !event.is_registered ? (
                             <Card className="border-border">
                                 <CardHeader>
                                     <CardTitle>Registration</CardTitle>

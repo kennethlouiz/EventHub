@@ -8,7 +8,7 @@ use App\Models\Organization;
 use App\Models\Student;
 use App\Rules\InstitutionalEmail;
 use App\Support\Departments;
-use App\Support\RecaptchaVerifier;
+use App\Support\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,8 +28,8 @@ class RegisterController extends Controller
     public function showRegistrationForm(Request $request): Response
     {
         return Inertia::render('auth/register', [
-            'recaptchaEnabled' => RecaptchaVerifier::enabled(),
-            'recaptchaSiteKey' => RecaptchaVerifier::siteKey(),
+            'turnstileEnabled' => TurnstileVerifier::enabled(),
+            'turnstileSiteKey' => TurnstileVerifier::siteKey(),
             'otpSent' => (bool) $request->session()->get('otp_sent', false),
             'pendingEmail' => (string) $request->session()->get('pending_email', ''),
             'demoOtp' => null,
@@ -66,7 +66,7 @@ class RegisterController extends Controller
                 'password.confirmed' => 'The password confirmation does not match.',
             ]);
 
-            RecaptchaVerifier::validateRequest($request);
+            TurnstileVerifier::validateRequest($request);
 
             return $this->initiateOrganizationRegistration($validated, $request);
         }
@@ -87,7 +87,7 @@ class RegisterController extends Controller
             'password.confirmed' => 'The password confirmation does not match.',
         ]);
 
-        RecaptchaVerifier::validateRequest($request);
+        TurnstileVerifier::validateRequest($request);
 
         $user = Student::create([
             'name' => $validated['name'],

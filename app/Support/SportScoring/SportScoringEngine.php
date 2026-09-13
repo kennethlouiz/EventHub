@@ -60,6 +60,9 @@ class SportScoringEngine
             str_contains($lower, 'call of duty') ||
             str_contains($lower, 'valorant') ||
             str_contains($lower, 'honor of kings') ||
+            str_contains($lower, 'mlbb') ||
+            str_contains($lower, 'codm') ||
+            str_contains($lower, 'e-game') ||
             str_contains($lower, 'esport')
         ) {
             return self::PROFILE_ESPORTS;
@@ -460,6 +463,59 @@ class SportScoringEngine
      */
     private function computeChessSummary(array $details): array
     {
+        if (! empty($details['boards']) && is_array($details['boards'])) {
+            $homeBoardWins = 0;
+            $awayBoardWins = 0;
+            $draws = 0;
+            $homePoints = 0.0;
+            $awayPoints = 0.0;
+            $boardSummaries = [];
+
+            foreach ($details['boards'] as $idx => $board) {
+                $bNum = $board['board'] ?? ($idx + 1);
+                $res = $board['result'] ?? 'pending';
+                if ($res === 'pending') {
+                    continue;
+                }
+
+                if ($res === '1-0') {
+                    $homeBoardWins++;
+                    $homePoints += 1.0;
+                    $boardSummaries[] = "B{$bNum}: 1-0";
+                } elseif ($res === '0-1') {
+                    $awayBoardWins++;
+                    $awayPoints += 1.0;
+                    $boardSummaries[] = "B{$bNum}: 0-1";
+                } elseif ($res === '0.5-0.5') {
+                    $draws++;
+                    $homePoints += 0.5;
+                    $awayPoints += 0.5;
+                    $boardSummaries[] = "B{$bNum}: ½-½";
+                }
+            }
+
+            $winnerSide = 'draw';
+            if ($homePoints > $awayPoints) {
+                $winnerSide = 'home';
+            } elseif ($awayPoints > $homePoints) {
+                $winnerSide = 'away';
+            }
+
+            $fmtHome = (fmod($homePoints, 1.0) == 0.0) ? (string) (int) $homePoints : ((int) $homePoints > 0 ? (int) $homePoints.'½' : '½');
+            $fmtAway = (fmod($awayPoints, 1.0) == 0.0) ? (string) (int) $awayPoints : ((int) $awayPoints > 0 ? (int) $awayPoints.'½' : '½');
+            $formatted = "{$fmtHome} – {$fmtAway}";
+            if (! empty($boardSummaries)) {
+                $formatted .= ' ('.implode(', ', $boardSummaries).')';
+            }
+
+            return [
+                'home_score' => (int) round($homePoints),
+                'away_score' => (int) round($awayPoints),
+                'winner_side' => $winnerSide,
+                'formatted' => $formatted,
+            ];
+        }
+
         $result = $details['result'] ?? '1-0';
         $method = $details['method'] ?? null;
 

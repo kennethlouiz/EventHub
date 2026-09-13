@@ -17,6 +17,7 @@ import {
     Trophy,
     UserCheck,
     UserCircle,
+    GraduationCap,
     Users,
 } from 'lucide-react';
 import type { NavItem, UserRole } from '@/types';
@@ -25,7 +26,7 @@ import type { NavItem, UserRole } from '@/types';
 const adminNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/admin/dashboard', icon: LayoutGrid },
     { title: 'Organizations', href: '/admin/organizations', icon: Building2 },
-    { title: 'Users', href: '/admin/users', icon: Users },
+    { title: 'Students', href: '/admin/users', icon: GraduationCap },
     { title: 'Events', href: '/admin/events', icon: CalendarDays },
     { title: 'Event Calendar', href: '/admin/calendar', icon: Calendar },
     { title: 'Reports', href: '/admin/reports', icon: BarChart3 },

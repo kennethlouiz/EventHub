@@ -16,8 +16,8 @@ class Departments
         'CEA' => 'College of Engineering and Architecture',
         'CHS' => 'College of Health Sciences',
         'CCS' => 'College of Computer Studies',
-        'CTHBM' => 'College of Tourism, Hospitality, and Business Management',
-        'CTDE' => 'College of Teacher Development and Education',
+        'CTHBM' => 'College of Tourism, Hospitality and Business Management',
+        'CTDE' => 'College of Technological and Developmental Education',
         'CAS' => 'College of Arts and Sciences',
         'BUHI' => 'Buhi Campus',
     ];
@@ -31,8 +31,10 @@ class Departments
         'College of Engineering and Architecture (CEA)' => 'CEA',
         'College of Computer Studies (CCS)' => 'CCS',
         'College of Health Sciences (CHS)' => 'CHS',
+        'College of Tourism, Hospitality and Business Management (CTHBM)' => 'CTHBM',
         'College of Tourism, Hospitality and Business Managament (CTHBM)' => 'CTHBM',
         'College of Technological and Developmental Education (CTDE)' => 'CTDE',
+        'College of Teacher Development and Education (CTDE)' => 'CTDE',
         'College of Arts and Sciences (CAS)' => 'CAS',
         'Buhi Campus' => 'BUHI',
     ];

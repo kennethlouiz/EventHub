@@ -2,48 +2,189 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>{{ $event['title'] }} report</title>
+    <title>{{ $event['title'] }} Report</title>
     <style>
-        @page { margin: 32px 36px; }
-        body { color: #1f2937; font-family: DejaVu Sans, sans-serif; font-size: 10px; line-height: 1.45; }
-        h1 { color: #0f172a; font-size: 22px; margin: 0 0 4px; }
-        h2 { border-bottom: 1px solid #cbd5e1; color: #0f172a; font-size: 14px; margin: 22px 0 8px; padding-bottom: 4px; }
-        h3 { color: #334155; font-size: 11px; margin: 12px 0 5px; }
-        p { margin: 3px 0; }
-        table { border-collapse: collapse; margin: 6px 0 12px; width: 100%; }
-        th, td { border: 1px solid #dbe3ec; padding: 5px 6px; text-align: left; vertical-align: top; }
-        th { background: #eef2f7; color: #334155; font-weight: bold; }
-        .header { border-bottom: 3px solid #1d4ed8; margin-bottom: 16px; padding-bottom: 12px; }
-        .muted { color: #64748b; }
-        .metrics { width: 100%; }
-        .metrics td { background: #f8fafc; width: 25%; }
-        .metric-value { color: #0f172a; display: block; font-size: 16px; font-weight: bold; }
-        .notice { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; padding: 8px; }
+        @page {
+            margin: 28px 32px;
+        }
+        body {
+            color: #1e293b;
+            font-family: DejaVu Sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 9px;
+            line-height: 1.45;
+            background: #ffffff;
+        }
+        .header {
+            background: #0f172a;
+            color: #ffffff;
+            padding: 16px 20px;
+            border-radius: 8px;
+            margin-bottom: 18px;
+        }
+        .header h1 {
+            color: #ffffff;
+            font-size: 18px;
+            font-weight: bold;
+            margin: 0 0 4px;
+            letter-spacing: -0.3px;
+        }
+        .header-sub {
+            color: #94a3b8;
+            font-size: 9.5px;
+            margin: 0;
+        }
+        .badge-right {
+            float: right;
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #38bdf8;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 8.5px;
+            text-align: right;
+        }
+        .clear { clear: both; }
+
+        h2 {
+            font-size: 11.5px;
+            font-weight: bold;
+            color: #0f172a;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin: 16px 0 8px;
+            padding-bottom: 4px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        h3 {
+            color: #475569;
+            font-size: 10px;
+            font-weight: bold;
+            margin: 10px 0 4px;
+            text-transform: uppercase;
+        }
+
+        /* KPI Metric Cards */
+        .metrics-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 6px;
+            margin-bottom: 12px;
+        }
+        .metric-cell {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 8px 10px;
+            vertical-align: top;
+            width: 25%;
+        }
+        .metric-cell.highlight {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+        }
+        .metric-label {
+            font-size: 8px;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: #64748b;
+            display: block;
+            margin-bottom: 3px;
+        }
+        .metric-value {
+            font-size: 16px;
+            font-weight: bold;
+            color: #0f172a;
+            display: block;
+        }
+
+        /* Standard Table Styling */
+        table.styled-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+            font-size: 8.5px;
+        }
+        table.styled-table th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: bold;
+            text-transform: uppercase;
+            font-size: 7.5px;
+            letter-spacing: 0.5px;
+            padding: 5px 8px;
+            border: 1px solid #cbd5e1;
+            text-align: left;
+        }
+        table.styled-table td {
+            padding: 5px 8px;
+            border: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+        table.styled-table tr:nth-child(even) td {
+            background: #f8fafc;
+        }
+
+        /* Split columns */
+        .two-cols {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 10px;
+        }
+        .two-cols td {
+            width: 32%;
+            vertical-align: top;
+            padding: 0 4px;
+        }
+
+        .notice {
+            background: #fffbeb;
+            border: 1px solid #fef3c7;
+            color: #92400e;
+            padding: 6px 10px;
+            border-radius: 4px;
+            margin-bottom: 8px;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            font-size: 8px;
+            font-weight: bold;
+            border-radius: 3px;
+            text-transform: capitalize;
+        }
         .page-break { page-break-before: always; }
-        .footer { color: #64748b; font-size: 8px; margin-top: 20px; text-align: center; }
+        .footer {
+            margin-top: 20px;
+            padding-top: 8px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 7.5px;
+            color: #94a3b8;
+            text-align: center;
+        }
     </style>
 </head>
 <body>
     <div class="header">
-        <p class="muted">{{ $organization->name }}</p>
-        <h1>{{ $event['title'] }}</h1>
-        <p>Event Report & Analytics</p>
-        <p class="muted">
+        <div class="badge-right">
+            {{ ucfirst($event['status']) }}<br>
             {{ $event['category'] }}
             @if ($event['competition_kind'])
                 · {{ str_replace('_', ' ', $event['competition_kind']) }}
             @endif
-            · {{ ucfirst($event['status']) }}
-        </p>
+        </div>
+        <p class="header-sub" style="color: #38bdf8; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">{{ $organization->name }}</p>
+        <h1>{{ $event['title'] }}</h1>
+        <p class="header-sub">Event Performance, Attendance &amp; Student Feedback Dossier</p>
+        <div class="clear"></div>
     </div>
 
-    <h2>Event information</h2>
-    <table>
+    <h2>Event Information &amp; Venue</h2>
+    <table class="styled-table">
         <tr>
-            <th>Schedule</th>
-            <td>{{ $event['start_datetime'] ?? 'Not set' }} to {{ $event['end_datetime'] ?? 'Not set' }}</td>
-            <th>Venue</th>
-            <td>{{ $event['venue'] ?? 'Not set' }}</td>
+            <th style="width: 15%;">Schedule</th>
+            <td style="width: 35%;">{{ $event['start_datetime'] ? \Carbon\Carbon::parse($event['start_datetime'])->format('M d, Y h:i A') : 'Not set' }} to {{ $event['end_datetime'] ? \Carbon\Carbon::parse($event['end_datetime'])->format('M d, Y h:i A') : 'Not set' }}</td>
+            <th style="width: 15%;">Venue</th>
+            <td style="width: 35%;">{{ $event['venue'] ?? 'Campus Grounds' }}</td>
         </tr>
         @if ($event['description'])
             <tr>
@@ -53,77 +194,95 @@
         @endif
     </table>
 
-    <h2>Participation summary</h2>
-    <table class="metrics">
+    <h2>Participation &amp; Attendance Highlights</h2>
+    <table class="metrics-table">
         <tr>
-            <td><span class="metric-value">{{ $summary['eligible'] }}</span>Eligible registrations</td>
-            <td><span class="metric-value">{{ $summary['attended'] }}</span>Distinct attendees</td>
-            <td><span class="metric-value">{{ number_format($summary['attendance_rate'], 1) }}%</span>Attendance rate</td>
-            <td><span class="metric-value">{{ $summary['evaluation_responses'] }}</span>Evaluation responses</td>
+            <td class="metric-cell highlight">
+                <span class="metric-label">Eligible Registrations</span>
+                <span class="metric-value">{{ number_format($summary['eligible']) }}</span>
+            </td>
+            <td class="metric-cell highlight">
+                <span class="metric-label">Actual Attendees</span>
+                <span class="metric-value">{{ number_format($summary['attended']) }}</span>
+            </td>
+            <td class="metric-cell highlight">
+                <span class="metric-label">Attendance Rate</span>
+                <span class="metric-value">{{ number_format($summary['attendance_rate'], 1) }}%</span>
+            </td>
+            <td class="metric-cell">
+                <span class="metric-label">Evaluation Responses</span>
+                <span class="metric-value">{{ number_format($summary['evaluation_responses']) }} ({{ number_format($summary['evaluation_response_rate'], 1) }}%)</span>
+            </td>
         </tr>
     </table>
 
-    <table>
+    <table class="styled-table">
         <thead>
             <tr>
                 <th>Confirmed</th>
                 <th>Waitlisted</th>
                 <th>Cancelled</th>
-                <th>Fee paid</th>
-                <th>Evaluation response rate</th>
-                <th>Average rating</th>
+                <th>Fee Paid</th>
+                <th>Evaluation Response Rate</th>
+                <th>Average Rating</th>
             </tr>
         </thead>
         <tbody>
             <tr>
-                <td>{{ $registration['confirmed'] }}</td>
+                <td><strong>{{ $registration['confirmed'] }}</strong></td>
                 <td>{{ $registration['waitlisted'] }}</td>
                 <td>{{ $registration['cancelled'] }}</td>
                 <td>{{ $registration['fee_paid'] }}</td>
                 <td>{{ number_format($summary['evaluation_response_rate'], 1) }}%</td>
-                <td>{{ $summary['average_rating'] === null ? 'No ratings' : number_format($summary['average_rating'], 2).' / 5' }}</td>
+                <td><strong>{{ $summary['average_rating'] === null ? 'No ratings' : number_format($summary['average_rating'], 2).' / 5.0' }}</strong></td>
             </tr>
         </tbody>
     </table>
 
-    <h2>Participant demographics</h2>
-    @foreach (['departments' => 'Department', 'courses' => 'Course', 'year_levels' => 'Year level'] as $key => $label)
-        <h3>{{ $label }}</h3>
-        <table>
-            <thead><tr><th>{{ $label }}</th><th>Total</th></tr></thead>
-            <tbody>
-                @forelse ($demographics[$key] as $row)
-                    <tr><td>{{ $row['label'] }}</td><td>{{ $row['total'] }}</td></tr>
-                @empty
-                    <tr><td colspan="2">No eligible participant data.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
-    @endforeach
+    <h2>Participant Demographics</h2>
+    <table class="two-cols">
+        <tr>
+            @foreach (['departments' => 'Department', 'courses' => 'Course', 'year_levels' => 'Year Level'] as $key => $label)
+                <td>
+                    <h3>{{ $label }}</h3>
+                    <table class="styled-table">
+                        <thead><tr><th>{{ $label }}</th><th style="width: 35px; text-align: right;">Total</th></tr></thead>
+                        <tbody>
+                            @forelse ($demographics[$key] as $row)
+                                <tr><td>{{ $row['label'] }}</td><td style="text-align: right; font-weight: bold;">{{ $row['total'] }}</td></tr>
+                            @empty
+                                <tr><td colspan="2" style="text-align: center; color: #94a3b8;">No data</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </td>
+            @endforeach
+        </tr>
+    </table>
 
-    <h2>Evaluation results</h2>
-    <table>
-        <thead><tr><th>Rating criterion</th><th>Average</th><th>Responses</th></tr></thead>
+    <h2>Evaluation Results &amp; Feedback</h2>
+    <table class="styled-table">
+        <thead><tr><th>Evaluation Criterion</th><th style="width: 80px; text-align: center;">Average (of 5)</th><th style="width: 65px; text-align: center;">Responses</th></tr></thead>
         <tbody>
             @forelse ($evaluation['rating_questions'] as $question)
                 <tr>
-                    <td>{{ $question['question'] }}</td>
-                    <td>{{ number_format($question['average'], 2) }} / 5</td>
-                    <td>{{ $question['responses'] }}</td>
+                    <td><strong>{{ $question['question'] }}</strong></td>
+                    <td style="text-align: center; font-weight: bold;">{{ number_format($question['average'], 2) }} / 5.0</td>
+                    <td style="text-align: center;">{{ $question['responses'] }}</td>
                 </tr>
             @empty
-                <tr><td colspan="3">No rating answers have been submitted.</td></tr>
+                <tr><td colspan="3" style="text-align: center; color: #94a3b8;">No rating answers have been submitted.</td></tr>
             @endforelse
         </tbody>
     </table>
 
     @if ($evaluation['comments'] !== [])
-        <h3>Written feedback</h3>
-        <table>
-            <thead><tr><th>Question</th><th>Comment</th></tr></thead>
+        <h3>Written Feedback &amp; Suggestions</h3>
+        <table class="styled-table">
+            <thead><tr><th style="width: 30%;">Question</th><th>Student Comment</th></tr></thead>
             <tbody>
                 @foreach ($evaluation['comments'] as $comment)
-                    <tr><td>{{ $comment['question'] }}</td><td>{{ $comment['comment'] }}</td></tr>
+                    <tr><td><strong>{{ $comment['question'] }}</strong></td><td>{{ $comment['comment'] }}</td></tr>
                 @endforeach
             </tbody>
         </table>
@@ -131,65 +290,65 @@
 
     @foreach ($sports as $sport)
         <div class="page-break"></div>
-        <h2>{{ $sport['sport_type'] }} tournament</h2>
-        <p>
+        <h2>{{ $sport['sport_type'] }} Tournament</h2>
+        <p style="color: #64748b; margin-bottom: 8px;">
             {{ $sport['teams_count'] }} teams ·
             {{ $sport['completed_matches_count'] }}/{{ $sport['matches_count'] }} matches completed ·
-            Champion: {{ $sport['champion']['name'] ?? 'Not determined' }}
+            Champion: <strong>{{ $sport['champion']['name'] ?? 'Not determined' }}</strong>
         </p>
 
         <h3>Standings</h3>
-        <table>
+        <table class="styled-table">
             <thead>
                 <tr><th>Rank</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>PF</th><th>PA</th><th>Pts</th></tr>
             </thead>
             <tbody>
                 @forelse ($sport['standings'] as $standing)
                     <tr>
-                        <td>{{ $standing['rank'] }}</td>
-                        <td>{{ $standing['team_name'] }}</td>
+                        <td style="font-weight: bold;">#{{ $standing['rank'] }}</td>
+                        <td><strong>{{ $standing['team_name'] }}</strong></td>
                         <td>{{ $standing['played'] }}</td>
                         <td>{{ $standing['wins'] }}</td>
                         <td>{{ $standing['draws'] }}</td>
                         <td>{{ $standing['losses'] }}</td>
                         <td>{{ $standing['points_for'] }}</td>
                         <td>{{ $standing['points_against'] }}</td>
-                        <td>{{ $standing['points'] }}</td>
+                        <td style="font-weight: bold;">{{ $standing['points'] }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="9">No teams are available.</td></tr>
+                    <tr><td colspan="9" style="text-align: center; color: #94a3b8;">No teams are available.</td></tr>
                 @endforelse
             </tbody>
         </table>
 
-        <h3>Matches</h3>
-        <table>
-            <thead><tr><th>Phase / round</th><th>Fixture</th><th>Score</th><th>Status</th><th>Schedule</th></tr></thead>
+        <h3>Matches &amp; Results</h3>
+        <table class="styled-table">
+            <thead><tr><th>Phase / Round</th><th>Fixture</th><th>Score</th><th>Status</th><th>Schedule &amp; Venue</th></tr></thead>
             <tbody>
                 @forelse ($sport['matches'] as $match)
                     <tr>
                         <td>{{ str_replace('_', ' ', $match['phase']) }} / {{ $match['round'] }}</td>
-                        <td>{{ $match['home_team']['name'] ?? 'TBD' }} vs {{ $match['away_team']['name'] ?? 'TBD' }}</td>
-                        <td>{{ $match['home_score'] ?? '–' }} - {{ $match['away_score'] ?? '–' }}</td>
-                        <td>{{ str_replace('_', ' ', $match['status']) }}</td>
+                        <td><strong>{{ $match['home_team']['name'] ?? 'TBD' }}</strong> vs <strong>{{ $match['away_team']['name'] ?? 'TBD' }}</strong></td>
+                        <td style="font-weight: bold;">{{ $match['home_score'] ?? '–' }} - {{ $match['away_score'] ?? '–' }}</td>
+                        <td><span class="badge">{{ str_replace('_', ' ', $match['status']) }}</span></td>
                         <td>{{ $match['scheduled_at'] ?? 'Not scheduled' }}{{ $match['venue'] ? ' · '.$match['venue'] : '' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="5">No matches are available.</td></tr>
+                    <tr><td colspan="5" style="text-align: center; color: #94a3b8;">No matches recorded.</td></tr>
                 @endforelse
             </tbody>
         </table>
     @endforeach
 
     @if ($cultural['disciplines'] !== [])
-        <h2>Cultural competition metadata</h2>
+        <h2>Cultural Competition Metadata</h2>
         <p class="notice">{{ $cultural['message'] }}</p>
-        <table>
-            <thead><tr><th>Type</th><th>Venue</th><th>Schedule</th></tr></thead>
+        <table class="styled-table">
+            <thead><tr><th>Discipline Type</th><th>Venue</th><th>Schedule</th></tr></thead>
             <tbody>
                 @foreach ($cultural['disciplines'] as $discipline)
                     <tr>
-                        <td>{{ $discipline['cultural_type'] }}</td>
+                        <td><strong>{{ $discipline['cultural_type'] }}</strong></td>
                         <td>{{ $discipline['venue'] ?? 'Not set' }}</td>
                         <td>{{ $discipline['schedule'] ?? 'Not set' }}</td>
                     </tr>
@@ -198,6 +357,8 @@
         </table>
     @endif
 
-    <p class="footer">Generated {{ $generatedAt->format('F j, Y g:i A') }} · CSPC EventHub</p>
+    <div class="footer">
+        CSPC EventHub · Official Organization Event Record · Printed {{ $generatedAt->format('F j, Y g:i A') }}
+    </div>
 </body>
 </html>

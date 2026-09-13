@@ -3,7 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
-use App\Support\RecaptchaVerifier;
+use App\Support\TurnstileVerifier;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -55,8 +55,8 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView(fn () => Inertia::render('auth/login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'canRegister' => true,
-            'recaptchaEnabled' => RecaptchaVerifier::enabled(),
-            'recaptchaSiteKey' => RecaptchaVerifier::siteKey(),
+            'turnstileEnabled' => TurnstileVerifier::enabled(),
+            'turnstileSiteKey' => TurnstileVerifier::siteKey(),
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/register'));

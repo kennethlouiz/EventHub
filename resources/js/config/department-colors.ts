@@ -83,7 +83,7 @@ export const departments: Record<string, DepartmentInfo> = {
     },
     CTHBM: {
         code: 'CTHBM',
-        label: 'College of Tourism, Hospitality, and Business Management',
+        label: 'College of Tourism, Hospitality and Business Management',
         colors: makeDeptColors(
             'bg-green-100',
             'text-green-600',
@@ -93,7 +93,7 @@ export const departments: Record<string, DepartmentInfo> = {
     },
     CTDE: {
         code: 'CTDE',
-        label: 'College of Teacher Development and Education',
+        label: 'College of Technological and Developmental Education',
         colors: makeDeptColors(
             'bg-blue-100',
             'text-blue-600',

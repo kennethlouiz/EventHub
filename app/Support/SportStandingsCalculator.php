@@ -46,8 +46,8 @@ class SportStandingsCalculator
 
         $tieBreakers ??= SportEvent::TIE_BREAKERS;
         $orderedGroups = collect($table)
-            ->groupBy('points')
-            ->sortKeysDesc()
+            ->groupBy(fn ($row) => (string) $row['points'])
+            ->sortKeysUsing(fn ($a, $b) => ((float) $b) <=> ((float) $a))
             ->flatMap(fn (Collection $group) => $this->resolveGroup(
                 $group->values(),
                 $eligibleMatches,
@@ -128,6 +128,55 @@ class SportStandingsCalculator
         $awayScore = (int) ($match->away_score ?? 0);
         $home = &$table[$match->home_team_id];
         $away = &$table[$match->away_team_id];
+
+        $details = $match->score_details;
+        $boards = (is_array($details) && ! empty($details['boards'])) ? $details['boards'] : null;
+
+        if ($boards) {
+            $homeBoardWins = 0;
+            $awayBoardWins = 0;
+            $homeDrawPts = 0.0;
+            $awayDrawPts = 0.0;
+
+            foreach ($boards as $board) {
+                $res = $board['result'] ?? 'pending';
+                if ($res === '1-0') {
+                    $homeBoardWins++;
+                } elseif ($res === '0-1') {
+                    $awayBoardWins++;
+                } elseif ($res === '0.5-0.5') {
+                    $homeDrawPts += 0.5;
+                    $awayDrawPts += 0.5;
+                }
+            }
+
+            $home['played']++;
+            $away['played']++;
+            $home['wins'] += $homeBoardWins;
+            $home['losses'] += $awayBoardWins;
+            $home['draws'] += $homeDrawPts;
+            $away['wins'] += $awayBoardWins;
+            $away['losses'] += $homeBoardWins;
+            $away['draws'] += $awayDrawPts;
+
+            $homeTotalPts = $homeBoardWins + $homeDrawPts;
+            $awayTotalPts = $awayBoardWins + $awayDrawPts;
+
+            $home['points_for'] += $homeTotalPts;
+            $home['points_against'] += $awayTotalPts;
+            $away['points_for'] += $awayTotalPts;
+            $away['points_against'] += $homeTotalPts;
+
+            $home['points'] += $homeTotalPts;
+            $away['points'] += $awayTotalPts;
+
+            unset($home, $away);
+
+            return;
+        }
+
+        $homeScore = (int) ($match->home_score ?? 0);
+        $awayScore = (int) ($match->away_score ?? 0);
 
         $home['played']++;
         $away['played']++;
@@ -258,7 +307,7 @@ class SportStandingsCalculator
         return $metrics;
     }
 
-    private function metricKey(int|array $metric): string
+    private function metricKey(int|float|array $metric): string
     {
         return is_array($metric) ? implode(':', $metric) : (string) $metric;
     }
@@ -269,7 +318,7 @@ class SportStandingsCalculator
     private function metricSortValue(string $key): string
     {
         return collect(explode(':', $key))
-            ->map(fn (string $value): string => sprintf('%012d', (int) $value + 1_000_000))
+            ->map(fn (string $value): string => sprintf('%012d', (int) round(((float) $value) * 10) + 1_000_000))
             ->implode(':');
     }
 }

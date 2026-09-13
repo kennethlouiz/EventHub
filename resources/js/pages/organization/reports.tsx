@@ -256,14 +256,25 @@ export default function Reports({
                             results, and event performance.
                         </p>
                     </div>
-                    <Button
-                        asChild
-                        className="gap-2 rounded-xl shadow-lg shadow-primary/20"
-                    >
-                        <a href={exportCsv.url({ query: exportQuery })}>
-                            <Download className="size-4" /> Export Report
-                        </a>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            asChild
+                            variant="outline"
+                            className="gap-2 rounded-xl shadow-xs"
+                        >
+                            <a href={`/organization/reports/export.pdf?${new URLSearchParams(exportQuery as Record<string, string>).toString()}`} download>
+                                <FileText className="size-4 text-rose-500" /> Export PDF Dossier
+                            </a>
+                        </Button>
+                        <Button
+                            asChild
+                            className="gap-2 rounded-xl shadow-lg shadow-primary/20"
+                        >
+                            <a href={exportCsv.url({ query: exportQuery })}>
+                                <FileSpreadsheet className="size-4 text-emerald-400" /> Export CSV Spreadsheet
+                            </a>
+                        </Button>
+                    </div>
                 </div>
 
                 {Object.keys(errors).length > 0 && (

@@ -150,6 +150,33 @@ test('chess match accurately records checkmate and draw agreement', function () 
         ->and($match->fresh()->scoreDisplay())->toBe('1 - 0 (Checkmate)');
 });
 
+test('team chess match calculates board wins, draws, and final score', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, "Chess (Men's)", [
+        'allow_draws' => true,
+    ]);
+
+    // 4 Boards: Home wins Board 1 & 3, draws Board 2, Away wins Board 4 (2.5 - 1.5)
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'scoring_mode' => 'boards',
+                'boards' => [
+                    ['board' => 1, 'result' => '1-0', 'method' => 'Checkmate'],
+                    ['board' => 2, 'result' => '0.5-0.5', 'method' => 'Draw Agreement'],
+                    ['board' => 3, 'result' => '1-0', 'method' => 'Resignation'],
+                    ['board' => 4, 'result' => '0-1', 'method' => 'Checkmate'],
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $fresh = $match->fresh();
+    expect($fresh->winnerTeamId())->toBe($home->id)
+        ->and($fresh->scoreDisplay())->toContain('2½ – 1½');
+});
+
 test('esports match records maps won and series outcome', function () {
     $organization = Organization::factory()->create();
     [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, 'Mobile Legends: Bang Bang');

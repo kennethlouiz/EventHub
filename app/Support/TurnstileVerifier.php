@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
-class RecaptchaVerifier
+class TurnstileVerifier
 {
     public static function enabled(): bool
     {
@@ -14,7 +14,7 @@ class RecaptchaVerifier
             return false;
         }
 
-        return (bool) config('services.recaptcha.enabled', true);
+        return (bool) config('services.turnstile.enabled', true);
     }
 
     public static function siteKey(): ?string
@@ -23,7 +23,7 @@ class RecaptchaVerifier
             return null;
         }
 
-        $siteKey = config('services.recaptcha.site_key');
+        $siteKey = config('services.turnstile.site_key');
 
         return is_string($siteKey) && $siteKey !== '' ? $siteKey : null;
     }
@@ -31,7 +31,7 @@ class RecaptchaVerifier
     /**
      * @throws ValidationException
      */
-    public static function validateRequest(Request $request, string $tokenKey = 'recaptcha_token'): void
+    public static function validateRequest(Request $request, string $tokenKey = 'turnstile_token'): void
     {
         if (! self::enabled()) {
             return;
@@ -41,15 +41,15 @@ class RecaptchaVerifier
             $tokenKey => ['required', 'string'],
         ]);
 
-        $response = Http::asForm()->post('https://www.google.com/recaptcha/api/siteverify', [
-            'secret' => config('services.recaptcha.secret_key'),
+        $response = Http::asForm()->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+            'secret' => config('services.turnstile.secret_key'),
             'response' => $request->input($tokenKey),
             'remoteip' => $request->ip(),
         ])->json();
 
         if (! ($response['success'] ?? false)) {
             throw ValidationException::withMessages([
-                $tokenKey => 'reCAPTCHA verification failed.',
+                $tokenKey => 'Turnstile verification failed.',
             ]);
         }
     }

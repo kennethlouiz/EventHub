@@ -84,6 +84,27 @@ class ReportController extends Controller
     }
 
     /**
+     * Download formatted executive organization PDF report.
+     */
+    public function exportPdf(ReportFilterRequest $request): SymfonyResponse
+    {
+        $organization = $this->context->organization();
+        $filters = $request->filters();
+        $events = $this->reports->filteredEvents($organization, $filters);
+        $rows = $this->reports->dashboardRows($organization, $filters);
+        $evaluation = $this->reports->evaluationSummary($events, $filters);
+        $summary = $this->reports->dashboard($organization, $filters)['summary'];
+
+        return Pdf::loadView('reports.organization', [
+            'organization' => $organization,
+            'summary' => $summary,
+            'rows' => $rows,
+            'evaluation' => $evaluation,
+            'generatedAt' => now(),
+        ])->download(Str::kebab($organization->name).'-dashboard-report-'.now()->format('Y-m-d').'.pdf');
+    }
+
+    /**
      * Structured CSV export for a single event.
      */
     public function exportEventCsv(Request $request, Event $event): StreamedResponse
@@ -178,29 +199,42 @@ class ReportController extends Controller
      */
     private function writePerformanceSection($handle, Collection $rows): void
     {
-        $this->putCsvRow($handle, ['EVENT PERFORMANCE']);
+        $this->putCsvRow($handle, ['========================================================================================']);
+        $this->putCsvRow($handle, ['EVENT PERFORMANCE & ANALYTICS OVERVIEW']);
+        $this->putCsvRow($handle, ['========================================================================================']);
         $this->putCsvRow($handle, [
-            'Event', 'Category', 'Competition kind', 'Status', 'Starts at', 'Ends at',
-            'Registrations', 'Confirmed', 'Eligible', 'Attended', 'Attendance rate (%)',
-            'Evaluation responses', 'Evaluation response rate (%)', 'Average rating (of 5)',
+            'Event Title',
+            'Category',
+            'Competition Format',
+            'Lifecycle Status',
+            'Start Schedule',
+            'End Schedule',
+            'Sign-ups Total',
+            'Confirmed',
+            'Eligible',
+            'Distinct Attended',
+            'Attendance Rate (%)',
+            'Evaluation Responses',
+            'Evaluation Response Rate (%)',
+            'Average Rating (out of 5)',
         ]);
 
         foreach ($rows as $row) {
             $this->putCsvRow($handle, [
                 $row['title'],
                 $row['category'],
-                $row['competition_kind'] !== null ? str_replace('_', ' ', (string) $row['competition_kind']) : '',
+                $row['competition_kind'] !== null ? str_replace('_', ' ', (string) $row['competition_kind']) : 'Standard',
                 ucfirst((string) $row['status']),
-                $row['start_datetime'] ?? '',
-                $row['end_datetime'] ?? '',
+                $row['start_datetime'] ?? 'TBA',
+                $row['end_datetime'] ?? 'TBA',
                 $row['registrations'],
                 $row['confirmed'],
                 $row['eligible'],
                 $row['attended'],
-                $row['attendance_rate'],
+                $row['attendance_rate'].'%',
                 $row['evaluation_responses'],
-                $row['evaluation_response_rate'],
-                $row['average_rating'] ?? 'No ratings',
+                $row['evaluation_response_rate'].'%',
+                $row['average_rating'] !== null ? $row['average_rating'].' / 5.0' : 'No ratings',
             ]);
         }
 
@@ -214,8 +248,10 @@ class ReportController extends Controller
      */
     private function writeRegistrationsSection($handle, Collection $events, array $filters): void
     {
-        $this->putCsvRow($handle, ['REGISTRATIONS']);
-        $this->putCsvRow($handle, ['Event', 'Student', 'Department', 'Course', 'Year level', 'Status', 'Registered at', 'Fee paid at']);
+        $this->putCsvRow($handle, ['========================================================================================']);
+        $this->putCsvRow($handle, ['PARTICIPANT REGISTRATIONS ROSTER']);
+        $this->putCsvRow($handle, ['========================================================================================']);
+        $this->putCsvRow($handle, ['Event Title', 'Student Full Name', 'Department', 'Course', 'Year Level', 'Status', 'Registered At', 'Fee Paid At']);
 
         foreach ($events as $event) {
             $this->reports->registrationsFor($event, $filters)->each(
@@ -225,9 +261,9 @@ class ReportController extends Controller
                     $registration->student?->department,
                     $registration->student?->course,
                     $registration->student?->year_level,
-                    $registration->status,
+                    ucfirst((string) $registration->status),
                     $registration->registered_at?->toDateTimeString(),
-                    $registration->fee_paid_at?->toDateTimeString(),
+                    $registration->fee_paid_at?->toDateTimeString() ?? 'N/A',
                 ]),
             );
         }
@@ -242,8 +278,10 @@ class ReportController extends Controller
      */
     private function writeAttendanceSection($handle, Collection $events, array $filters): void
     {
-        $this->putCsvRow($handle, ['ATTENDANCE']);
-        $this->putCsvRow($handle, ['Event', 'Student', 'Department', 'Checked in at', 'Method']);
+        $this->putCsvRow($handle, ['========================================================================================']);
+        $this->putCsvRow($handle, ['VERIFIED ATTENDANCE CHECK-IN LOGS']);
+        $this->putCsvRow($handle, ['========================================================================================']);
+        $this->putCsvRow($handle, ['Event Title', 'Student Full Name', 'Department', 'Checked-In Timestamp', 'Check-In Method']);
 
         foreach ($events as $event) {
             $this->reports->attendancesFor($event, $filters)->each(
@@ -267,29 +305,41 @@ class ReportController extends Controller
      */
     private function writeEvaluationSection($handle, Collection $events, array $filters): void
     {
-        $this->putCsvRow($handle, ['EVALUATIONS']);
+        $this->putCsvRow($handle, ['========================================================================================']);
+        $this->putCsvRow($handle, ['STUDENT EVALUATIONS & FEEDBACK SUMMARY']);
+        $this->putCsvRow($handle, ['========================================================================================']);
         $evaluation = $this->reports->evaluationSummary($events, $filters);
-        $this->putCsvRow($handle, ['Eligible participants', 'Responses', 'Response rate (%)', 'Average rating (of 5)']);
+        $this->putCsvRow($handle, ['Eligible Participants', 'Total Responses', 'Response Rate (%)', 'Average Rating (out of 5)']);
         $this->putCsvRow($handle, [
             $evaluation['eligible'],
             $evaluation['responses'],
-            $evaluation['response_rate'],
-            $evaluation['average_rating'] ?? 'No ratings',
+            $evaluation['response_rate'].'%',
+            $evaluation['average_rating'] !== null ? $evaluation['average_rating'].' / 5.0' : 'No ratings',
         ]);
 
         $this->putCsvRow($handle, []);
-        $this->putCsvRow($handle, ['Criterion averages']);
-        $this->putCsvRow($handle, ['Event', 'Criterion', 'Average (of 5)', 'Responses']);
+        $this->putCsvRow($handle, ['--- CRITERION AVERAGES ---']);
+        $this->putCsvRow($handle, ['Event Title', 'Rating Criterion', 'Average Score (of 5)', 'Total Responses']);
         foreach ($evaluation['rating_questions'] as $question) {
-            $this->putCsvRow($handle, [$question['event'], $question['question'], $question['average'], $question['responses']]);
+            $this->putCsvRow($handle, [
+                $question['event'],
+                $question['question'],
+                $question['average'].' / 5.0',
+                $question['responses'],
+            ]);
         }
 
         if ($evaluation['comments'] !== []) {
             $this->putCsvRow($handle, []);
-            $this->putCsvRow($handle, ['Written feedback']);
-            $this->putCsvRow($handle, ['Event', 'Question', 'Comment', 'Submitted at']);
+            $this->putCsvRow($handle, ['--- STUDENT WRITTEN FEEDBACK ---']);
+            $this->putCsvRow($handle, ['Event Title', 'Question Prompt', 'Student Feedback Comment', 'Submitted At']);
             foreach ($evaluation['comments'] as $comment) {
-                $this->putCsvRow($handle, [$comment['event'], $comment['question'], $comment['comment'], $comment['submitted_at'] ?? '']);
+                $this->putCsvRow($handle, [
+                    $comment['event'],
+                    $comment['question'],
+                    $comment['comment'],
+                    $comment['submitted_at'] ?? 'N/A',
+                ]);
             }
         }
 

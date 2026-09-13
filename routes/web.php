@@ -216,11 +216,13 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::delete('users/{type}/{id}', [AdminUserController::class, 'destroy'])->name('users.destroy');
 
         Route::get('events', [AdminEventController::class, 'index'])->name('events');
+        Route::get('events/{event}', [AdminEventController::class, 'show'])->name('events.show');
         Route::get('calendar', [AdminCalendarController::class, 'index'])->name('calendar');
         Route::patch('events/{event}', [AdminEventController::class, 'update'])->name('events.update');
         Route::delete('events/{event}', [AdminEventController::class, 'destroy'])->name('events.destroy');
 
         Route::get('reports', [AdminReportController::class, 'index'])->name('reports');
+        Route::get('reports/export.pdf', [AdminReportController::class, 'exportPdf'])->name('reports.export.pdf');
         Route::get('settings', [AdminSettingsController::class, 'edit'])->name('settings');
         Route::patch('settings', [AdminSettingsController::class, 'update'])->name('settings.update');
     });
@@ -240,6 +242,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
     Route::middleware(['organization.access', 'organization.approved'])->prefix('organization')->name('organization.')->group(function () {
         Route::get('reports', [OrganizationReportController::class, 'index'])->name('reports');
         Route::get('reports/export', [OrganizationReportController::class, 'exportCsv'])->name('reports.export');
+        Route::get('reports/export.pdf', [OrganizationReportController::class, 'exportPdf'])->name('reports.export.pdf');
         Route::get('reports/events/{event}', [OrganizationReportController::class, 'show'])->name('reports.events.show');
         Route::get('reports/events/{event}/export.csv', [OrganizationReportController::class, 'exportEventCsv'])->name('reports.events.export.csv');
         Route::get('reports/events/{event}/export.pdf', [OrganizationReportController::class, 'exportEventPdf'])->name('reports.events.export.pdf');
@@ -296,6 +299,11 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::put('sports/{event}', [OrganizationSportController::class, 'update'])->name('sports.update');
     });
 
+    // ─── Shared Event View (Students, Admins, Organizations) ─────
+    Route::middleware('role:student,admin,organization')->prefix('student')->name('student.')->group(function () {
+        Route::get('events/{event}', [StudentEventController::class, 'show'])->name('events.show');
+    });
+
     // ─── Student Routes ────────────────────────────────────────
     Route::middleware('role:student')->prefix('student')->name('student.')->group(function () {
         Route::get('dashboard', [StudentDashboardController::class, 'index'])->name('dashboard');
@@ -304,7 +312,6 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('events', [StudentEventController::class, 'index'])->name('events');
         Route::get('calendar', [StudentCalendarController::class, 'index'])->name('calendar');
         Route::get('my-events', [StudentEventController::class, 'myEvents'])->name('my-events');
-        Route::get('events/{event}', [StudentEventController::class, 'show'])->middleware('role:student,admin,organization')->name('events.show');
         Route::get('events/{event}/attendance-qr', [StudentAttendanceQrController::class, 'show'])->name('events.attendance-qr');
         Route::post('events/{event}/register', [StudentRegistrationController::class, 'store'])->name('events.register');
         Route::get('receipts', [StudentReceiptController::class, 'index'])->name('receipts');

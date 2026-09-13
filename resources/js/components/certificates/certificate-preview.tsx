@@ -1,4 +1,5 @@
 import { Award } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -25,13 +26,61 @@ export function CertificatePreview({
     credentialId,
     className,
 }: CertificatePreviewProps) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [containerWidth, setContainerWidth] = useState<number>(0);
+
+    useLayoutEffect(() => {
+        const container = containerRef.current;
+        if (!container) {
+            return;
+        }
+
+        const updateWidth = () => {
+            const width = container.getBoundingClientRect().width;
+            if (width > 0) {
+                setContainerWidth(width);
+            }
+        };
+
+        updateWidth();
+
+        const observer = new ResizeObserver((entries) => {
+            for (const entry of entries) {
+                if (entry.contentRect.width > 0) {
+                    setContainerWidth(entry.contentRect.width);
+                }
+            }
+        });
+
+        observer.observe(container);
+
+        return () => {
+            observer.disconnect();
+        };
+    }, []);
+
+    // Calculate auto-adjusted font size so the name always fits cleanly on a single line
+    const dynamicFontSize = useMemoAutoScaledFontSize({
+        name: studentName,
+        baseFontSize: fontSize,
+        containerWidth,
+        fontFamily: "Georgia, 'Times New Roman', serif",
+        fontWeight: 'bold',
+        maxAllowedRatio: 0.82,
+        referenceWidth: 900,
+    });
+
     if (templateUrl) {
         return (
-            <div className={cn('relative overflow-hidden bg-white', className)}>
+            <div ref={containerRef} className={cn('relative overflow-hidden bg-white select-none', className)}>
                 <img src={templateUrl} alt="Certificate template" className="block h-auto w-full" />
                 <p
-                    className="pointer-events-none absolute left-1/2 max-w-[80%] -translate-x-1/2 -translate-y-1/2 text-center font-serif font-bold text-slate-900"
-                    style={{ top: `${offsetY}%`, fontSize: `${fontSize}px` }}
+                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-center font-serif font-bold text-slate-900"
+                    style={{
+                        top: `${offsetY}%`,
+                        fontSize: `${dynamicFontSize}px`,
+                        maxWidth: '85%',
+                    }}
                 >
                     {studentName}
                 </p>
@@ -41,6 +90,7 @@ export function CertificatePreview({
 
     return (
         <div
+            ref={containerRef}
             className={cn(
                 'relative overflow-hidden bg-stone-50 p-8 text-center font-serif text-slate-800 md:p-12',
                 className,
@@ -59,9 +109,16 @@ export function CertificatePreview({
                     <div className="mx-auto h-px w-32 bg-slate-300" />
                 </div>
                 <p className="text-lg text-slate-600">This is to certify that</p>
-                <h3 className="inline-block border-b-2 border-slate-900 px-8 py-2 text-4xl font-bold text-slate-900">
-                    {studentName}
-                </h3>
+                <div className="mx-auto flex max-w-[85%] justify-center border-b-2 border-slate-900 px-4 py-2">
+                    <h3
+                        className="whitespace-nowrap font-bold text-slate-900 transition-all"
+                        style={{
+                            fontSize: `${dynamicFontSize || 36}px`,
+                        }}
+                    >
+                        {studentName}
+                    </h3>
+                </div>
                 <p className="mx-auto max-w-md leading-relaxed text-slate-600 italic">
                     has successfully completed the evaluation for{' '}
                     <span className="font-bold not-italic">"{eventTitle ?? 'this event'}"</span>
@@ -74,6 +131,68 @@ export function CertificatePreview({
             </div>
         </div>
     );
+}
+
+/**
+ * Hook to dynamically calculate auto-scaled font size for a single line of text.
+ */
+function useMemoAutoScaledFontSize({
+    name,
+    baseFontSize,
+    containerWidth,
+    fontFamily,
+    fontWeight = 'bold',
+    maxAllowedRatio = 0.82,
+    referenceWidth = 900,
+}: {
+    name: string;
+    baseFontSize: number;
+    containerWidth: number;
+    fontFamily: string;
+    fontWeight?: string;
+    maxAllowedRatio?: number;
+    referenceWidth?: number;
+}): number {
+    const [calculatedSize, setCalculatedSize] = useState<number>(() => {
+        return Math.max(12, Math.round(baseFontSize * (containerWidth > 0 ? containerWidth / referenceWidth : 1)));
+    });
+
+    useEffect(() => {
+        if (!name || containerWidth <= 0) {
+            setCalculatedSize(baseFontSize);
+            return;
+        }
+
+        // Proportional base font size relative to rendered container width
+        const scaledBaseFont = Math.max(
+            12,
+            Math.round(baseFontSize * (containerWidth / referenceWidth)),
+        );
+
+        const maxAllowedWidth = containerWidth * maxAllowedRatio;
+
+        // Measure text width using an offscreen canvas
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        if (!context) {
+            setCalculatedSize(scaledBaseFont);
+            return;
+        }
+
+        context.font = `${fontWeight} ${scaledBaseFont}px ${fontFamily}`;
+        const measuredWidth = context.measureText(name).width;
+
+        if (measuredWidth > maxAllowedWidth && measuredWidth > 0) {
+            // Auto scale font size down so it fits in a single line
+            const scaleFactor = maxAllowedWidth / measuredWidth;
+            const finalSize = Math.max(10, Math.floor(scaledBaseFont * scaleFactor));
+            setCalculatedSize(finalSize);
+        } else {
+            setCalculatedSize(scaledBaseFont);
+        }
+    }, [name, baseFontSize, containerWidth, fontFamily, fontWeight, maxAllowedRatio, referenceWidth]);
+
+    return calculatedSize;
 }
 
 export function downloadCertificatePng(options: {
@@ -113,12 +232,25 @@ export function downloadCertificatePng(options: {
             }
 
             context.drawImage(image, 0, 0);
-            const scaledFont = Math.max(16, Math.round(fontSize * (canvas.width / 900)));
-            context.font = `bold ${scaledFont}px Georgia, 'Times New Roman', serif`;
+            const baseFont = Math.max(16, Math.round(fontSize * (canvas.width / 900)));
+            const maxLineWidth = canvas.width * 0.82;
+
+            // Measure text width and scale font down if name is too long to fit on one line
+            let effectiveFont = baseFont;
+            context.font = `bold ${effectiveFont}px Georgia, 'Times New Roman', serif`;
+            const textWidth = context.measureText(studentName).width;
+
+            if (textWidth > maxLineWidth && textWidth > 0) {
+                const scale = maxLineWidth / textWidth;
+                effectiveFont = Math.max(14, Math.floor(baseFont * scale));
+                context.font = `bold ${effectiveFont}px Georgia, 'Times New Roman', serif`;
+            }
+
             context.fillStyle = '#111827';
             context.textAlign = 'center';
             context.textBaseline = 'middle';
-            context.fillText(studentName, canvas.width / 2, canvas.height * (offsetY / 100), canvas.width * 0.8);
+            // Render cleanly on single line without 4th maxWidth parameter (which horizontally squishes glyphs)
+            context.fillText(studentName, canvas.width / 2, canvas.height * (offsetY / 100));
             triggerDownload(canvas, fileName);
         };
         image.src = templateUrl;
@@ -153,8 +285,20 @@ export function downloadCertificatePng(options: {
     context.font = '24px Georgia, serif';
     context.fillText('This is to certify that', canvas.width / 2, 280);
 
+    // Auto-adjust font size for fallback certificate template so name stays on 1 line
+    const baseFallbackFont = 56;
+    const maxFallbackWidth = canvas.width * 0.82;
+    let effectiveFallbackFont = baseFallbackFont;
+    context.font = `bold ${effectiveFallbackFont}px Georgia, serif`;
+    const fallbackTextWidth = context.measureText(studentName).width;
+
+    if (fallbackTextWidth > maxFallbackWidth && fallbackTextWidth > 0) {
+        const scale = maxFallbackWidth / fallbackTextWidth;
+        effectiveFallbackFont = Math.max(18, Math.floor(baseFallbackFont * scale));
+        context.font = `bold ${effectiveFallbackFont}px Georgia, serif`;
+    }
+
     context.fillStyle = '#0f172a';
-    context.font = 'bold 56px Georgia, serif';
     context.fillText(studentName, canvas.width / 2, 380);
 
     const body = `has successfully completed the evaluation for "${eventTitle ?? 'this event'}"${

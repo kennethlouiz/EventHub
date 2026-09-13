@@ -224,8 +224,8 @@ function EventDetailsModal({
                             Close
                         </Button>
                         <Button asChild size="sm" className="rounded-xl gap-1">
-                            <Link href={`/student/events/${event.id}`}>
-                                <ExternalLink className="h-4 w-4" /> View Public Page
+                            <Link href={`/admin/events/${event.id}`}>
+                                <ExternalLink className="h-4 w-4" /> View Event Details
                             </Link>
                         </Button>
                     </div>

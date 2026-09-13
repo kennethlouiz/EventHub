@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Organization;
 use App\Models\Student;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,7 +12,7 @@ use Inertia\Response;
 class UserController extends Controller
 {
     /**
-     * List platform users (students and organizations).
+     * List platform students.
      */
     public function index(Request $request): Response
     {
@@ -21,8 +20,13 @@ class UserController extends Controller
 
         $students = Student::query()
             ->when($search !== '', fn ($query) => $query->where(function ($inner) use ($search) {
-                $inner->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%");
+                $inner->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('student_number', 'like', "%{$search}%")
+                    ->orWhere('department', 'like', "%{$search}%")
+                    ->orWhere('course', 'like', "%{$search}%");
             }))
+            ->orderBy('name')
             ->get()
             ->map(fn (Student $student) => [
                 'id' => $student->id,
@@ -36,65 +40,34 @@ class UserController extends Controller
                 'course' => $student->course,
                 'section' => $student->section,
                 'student_number' => $student->student_number,
+                'profile_completed_at' => $student->profile_completed_at,
             ]);
-
-        $organizations = Organization::query()
-            ->when($search !== '', fn ($query) => $query->where(function ($inner) use ($search) {
-                $inner->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
-            }))
-            ->get()
-            ->map(fn (Organization $organization) => [
-                'id' => $organization->id,
-                'type' => 'organization',
-                'name' => $organization->name,
-                'email' => $organization->email,
-                'role' => 'Organizer',
-                'department' => $organization->department,
-                'avatar' => $organization->logo,
-                'status' => $organization->status,
-                'acronym' => $organization->acronym,
-                'description' => $organization->description,
-            ]);
-
-        $users = $students->concat($organizations)->sortBy('name')->values();
 
         return Inertia::render('admin/users', [
-            'users' => $users,
+            'users' => $students,
             'stats' => [
-                'total' => Student::count() + Organization::count(),
+                'total' => Student::count(),
                 'students' => Student::count(),
-                'organizers' => Organization::count(),
+                'complete_profiles' => Student::whereNotNull('profile_completed_at')->count(),
+                'departments' => Student::whereNotNull('department')->where('department', '!=', '')->distinct()->count('department'),
             ],
             'filters' => ['search' => $search],
         ]);
     }
 
     /**
-     * Delete a student or organization account.
+     * Delete a student account.
      */
     public function destroy(string $type, int $id): RedirectResponse
     {
-        $model = $this->resolveModel($type, $id);
+        $student = Student::find($id);
 
-        if ($model === null) {
+        if ($student === null) {
             return back()->with('toast_error', 'User not found.');
         }
 
-        $model->delete();
+        $student->delete();
 
         return back()->with('toast_success', 'User account removed.');
-    }
-
-    /**
-     * Resolve the model by type and ID.
-     */
-    private function resolveModel(string $type, int $id): Student|Organization|null
-    {
-        return match ($type) {
-            'student' => Student::find($id),
-            'organization' => Organization::find($id),
-            default => null,
-        };
     }
 }

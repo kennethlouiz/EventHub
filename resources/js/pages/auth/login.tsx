@@ -1,7 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { useRef } from 'react';
-import ReCAPTCHA from 'react-google-recaptcha';
+import { Turnstile, useTurnstile } from 'react-turnstile';
 import { toast } from 'sonner';
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
@@ -11,8 +10,8 @@ import AuthLayout from '@/layouts/auth-layout';
 type Props = {
     status?: string;
     canRegister: boolean;
-    recaptchaEnabled: boolean;
-    recaptchaSiteKey: string | null;
+    turnstileEnabled: boolean;
+    turnstileSiteKey: string | null;
     errors?: {
         google?: string;
     };
@@ -47,16 +46,16 @@ function GoogleIcon({ className }: { className?: string }) {
     );
 }
 
-export default function Login({ canRegister, recaptchaEnabled, recaptchaSiteKey, errors: pageErrors }: Props) {
+export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey, errors: pageErrors }: Props) {
     const [selectedRole, setSelectedRole] = useState<string>('student');
-    const captchaRef = useRef<ReCAPTCHA>(null);
+    const turnstile = useTurnstile();
 
     const { data, setData, errors, post, processing } = useForm({
         email: '',
         password: '',
         remember: false,
         role: 'student',
-        recaptcha_token: '',
+        turnstile_token: '',
     });
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -64,26 +63,26 @@ export default function Login({ canRegister, recaptchaEnabled, recaptchaSiteKey,
 
         post('/login', {
             onError: (errors) => {
-                if (errors.email || errors.password || errors.recaptcha_token) {
+                if (errors.email || errors.password || errors.turnstile_token) {
                     toast.error('Login failed. Please check your credentials.');
                 }
 
                 setData('password', '');
-                setData('recaptcha_token', '');
-                captchaRef.current?.reset();
+                setData('turnstile_token', '');
+                turnstile?.reset();
             },
         });
     };
 
     const roleLabel = selectedRole === 'student' ? 'Student' : selectedRole === 'organization' ? 'Organization' : 'Admin';
-    const requiresRecaptcha = recaptchaEnabled && recaptchaSiteKey !== null;
-    const canSubmit = !requiresRecaptcha || Boolean(data.recaptcha_token);
+    const requiresCaptcha = turnstileEnabled && turnstileSiteKey !== null;
+    const canSubmit = !requiresCaptcha || Boolean(data.turnstile_token);
 
     const handleRoleChange = (role: string) => {
         setSelectedRole(role);
         setData('role', role);
-        setData('recaptcha_token', '');
-        captchaRef.current?.reset();
+        setData('turnstile_token', '');
+        turnstile?.reset();
     };
 
     return (
@@ -114,15 +113,15 @@ export default function Login({ canRegister, recaptchaEnabled, recaptchaSiteKey,
             <div className="flex flex-col gap-6">
                 {/* Email / Password Sign-in (all roles) */}
                 <form onSubmit={handleSubmit} autoComplete="off" className="grid gap-4">
-                    {requiresRecaptcha && (
+                    {requiresCaptcha && (
                         <div className="grid gap-2">
                             <Label>Verification</Label>
-                            <ReCAPTCHA
-                                ref={captchaRef}
-                                sitekey={recaptchaSiteKey}
-                                onChange={(token) => setData('recaptcha_token', token ?? '')}
+                            <Turnstile
+                                sitekey={turnstileSiteKey!}
+                                onVerify={(token) => setData('turnstile_token', token)}
+                                onExpire={() => setData('turnstile_token', '')}
                             />
-                            <InputError message={errors.recaptcha_token} />
+                            <InputError message={errors.turnstile_token} />
                         </div>
                     )}
 
@@ -187,9 +186,9 @@ export default function Login({ canRegister, recaptchaEnabled, recaptchaSiteKey,
                                 <GoogleIcon className="h-5 w-5" />
                                 CSPC Email
                             </a>
-                            {requiresRecaptcha && !data.recaptcha_token && (
+                            {requiresCaptcha && !data.turnstile_token && (
                                 <p className="mt-2 text-center text-xs text-muted-foreground">
-                                    Complete the reCAPTCHA above to enable Google sign-in.
+                                    Complete the verification above to enable Google sign-in.
                                 </p>
                             )}
                         </div>

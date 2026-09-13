@@ -44,6 +44,7 @@ export default function CertificateTemplatePage({ event: eventProp }: Certificat
     });
 
     const [localPreview, setLocalPreview] = useState<string | null>(null);
+    const [previewName, setPreviewName] = useState<string>('Juan Dela Cruz');
 
     useEffect(() => {
         if (!(data.certificate_template instanceof File)) {
@@ -157,14 +158,39 @@ export default function CertificateTemplatePage({ event: eventProp }: Certificat
                     </div>
 
                     <div className="space-y-3">
-                        <div className="flex items-center gap-2 text-sm font-medium">
-                            <Award className="size-4" />
-                            Live preview
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-center gap-2 text-sm font-medium">
+                                <Award className="size-4" />
+                                Live preview (Auto single-line fit)
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Input
+                                    value={previewName}
+                                    onChange={(e) => setPreviewName(e.target.value)}
+                                    placeholder="Test student name..."
+                                    className="h-8 w-48 text-xs sm:w-64"
+                                />
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 text-xs"
+                                    onClick={() =>
+                                        setPreviewName(
+                                            previewName === 'Juan Dela Cruz'
+                                                ? 'Maria Bernadette Santos-Concepcion III'
+                                                : 'Juan Dela Cruz',
+                                        )
+                                    }
+                                >
+                                    {previewName === 'Juan Dela Cruz' ? 'Test long name' : 'Reset'}
+                                </Button>
+                            </div>
                         </div>
                         <div className="overflow-hidden rounded-xl border">
                             <CertificatePreview
                                 templateUrl={previewUrl}
-                                studentName="Juan Dela Cruz"
+                                studentName={previewName || 'Student Name'}
                                 offsetY={data.certificate_name_offset_y}
                                 fontSize={data.certificate_name_font_size}
                                 eventTitle={event.title}

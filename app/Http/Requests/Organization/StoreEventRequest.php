@@ -77,6 +77,9 @@ class StoreEventRequest extends FormRequest
         "Sepak Takraw (Women's)",
         'Mobile Legends: Bang Bang',
         'Call of Duty Mobile',
+        'Call of Duty: Mobile',
+        'E-Games (Mobile Legends: Bang Bang)',
+        'E-Games (Call of Duty: Mobile)',
         'VALORANT',
         'Honor of Kings',
     ];

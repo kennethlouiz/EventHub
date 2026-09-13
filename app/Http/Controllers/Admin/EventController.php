@@ -71,4 +71,12 @@ class EventController extends Controller
 
         return back()->with('toast_success', 'Event removed.');
     }
+
+    /**
+     * Show event details for administrator.
+     */
+    public function show(Request $request, Event $event): Response
+    {
+        return app(\App\Http\Controllers\Student\EventController::class)->show($request, $event);
+    }
 }

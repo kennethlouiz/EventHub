@@ -40,8 +40,8 @@ test('competition event creation auto-provisions official sports templates when 
     expect($event->competitionTeams()->pluck('name')->all())
         ->toContain('Zephyr', 'Wind', 'Fire', 'Water');
 
-    // Check that official sport templates were automatically provisioned (10 sports x Men's/Women's = 20)
-    expect($event->sportEvents()->count())->toBe(20);
+    // Check that official sport templates were automatically provisioned (10 sports x 2 divisions + 2 E-Games = 22)
+    expect($event->sportEvents()->count())->toBe(22);
     $sportTypes = $event->sportEvents()->pluck('sport_type')->all();
     expect($sportTypes)->toContain(
         "Basketball (Men's)",
@@ -54,6 +54,8 @@ test('competition event creation auto-provisions official sports templates when 
         "Chess (Women's)",
         "Badminton (Men's)",
         "Badminton (Women's)",
+        'E-Games (Mobile Legends: Bang Bang)',
+        'E-Games (Call of Duty: Mobile)',
     );
 
     // Check basketball has official FIBA rules and single elimination attached

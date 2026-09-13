@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\Organization;
 use App\Models\Student;
-use App\Support\RecaptchaVerifier;
+use App\Support\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,8 +36,8 @@ class LoginController extends Controller
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'canRegister' => true,
             'status' => $request->session()->get('status'),
-            'recaptchaEnabled' => RecaptchaVerifier::enabled(),
-            'recaptchaSiteKey' => RecaptchaVerifier::siteKey(),
+            'turnstileEnabled' => TurnstileVerifier::enabled(),
+            'turnstileSiteKey' => TurnstileVerifier::siteKey(),
         ]);
     }
 
@@ -54,7 +54,7 @@ class LoginController extends Controller
             'role' => ['sometimes', 'string', 'in:student,organization,admin'],
         ]);
 
-        RecaptchaVerifier::validateRequest($request);
+        TurnstileVerifier::validateRequest($request);
 
         $guard = $role;
 

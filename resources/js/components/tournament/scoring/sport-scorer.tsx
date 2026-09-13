@@ -50,6 +50,9 @@ export function SportScorer({
             lower.includes('valorant') ||
             lower.includes('call of duty') ||
             lower.includes('honor of kings') ||
+            lower.includes('mlbb') ||
+            lower.includes('codm') ||
+            lower.includes('e-game') ||
             lower.includes('esport')
         ) {
             return 'esports';

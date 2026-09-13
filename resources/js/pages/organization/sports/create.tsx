@@ -97,10 +97,13 @@ export default function CreateCompetition({
     ];
 
     const [declaredTeams, setDeclaredTeams] = useState<DeclaredTeamInput[]>([
-        { name: 'CCS', code: 'CCS', color: '#0ea5e9', department: 'CCS' },
-        { name: 'CAS', code: 'CAS', color: '#10b981', department: 'CAS' },
-        { name: 'CEA', code: 'CEA', color: '#f59e0b', department: 'CEA' },
-        { name: 'CBA', code: 'CBA', color: '#8b5cf6', department: 'CBA' },
+        { name: 'College of Engineering and Architecture (CEA)', code: 'CEA', color: '#d97706', department: 'CEA' },
+        { name: 'College of Computer Studies (CCS)', code: 'CCS', color: '#0284c7', department: 'CCS' },
+        { name: 'College of Health Sciences (CHS)', code: 'CHS', color: '#dc2626', department: 'CHS' },
+        { name: 'College of Tourism, Hospitality and Business Managament (CTHBM)', code: 'CTHBM', color: '#059669', department: 'CTHBM' },
+        { name: 'College of Technological and Developmental Education (CTDE)', code: 'CTDE', color: '#2563eb', department: 'CTDE' },
+        { name: 'College of Arts and Sciences (CAS)', code: 'CAS', color: '#7c3aed', department: 'CAS' },
+        { name: 'Buhi Campus', code: 'BUHI', color: '#db2777', department: 'BUHI' },
     ]);
 
     const [newTeamName, setNewTeamName] = useState('');
@@ -130,13 +133,13 @@ export default function CreateCompetition({
 
     const applyCollegePreset = () => {
         setDeclaredTeams([
-            { name: 'College of Computer Studies', code: 'CCS', color: '#0284c7', department: 'CCS' },
-            { name: 'College of Arts and Sciences', code: 'CAS', color: '#059669', department: 'CAS' },
-            { name: 'College of Engineering and Architecture', code: 'CEA', color: '#d97706', department: 'CEA' },
-            { name: 'College of Business Administration', code: 'CBA', color: '#7c3aed', department: 'CBA' },
-            { name: 'College of Education', code: 'CED', color: '#db2777', department: 'CED' },
-            { name: 'College of Health Sciences', code: 'CHS', color: '#dc2626', department: 'CHS' },
-            { name: 'College of Tourism & Hospitality', code: 'CTHM', color: '#ea580c', department: 'CTHM' },
+            { name: 'College of Engineering and Architecture (CEA)', code: 'CEA', color: '#d97706', department: 'CEA' },
+            { name: 'College of Computer Studies (CCS)', code: 'CCS', color: '#0284c7', department: 'CCS' },
+            { name: 'College of Health Sciences (CHS)', code: 'CHS', color: '#dc2626', department: 'CHS' },
+            { name: 'College of Tourism, Hospitality and Business Managament (CTHBM)', code: 'CTHBM', color: '#059669', department: 'CTHBM' },
+            { name: 'College of Technological and Developmental Education (CTDE)', code: 'CTDE', color: '#2563eb', department: 'CTDE' },
+            { name: 'College of Arts and Sciences (CAS)', code: 'CAS', color: '#7c3aed', department: 'CAS' },
+            { name: 'Buhi Campus', code: 'BUHI', color: '#db2777', department: 'BUHI' },
         ]);
     };
 

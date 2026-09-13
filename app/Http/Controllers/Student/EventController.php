@@ -144,6 +144,11 @@ class EventController extends Controller
                 'attendanceSessions' => fn ($query) => $query
                     ->withExists(['attendances as has_checked_in' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)]),
             ]);
+        } elseif (auth('admin')->check() || auth('organization')->check()) {
+            $event->load([
+                'evaluationForm',
+                'attendanceSessions',
+            ]);
         }
 
         $event->loadCount('registrations');

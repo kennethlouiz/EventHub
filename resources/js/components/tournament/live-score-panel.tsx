@@ -1,6 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import { AlertTriangle, CheckCircle2, Flame, Layers, Play, Radio, RotateCcw, Trophy } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { update } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
 import InputError from '@/components/input-error';
@@ -47,6 +47,33 @@ const PHASE_ORDER: Record<string, number> = {
     grand_final: 5,
     grand_final_reset: 6,
 };
+
+function serializeScoreState(
+    home: number | string,
+    away: number | string,
+    details: any,
+): string {
+    const clean = (obj: any): any => {
+        if (obj === null || obj === undefined) return null;
+        if (typeof obj !== 'object') return obj;
+        if (Array.isArray(obj)) return obj.map(clean);
+        const sorted: Record<string, any> = {};
+        Object.keys(obj)
+            .sort()
+            .forEach((key) => {
+                if (obj[key] !== undefined) {
+                    sorted[key] = clean(obj[key]);
+                }
+            });
+        return sorted;
+    };
+
+    return JSON.stringify({
+        h: Math.round(Number(home) || 0),
+        a: Math.round(Number(away) || 0),
+        d: clean(details),
+    });
+}
 
 function getPhaseLabel(phase: string): string {
     switch (phase) {
@@ -116,38 +143,56 @@ export function LiveScorePanel({
         status: 'in_progress',
     });
 
+    const lastSavedStateRef = useRef<string>('');
+
     const editingMatch = matches.find((m) => m.id === editingId);
 
     useEffect(() => {
-        if (!editingId || !editingMatch) {
+        if (!editingId || !editingMatch || form.processing) {
             return;
         }
 
-        const homeScoreNum = Number(form.data.home_score);
-        const awayScoreNum = Number(form.data.away_score);
-        const matchHomeScore = editingMatch.home_score ?? 0;
-        const matchAwayScore = editingMatch.away_score ?? 0;
-        const detailsChanged = JSON.stringify(form.data.score_details) !== JSON.stringify(editingMatch.score_details ?? null);
+        const currentState = serializeScoreState(
+            form.data.home_score,
+            form.data.away_score,
+            form.data.score_details,
+        );
 
-        if (homeScoreNum === matchHomeScore && awayScoreNum === matchAwayScore && !detailsChanged) {
+        if (currentState === lastSavedStateRef.current) {
             return;
         }
 
         const timer = setTimeout(() => {
+            if (form.processing) {
+                return;
+            }
+
+            const stateToSave = serializeScoreState(
+                form.data.home_score,
+                form.data.away_score,
+                form.data.score_details,
+            );
+
             form.transform((data) => ({
-                home_score: Number(data.home_score),
-                away_score: Number(data.away_score),
+                home_score: Math.round(Number(data.home_score) || 0),
+                away_score: Math.round(Number(data.away_score) || 0),
                 score_details: data.score_details,
                 status: 'in_progress',
             }));
             form.patch(update.url({ event: eventId, sportEvent: sportEventId, match: editingId }), {
                 preserveScroll: true,
                 preserveState: true,
+                onSuccess: () => {
+                    lastSavedStateRef.current = stateToSave;
+                },
+                onError: () => {
+                    lastSavedStateRef.current = stateToSave;
+                },
             });
-        }, 500);
+        }, 600);
 
         return () => clearTimeout(timer);
-    }, [form.data.home_score, form.data.away_score, form.data.score_details, editingId, eventId, sportEventId, editingMatch]);
+    }, [form.data.home_score, form.data.away_score, form.data.score_details, editingId, eventId, sportEventId, form.processing]);
 
     const playableMatches = useMemo(() => {
         return matches.filter(
@@ -234,10 +279,16 @@ export function LiveScorePanel({
 
     const openEditor = (match: SportMatchResource, justStarted = false) => {
         setEditingId(match.id);
+        const initHome = justStarted ? 0 : (match.home_score ?? 0);
+        const initAway = justStarted ? 0 : (match.away_score ?? 0);
+        const initDetails = match.score_details ?? null;
+
+        lastSavedStateRef.current = serializeScoreState(initHome, initAway, initDetails);
+
         form.setData({
-            home_score: justStarted ? 0 : (match.home_score ?? 0),
-            away_score: justStarted ? 0 : (match.away_score ?? 0),
-            score_details: match.score_details ?? null,
+            home_score: initHome,
+            away_score: initAway,
+            score_details: initDetails,
             status: 'in_progress',
         });
         form.clearErrors();
@@ -273,15 +324,22 @@ export function LiveScorePanel({
             return;
         }
 
+        const stateToSave = serializeScoreState(
+            form.data.home_score,
+            form.data.away_score,
+            form.data.score_details,
+        );
+
         form.transform((data) => ({
-            home_score: Number(data.home_score),
-            away_score: Number(data.away_score),
+            home_score: Math.round(Number(data.home_score) || 0),
+            away_score: Math.round(Number(data.away_score) || 0),
             score_details: data.score_details,
             status: finish ? 'completed' : 'in_progress',
         }));
         form.patch(update.url({ ...route, match: editingId }), {
             preserveScroll: true,
             onSuccess: () => {
+                lastSavedStateRef.current = stateToSave;
                 if (finish) {
                     setEditingId(null);
                 }

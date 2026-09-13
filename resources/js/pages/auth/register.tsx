@@ -12,8 +12,8 @@ import {
     ShieldCheck,
     X,
 } from 'lucide-react';
-import { useState, useRef, useEffect } from 'react';
-import ReCAPTCHA from 'react-google-recaptcha';
+import { useState, useEffect } from 'react';
+import { Turnstile, useTurnstile } from 'react-turnstile';
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
@@ -31,8 +31,8 @@ import { getAllDepartments } from '@/config/department-colors';
 import AuthLayout from '@/layouts/auth-layout';
 
 type RegisterProps = {
-    recaptchaEnabled: boolean;
-    recaptchaSiteKey: string | null;
+    turnstileEnabled: boolean;
+    turnstileSiteKey: string | null;
     otpSent?: boolean;
     pendingEmail?: string;
     demoOtp?: string | null;
@@ -72,8 +72,8 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 export default function Register({
-    recaptchaEnabled,
-    recaptchaSiteKey,
+    turnstileEnabled,
+    turnstileSiteKey,
     otpSent = false,
     pendingEmail = '',
     departments = [],
@@ -83,8 +83,7 @@ export default function Register({
     const [resendCooldown, setResendCooldown] = useState<number>(0);
     const [showPassword, setShowPassword] = useState<boolean>(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
-    const captchaRef = useRef<ReCAPTCHA>(null);
-    const requiresRecaptcha = recaptchaEnabled && recaptchaSiteKey !== null;
+    const requiresCaptcha = turnstileEnabled && turnstileSiteKey !== null;
 
     const { data, setData, errors, post, processing } = useForm({
         name: '',
@@ -95,7 +94,7 @@ export default function Register({
         password: '',
         password_confirmation: '',
         role: 'student',
-        recaptcha_token: '',
+        turnstile_token: '',
     });
 
     const otpForm = useForm({
@@ -129,7 +128,7 @@ export default function Register({
         setIsOtpStep(false);
     };
 
-    const canContinue = !requiresRecaptcha || Boolean(data.recaptcha_token);
+    const canContinue = !requiresCaptcha || Boolean(data.turnstile_token);
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -565,17 +564,15 @@ export default function Register({
                             )}
                         </div>
 
-                        {requiresRecaptcha && (
+                        {requiresCaptcha && (
                             <div className="grid gap-2">
                                 <Label>Verification</Label>
-                                <ReCAPTCHA
-                                    ref={captchaRef}
-                                    sitekey={recaptchaSiteKey}
-                                    onChange={(token) =>
-                                        setData('recaptcha_token', token ?? '')
-                                    }
+                                <Turnstile
+                                    sitekey={turnstileSiteKey!}
+                                    onVerify={(token) => setData('turnstile_token', token)}
+                                    onExpire={() => setData('turnstile_token', '')}
                                 />
-                                <InputError message={errors.recaptcha_token} />
+                                <InputError message={errors.turnstile_token} />
                             </div>
                         )}
 
@@ -634,7 +631,7 @@ export default function Register({
                                 <GoogleIcon className="h-5 w-5" />
                                 Sign up with Google as Student
                             </a>
-                            {requiresRecaptcha && !data.recaptcha_token && (
+                            {requiresCaptcha && !data.turnstile_token && (
                                 <p className="mt-2 text-center text-xs text-muted-foreground">
                                     Complete the verification above to enable Google
                                     registration.

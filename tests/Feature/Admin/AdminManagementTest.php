@@ -47,14 +47,19 @@ test('admin can delete an organization', function () {
     $this->assertDatabaseMissing('organizations', ['id' => $organization->id]);
 });
 
-test('admin can view the users list', function () {
+test('admin can view the users list with only students', function () {
     $admin = Admin::factory()->create();
     Student::factory()->count(2)->create();
     Organization::factory()->count(2)->create();
 
     $this->actingAs($admin, 'admin')
         ->get(route('admin.users'))
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/users')
+            ->has('users', 2)
+            ->where('users.0.type', 'student')
+        );
 });
 
 test('admin can delete a student user', function () {
@@ -75,6 +80,34 @@ test('admin can view all events', function () {
     $this->actingAs($admin, 'admin')
         ->get(route('admin.events'))
         ->assertOk();
+});
+
+test('admin can view event details via admin route', function () {
+    $admin = Admin::factory()->create();
+    $event = Event::factory()->create(['status' => 'published']);
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/events/show')
+            ->has('event.data')
+            ->where('event.data.id', $event->id)
+        );
+});
+
+test('admin can view event details via student event route', function () {
+    $admin = Admin::factory()->create();
+    $event = Event::factory()->create(['status' => 'published']);
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('student.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/events/show')
+            ->has('event.data')
+            ->where('event.data.id', $event->id)
+        );
 });
 
 test('admin can cancel an event', function () {
@@ -120,15 +153,32 @@ test('admin can view reports with dynamic analytics', function () {
             ->component('admin/reports')
             ->has('summary', fn ($summary) => $summary
                 ->has('total_students')
+                ->has('student_profile_completion_rate')
                 ->has('total_organizations')
+                ->has('approved_organizations')
+                ->has('pending_organizations')
+                ->has('suspended_organizations')
                 ->has('total_events')
                 ->has('total_registrations')
+                ->has('confirmed_registrations')
+                ->has('waitlisted_registrations')
+                ->has('cancelled_registrations')
+                ->has('paid_registrations')
+                ->has('total_check_ins')
+                ->has('distinct_attendees')
                 ->has('avg_participation_rate')
                 ->has('active_orgs_rate')
+                ->has('total_certificates')
+                ->has('total_evaluations')
+                ->has('average_rating')
             )
+            ->has('eventsByStatus')
+            ->has('eventsByCategory')
             ->has('registrationGrowth')
             ->has('studentsByDepartment')
+            ->has('studentsByYearLevel')
             ->has('topOrganizations')
+            ->has('recentEventPerformance')
         );
 });
 

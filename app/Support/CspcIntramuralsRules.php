@@ -49,6 +49,14 @@ class CspcIntramuralsRules
         'Chess' => self::FORMAT_ROUND_ROBIN,
         "Chess (Men's)" => self::FORMAT_ROUND_ROBIN,
         "Chess (Women's)" => self::FORMAT_ROUND_ROBIN,
+        'E-Games' => self::FORMAT_SINGLE_ELIMINATION,
+        'E-Games (Mobile Legends: Bang Bang)' => self::FORMAT_SINGLE_ELIMINATION,
+        'E-Games (Call of Duty: Mobile)' => self::FORMAT_SINGLE_ELIMINATION,
+        'Mobile Legends: Bang Bang' => self::FORMAT_SINGLE_ELIMINATION,
+        'Call of Duty: Mobile' => self::FORMAT_SINGLE_ELIMINATION,
+        'Call of Duty Mobile' => self::FORMAT_SINGLE_ELIMINATION,
+        'MLBB' => self::FORMAT_SINGLE_ELIMINATION,
+        'CODM' => self::FORMAT_SINGLE_ELIMINATION,
     ];
 
     /**
@@ -130,6 +138,14 @@ class CspcIntramuralsRules
         'Philippine Folk Dance' => 'TIER_20',
         'Contemporary Dance' => 'TIER_20',
         'E-Games' => 'TIER_20',
+        'E-Games (Mobile Legends: Bang Bang)' => 'TIER_20',
+        'E-Games (Call of Duty: Mobile)' => 'TIER_20',
+        'Mobile Legends: Bang Bang' => 'TIER_20',
+        'Mobile Legends' => 'TIER_20',
+        'Call of Duty: Mobile' => 'TIER_20',
+        'Call of Duty Mobile' => 'TIER_20',
+        'MLBB' => 'TIER_20',
+        'CODM' => 'TIER_20',
         'Radio Drama' => 'TIER_20',
         'Lawn Tennis' => 'TIER_20',
         "Lawn Tennis (Men's)" => 'TIER_20',
@@ -450,7 +466,7 @@ class CspcIntramuralsRules
             // Chess
             [
                 'sport_type' => "Chess (Men's)",
-                'format' => 'individual',
+                'format' => 'team',
                 'bracket_format' => 'round_robin',
                 'has_third_place_match' => false,
                 'allow_draws' => true,
@@ -463,7 +479,7 @@ class CspcIntramuralsRules
             ],
             [
                 'sport_type' => "Chess (Women's)",
-                'format' => 'individual',
+                'format' => 'team',
                 'bracket_format' => 'round_robin',
                 'has_third_place_match' => false,
                 'allow_draws' => true,
@@ -554,6 +570,33 @@ class CspcIntramuralsRules
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'NCPS Oval',
+            ],
+            // E-Games
+            [
+                'sport_type' => 'E-Games (Mobile Legends: Bang Bang)',
+                'format' => 'team',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 45,
+                'min_players' => 5,
+                'max_players' => 7,
+                'student_coaches' => 1,
+                'faculty_coaches' => 1,
+                'default_venue' => 'CSPC Pearl Function Hall',
+            ],
+            [
+                'sport_type' => 'E-Games (Call of Duty: Mobile)',
+                'format' => 'team',
+                'bracket_format' => 'single_elimination',
+                'has_third_place_match' => true,
+                'allow_draws' => false,
+                'match_duration_minutes' => 45,
+                'min_players' => 5,
+                'max_players' => 7,
+                'student_coaches' => 1,
+                'faculty_coaches' => 1,
+                'default_venue' => 'CSPC Pearl Function Hall',
             ],
         ];
     }
@@ -1067,6 +1110,30 @@ class CspcIntramuralsRules
                 'unfinished_finals' => 'Rankings based on time trials or semifinals results.',
                 'overlap_rule' => 'In 3000m run, overlapped runners are removed until only 6 runners remain on track.',
                 'subpoints' => 'Individual: 1st (5 pts), 2nd (4 pts), 3rd (3 pts), Participation (1 pt). Relay: 1st (10 pts), 2nd (8 pts), 3rd (6 pts), Participation (2 pts).',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'mobile legends') || str_contains($lower, 'mlbb')) {
+            return [
+                'title' => 'E-Games: Mobile Legends: Bang Bang (Moonton & CSPC House Rules)',
+                'format' => 'Single Elimination (Bo3 Matches)',
+                'roster_limit' => '5 main players + up to 2 substitutes (maximum 7 players). 1 student coach, 1 faculty coach.',
+                'game_mode' => 'Custom 5v5 Tournament Mode (Draft Pick). All official heroes permitted unless banned by event marshals.',
+                'devices' => 'Mobile smartphones only. Tablets, iPads, emulators, and physical trigger buttons are strictly prohibited.',
+                'pause_rule' => 'Each team is allotted up to 5 minutes of technical pause per game for verifiable hardware or connection failure.',
+                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
+            ];
+        }
+
+        if (str_contains($lower, 'call of duty') || str_contains($lower, 'codm')) {
+            return [
+                'title' => 'E-Games: Call of Duty: Mobile (Activision / Garena & CSPC House Rules)',
+                'format' => 'Single Elimination (Search & Destroy / Hardpoint)',
+                'roster_limit' => '5 main players + up to 2 substitutes (maximum 7 players). 1 student coach, 1 faculty coach.',
+                'game_mode' => 'Multiplayer Competitive 5v5. Standard tournament loadout, perk, and weapon restriction lists apply.',
+                'devices' => 'Mobile smartphones only. Emulators, iPads, tablets, and external triggers/controllers are strictly prohibited.',
+                'pause_rule' => 'Technical pause allowed upon marshal approval in case of disconnects or client crashes.',
                 'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }

@@ -15,6 +15,8 @@ test('intramurals rules support official formats from 2025 proposal', function (
     expect(CspcIntramuralsRules::defaultFormatForSport("Lawn Tennis (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_DOUBLE_ELIMINATION);
 
     expect(CspcIntramuralsRules::defaultFormatForSport("Chess (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_ROUND_ROBIN);
+    expect(CspcIntramuralsRules::defaultFormatForSport('E-Games (Mobile Legends: Bang Bang)'))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport('E-Games (Call of Duty: Mobile)'))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
 });
 
 test('intramurals rules award official general points per tier', function () {
@@ -29,6 +31,8 @@ test('intramurals rules award official general points per tier', function () {
     expect(CspcIntramuralsRules::getGeneralPoints('Table Tennis', 2))->toBe(15);
     expect(CspcIntramuralsRules::getGeneralPoints('Sepak Takraw', 3))->toBe(10);
     expect(CspcIntramuralsRules::getGeneralPoints('Hip Hop Dance', 4))->toBe(5);
+    expect(CspcIntramuralsRules::getGeneralPoints('E-Games (Mobile Legends: Bang Bang)', 1))->toBe(20);
+    expect(CspcIntramuralsRules::getGeneralPoints('E-Games (Call of Duty: Mobile)', 2))->toBe(15);
 
     // Tier 8
     expect(CspcIntramuralsRules::getGeneralPoints('Chess', 1))->toBe(8);

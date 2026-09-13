@@ -384,7 +384,7 @@ export default function TournamentPage({
                                         {sports.data.map((sport) => {
                                             const lower = sport.sport_type.toLowerCase();
                                             const isWomen = lower.includes("women's") || lower.includes("women");
-                                            const isMen = lower.includes("men's") || lower.includes("men");
+                                            const isMen = !isWomen && (lower.includes("men's") || lower.includes("men"));
                                             const isMixed = lower.includes("mixed");
 
                                             return (
