@@ -37,6 +37,9 @@ type RegisterProps = {
     pendingEmail?: string;
     demoOtp?: string | null;
     departments?: Array<{ code: string; label: string }>;
+    errors?: {
+        google?: string;
+    };
 };
 
 const roleOptions = [
@@ -77,6 +80,7 @@ export default function Register({
     otpSent = false,
     pendingEmail = '',
     departments = [],
+    errors: pageErrors,
 }: RegisterProps) {
     const [selectedRole, setSelectedRole] = useState<string>('student');
     const [isOtpStep, setIsOtpStep] = useState<boolean>(Boolean(otpSent));
@@ -192,7 +196,7 @@ export default function Register({
                     ? `Enter the 6-digit code sent to ${otpForm.data.email || data.email}`
                     : selectedRole === 'organization'
                         ? 'Enter your organization details to create an account'
-                        : 'Enter your student details to create an account'
+                        : 'Sign up with your institutional CSPC account'
             }
         >
             <Head title={isOtpStep ? 'Verify Email' : 'Register'} />
@@ -282,137 +286,138 @@ export default function Register({
                             </div>
                         </div>
                     </form>
-                ) : (
-                    /* ─── Registration Form Step ─── */
-                    <form onSubmit={handleSubmit} className="grid gap-4">
-                        {selectedRole === 'organization' ? (
-                            <>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="name">Organization name</Label>
-                                    <input
-                                        id="name"
-                                        type="text"
-                                        required
-                                        value={data.name}
-                                        onChange={(event) =>
-                                            setData('name', event.target.value)
-                                        }
-                                        autoComplete="organization"
-                                        className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                        placeholder="e.g. Junior Philippine Computer Society"
-                                    />
-                                    <InputError message={errors.name} />
-                                </div>
+                ) : selectedRole === 'student' ? (
+                    /* ─── Student Registration: Institutional Google account only (no input fields) ─── */
+                    <div className="grid gap-4">
+                        <div className="rounded-xl border border-border/70 bg-muted/30 p-4 text-center space-y-2">
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                                Student registration is powered by your institutional CSPC Google account (<strong>@my.cspc.edu.ph</strong>). Sign in with your CSPC email to automatically create and activate your student account.
+                            </p>
+                        </div>
 
-                                <div className="grid gap-2">
-                                    <Label htmlFor="acronym">
-                                        Acronym <span className="text-xs text-muted-foreground font-normal">(Short Name)</span>
-                                    </Label>
-                                    <input
-                                        id="acronym"
-                                        type="text"
-                                        required
-                                        value={data.acronym}
-                                        onChange={(event) =>
-                                            setData('acronym', event.target.value)
-                                        }
-                                        className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                        placeholder="e.g. JPCS"
-                                    />
-                                    <InputError message={errors.acronym} />
-                                </div>
-
-                                <div className="grid gap-2">
-                                    <Label htmlFor="department">Department</Label>
-                                    <Select
-                                        value={data.department}
-                                        onValueChange={(value) => setData('department', value)}
-                                    >
-                                        <SelectTrigger id="department" className="w-full">
-                                            <SelectValue placeholder="Select department" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {deptList.map((dept) => (
-                                                <SelectItem key={dept.code} value={dept.code}>
-                                                    {dept.code} — {dept.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <InputError message={errors.department} />
-                                </div>
-
-                                <div className="grid gap-2">
-                                    <Label htmlFor="description">
-                                        Description <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
-                                    </Label>
-                                    <Textarea
-                                        id="description"
-                                        value={data.description}
-                                        onChange={(event) => setData('description', event.target.value)}
-                                        rows={3}
-                                        placeholder="Tell students what your organization is about..."
-                                    />
-                                    <InputError message={errors.description} />
-                                </div>
-
-                                <div className="grid gap-2">
-                                    <Label htmlFor="email">Organization email address</Label>
-                                    <input
-                                        id="email"
-                                        type="email"
-                                        required
-                                        value={data.email}
-                                        onChange={(event) =>
-                                            setData('email', event.target.value)
-                                        }
-                                        autoComplete="email"
-                                        className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                        placeholder="org@cspc.edu.ph"
-                                    />
-                                    <p className="text-xs text-muted-foreground">
-                                        Accepts institutional accounts (@cspc.edu.ph or @my.cspc.edu.ph). A verification OTP will be sent.
-                                    </p>
-                                    <InputError message={errors.email} />
-                                </div>
-                            </>
-                        ) : (
-                            <>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="name">Full name</Label>
-                                    <input
-                                        id="name"
-                                        type="text"
-                                        required
-                                        value={data.name}
-                                        onChange={(event) =>
-                                            setData('name', event.target.value)
-                                        }
-                                        autoComplete="name"
-                                        className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                        placeholder="Your full name"
-                                    />
-                                    <InputError message={errors.name} />
-                                </div>
-
-                                <div className="grid gap-2">
-                                    <Label htmlFor="email">Student email address</Label>
-                                    <input
-                                        id="email"
-                                        type="email"
-                                        required
-                                        value={data.email}
-                                        onChange={(event) =>
-                                            setData('email', event.target.value)
-                                        }
-                                        autoComplete="email"
-                                        className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                        placeholder="student@my.cspc.edu.ph"
-                                    />
-                                    <InputError message={errors.email} />
-                                </div>
-                            </>
+                        {requiresCaptcha && (
+                            <div className="grid gap-2">
+                                <Label>Verification</Label>
+                                <Turnstile
+                                    sitekey={turnstileSiteKey!}
+                                    onVerify={(token) => setData('turnstile_token', token)}
+                                    onExpire={() => setData('turnstile_token', '')}
+                                />
+                                <InputError message={errors.turnstile_token} />
+                            </div>
                         )}
+
+                        <div>
+                            <a
+                                href={canContinue ? '/auth/google/student/redirect' : '#'}
+                                onClick={(e) => !canContinue && e.preventDefault()}
+                                className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
+                                    canContinue
+                                        ? 'hover:bg-accent'
+                                        : 'cursor-not-allowed opacity-50'
+                                }`}
+                            >
+                                <GoogleIcon className="h-5 w-5" />
+                                Sign up with CSPC Email
+                            </a>
+                            {requiresCaptcha && !data.turnstile_token && (
+                                <p className="mt-2 text-center text-xs text-muted-foreground">
+                                    Complete the verification above to enable Google registration.
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                ) : (
+                    /* ─── Organization Registration Form Step ─── */
+                    <form onSubmit={handleSubmit} className="grid gap-4">
+                        <div className="grid gap-2">
+                            <Label htmlFor="name">Organization name</Label>
+                            <input
+                                id="name"
+                                type="text"
+                                required
+                                value={data.name}
+                                onChange={(event) =>
+                                    setData('name', event.target.value)
+                                }
+                                autoComplete="organization"
+                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                placeholder="e.g. Junior Philippine Computer Society"
+                            />
+                            <InputError message={errors.name} />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="acronym">
+                                Acronym <span className="text-xs text-muted-foreground font-normal">(Short Name)</span>
+                            </Label>
+                            <input
+                                id="acronym"
+                                type="text"
+                                required
+                                value={data.acronym}
+                                onChange={(event) =>
+                                    setData('acronym', event.target.value)
+                                }
+                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                placeholder="e.g. JPCS"
+                            />
+                            <InputError message={errors.acronym} />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="department">Department</Label>
+                            <Select
+                                value={data.department}
+                                onValueChange={(value) => setData('department', value)}
+                            >
+                                <SelectTrigger id="department" className="w-full">
+                                    <SelectValue placeholder="Select department" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {deptList.map((dept) => (
+                                        <SelectItem key={dept.code} value={dept.code}>
+                                            {dept.code} — {dept.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <InputError message={errors.department} />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="description">
+                                Description <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
+                            </Label>
+                            <Textarea
+                                id="description"
+                                value={data.description}
+                                onChange={(event) => setData('description', event.target.value)}
+                                rows={3}
+                                placeholder="Tell students what your organization is about..."
+                            />
+                            <InputError message={errors.description} />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="email">Organization email address</Label>
+                            <input
+                                id="email"
+                                type="email"
+                                required
+                                value={data.email}
+                                onChange={(event) =>
+                                    setData('email', event.target.value)
+                                }
+                                autoComplete="email"
+                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                placeholder="org@cspc.edu.ph"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Accepts institutional accounts (@cspc.edu.ph or @my.cspc.edu.ph). A verification OTP will be sent.
+                            </p>
+                            <InputError message={errors.email} />
+                        </div>
 
                         <div className="grid gap-2">
                             <Label htmlFor="password">Password</Label>
@@ -448,63 +453,56 @@ export default function Register({
                             {/* Password Security Meter & Requirements Checklist */}
                             <div className="rounded-xl border border-border/70 bg-muted/40 p-3 space-y-2.5 text-xs mt-1">
                                 <div className="space-y-1">
-                                    <div className="flex justify-between items-center text-[11px]">
-                                        <span className="text-muted-foreground font-medium flex items-center gap-1">
-                                            <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                                            Password Security Requirements:
-                                        </span>
+                                    <div className="flex items-center justify-between font-medium">
+                                        <span className="text-muted-foreground">Password strength</span>
                                         <span
-                                            className={`font-semibold ${
-                                                data.password.length === 0
-                                                    ? 'text-muted-foreground'
-                                                    : metRulesCount <= 2
-                                                      ? 'text-destructive'
-                                                      : metRulesCount <= 4
+                                            className={
+                                                metRulesCount <= 2
+                                                    ? 'text-destructive'
+                                                    : metRulesCount <= 4
                                                         ? 'text-amber-500'
                                                         : 'text-emerald-600 dark:text-emerald-400'
-                                            }`}
+                                            }
                                         >
-                                            {data.password.length === 0
-                                                ? 'Strict Security Required'
-                                                : metRulesCount <= 2
-                                                  ? 'Weak'
-                                                  : metRulesCount <= 4
+                                            {metRulesCount <= 2
+                                                ? 'Weak'
+                                                : metRulesCount <= 4
                                                     ? 'Moderate'
-                                                    : 'Strong & Secured'}
+                                                    : 'Strong'}
                                         </span>
                                     </div>
                                     <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden flex gap-1">
-                                        {[1, 2, 3, 4, 5].map((level) => (
+                                        {[1, 2, 3, 4, 5].map((step) => (
                                             <div
-                                                key={level}
-                                                className={`h-full flex-1 rounded-full transition-all ${
-                                                    metRulesCount >= level
+                                                key={step}
+                                                className={`h-full flex-1 rounded-full transition-all duration-300 ${
+                                                    metRulesCount >= step
                                                         ? metRulesCount <= 2
                                                             ? 'bg-destructive'
                                                             : metRulesCount <= 4
-                                                              ? 'bg-amber-500'
-                                                              : 'bg-emerald-500'
-                                                        : 'bg-border'
+                                                                ? 'bg-amber-500'
+                                                                : 'bg-emerald-500'
+                                                        : 'bg-muted-foreground/20'
                                                 }`}
                                             />
                                         ))}
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
+                                <div className="space-y-1.5 pt-1 border-t border-border/50">
                                     {passwordRules.map((rule, idx) => (
                                         <div
                                             key={idx}
-                                            className={`flex items-center gap-1.5 text-[11px] transition-colors ${
+                                            className={`flex items-center gap-1.5 transition-colors ${
                                                 rule.met
                                                     ? 'text-emerald-600 dark:text-emerald-400 font-medium'
                                                     : 'text-muted-foreground'
                                             }`}
                                         >
                                             {rule.met ? (
-                                                <Check className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                                             ) : (
-                                                <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40 ml-0.5 mr-1 shrink-0" />
+                                                <div className="h-3.5 w-3.5 rounded-full border border-muted-foreground/40 shrink-0" />
                                             )}
                                             <span>{rule.label}</span>
                                         </div>
@@ -514,9 +512,7 @@ export default function Register({
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="password_confirmation">
-                                Confirm password
-                            </Label>
+                            <Label htmlFor="password_confirmation">Confirm password</Label>
                             <div className="relative">
                                 <input
                                     id="password_confirmation"
@@ -524,14 +520,11 @@ export default function Register({
                                     required
                                     value={data.password_confirmation}
                                     onChange={(event) =>
-                                        setData(
-                                            'password_confirmation',
-                                            event.target.value,
-                                        )
+                                        setData('password_confirmation', event.target.value)
                                     }
                                     autoComplete="new-password"
                                     className="w-full rounded-md border border-input bg-background pl-3 pr-10 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                    placeholder="Re-enter password"
+                                    placeholder="Confirm your password"
                                 />
                                 <button
                                     type="button"
@@ -592,53 +585,16 @@ export default function Register({
                             disabled={processing || !canSubmit}
                             className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 shadow-sm"
                         >
-                            {processing
-                                ? selectedRole === 'organization'
-                                    ? 'Sending verification code...'
-                                    : 'Creating account...'
-                                : selectedRole === 'organization'
-                                    ? 'Send Verification Code'
-                                    : 'Create account'}
+                            {processing ? 'Sending verification code...' : 'Send Verification Code'}
                         </button>
                     </form>
                 )}
 
-                {/* Google Sign-up (Exclusively for students only) */}
-                {!isOtpStep && selectedRole === 'student' && (
-                    <>
-                        <div className="relative flex items-center">
-                            <div className="flex-grow border-t border-border" />
-                            <span className="mx-3 text-xs text-muted-foreground uppercase">
-                                Or
-                            </span>
-                            <div className="flex-grow border-t border-border" />
-                        </div>
-
-                        <div>
-                            <a
-                                href={
-                                    canContinue
-                                        ? '/auth/google/student/redirect'
-                                        : '#'
-                                }
-                                onClick={(e) => !canContinue && e.preventDefault()}
-                                className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
-                                    canContinue
-                                        ? 'hover:bg-accent'
-                                        : 'cursor-not-allowed opacity-50'
-                                }`}
-                            >
-                                <GoogleIcon className="h-5 w-5" />
-                                Sign up with Google as Student
-                            </a>
-                            {requiresCaptcha && !data.turnstile_token && (
-                                <p className="mt-2 text-center text-xs text-muted-foreground">
-                                    Complete the verification above to enable Google
-                                    registration.
-                                </p>
-                            )}
-                        </div>
-                    </>
+                {/* Google auth error */}
+                {pageErrors?.google && (
+                    <div className="text-center text-sm text-destructive">
+                        {pageErrors.google}
+                    </div>
                 )}
 
                 {!isOtpStep && (

@@ -88,7 +88,11 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
     return (
         <AuthLayout
             title="Log in to your account"
-            description="Select your role and sign in"
+            description={
+                selectedRole === 'student'
+                    ? 'Sign in with your institutional CSPC account'
+                    : 'Select your role and sign in'
+            }
         >
             <Head title="Log in" />
 
@@ -111,71 +115,30 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
             </div>
 
             <div className="flex flex-col gap-6">
-                {/* Email / Password Sign-in (all roles) */}
-                <form onSubmit={handleSubmit} autoComplete="off" className="grid gap-4">
-                    {requiresCaptcha && (
-                        <div className="grid gap-2">
-                            <Label>Verification</Label>
-                            <Turnstile
-                                sitekey={turnstileSiteKey!}
-                                onVerify={(token) => setData('turnstile_token', token)}
-                                onExpire={() => setData('turnstile_token', '')}
-                            />
-                            <InputError message={errors.turnstile_token} />
-                        </div>
-                    )}
-
-                    <div className="grid gap-2">
-                        <Label htmlFor="email">Email Address</Label>
-                        <input
-                            id="email"
-                            type="email"
-                            required
-                            value={data.email}
-                            onChange={(e) => setData('email', e.target.value)}
-                            autoComplete="off"
-                            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            placeholder="you@example.com"
-                        />
-                        <InputError message={errors.email} />
-                    </div>
-
-                    <div className="grid gap-2">
-                        <Label htmlFor="password">Password</Label>
-                        <input
-                            id="password"
-                            type="password"
-                            required
-                            value={data.password}
-                            onChange={(e) => setData('password', e.target.value)}
-                            autoComplete="new-password"
-                            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            placeholder="••••••••"
-                        />
-                        <InputError message={errors.password} />
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={processing || !canSubmit}
-                        className="w-full rounded-md bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {processing ? 'Signing in...' : `Sign in as ${roleLabel}`}
-                    </button>
-                </form>
-
-                {/* Google Sign-in (students only) */}
-                {selectedRole === 'student' && (
+                {selectedRole === 'student' ? (
+                    /* Student Sign-in: Institutional Google account only (no input fields) */
                     <div className="grid gap-4">
-                        <div className="relative flex items-center">
-                            <div className="flex-grow border-t border-border" />
-                            <span className="mx-3 text-xs uppercase text-muted-foreground">Or</span>
-                            <div className="flex-grow border-t border-border" />
+                        <div className="rounded-xl border border-border/70 bg-muted/30 p-4 text-center space-y-2">
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                                Students must sign in using their institutional CSPC Google account (<strong>@my.cspc.edu.ph</strong>).
+                            </p>
                         </div>
+
+                        {requiresCaptcha && (
+                            <div className="grid gap-2">
+                                <Label>Verification</Label>
+                                <Turnstile
+                                    sitekey={turnstileSiteKey!}
+                                    onVerify={(token) => setData('turnstile_token', token)}
+                                    onExpire={() => setData('turnstile_token', '')}
+                                />
+                                <InputError message={errors.turnstile_token} />
+                            </div>
+                        )}
 
                         <div>
                             <a
-                                href={canSubmit ? `/auth/google/${selectedRole}/redirect` : '#'}
+                                href={canSubmit ? `/auth/google/student/redirect` : '#'}
                                 onClick={(e) => !canSubmit && e.preventDefault()}
                                 className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
                                     canSubmit
@@ -184,7 +147,7 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                                 }`}
                             >
                                 <GoogleIcon className="h-5 w-5" />
-                                CSPC Email
+                                Sign in with CSPC Email
                             </a>
                             {requiresCaptcha && !data.turnstile_token && (
                                 <p className="mt-2 text-center text-xs text-muted-foreground">
@@ -193,6 +156,59 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                             )}
                         </div>
                     </div>
+                ) : (
+                    /* Email / Password Sign-in (organization & admin) */
+                    <form onSubmit={handleSubmit} autoComplete="off" className="grid gap-4">
+                        {requiresCaptcha && (
+                            <div className="grid gap-2">
+                                <Label>Verification</Label>
+                                <Turnstile
+                                    sitekey={turnstileSiteKey!}
+                                    onVerify={(token) => setData('turnstile_token', token)}
+                                    onExpire={() => setData('turnstile_token', '')}
+                                />
+                                <InputError message={errors.turnstile_token} />
+                            </div>
+                        )}
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="email">Email Address</Label>
+                            <input
+                                id="email"
+                                type="email"
+                                required
+                                value={data.email}
+                                onChange={(e) => setData('email', e.target.value)}
+                                autoComplete="off"
+                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                placeholder="you@example.com"
+                            />
+                            <InputError message={errors.email} />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="password">Password</Label>
+                            <input
+                                id="password"
+                                type="password"
+                                required
+                                value={data.password}
+                                onChange={(e) => setData('password', e.target.value)}
+                                autoComplete="new-password"
+                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                placeholder="••••••••"
+                            />
+                            <InputError message={errors.password} />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={processing || !canSubmit}
+                            className="w-full rounded-md bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {processing ? 'Signing in...' : `Sign in as ${roleLabel}`}
+                        </button>
+                    </form>
                 )}
 
                 {/* Google auth error */}
