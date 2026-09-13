@@ -220,10 +220,10 @@ export default function Register({
                 </div>
             )}
 
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-6 w-full min-w-0">
                 {isOtpStep ? (
                     /* ─── OTP Verification Step ─── */
-                    <form onSubmit={handleVerifyOtp} className="grid gap-5">
+                    <form onSubmit={handleVerifyOtp} className="flex flex-col gap-5 w-full min-w-0">
                         <div className="flex flex-col items-center justify-center text-center p-4 rounded-xl bg-muted/40 border border-border">
                             <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-3">
                                 <KeyRound className="h-6 w-6" />
@@ -235,7 +235,7 @@ export default function Register({
                             </p>
                         </div>
 
-                        <div className="flex flex-col items-center gap-2">
+                        <div className="flex flex-col items-center gap-2 w-full min-w-0">
                             <Label htmlFor="code" className="sr-only">Verification Code</Label>
                             <InputOTP
                                 id="code"
@@ -253,7 +253,7 @@ export default function Register({
                             <InputError message={otpForm.errors.code || resendForm.errors.email} />
                         </div>
 
-                        <div className="flex flex-col gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Button
                                 type="submit"
                                 disabled={otpForm.processing || otpForm.data.code.length < 6}
@@ -288,7 +288,7 @@ export default function Register({
                     </form>
                 ) : selectedRole === 'student' ? (
                     /* ─── Student Registration: Institutional Google account only (no input fields) ─── */
-                    <div className="grid gap-4">
+                    <div className="flex flex-col gap-4 w-full min-w-0">
                         <div className="rounded-xl border border-border/70 bg-muted/30 p-4 text-center space-y-2">
                             <p className="text-xs text-muted-foreground leading-relaxed">
                                 Student registration is powered by your institutional CSPC Google account (<strong>@my.cspc.edu.ph</strong>). Sign in with your CSPC email to automatically create and activate your student account.
@@ -296,13 +296,16 @@ export default function Register({
                         </div>
 
                         {requiresCaptcha && (
-                            <div className="grid gap-2">
+                            <div className="flex flex-col gap-2 w-full min-w-0">
                                 <Label>Verification</Label>
-                                <Turnstile
-                                    sitekey={turnstileSiteKey!}
-                                    onVerify={(token) => setData('turnstile_token', token)}
-                                    onExpire={() => setData('turnstile_token', '')}
-                                />
+                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
+                                    <Turnstile
+                                        sitekey={turnstileSiteKey!}
+                                        size="flexible"
+                                        onVerify={(token) => setData('turnstile_token', token)}
+                                        onExpire={() => setData('turnstile_token', '')}
+                                    />
+                                </div>
                                 <InputError message={errors.turnstile_token} />
                             </div>
                         )}
@@ -329,8 +332,8 @@ export default function Register({
                     </div>
                 ) : (
                     /* ─── Organization Registration Form Step ─── */
-                    <form onSubmit={handleSubmit} className="grid gap-4">
-                        <div className="grid gap-2">
+                    <form onSubmit={handleSubmit} className="flex flex-col gap-4 w-full min-w-0">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="name">Organization name</Label>
                             <input
                                 id="name"
@@ -341,13 +344,13 @@ export default function Register({
                                     setData('name', event.target.value)
                                 }
                                 autoComplete="organization"
-                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                 placeholder="e.g. Junior Philippine Computer Society"
                             />
                             <InputError message={errors.name} />
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="acronym">
                                 Acronym <span className="text-xs text-muted-foreground font-normal">(Short Name)</span>
                             </Label>
@@ -359,19 +362,19 @@ export default function Register({
                                 onChange={(event) =>
                                     setData('acronym', event.target.value)
                                 }
-                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                 placeholder="e.g. JPCS"
                             />
                             <InputError message={errors.acronym} />
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="department">Department</Label>
                             <Select
                                 value={data.department}
                                 onValueChange={(value) => setData('department', value)}
                             >
-                                <SelectTrigger id="department" className="w-full">
+                                <SelectTrigger id="department" className="w-full min-w-0">
                                     <SelectValue placeholder="Select department" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -385,7 +388,7 @@ export default function Register({
                             <InputError message={errors.department} />
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="description">
                                 Description <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
                             </Label>
@@ -394,12 +397,13 @@ export default function Register({
                                 value={data.description}
                                 onChange={(event) => setData('description', event.target.value)}
                                 rows={3}
+                                className="w-full min-w-0"
                                 placeholder="Tell students what your organization is about..."
                             />
                             <InputError message={errors.description} />
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="email">Organization email address</Label>
                             <input
                                 id="email"
@@ -410,7 +414,7 @@ export default function Register({
                                     setData('email', event.target.value)
                                 }
                                 autoComplete="email"
-                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                 placeholder="org@cspc.edu.ph"
                             />
                             <p className="text-xs text-muted-foreground">
@@ -419,9 +423,9 @@ export default function Register({
                             <InputError message={errors.email} />
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="password">Password</Label>
-                            <div className="relative">
+                            <div className="relative w-full">
                                 <input
                                     id="password"
                                     type={showPassword ? 'text' : 'password'}
@@ -431,7 +435,7 @@ export default function Register({
                                         setData('password', event.target.value)
                                     }
                                     autoComplete="new-password"
-                                    className="w-full rounded-md border border-input bg-background pl-3 pr-10 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    className="w-full min-w-0 rounded-md border border-input bg-background pl-3 pr-10 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                     placeholder="Create a strong password"
                                 />
                                 <button
@@ -451,7 +455,7 @@ export default function Register({
                             <InputError message={errors.password} />
 
                             {/* Password Security Meter & Requirements Checklist */}
-                            <div className="rounded-xl border border-border/70 bg-muted/40 p-3 space-y-2.5 text-xs mt-1">
+                            <div className="rounded-xl border border-border/70 bg-muted/40 p-3 space-y-2.5 text-xs mt-1 w-full min-w-0">
                                 <div className="space-y-1">
                                     <div className="flex items-center justify-between font-medium">
                                         <span className="text-muted-foreground">Password strength</span>
@@ -511,9 +515,9 @@ export default function Register({
                             </div>
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="password_confirmation">Confirm password</Label>
-                            <div className="relative">
+                            <div className="relative w-full">
                                 <input
                                     id="password_confirmation"
                                     type={showConfirmPassword ? 'text' : 'password'}
@@ -523,7 +527,7 @@ export default function Register({
                                         setData('password_confirmation', event.target.value)
                                     }
                                     autoComplete="new-password"
-                                    className="w-full rounded-md border border-input bg-background pl-3 pr-10 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    className="w-full min-w-0 rounded-md border border-input bg-background pl-3 pr-10 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                     placeholder="Confirm your password"
                                 />
                                 <button
@@ -558,13 +562,16 @@ export default function Register({
                         </div>
 
                         {requiresCaptcha && (
-                            <div className="grid gap-2">
+                            <div className="flex flex-col gap-2 w-full min-w-0">
                                 <Label>Verification</Label>
-                                <Turnstile
-                                    sitekey={turnstileSiteKey!}
-                                    onVerify={(token) => setData('turnstile_token', token)}
-                                    onExpire={() => setData('turnstile_token', '')}
-                                />
+                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
+                                    <Turnstile
+                                        sitekey={turnstileSiteKey!}
+                                        size="flexible"
+                                        onVerify={(token) => setData('turnstile_token', token)}
+                                        onExpire={() => setData('turnstile_token', '')}
+                                    />
+                                </div>
                                 <InputError message={errors.turnstile_token} />
                             </div>
                         )}

@@ -114,10 +114,10 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                 ))}
             </div>
 
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-6 w-full min-w-0">
                 {selectedRole === 'student' ? (
                     /* Student Sign-in: Institutional Google account only (no input fields) */
-                    <div className="grid gap-4">
+                    <div className="flex flex-col gap-4 w-full min-w-0">
                         <div className="rounded-xl border border-border/70 bg-muted/30 p-4 text-center space-y-2">
                             <p className="text-xs text-muted-foreground leading-relaxed">
                                 Students must sign in using their institutional CSPC Google account (<strong>@my.cspc.edu.ph</strong>).
@@ -125,13 +125,16 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                         </div>
 
                         {requiresCaptcha && (
-                            <div className="grid gap-2">
+                            <div className="flex flex-col gap-2 w-full min-w-0">
                                 <Label>Verification</Label>
-                                <Turnstile
-                                    sitekey={turnstileSiteKey!}
-                                    onVerify={(token) => setData('turnstile_token', token)}
-                                    onExpire={() => setData('turnstile_token', '')}
-                                />
+                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
+                                    <Turnstile
+                                        sitekey={turnstileSiteKey!}
+                                        size="flexible"
+                                        onVerify={(token) => setData('turnstile_token', token)}
+                                        onExpire={() => setData('turnstile_token', '')}
+                                    />
+                                </div>
                                 <InputError message={errors.turnstile_token} />
                             </div>
                         )}
@@ -158,20 +161,23 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                     </div>
                 ) : (
                     /* Email / Password Sign-in (organization & admin) */
-                    <form onSubmit={handleSubmit} autoComplete="off" className="grid gap-4">
+                    <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4 w-full min-w-0">
                         {requiresCaptcha && (
-                            <div className="grid gap-2">
+                            <div className="flex flex-col gap-2 w-full min-w-0">
                                 <Label>Verification</Label>
-                                <Turnstile
-                                    sitekey={turnstileSiteKey!}
-                                    onVerify={(token) => setData('turnstile_token', token)}
-                                    onExpire={() => setData('turnstile_token', '')}
-                                />
+                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
+                                    <Turnstile
+                                        sitekey={turnstileSiteKey!}
+                                        size="flexible"
+                                        onVerify={(token) => setData('turnstile_token', token)}
+                                        onExpire={() => setData('turnstile_token', '')}
+                                    />
+                                </div>
                                 <InputError message={errors.turnstile_token} />
                             </div>
                         )}
 
-                        <div className="grid gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="email">Email Address</Label>
                             <input
                                 id="email"
@@ -180,13 +186,13 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                                 value={data.email}
                                 onChange={(e) => setData('email', e.target.value)}
                                 autoComplete="off"
-                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 placeholder="you@example.com"
                             />
                             <InputError message={errors.email} />
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="password">Password</Label>
                             <input
                                 id="password"
@@ -195,7 +201,7 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                                 value={data.password}
                                 onChange={(e) => setData('password', e.target.value)}
                                 autoComplete="new-password"
-                                className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 placeholder="••••••••"
                             />
                             <InputError message={errors.password} />
