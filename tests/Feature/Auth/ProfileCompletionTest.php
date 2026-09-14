@@ -67,6 +67,41 @@ test('student profile completion rejects a course outside the selected departmen
     expect($student->fresh()->profile_completed_at)->toBeNull();
 });
 
+test('student profile completion rejects 5th year for non-architecture programs', function () {
+    $student = Student::factory()->incompleteProfile()->create();
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.profile.complete.store'), [
+            'student_number' => '2024-1234',
+            'department' => 'College of Computer Studies (CCS)',
+            'course' => 'BSCS',
+            'year_level' => '5th',
+            'section' => 'A',
+        ])
+        ->assertSessionHasErrors('year_level');
+
+    expect($student->fresh()->profile_completed_at)->toBeNull();
+});
+
+test('student profile completion allows 5th year for CEA architecture program', function () {
+    $student = Student::factory()->incompleteProfile()->create();
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.profile.complete.store'), [
+            'student_number' => '2024-5555',
+            'department' => 'College of Engineering and Architecture (CEA)',
+            'course' => 'Bachelor of Science in Architecture',
+            'year_level' => '5th',
+            'section' => 'A',
+        ])
+        ->assertRedirect(route('student.dashboard'));
+
+    $student->refresh();
+    expect($student->profile_completed_at)->not->toBeNull();
+    expect($student->year_level)->toBe('5th');
+    expect($student->course)->toBe('Bachelor of Science in Architecture');
+});
+
 test('student cannot change email through the completion form', function () {
     $student = Student::factory()->incompleteProfile()->create(['email' => 'original@my.cspc.edu.ph']);
 

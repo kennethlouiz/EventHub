@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { GraduationCap, LogOut } from 'lucide-react';
+import { useEffect } from 'react';
 import { store } from '@/actions/App/Http/Controllers/Student/ProfileCompletionController';
 import { store as avatarStore, destroy as avatarDestroy } from '@/routes/student/avatar';
 import AvatarUpload from '@/components/avatar-upload';
@@ -74,6 +75,31 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
         year_level: student.year_level ?? '',
         section: student.section ?? '',
     });
+
+    const isCea = Boolean(
+        data.department && (
+            data.department.includes('CEA') ||
+            data.department.includes('Engineering and Architecture')
+        )
+    );
+
+    const isArchitecture = Boolean(
+        isCea && data.course && (
+            data.course.toLowerCase().includes('architecture') ||
+            data.course === 'BSArch'
+        )
+    );
+
+    const availableYearLevels = isArchitecture
+        ? yearLevels
+        : yearLevels.filter((level) => level !== '5th');
+
+    useEffect(() => {
+        if (data.year_level === '5th' && !isArchitecture) {
+            setData('year_level', '');
+            setData('section', '');
+        }
+    }, [isArchitecture, data.year_level]);
 
     const programs = data.department ? programsByDepartment[data.department] ?? [] : [];
     const sections = data.course ? buildSectionOptions(data.course) : [];
@@ -212,7 +238,7 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
                                         <SelectValue placeholder={data.course ? 'Select' : 'Select program first'} className="truncate" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {yearLevels.map((level) => (
+                                        {availableYearLevels.map((level) => (
                                             <SelectItem key={level} value={level}>
                                                 {level} Year
                                             </SelectItem>

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Student;
 
 use App\Support\CourseCatalog;
+use App\Support\Departments;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -41,12 +42,31 @@ class CompleteProfileRequest extends FormRequest
      */
     public function rules(): array
     {
+        $deptCode = Departments::resolveCode($this->input('department'));
+        $course = $this->input('course');
+        $courseCode = CourseCatalog::resolveCode($course);
+        $isArchitecture = $deptCode === 'CEA' && ($courseCode === 'BSArch' || (is_string($course) && str_contains(strtolower($course), 'architecture')));
+
+        $allowedYearLevels = $isArchitecture
+            ? self::YEAR_LEVELS
+            : array_values(array_diff(self::YEAR_LEVELS, ['5th']));
+
         return [
             'student_number' => ['required', 'string', 'max:50'],
             'department' => ['required', 'string', Rule::in(self::DEPARTMENTS)],
             'course' => ['required', 'string', 'max:100', Rule::in(CourseCatalog::acceptedForDepartment($this->input('department')))],
-            'year_level' => ['required', 'string', Rule::in(self::YEAR_LEVELS)],
+            'year_level' => ['required', 'string', Rule::in($allowedYearLevels)],
             'section' => ['required', 'string', 'max:50'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'year_level.in' => '5th year is only available for Architecture students in CEA.',
         ];
     }
 }
