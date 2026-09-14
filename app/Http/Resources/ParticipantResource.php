@@ -19,16 +19,29 @@ class ParticipantResource extends JsonResource
     public function toArray(Request $request): array
     {
         $attendance = $this->latest_attendance ?? null;
+        $event = $this->relationLoaded('event') ? $this->event : null;
+
+        $paymentStatus = $this->payment_status ?? ($this->fee_paid_at !== null ? 'paid' : 'unpaid');
+        $paymentRemarks = $this->payment_remarks;
+        $isFeeWaived = $paymentStatus === 'waived';
+
+        if ($paymentStatus !== 'paid' && ! $isFeeWaived && $event && $event->hasFee() && $this->relationLoaded('student') && $this->student) {
+            if ($event->isStudentFeeExempt($this->student)) {
+                $paymentStatus = 'waived';
+                $isFeeWaived = true;
+                $paymentRemarks = $paymentRemarks ?: 'Fee Exempted (Department/Program Exemption)';
+            }
+        }
 
         return [
             'id' => $this->id,
             'status' => $this->status,
             'registered_at' => optional($this->registered_at)->toIso8601String(),
             'fee_paid_at' => optional($this->fee_paid_at)->toIso8601String(),
-            'payment_status' => $this->payment_status ?? ($this->fee_paid_at !== null ? 'paid' : 'unpaid'),
-            'payment_remarks' => $this->payment_remarks,
-            'is_fee_paid' => $this->fee_paid_at !== null || $this->payment_status === 'paid',
-            'is_fee_waived' => $this->payment_status === 'waived',
+            'payment_status' => $paymentStatus,
+            'payment_remarks' => $paymentRemarks,
+            'is_fee_paid' => $this->fee_paid_at !== null || $paymentStatus === 'paid',
+            'is_fee_waived' => $isFeeWaived,
             'last_actor' => $this->lastActorPayload(),
             'has_attended' => (bool) ($this->has_attended ?? false),
             'last_activity_at' => optional($this->last_activity_at)->toIso8601String(),

@@ -69,6 +69,39 @@ class EventPersistence
     }
 
     /**
+     * Synchronize registration fee waivers for an event according to its current fee and exemption rules.
+     */
+    public static function syncRegistrationFeeWaivers(Event $event): void
+    {
+        $hasFee = $event->hasFee();
+
+        $registrations = $event->registrations()
+            ->whereHas('student')
+            ->with('student')
+            ->get();
+
+        foreach ($registrations as $registration) {
+            if ($registration->student === null) {
+                continue;
+            }
+
+            $isExempt = $hasFee && $event->isStudentFeeExempt($registration->student);
+
+            if ($isExempt && $registration->payment_status !== 'paid' && $registration->payment_status !== 'waived') {
+                $registration->update([
+                    'payment_status' => 'waived',
+                    'payment_remarks' => $registration->payment_remarks ?: 'Fee Exempted (Department/Program Exemption)',
+                ]);
+            } elseif (! $isExempt && $registration->payment_status === 'waived' && $registration->payment_remarks === 'Fee Exempted (Department/Program Exemption)') {
+                $registration->update([
+                    'payment_status' => $hasFee ? 'unpaid' : null,
+                    'payment_remarks' => null,
+                ]);
+            }
+        }
+    }
+
+    /**
      * Apply organization-controlled draft and publishing state.
      *
      * @param  array<string, mixed>  $validated

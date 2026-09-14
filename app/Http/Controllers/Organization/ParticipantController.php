@@ -191,7 +191,22 @@ class ParticipantController extends Controller
             ->orderByDesc('registered_at')
             ->get()
             ->filter(fn (EventRegistration $r) => $r->student !== null)
-            ->each(function (EventRegistration $registration) use ($attendances): void {
+            ->each(function (EventRegistration $registration) use ($attendances, $event): void {
+                $registration->setRelation('event', $event);
+
+                if ($event->hasFee() && $registration->student !== null) {
+                    $isExempt = $event->isStudentFeeExempt($registration->student);
+                    if ($isExempt && $registration->payment_status !== 'paid' && $registration->payment_status !== 'waived') {
+                        $registration->payment_status = 'waived';
+                        $registration->payment_remarks = $registration->payment_remarks ?: 'Fee Exempted (Department/Program Exemption)';
+                        $registration->saveQuietly();
+                    } elseif (! $isExempt && $registration->payment_status === 'waived' && $registration->payment_remarks === 'Fee Exempted (Department/Program Exemption)') {
+                        $registration->payment_status = 'unpaid';
+                        $registration->payment_remarks = null;
+                        $registration->saveQuietly();
+                    }
+                }
+
                 $attendance = $attendances->get($registration->student_id);
                 $registration->latest_attendance = $attendance;
                 $registration->has_attended = $attendance !== null;

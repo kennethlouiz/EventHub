@@ -203,3 +203,76 @@ test('clearing event fee removes fee exemptions on update', function () {
         ->and($event->fee_exempted_departments)->toBeNull()
         ->and($event->fee_exempted_programs)->toBeNull();
 });
+
+test('existing unpaid registration from exempted department automatically syncs to waived on event update and participants view', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'fee' => 150.00,
+        'fee_exempted_departments' => null,
+        'fee_exempted_programs' => null,
+    ]);
+
+    $student = Student::factory()->create([
+        'department' => 'College of Computer Studies (CCS)',
+        'course' => 'Bachelor of Science in Information Technology',
+    ]);
+
+    $registration = EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'payment_status' => 'unpaid',
+        'status' => 'registered',
+    ]);
+
+    expect($registration->payment_status)->toBe('unpaid');
+
+    // Update event to exempt CCS
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.update', $event), [
+            'title' => $event->title,
+            'category' => $event->category,
+            'venue' => $event->venue ?? Venues::OPTIONS[0],
+            'start_datetime' => $event->start_datetime->format('Y-m-d H:i:s'),
+            'end_datetime' => $event->end_datetime->format('Y-m-d H:i:s'),
+            'fee' => '150.00',
+            'fee_exempted_departments' => ['CCS'],
+            'fee_exempted_programs' => [],
+            'restrict_departments' => '0',
+            'is_featured' => '0',
+            'attendance_required' => '1',
+        ])
+        ->assertRedirect();
+
+    $registration->refresh();
+    expect($registration->payment_status)->toBe('waived')
+        ->and($registration->payment_remarks)->toBe('Fee Exempted (Department/Program Exemption)');
+
+    // Visit participants workspace and verify participant resource payload
+    $response = $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.participants', $event))
+        ->assertOk();
+
+    $response->assertInertia(fn ($page) => $page
+        ->component('organization/events/participants')
+        ->where('participants.data.0.payment_status', 'waived')
+        ->where('participants.data.0.is_fee_waived', true)
+    );
+});
+
+test('student with complex course string and full department label is correctly fee exempt', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'fee' => 100.00,
+        'fee_exempted_departments' => ['CCS'],
+        'fee_exempted_programs' => ['BSIT'],
+    ]);
+
+    $student = Student::factory()->create([
+        'department' => 'College of Computer Studies (CCS)',
+        'course' => 'Bachelor of Science In Information Technology 4thE',
+    ]);
+
+    expect($event->isStudentFeeExempt($student))->toBeTrue();
+});

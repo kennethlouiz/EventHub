@@ -132,11 +132,75 @@ final class CourseCatalog
         $value = trim($course);
         $normalizedValue = strtolower($value);
 
+        // 1. Exact match by code or full name
         foreach (self::all() as $entry) {
             if ($normalizedValue === strtolower($entry['code']) || $normalizedValue === strtolower($entry['name'])) {
                 return [
                     ...$entry,
                     'search' => $entry['code'].' '.$entry['name'].' '.$value,
+                ];
+            }
+        }
+
+        // 2. Normalized matching by replacing common prefixes (e.g., "bachelor of science in" -> "bs")
+        $simplified = preg_replace('/\b(bachelor of science in|bachelor of science|bachelor in|bachelor of)\b/i', 'bs', $normalizedValue);
+        $simplified = trim((string) preg_replace('/\s+/', ' ', (string) $simplified));
+
+        foreach (self::all() as $entry) {
+            $entrySimplified = preg_replace('/\b(bachelor of science in|bachelor of science|bachelor in|bachelor of)\b/i', 'bs', strtolower($entry['name']));
+            $entrySimplified = trim((string) preg_replace('/\s+/', ' ', (string) $entrySimplified));
+
+            if ($simplified === $entrySimplified) {
+                return [
+                    ...$entry,
+                    'search' => $entry['code'].' '.$entry['name'].' '.$value,
+                ];
+            }
+        }
+
+        // 3. Keyword / core field of study mapping
+        $keywordMap = [
+            'information technology' => 'BSIT',
+            'computer science' => 'BSCS',
+            'information systems' => 'BSIS',
+            'library' => 'BLIS',
+            'civil engineering' => 'BSCE',
+            'electrical engineering' => 'BSEE',
+            'electronics engineering' => 'BSECE',
+            'mechanical engineering' => 'BSME',
+            'computer engineering' => 'BSCpE',
+            'architecture' => 'BSArch',
+            'nursing' => 'BSN',
+            'midwifery' => 'BSM',
+            'hospitality' => 'BSHM',
+            'tourism' => 'BSTM',
+            'entrepreneurship' => 'BSEntrep',
+            'office administration' => 'BSOA',
+            'financial management' => 'BSBA-FM',
+            'business administration' => 'BSBA-FM',
+            'development communication' => 'BSDevCom',
+            'english language' => 'BAELS',
+            'human services' => 'BHS',
+            'public administration' => 'BPA',
+            'applied mathematics' => 'BSAM',
+            'mathematics' => 'BSMath',
+            'early childhood' => 'BECEd',
+            'special needs' => 'BSNEd',
+            'physical education' => 'BPEd',
+            'culture and arts' => 'BCAEd',
+            'food service' => 'BTVTED-FSM',
+            'electronics technology' => 'BTVTED-ET',
+            'fish processing' => 'BTVTED-FP',
+        ];
+
+        foreach ($keywordMap as $keyword => $code) {
+            if (str_contains($normalizedValue, $keyword)) {
+                $name = self::nameForCode($code) ?? $value;
+
+                return [
+                    'code' => $code,
+                    'name' => $name,
+                    'search' => $code.' '.$name.' '.$value,
                 ];
             }
         }

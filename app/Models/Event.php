@@ -442,7 +442,16 @@ class Event extends Model
             return false;
         }
 
-        return in_array($departmentCode, $this->fee_exempted_departments, true);
+        $resolved = Departments::resolveCode($departmentCode) ?? $departmentCode;
+
+        foreach ($this->fee_exempted_departments as $exemptedDept) {
+            $exemptedResolved = Departments::resolveCode($exemptedDept) ?? $exemptedDept;
+            if (strcasecmp($exemptedDept, $departmentCode) === 0 || strcasecmp($exemptedResolved, $resolved) === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function isProgramFeeExempt(?string $departmentCode, ?string $course): bool
@@ -455,7 +464,8 @@ class Event extends Model
             return true;
         }
 
-        $deptProgramCodes = CourseCatalog::programCodesForDepartmentCode($departmentCode);
+        $canonicalDept = Departments::resolveCode($departmentCode) ?? $departmentCode;
+        $deptProgramCodes = CourseCatalog::programCodesForDepartmentCode($canonicalDept);
         $restrictedDeptPrograms = array_intersect($deptProgramCodes, $this->fee_exempted_programs);
 
         if (empty($restrictedDeptPrograms)) {
@@ -478,7 +488,7 @@ class Event extends Model
             return false;
         }
 
-        $deptCode = Departments::resolveCode($student->department);
+        $deptCode = Departments::resolveCode($student->department) ?? $student->department;
 
         return $this->isProgramFeeExempt($deptCode, $student->course);
     }

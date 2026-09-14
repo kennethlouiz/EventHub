@@ -270,6 +270,7 @@ class SportController extends Controller
 
         $event->update($data);
         $event->applyScheduleLifecycleStatus();
+        EventPersistence::syncRegistrationFeeWaivers($event);
         if ($event->organization_id === $this->organization($request)->id
             && array_key_exists('collaborator_ids', $validated)) {
             $event->collaborators()->sync($validated['collaborator_ids']);
