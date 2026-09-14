@@ -6,10 +6,12 @@ use App\Concerns\AuthorizesOrganizationTools;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
+use App\Support\EventVenueConflictValidator;
 use App\Support\OrganizationContext;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreEventRequest extends FormRequest
 {
@@ -208,6 +210,30 @@ class StoreEventRequest extends FormRequest
                 ...EventCompetitionSections::sportRequestKeys(),
                 ...EventCompetitionSections::culturalRequestKeys(),
             ])->mapWithKeys(fn (string $key) => [$key => ['prohibited']])->all(),
+        ];
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->has('venue') || $validator->errors()->has('start_datetime') || $validator->errors()->has('end_datetime')) {
+                    return;
+                }
+
+                $conflict = app(EventVenueConflictValidator::class)->check(
+                    $this->input('venue'),
+                    $this->input('start_datetime'),
+                    $this->input('end_datetime'),
+                );
+
+                if ($conflict['has_conflict']) {
+                    $validator->errors()->add('venue', $conflict['message']);
+                }
+            },
         ];
     }
 

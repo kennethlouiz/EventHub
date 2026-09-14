@@ -247,6 +247,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('reports/events/{event}/export.csv', [OrganizationReportController::class, 'exportEventCsv'])->name('reports.events.export.csv');
         Route::get('reports/events/{event}/export.pdf', [OrganizationReportController::class, 'exportEventPdf'])->name('reports.events.export.pdf');
         Route::get('calendar', [OrganizationCalendarController::class, 'index'])->name('calendar');
+        Route::get('events/check-venue', [OrganizationEventController::class, 'checkVenueConflict'])->name('events.check-venue');
         Route::resource('events', OrganizationEventController::class);
         Route::get('events/{event}/participants', [OrganizationParticipantController::class, 'showForEvent'])->name('events.participants');
         Route::get('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'edit'])->name('events.registration-form.edit');

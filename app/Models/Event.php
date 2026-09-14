@@ -48,6 +48,7 @@ class Event extends Model
         'allowed_programs',
         'certificate_template',
         'certificate_name_offset_y',
+        'certificate_name_offset_x',
         'certificate_name_font_size',
     ];
 
@@ -69,6 +70,7 @@ class Event extends Model
             'allowed_departments' => 'array',
             'allowed_programs' => 'array',
             'certificate_name_offset_y' => 'integer',
+            'certificate_name_offset_x' => 'integer',
             'certificate_name_font_size' => 'integer',
         ];
     }

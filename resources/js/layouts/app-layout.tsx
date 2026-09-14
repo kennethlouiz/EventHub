@@ -8,10 +8,14 @@ import type { AppLayoutProps } from '@/types';
 
 export default ({ children, breadcrumbs, ...props }: AppLayoutProps) => {
     const { props: pageProps } = usePage();
-    const inactivityTimeoutMinutes = (pageProps.inactivityTimeoutMinutes as number) ?? 30;
+    const inactivityTimeoutMinutes = (pageProps.inactivityTimeoutMinutes as number) ?? 1;
+    const inactivityWarningSeconds = (pageProps.inactivityWarningSeconds as number) ?? 30;
+    const inactivityWarningMinutes = (pageProps.inactivityWarningMinutes as number) ?? 0.5;
 
-    const { isWarningActive, secondsRemaining, resetActivity } = useInactivityTimer({
+    const { isWarningActive, secondsRemaining, resetActivity, performLogout } = useInactivityTimer({
         inactivityTimeoutMinutes,
+        warningSeconds: inactivityWarningSeconds,
+        warningMinutes: inactivityWarningMinutes,
         onWarning: () => {
             // Activity detected in warning state, don't reset timer
         },
@@ -19,6 +23,7 @@ export default ({ children, breadcrumbs, ...props }: AppLayoutProps) => {
 
     const handleDismissWarning = useCallback(() => {
         resetActivity();
+        fetch('/keep-alive', { method: 'GET' }).catch(() => {});
     }, [resetActivity]);
 
     return (
@@ -27,7 +32,9 @@ export default ({ children, breadcrumbs, ...props }: AppLayoutProps) => {
             <InactivityWarningModal
                 isOpen={isWarningActive}
                 secondsRemaining={secondsRemaining}
+                idleMinutes={inactivityTimeoutMinutes}
                 onDismiss={handleDismissWarning}
+                onLogout={performLogout}
             />
             {children}
         </AppLayoutTemplate>

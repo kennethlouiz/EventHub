@@ -12,6 +12,9 @@ declare module '@inertiajs/core' {
                 warning: string | null;
             };
             sidebarOpen: boolean;
+            inactivityTimeoutMinutes?: number;
+            inactivityWarningSeconds?: number;
+            inactivityWarningMinutes?: number;
             [key: string]: unknown;
         };
     }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { EventFormFeeExemptionSection } from '@/components/events/event-form-fee-exemption-section';
 import { VenueSelect } from '@/components/events/venue-select';
@@ -34,6 +34,7 @@ interface EventFormSharedFieldsProps {
     rescheduleOnly?: boolean;
     isCreate?: boolean;
     hideCompetitionType?: boolean;
+    eventId?: number;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -60,8 +61,56 @@ export function EventFormSharedFields({
     rescheduleOnly = false,
     isCreate = false,
     hideCompetitionType = false,
+    eventId,
 }: EventFormSharedFieldsProps) {
     const context = resolveFormContext(data.category, data.competition_kind);
+
+    const [venueConflictWarning, setVenueConflictWarning] = useState<string | null>(null);
+
+    useEffect(() => {
+        const venue = data.venue?.trim();
+        if (!venue || !data.start_datetime || !data.end_datetime) {
+            setVenueConflictWarning(null);
+            return;
+        }
+
+        const controller = new AbortController();
+        const timer = setTimeout(async () => {
+            try {
+                const params = new URLSearchParams({
+                    venue,
+                    start_datetime: data.start_datetime,
+                    end_datetime: data.end_datetime,
+                });
+                if (eventId) {
+                    params.append('ignore_event_id', String(eventId));
+                }
+
+                const res = await fetch(`/organization/events/check-venue?${params.toString()}`, {
+                    signal: controller.signal,
+                    headers: {
+                        Accept: 'application/json',
+                    },
+                });
+                if (!res.ok) {
+                    return;
+                }
+                const result = await res.json();
+                if (result.has_conflict) {
+                    setVenueConflictWarning(result.message);
+                } else {
+                    setVenueConflictWarning(null);
+                }
+            } catch {
+                // Ignore aborted requests or network interruptions
+            }
+        }, 350);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [data.venue, data.start_datetime, data.end_datetime, eventId]);
 
     const now = useMemo(() => new Date(), []);
     const minStart = (isCreate || rescheduleOnly) ? now : undefined;
@@ -216,6 +265,7 @@ export function EventFormSharedFields({
                     venues={venues}
                     onChange={(value) => setData('venue', value)}
                     error={errors.venue}
+                    conflictWarning={venueConflictWarning ?? undefined}
                     placeholder="Select venue"
                     customPlaceholder="e.g. Building A Room 101"
                 />

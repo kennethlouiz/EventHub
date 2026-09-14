@@ -10,8 +10,10 @@ use App\Models\Event;
 use App\Models\Organization;
 use App\Support\Departments;
 use App\Support\EventPersistence;
+use App\Support\EventVenueConflictValidator;
 use App\Support\OrganizationContext;
 use App\Support\Venues;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -75,6 +77,37 @@ class EventController extends Controller
 
         return to_route('organization.events.index')
             ->with('toast_success', 'Event created successfully.');
+    }
+
+    /**
+     * Check if a venue is conflicted for a given schedule.
+     */
+    public function checkVenueConflict(Request $request): JsonResponse
+    {
+        $venue = $request->query('venue');
+        $startDatetime = $request->query('start_datetime');
+        $endDatetime = $request->query('end_datetime');
+        $ignoreEventId = $request->query('ignore_event_id') ? (int) $request->query('ignore_event_id') : null;
+
+        $result = app(EventVenueConflictValidator::class)->check(
+            $venue,
+            $startDatetime,
+            $endDatetime,
+            $ignoreEventId,
+        );
+
+        return response()->json([
+            'has_conflict' => $result['has_conflict'],
+            'message' => $result['message'],
+            'conflicting_event' => $result['conflicting_event'] ? [
+                'id' => $result['conflicting_event']->id,
+                'title' => $result['conflicting_event']->title,
+                'venue' => $result['conflicting_event']->venue,
+                'start_datetime' => $result['conflicting_event']->start_datetime->toIso8601String(),
+                'end_datetime' => $result['conflicting_event']->end_datetime->toIso8601String(),
+                'organization' => $result['conflicting_event']->organization?->name,
+            ] : null,
+        ]);
     }
 
     /**

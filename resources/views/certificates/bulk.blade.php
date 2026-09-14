@@ -48,13 +48,11 @@
 
         .student-name-overlay {
             position: absolute;
-            left: 0;
-            width: 841.89pt;
-            text-align: center;
             font-weight: bold;
             font-family: "DejaVu Serif", Georgia, "Times New Roman", serif;
             color: #0f172a;
             white-space: nowrap;
+            overflow: hidden;
             line-height: 1.2;
             z-index: 2;
         }
@@ -137,13 +135,23 @@
     </style>
 </head>
 <body>
+    @php
+        $offsetXVal = (float) ($offsetX ?? 50);
+        $centerPt = 841.89 * ($offsetXVal / 100.0);
+        $boxWidthPt = max(200.0, min(760.0, min($centerPt, 841.89 - $centerPt) * 1.95));
+        $boxLeftPt = $centerPt - ($boxWidthPt / 2.0);
+    @endphp
     @foreach ($certificates as $certificate)
+        @php
+            $certFontSize = $certificate->scaled_font_size ?? $fontSize;
+            $fallbackFontSize = $certificate->scaled_fallback_font_size ?? 36;
+        @endphp
         <div class="certificate-page">
             @if ($templateBase64)
                 <img src="{{ $templateBase64 }}" alt="Certificate template" class="template-img" />
                 <p
                     class="student-name-overlay"
-                    style="top: {{ $offsetY }}%; margin-top: -{{ round($fontSize * 0.6) }}px; font-size: {{ $fontSize }}px;"
+                    style="top: {{ $offsetY }}%; left: {{ round($boxLeftPt, 2) }}pt; width: {{ round($boxWidthPt, 2) }}pt; margin-top: -{{ round($certFontSize * 0.6) }}px; font-size: {{ $certFontSize }}px; text-align: center;"
                 >
                     {{ $certificate->student?->name ?? 'Participant' }}
                 </p>
@@ -154,7 +162,7 @@
                         <p class="fallback-heading">Certificate of Participation</p>
                         <div class="fallback-divider"></div>
                         <p class="fallback-certify">This is to certify that</p>
-                        <p class="fallback-name">{{ $certificate->student?->name ?? 'Participant' }}</p>
+                        <p class="fallback-name" style="font-size: {{ $fallbackFontSize }}pt;">{{ $certificate->student?->name ?? 'Participant' }}</p>
                         <p class="fallback-body">
                             has successfully completed the evaluation for
                             &ldquo;{{ $event->title }}&rdquo;

@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { AlertCircle, LogOut } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -12,20 +13,35 @@ import {
 interface InactivityWarningModalProps {
     isOpen: boolean;
     secondsRemaining: number | null;
+    idleMinutes?: number;
     onDismiss: () => void;
+    onLogout?: () => void;
 }
 
 export default function InactivityWarningModal({
     isOpen,
     secondsRemaining,
+    idleMinutes = 10,
     onDismiss,
+    onLogout,
 }: InactivityWarningModalProps) {
+    const isLoggingOutRef = useRef(false);
+
     const handleLogout = () => {
-        router.post('/logout');
+        if (isLoggingOutRef.current) {
+            return;
+        }
+        isLoggingOutRef.current = true;
+
+        if (onLogout) {
+            onLogout();
+        } else {
+            router.post('/logout');
+        }
     };
 
     const formatTime = (seconds: number | null) => {
-        if (seconds === null) return '00:00';
+        if (seconds === null) return '01:00';
 
         const minutes = Math.floor(seconds / 60);
         const secs = seconds % 60;
@@ -34,34 +50,53 @@ export default function InactivityWarningModal({
 
     // Auto-logout when countdown reaches 0
     useEffect(() => {
-        if (isOpen && secondsRemaining === 0) {
+        if (isOpen && secondsRemaining !== null && secondsRemaining <= 0) {
             handleLogout();
         }
     }, [isOpen, secondsRemaining]);
 
+    const idleLabel = idleMinutes === 1 ? '1 minute' : `${idleMinutes} minutes`;
+
     return (
-        <Dialog open={isOpen} onOpenChange={onDismiss}>
-            <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
-                <DialogHeader>
-                    <DialogTitle>Session Timeout Warning</DialogTitle>
-                    <DialogDescription>
-                        You've been inactive for a while. Your session will expire in{' '}
-                        <span className="font-semibold text-foreground">
+        <Dialog
+            open={isOpen}
+            onOpenChange={(open) => {
+                if (!open) {
+                    onDismiss();
+                }
+            }}
+        >
+            <DialogContent
+                className="sm:max-w-md"
+                onPointerDownOutside={(e) => e.preventDefault()}
+                onEscapeKeyDown={(e) => e.preventDefault()}
+            >
+                <DialogHeader className="space-y-3">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                        <AlertCircle className="h-6 w-6" />
+                    </div>
+                    <DialogTitle className="text-center text-lg font-semibold">
+                        Session Timeout Warning
+                    </DialogTitle>
+                    <DialogDescription className="text-center text-sm text-muted-foreground">
+                        You have been inactive for {idleLabel}. For your security, you will be automatically logged out in{' '}
+                        <span className="font-bold text-foreground tabular-nums text-base">
                             {formatTime(secondsRemaining)}
                         </span>
                         .
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="mt-4 flex flex-col gap-3">
-                    <Button onClick={onDismiss} className="w-full" variant="default">
+                <div className="mt-4 flex flex-col gap-2.5">
+                    <Button onClick={onDismiss} className="w-full font-medium" variant="default">
                         Stay Logged In
                     </Button>
                     <Button
                         onClick={handleLogout}
                         className="w-full"
-                        variant="destructive"
+                        variant="outline"
                     >
+                        <LogOut className="mr-2 h-4 w-4" />
                         Log Out Now
                     </Button>
                 </div>

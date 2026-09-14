@@ -384,6 +384,7 @@ export interface EventResource {
     announcements?: AnnouncementResource[];
     certificate_template?: string | null;
     certificate_name_offset_y?: number;
+    certificate_name_offset_x?: number;
     certificate_name_font_size?: number;
     teams_count?: number;
     matches_count?: number;
@@ -510,6 +511,7 @@ export interface CertificateResource {
     student_name: string | null;
     template_url: string | null;
     name_offset_y: number;
+    name_offset_x: number;
     name_font_size: number;
 }
 

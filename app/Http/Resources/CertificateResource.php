@@ -36,6 +36,7 @@ class CertificateResource extends JsonResource
             'student_name' => $this->student?->name,
             'template_url' => PublicStoragePath::toUrl($event?->certificate_template),
             'name_offset_y' => (int) ($event?->certificate_name_offset_y ?? 48),
+            'name_offset_x' => (int) ($event?->certificate_name_offset_x ?? 50),
             'name_font_size' => (int) ($event?->certificate_name_font_size ?? 48),
         ];
     }

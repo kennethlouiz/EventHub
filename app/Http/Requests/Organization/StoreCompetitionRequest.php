@@ -7,6 +7,7 @@ use App\Models\SportEvent;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
+use App\Support\EventVenueConflictValidator;
 use App\Support\OrganizationContext;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -141,6 +142,18 @@ class StoreCompetitionRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if (! $validator->errors()->has('venue') && ! $validator->errors()->has('start_datetime') && ! $validator->errors()->has('end_datetime')) {
+                    $conflict = app(EventVenueConflictValidator::class)->check(
+                        $this->input('venue'),
+                        $this->input('start_datetime'),
+                        $this->input('end_datetime'),
+                    );
+
+                    if ($conflict['has_conflict']) {
+                        $validator->errors()->add('venue', $conflict['message']);
+                    }
+                }
+
                 foreach ($this->input('sports', []) as $index => $sport) {
                     $playoffFormat = $sport['playoff_format'] ?? 'none';
                     $tieBreakers = $sport['tie_breakers'] ?? [];

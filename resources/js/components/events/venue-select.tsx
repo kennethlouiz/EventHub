@@ -1,3 +1,5 @@
+import { AlertTriangle } from 'lucide-react';
+
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -16,6 +18,7 @@ interface VenueSelectProps {
     venues: string[];
     onChange: (value: string) => void;
     error?: string;
+    conflictWarning?: string;
     placeholder?: string;
     customPlaceholder?: string;
 }
@@ -35,6 +38,7 @@ export function VenueSelect({
     venues,
     onChange,
     error,
+    conflictWarning,
     placeholder = 'Select venue',
     customPlaceholder = 'Enter venue name',
 }: VenueSelectProps) {
@@ -78,6 +82,12 @@ export function VenueSelect({
             )}
 
             <FieldError message={error} />
+            {conflictWarning && !error && (
+                <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-400">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{conflictWarning}</span>
+                </div>
+            )}
         </div>
     );
 }

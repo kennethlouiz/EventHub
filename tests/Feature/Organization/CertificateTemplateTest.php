@@ -58,3 +58,26 @@ test('organization cannot manage certificate template for a draft event', functi
         ->get(route('organization.events.certificate.edit', $event))
         ->assertForbidden();
 });
+
+test('organization can update certificate horizontal name offset', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'certificate_name_offset_x' => 50,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.certificate.update', $event), [
+            'certificate_name_offset_y' => 52,
+            'certificate_name_offset_x' => 38,
+            'certificate_name_font_size' => 44,
+        ])
+        ->assertRedirect(route('organization.events.certificate.edit', $event))
+        ->assertSessionHas('toast_success');
+
+    $event->refresh();
+
+    expect($event->certificate_name_offset_x)->toBe(38)
+        ->and($event->certificate_name_offset_y)->toBe(52)
+        ->and($event->certificate_name_font_size)->toBe(44);
+});

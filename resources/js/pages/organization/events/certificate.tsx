@@ -27,6 +27,7 @@ interface CertificatePageProps {
 interface CertificateFormData {
     certificate_template: File | null;
     certificate_name_offset_y: number;
+    certificate_name_offset_x: number;
     certificate_name_font_size: number;
     remove_template: boolean;
 }
@@ -44,6 +45,7 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
     const { data, setData, post, processing, errors } = useForm<CertificateFormData>({
         certificate_template: null,
         certificate_name_offset_y: event.certificate_name_offset_y ?? 48,
+        certificate_name_offset_x: event.certificate_name_offset_x ?? 50,
         certificate_name_font_size: event.certificate_name_font_size ?? 48,
         remove_template: false,
     });
@@ -128,10 +130,10 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
                             </label>
                         )}
 
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-4 sm:grid-cols-3">
                             <div className="space-y-2">
                                 <Label htmlFor="certificate_name_offset_y">
-                                    Name position ({data.certificate_name_offset_y}% from top)
+                                    Vertical position ({data.certificate_name_offset_y}% from top)
                                 </Label>
                                 <Input
                                     id="certificate_name_offset_y"
@@ -146,7 +148,35 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
                                 <InputError message={errors.certificate_name_offset_y} />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="certificate_name_font_size">Name size</Label>
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="certificate_name_offset_x">
+                                        Horizontal position ({data.certificate_name_offset_x}% from left)
+                                    </Label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setData('certificate_name_offset_x', 50)}
+                                        className="text-[11px] text-muted-foreground hover:text-primary hover:underline cursor-pointer"
+                                    >
+                                        Center (50%)
+                                    </button>
+                                </div>
+                                <Input
+                                    id="certificate_name_offset_x"
+                                    type="range"
+                                    min={10}
+                                    max={90}
+                                    value={data.certificate_name_offset_x}
+                                    onChange={(e) =>
+                                        setData('certificate_name_offset_x', Number(e.target.value))
+                                    }
+                                />
+                                <InputError message={errors.certificate_name_offset_x} />
+                            </div>
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="certificate_name_font_size">Base name size</Label>
+                                    <span className="text-xs text-muted-foreground">Auto single-line fit</span>
+                                </div>
                                 <Input
                                     id="certificate_name_font_size"
                                     type="number"
@@ -157,6 +187,9 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
                                         setData('certificate_name_font_size', Number(e.target.value))
                                     }
                                 />
+                                <p className="text-[11px] text-muted-foreground">
+                                    Base size for normal names. Longer names automatically scale down to stay on a single line.
+                                </p>
                                 <InputError message={errors.certificate_name_font_size} />
                             </div>
                         </div>
@@ -197,6 +230,7 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
                                 templateUrl={previewUrl}
                                 studentName={previewName || 'Student Name'}
                                 offsetY={data.certificate_name_offset_y}
+                                offsetX={data.certificate_name_offset_x}
                                 fontSize={data.certificate_name_font_size}
                                 eventTitle={event.title}
                                 organization={event.organization?.name ?? 'Your organization'}

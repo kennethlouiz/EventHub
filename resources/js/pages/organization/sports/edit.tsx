@@ -319,6 +319,7 @@ export default function EditCompetition({
                                 organizations={organizations}
                                 lockCategory
                                 rescheduleOnly={concluded}
+                                eventId={current.id}
                             />
                             <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>

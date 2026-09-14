@@ -7,6 +7,7 @@ export interface CertificatePreviewProps {
     templateUrl: string | null;
     studentName: string;
     offsetY: number;
+    offsetX?: number;
     fontSize: number;
     eventTitle?: string | null;
     organization?: string | null;
@@ -19,6 +20,7 @@ export function CertificatePreview({
     templateUrl,
     studentName,
     offsetY,
+    offsetX = 50,
     fontSize,
     eventTitle,
     organization,
@@ -59,6 +61,8 @@ export function CertificatePreview({
         };
     }, []);
 
+    const maxAllowedRatio = Math.min(0.85, (2 * Math.min(offsetX, 100 - offsetX)) / 100 * 0.95);
+
     // Calculate auto-adjusted font size so the name always fits cleanly on a single line
     const dynamicFontSize = useMemoAutoScaledFontSize({
         name: studentName,
@@ -66,7 +70,7 @@ export function CertificatePreview({
         containerWidth,
         fontFamily: "Georgia, 'Times New Roman', serif",
         fontWeight: 'bold',
-        maxAllowedRatio: 0.82,
+        maxAllowedRatio,
         referenceWidth: 900,
     });
 
@@ -75,11 +79,12 @@ export function CertificatePreview({
             <div ref={containerRef} className={cn('relative overflow-hidden bg-white select-none', className)}>
                 <img src={templateUrl} alt="Certificate template" className="block h-auto w-full" />
                 <p
-                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-center font-serif font-bold text-slate-900"
+                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-center font-serif font-bold text-slate-900"
                     style={{
                         top: `${offsetY}%`,
+                        left: `${offsetX}%`,
                         fontSize: `${dynamicFontSize}px`,
-                        maxWidth: '85%',
+                        maxWidth: '90%',
                     }}
                 >
                     {studentName}
@@ -199,6 +204,7 @@ export function downloadCertificatePng(options: {
     templateUrl: string | null;
     studentName: string;
     offsetY: number;
+    offsetX?: number;
     fontSize: number;
     eventTitle?: string | null;
     organization?: string | null;
@@ -210,6 +216,7 @@ export function downloadCertificatePng(options: {
         templateUrl,
         studentName,
         offsetY,
+        offsetX = 50,
         fontSize,
         eventTitle,
         organization,
@@ -233,7 +240,8 @@ export function downloadCertificatePng(options: {
 
             context.drawImage(image, 0, 0);
             const baseFont = Math.max(16, Math.round(fontSize * (canvas.width / 900)));
-            const maxLineWidth = canvas.width * 0.82;
+            const effectiveRatio = Math.min(0.85, (2 * Math.min(offsetX, 100 - offsetX)) / 100 * 0.95);
+            const maxLineWidth = canvas.width * effectiveRatio;
 
             // Measure text width and scale font down if name is too long to fit on one line
             let effectiveFont = baseFont;
@@ -249,8 +257,8 @@ export function downloadCertificatePng(options: {
             context.fillStyle = '#111827';
             context.textAlign = 'center';
             context.textBaseline = 'middle';
-            // Render cleanly on single line without 4th maxWidth parameter (which horizontally squishes glyphs)
-            context.fillText(studentName, canvas.width / 2, canvas.height * (offsetY / 100));
+            // Render cleanly on single line without squishing glyphs, centered at offsetX
+            context.fillText(studentName, canvas.width * (offsetX / 100), canvas.height * (offsetY / 100));
             triggerDownload(canvas, fileName);
         };
         image.src = templateUrl;

@@ -18,6 +18,7 @@ class UpdateCertificateTemplateRequest extends FormRequest
         return [
             'certificate_template' => ['nullable', 'image', 'max:4096'],
             'certificate_name_offset_y' => ['required', 'integer', 'min:10', 'max:90'],
+            'certificate_name_offset_x' => ['sometimes', 'integer', 'min:10', 'max:90'],
             'certificate_name_font_size' => ['required', 'integer', 'min:16', 'max:96'],
             'remove_template' => ['sometimes', 'boolean'],
         ];

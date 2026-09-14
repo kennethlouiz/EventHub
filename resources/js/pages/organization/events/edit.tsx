@@ -177,6 +177,7 @@ export default function EditEvent({
                                 venues={venues}
                                 organizations={organizations}
                                 rescheduleOnly={concluded}
+                                eventId={event.id}
                             />
                             <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>

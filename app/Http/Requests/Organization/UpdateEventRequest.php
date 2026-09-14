@@ -7,10 +7,12 @@ use App\Models\Event;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
+use App\Support\EventVenueConflictValidator;
 use App\Support\OrganizationContext;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateEventRequest extends FormRequest
 {
@@ -94,6 +96,35 @@ class UpdateEventRequest extends FormRequest
         $event = $this->route('event');
 
         return $event instanceof Event && $event->hasConcluded();
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->has('venue') || $validator->errors()->has('start_datetime') || $validator->errors()->has('end_datetime')) {
+                    return;
+                }
+
+                $event = $this->route('event');
+                $ignoreEventId = $event instanceof Event ? $event->id : null;
+                $venue = $this->has('venue') ? $this->input('venue') : ($event instanceof Event ? $event->venue : null);
+
+                $conflict = app(EventVenueConflictValidator::class)->check(
+                    $venue,
+                    $this->input('start_datetime'),
+                    $this->input('end_datetime'),
+                    $ignoreEventId,
+                );
+
+                if ($conflict['has_conflict']) {
+                    $validator->errors()->add('venue', $conflict['message']);
+                }
+            },
+        ];
     }
 
     /**

@@ -37,6 +37,7 @@ interface EventFormFieldsProps {
     isCreate?: boolean;
     hideCustomEventSections?: boolean;
     hideCompetitionType?: boolean;
+    eventId?: number;
 }
 
 export function EventFormFields({
@@ -60,6 +61,7 @@ export function EventFormFields({
     isCreate = false,
     hideCustomEventSections = false,
     hideCompetitionType = false,
+    eventId,
 }: EventFormFieldsProps) {
     const { visibleSections } = resolveFormContext(
         data.category,
@@ -177,6 +179,7 @@ export function EventFormFields({
                 rescheduleOnly={rescheduleOnly}
                 isCreate={isCreate}
                 hideCompetitionType={hideCompetitionType}
+                eventId={eventId}
             />
 
             {!rescheduleOnly && !hideCustomEventSections && visibleSections.includes('sports') && (

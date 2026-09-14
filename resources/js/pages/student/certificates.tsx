@@ -69,6 +69,7 @@ export default function Certificates({ certificates, studentName }: Certificates
             templateUrl: cert.template_url,
             studentName: cert.student_name ?? studentName,
             offsetY: cert.name_offset_y,
+            offsetX: cert.name_offset_x,
             fontSize: cert.name_font_size,
             eventTitle: cert.event_title,
             organization: cert.organization,
@@ -185,6 +186,7 @@ export default function Certificates({ certificates, studentName }: Certificates
                             templateUrl={selected.template_url}
                             studentName={selected.student_name ?? studentName}
                             offsetY={selected.name_offset_y}
+                            offsetX={selected.name_offset_x}
                             fontSize={selected.name_font_size}
                             eventTitle={selected.event_title}
                             organization={selected.organization}
