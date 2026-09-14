@@ -170,6 +170,7 @@ export function EventFormFields({
                 competitionKinds={competitionKinds}
                 competitionKindLabels={competitionKindLabels}
                 venues={venues}
+                departments={departments}
                 sportTypes={sportTypes}
                 culturalTypes={culturalTypes}
                 lockCategory={lockCategory}

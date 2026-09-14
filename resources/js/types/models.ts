@@ -349,6 +349,12 @@ export interface EventResource {
     is_featured: boolean;
     attendance_required?: boolean;
     fee?: number | null;
+    fee_exempted_departments?: string[];
+    fee_exempted_department_labels?: string[];
+    fee_exempted_programs?: string[];
+    fee_exempted_program_labels?: string[];
+    is_fee_exempt?: boolean;
+    effective_fee?: number | null;
     allowed_departments?: string[];
     allowed_department_labels?: string[];
     allowed_programs?: string[];

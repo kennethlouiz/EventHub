@@ -1,5 +1,5 @@
 import { Award } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -157,7 +157,7 @@ function useMemoAutoScaledFontSize({
         return Math.max(12, Math.round(baseFontSize * (containerWidth > 0 ? containerWidth / referenceWidth : 1)));
     });
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!name || containerWidth <= 0) {
             setCalculatedSize(baseFontSize);
             return;

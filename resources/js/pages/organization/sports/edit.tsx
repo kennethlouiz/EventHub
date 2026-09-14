@@ -98,6 +98,8 @@ export default function EditCompetition({
                 current.fee != null && current.fee > 0
                     ? String(current.fee)
                     : '',
+            fee_exempted_departments: current.fee_exempted_departments ?? [],
+            fee_exempted_programs: current.fee_exempted_programs ?? [],
             sports:
                 (current.sport_events?.length ?? 0) > 0
                     ? current.sport_events!.map((sport) => ({
@@ -256,6 +258,12 @@ export default function EditCompetition({
                 ? (stripped.allowed_programs ?? [])
                 : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
+            fee_exempted_departments: stripped.has_fee
+                ? (stripped.fee_exempted_departments ?? [])
+                : [],
+            fee_exempted_programs: stripped.has_fee
+                ? (stripped.fee_exempted_programs ?? [])
+                : [],
             _method: 'put',
         };
     });

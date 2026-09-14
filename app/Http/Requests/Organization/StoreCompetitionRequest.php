@@ -54,6 +54,10 @@ class StoreCompetitionRequest extends FormRequest
             'is_featured' => ['boolean'],
             'attendance_required' => ['boolean'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
+            'fee_exempted_departments' => ['nullable', 'array'],
+            'fee_exempted_departments.*' => ['string', Rule::in(Departments::CODES)],
+            'fee_exempted_programs' => ['nullable', 'array'],
+            'fee_exempted_programs.*' => ['string', Rule::in(CourseCatalog::allProgramCodes())],
             'banner_image' => ['nullable', 'image', 'max:4096'],
             'collaborator_ids' => ['sometimes', 'array', 'max:20'],
             'collaborator_ids.*' => [

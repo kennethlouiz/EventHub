@@ -48,6 +48,8 @@ export interface EventFormData {
     attendance_required: boolean;
     has_fee: boolean;
     fee: string;
+    fee_exempted_departments?: string[];
+    fee_exempted_programs?: string[];
     sports: EventFormSportEntry[];
     culturals: EventFormCulturalEntry[];
     restrict_departments: boolean;
@@ -187,6 +189,12 @@ export function stripInactiveFormFields(
         if (data.declared_teams && data.declared_teams.length > 0) {
             payload.declared_teams = data.declared_teams;
         }
+    }
+
+    if (!data.has_fee) {
+        payload.fee = '';
+        payload.fee_exempted_departments = [];
+        payload.fee_exempted_programs = [];
     }
 
     if (!context.visibleSections.includes('sports')) {

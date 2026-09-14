@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { EventFormFeeExemptionSection } from '@/components/events/event-form-fee-exemption-section';
 import { VenueSelect } from '@/components/events/venue-select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DateTimePicker, resolveDateTime } from '@/components/ui/date-time-picker';
@@ -26,6 +27,7 @@ interface EventFormSharedFieldsProps {
     competitionKinds: string[];
     competitionKindLabels: Record<string, string>;
     venues: string[];
+    departments?: Array<{ code: string; label: string; programs?: Array<{ code: string; name: string }> }>;
     sportTypes?: string[];
     culturalTypes?: string[];
     lockCategory?: boolean;
@@ -51,6 +53,7 @@ export function EventFormSharedFields({
     competitionKinds,
     competitionKindLabels,
     venues,
+    departments = [],
     sportTypes = [],
     culturalTypes = [],
     lockCategory = false,
@@ -322,6 +325,8 @@ export function EventFormSharedFields({
                             setData('has_fee', enabled);
                             if (!enabled) {
                                 setData('fee', '');
+                                setData('fee_exempted_departments', []);
+                                setData('fee_exempted_programs', []);
                             }
                         }}
                         className="mt-0.5"
@@ -333,23 +338,35 @@ export function EventFormSharedFields({
                 </label>
 
                 {data.has_fee && (
-                    <div className="grid gap-2 pl-7">
-                        <Label htmlFor="fee">Event Fee</Label>
-                        <div className="relative max-w-xs">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">₱</span>
-                            <Input
-                                id="fee"
-                                type="number"
-                                min={0}
-                                step="0.01"
-                                value={data.fee}
-                                onChange={(e) => setData('fee', e.target.value)}
-                                placeholder="0.00"
-                                className="pl-8"
+                    <div className="space-y-4 pl-7">
+                        <div className="grid gap-2">
+                            <Label htmlFor="fee">Event Fee</Label>
+                            <div className="relative max-w-xs">
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">₱</span>
+                                <Input
+                                    id="fee"
+                                    type="number"
+                                    min={0}
+                                    step="0.01"
+                                    value={data.fee}
+                                    onChange={(e) => setData('fee', e.target.value)}
+                                    placeholder="0.00"
+                                    className="pl-8"
+                                    disabled={rescheduleOnly}
+                                />
+                            </div>
+                            <FieldError message={errors.fee} />
+                        </div>
+
+                        {departments.length > 0 && (
+                            <EventFormFeeExemptionSection
+                                data={data}
+                                setData={setData}
+                                errors={errors}
+                                departments={departments}
                                 disabled={rescheduleOnly}
                             />
-                        </div>
-                        <FieldError message={errors.fee} />
+                        )}
                     </div>
                 )}
             </div>

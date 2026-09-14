@@ -1,9 +1,13 @@
 import { Head, useForm } from '@inertiajs/react';
-import { Award, Trash2 } from 'lucide-react';
+import { Award, Download, FileText, Trash2 } from 'lucide-react';
+
 import { useEffect, useMemo, useState } from 'react';
 
-import { edit as certificateEdit, update as certificateUpdate } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
+import { edit as certificateEdit, exportBulkPdf, update as certificateUpdate } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
+
 import { index as eventsIndex, show } from '@/actions/App/Http/Controllers/Organization/EventController';
+
+
 import { CertificatePreview } from '@/components/certificates/certificate-preview';
 import InputError from '@/components/input-error';
 import LastActorNote from '@/components/last-actor-note';
@@ -17,6 +21,7 @@ import type { BreadcrumbItem, EventResource } from '@/types';
 
 interface CertificatePageProps {
     event: { data: EventResource };
+    certificatesCount: number;
 }
 
 interface CertificateFormData {
@@ -26,7 +31,7 @@ interface CertificateFormData {
     remove_template: boolean;
 }
 
-export default function CertificateTemplatePage({ event: eventProp }: CertificatePageProps) {
+export default function CertificateTemplatePage({ event: eventProp, certificatesCount }: CertificatePageProps) {
     const event = eventProp.data;
 
     const breadcrumbs: BreadcrumbItem[] = [
@@ -205,6 +210,29 @@ export default function CertificateTemplatePage({ event: eventProp }: Certificat
                         </Button>
                     </div>
                 </form>
+
+                {certificatesCount > 0 && (
+                    <div className="mt-6 rounded-xl border border-border/70 bg-card p-4 md:p-5">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="space-y-1">
+                                <div className="flex items-center gap-2 text-sm font-medium">
+                                    <FileText className="size-4" />
+                                    Print-ready certificates
+                                </div>
+                                <p className="text-sm text-muted-foreground">
+                                    {certificatesCount} certificate{certificatesCount !== 1 ? 's' : ''} issued — export as a
+                                    single PDF to print for all evaluated students.
+                                </p>
+                            </div>
+                            <Button asChild variant="outline" className="shrink-0">
+                                <a href={exportBulkPdf.url(event.id)} download>
+                                    <Download className="mr-2 size-4" />
+                                    Export All Certificates (PDF)
+                                </a>
+                            </Button>
+                        </div>
+                    </div>
+                )}
             </EventWorkspaceLayout>
         </AppLayout>
     );

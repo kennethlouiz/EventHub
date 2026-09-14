@@ -42,6 +42,8 @@ class Event extends Model
         'is_featured',
         'attendance_required',
         'fee',
+        'fee_exempted_departments',
+        'fee_exempted_programs',
         'allowed_departments',
         'allowed_programs',
         'certificate_template',
@@ -61,6 +63,8 @@ class Event extends Model
             'is_featured' => 'boolean',
             'attendance_required' => 'boolean',
             'fee' => 'decimal:2',
+            'fee_exempted_departments' => 'array',
+            'fee_exempted_programs' => 'array',
             'max_participants' => 'integer',
             'allowed_departments' => 'array',
             'allowed_programs' => 'array',
@@ -427,6 +431,73 @@ class Event extends Model
         return Departments::restrictionMessage([$deptCode], $allowedDeptPrograms);
     }
 
+    public function hasFee(): bool
+    {
+        return $this->fee !== null && (float) $this->fee > 0;
+    }
+
+    public function isDepartmentFeeExempt(?string $departmentCode): bool
+    {
+        if ($departmentCode === null || empty($this->fee_exempted_departments)) {
+            return false;
+        }
+
+        return in_array($departmentCode, $this->fee_exempted_departments, true);
+    }
+
+    public function isProgramFeeExempt(?string $departmentCode, ?string $course): bool
+    {
+        if (! $this->isDepartmentFeeExempt($departmentCode)) {
+            return false;
+        }
+
+        if (empty($this->fee_exempted_programs)) {
+            return true;
+        }
+
+        $deptProgramCodes = CourseCatalog::programCodesForDepartmentCode($departmentCode);
+        $restrictedDeptPrograms = array_intersect($deptProgramCodes, $this->fee_exempted_programs);
+
+        if (empty($restrictedDeptPrograms)) {
+            return true;
+        }
+
+        if ($course === null) {
+            return false;
+        }
+
+        $resolvedCode = CourseCatalog::resolveCode($course);
+
+        return in_array($resolvedCode, $this->fee_exempted_programs, true)
+            || in_array($course, $this->fee_exempted_programs, true);
+    }
+
+    public function isStudentFeeExempt(?Student $student): bool
+    {
+        if ($student === null || ! $this->hasFee()) {
+            return false;
+        }
+
+        $deptCode = Departments::resolveCode($student->department);
+
+        return $this->isProgramFeeExempt($deptCode, $student->course);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function feeExemptedProgramLabels(): array
+    {
+        if (empty($this->fee_exempted_programs)) {
+            return [];
+        }
+
+        return array_values(array_map(
+            fn (string $code) => CourseCatalog::nameForCode($code) ?? $code,
+            $this->fee_exempted_programs,
+        ));
+    }
+
     /**
      * @return list<string>
      */
@@ -446,5 +517,7 @@ class Event extends Model
     {
         $this->can_register = $this->allowsStudent($student);
         $this->registration_blocked_reason = $this->registrationBlockedReasonFor($student);
+        $this->is_fee_exempt = $this->isStudentFeeExempt($student);
+        $this->effective_fee = $this->is_fee_exempt ? 0.0 : ((float) ($this->fee ?? 0.0));
     }
 }

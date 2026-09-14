@@ -255,6 +255,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::put('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'update'])->name('events.evaluation-form.update');
         Route::get('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'edit'])->name('events.certificate.edit');
         Route::post('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'update'])->name('events.certificate.update');
+        Route::get('events/{event}/certificate/export.pdf', [OrganizationCertificateTemplateController::class, 'exportBulkPdf'])->name('events.certificate.export-pdf');
         Route::get('events/{event}/tournament', [OrganizationTournamentController::class, 'index'])->name('events.tournament');
         Route::get('events/{event}/tournament/{sportEvent}', [OrganizationTournamentController::class, 'show'])->name('events.tournament.show');
         Route::post('events/{event}/tournament/{sportEvent}/generate-fixtures', [OrganizationTournamentController::class, 'generateFixtures'])->name('events.tournament.generate-fixtures');

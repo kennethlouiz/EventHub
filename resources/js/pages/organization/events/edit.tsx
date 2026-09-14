@@ -82,6 +82,8 @@ export default function EditEvent({
                 current.fee != null && current.fee > 0
                     ? String(current.fee)
                     : '',
+            fee_exempted_departments: current.fee_exempted_departments ?? [],
+            fee_exempted_programs: current.fee_exempted_programs ?? [],
             sports: [],
             culturals: [],
             restrict_departments: current.is_open_to_all_departments === false,
@@ -117,6 +119,12 @@ export default function EditEvent({
                 ? (stripped.allowed_programs ?? [])
                 : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
+            fee_exempted_departments: stripped.has_fee
+                ? (stripped.fee_exempted_departments ?? [])
+                : [],
+            fee_exempted_programs: stripped.has_fee
+                ? (stripped.fee_exempted_programs ?? [])
+                : [],
             _method: 'put',
         };
     });

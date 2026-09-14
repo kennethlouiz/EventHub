@@ -56,6 +56,8 @@ export default function CreateEvent({
             attendance_required: true,
             has_fee: false,
             fee: '',
+            fee_exempted_departments: [],
+            fee_exempted_programs: [],
             sports: [],
             culturals: [],
             restrict_departments: false,
@@ -89,6 +91,12 @@ export default function CreateEvent({
                 ? (stripped.allowed_programs ?? [])
                 : [],
             fee: stripped.has_fee && stripped.fee !== '' ? stripped.fee : '',
+            fee_exempted_departments: stripped.has_fee
+                ? (stripped.fee_exempted_departments ?? [])
+                : [],
+            fee_exempted_programs: stripped.has_fee
+                ? (stripped.fee_exempted_programs ?? [])
+                : [],
         };
     });
 

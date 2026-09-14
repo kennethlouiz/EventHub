@@ -43,9 +43,23 @@ class RegistrationController extends Controller
         $answers = $request->normalizedAnswers();
 
         $registration = DB::transaction(function () use ($event, $student, $answers): EventRegistration {
+            $registrationAttributes = [
+                'status' => 'registered',
+                'registered_at' => now(),
+            ];
+
+            if ($event->hasFee()) {
+                if ($event->isStudentFeeExempt($student)) {
+                    $registrationAttributes['payment_status'] = 'waived';
+                    $registrationAttributes['payment_remarks'] = 'Fee Exempted (Department/Program Exemption)';
+                } else {
+                    $registrationAttributes['payment_status'] = 'unpaid';
+                }
+            }
+
             $registration = $event->registrations()->updateOrCreate(
                 ['student_id' => $student->id],
-                ['status' => 'registered', 'registered_at' => now()],
+                $registrationAttributes,
             );
 
             $registration->answers()->delete();

@@ -5,16 +5,20 @@ namespace App\Http\Controllers\Organization;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\UpdateCertificateTemplateRequest;
 use App\Http\Resources\EventResource;
+use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Support\EventPersistence;
 use App\Support\OrganizationContext;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class CertificateTemplateController extends Controller
 {
@@ -37,9 +41,67 @@ class CertificateTemplateController extends Controller
         $event->load(['sportEvents', 'culturalEvents', 'organization'])
             ->loadCount(['registrations', 'attendances']);
 
+        $certificatesCount = Certificate::query()
+            ->where('event_id', $event->id)
+            ->count();
+
         return Inertia::render('organization/events/certificate', [
             'event' => new EventResource($event),
+            'certificatesCount' => $certificatesCount,
         ]);
+    }
+
+    /**
+     * Export all issued certificates for an event as a single printable PDF.
+     */
+    public function exportBulkPdf(Request $request, Event $event): SymfonyResponse|RedirectResponse
+    {
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+
+        Gate::forUser($organization)->authorize('update', $event);
+
+        abort_unless(
+            $event->canManageEvaluationForm(),
+            403,
+            'Certificates can only be managed for published, ongoing, or completed events.',
+        );
+
+        $certificates = Certificate::query()
+            ->where('event_id', $event->id)
+            ->with(['student:id,name', 'event.organization'])
+            ->orderBy('issued_at')
+            ->get();
+
+        if ($certificates->isEmpty()) {
+            return redirect()
+                ->route('organization.events.certificate.edit', $event)
+                ->with('toast_error', 'No certificates have been issued for this event yet.');
+        }
+
+        // Base64-encode the template image so DomPDF can embed it without file path issues.
+        $templateBase64 = null;
+        $templateMime = 'image/png';
+
+        if ($event->certificate_template && Storage::disk('public')->exists($event->certificate_template)) {
+            $raw = Storage::disk('public')->get($event->certificate_template);
+            $templateMime = Storage::disk('public')->mimeType($event->certificate_template) ?: 'image/png';
+            $templateBase64 = 'data:'.$templateMime.';base64,'.base64_encode((string) $raw);
+        }
+
+        $pdf = Pdf::loadView('certificates.bulk', [
+            'event' => $event,
+            'certificates' => $certificates,
+            'templateBase64' => $templateBase64,
+            'offsetY' => (int) ($event->certificate_name_offset_y ?? 48),
+            'fontSize' => (int) ($event->certificate_name_font_size ?? 48),
+        ]);
+
+        $pdf->setPaper('a4', 'landscape');
+
+        $filename = Str::kebab($event->title).'-certificates-'.now()->format('Y-m-d').'.pdf';
+
+        return $pdf->download($filename);
     }
 
     /**

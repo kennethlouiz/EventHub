@@ -399,12 +399,22 @@ export default function EventDashboard({
                                             <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
                                                 Fee
                                             </span>
-                                            <span className="font-medium">
-                                                {event.fee != null &&
-                                                event.fee > 0
-                                                    ? `₱${event.fee.toFixed(2)}`
-                                                    : 'Free'}
-                                            </span>
+                                            {event.is_fee_exempt ? (
+                                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">Free</span>
+                                                    <span className="text-xs text-muted-foreground line-through">₱{Number(event.fee).toFixed(2)}</span>
+                                                    <Badge variant="outline" className="text-[10px] py-0 px-1 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-medium">
+                                                        Fee Exempted
+                                                    </Badge>
+                                                </div>
+                                            ) : (
+                                                <span className="font-medium">
+                                                    {event.fee != null &&
+                                                    event.fee > 0
+                                                        ? `₱${event.fee.toFixed(2)}`
+                                                        : 'Free'}
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -584,9 +594,21 @@ export default function EventDashboard({
                                             <span className="text-muted-foreground">Attendance</span>
                                             <span className="font-medium">{event.attendance_required ? 'Required' : 'Optional'}</span>
                                         </div>
-                                        <div className="flex justify-between py-1.5 border-b border-border/60">
+                                        <div className="flex justify-between items-center py-1.5 border-b border-border/60">
                                             <span className="text-muted-foreground">Registration Fee</span>
-                                            <span className="font-medium">{Number(event.fee) > 0 ? `₱${event.fee}` : 'Free'}</span>
+                                            <div className="flex items-center gap-1.5 font-medium">
+                                                {event.is_fee_exempt ? (
+                                                    <>
+                                                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">Free</span>
+                                                        <span className="text-xs text-muted-foreground line-through">₱{Number(event.fee).toFixed(2)}</span>
+                                                        <Badge variant="outline" className="text-[10px] py-0 px-1 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-medium">
+                                                            Exempted
+                                                        </Badge>
+                                                    </>
+                                                ) : (
+                                                    <span>{Number(event.fee) > 0 ? `₱${event.fee}` : 'Free'}</span>
+                                                )}
+                                            </div>
                                         </div>
                                         <div className="flex justify-between py-1.5 border-b border-border/60">
                                             <span className="text-muted-foreground">Featured Event</span>

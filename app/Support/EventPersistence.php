@@ -47,8 +47,22 @@ class EventPersistence
             }
         }
 
-        if (array_key_exists('fee', $data) && ($data['fee'] === '' || $data['fee'] === null)) {
+        if (array_key_exists('fee', $data) && ($data['fee'] === '' || $data['fee'] === null || (float) $data['fee'] <= 0)) {
             $data['fee'] = null;
+            $data['fee_exempted_departments'] = null;
+            $data['fee_exempted_programs'] = null;
+        } else {
+            if (empty($data['fee_exempted_departments'])) {
+                $data['fee_exempted_departments'] = null;
+                $data['fee_exempted_programs'] = null;
+            } else {
+                $data['fee_exempted_departments'] = array_values(array_unique($data['fee_exempted_departments']));
+                if (empty($data['fee_exempted_programs'])) {
+                    $data['fee_exempted_programs'] = null;
+                } else {
+                    $data['fee_exempted_programs'] = array_values(array_unique($data['fee_exempted_programs']));
+                }
+            }
         }
 
         return $data;
