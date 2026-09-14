@@ -29,12 +29,22 @@ export const useInactivityTimer = ({
     const idleTimeoutMs = Math.max(0.1, inactivityTimeoutMinutes) * 60 * 1000;
     const countdownDurationMs = warningSeconds !== undefined
         ? Math.max(1, warningSeconds) * 1000
-        : Math.max(0.1, countdownMinutes ?? 1) * 60 * 1000;
+        : Math.max(0.1, countdownMinutes ?? 0.5) * 60 * 1000;
     const totalAllowedMs = idleTimeoutMs + countdownDurationMs;
 
-    const timeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
-    const intervalRef = useRef<NodeJS.Timeout | undefined>(undefined);
-    const pingIntervalRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    // Stable refs for options so re-renders do not reset or restart timers
+    const onWarningRef = useRef(onWarning);
+    onWarningRef.current = onWarning;
+
+    const onLogoutRef = useRef(onLogout);
+    onLogoutRef.current = onLogout;
+
+    const idleTimeoutMsRef = useRef(idleTimeoutMs);
+    idleTimeoutMsRef.current = idleTimeoutMs;
+
+    const totalAllowedMsRef = useRef(totalAllowedMs);
+    totalAllowedMsRef.current = totalAllowedMs;
+
     const lastActivityRef = useRef<number>(Date.now());
     const isWarningActiveRef = useRef(false);
     const hasLoggedOutRef = useRef(false);
@@ -45,55 +55,18 @@ export const useInactivityTimer = ({
         }
         hasLoggedOutRef.current = true;
 
-        if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        if (intervalRef.current) clearInterval(intervalRef.current);
-        if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
-
         try {
             localStorage.setItem(STORAGE_KEY_LOGGED_OUT, String(Date.now()));
         } catch {
             // Ignore storage errors
         }
 
-        if (onLogout) {
-            onLogout();
+        if (onLogoutRef.current) {
+            onLogoutRef.current();
         } else {
             router.post('/logout');
         }
-    }, [onLogout]);
-
-    const startCountdown = useCallback(() => {
-        if (hasLoggedOutRef.current) {
-            return;
-        }
-
-        isWarningActiveRef.current = true;
-        setIsWarningActive(true);
-        onWarning?.();
-
-        const elapsedSinceActive = Date.now() - lastActivityRef.current;
-        const remainingMs = Math.max(0, totalAllowedMs - elapsedSinceActive);
-        setSecondsRemaining(Math.ceil(remainingMs / 1000));
-
-        if (intervalRef.current) {
-            clearInterval(intervalRef.current);
-        }
-
-        intervalRef.current = setInterval(() => {
-            const currentElapsed = Date.now() - lastActivityRef.current;
-            const remaining = Math.max(0, totalAllowedMs - currentElapsed);
-            const remainingSecs = Math.ceil(remaining / 1000);
-
-            setSecondsRemaining(remainingSecs);
-
-            if (remaining <= 0) {
-                if (intervalRef.current) {
-                    clearInterval(intervalRef.current);
-                }
-                performLogout();
-            }
-        }, 1000);
-    }, [totalAllowedMs, onWarning, performLogout]);
+    }, []);
 
     const resetActivity = useCallback((syncStorage = true) => {
         if (hasLoggedOutRef.current) {
@@ -113,89 +86,94 @@ export const useInactivityTimer = ({
                 // Ignore storage errors
             }
         }
+    }, []);
 
-        if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        if (intervalRef.current) clearInterval(intervalRef.current);
+    useEffect(() => {
+        lastActivityRef.current = Date.now();
 
-        // Schedule countdown start after 10 minutes of inactivity
-        timeoutRef.current = setTimeout(() => {
-            startCountdown();
-        }, idleTimeoutMs);
-    }, [idleTimeoutMs, startCountdown]);
-
-    const checkInactivityState = useCallback(() => {
-        if (hasLoggedOutRef.current) {
-            return;
-        }
-
-        let latestStored = 0;
-        try {
-            const stored = localStorage.getItem(STORAGE_KEY_LAST_ACTIVE);
-            if (stored) {
-                latestStored = parseInt(stored, 10) || 0;
+        // 1. Ticker loop: checks elapsed time every 500ms against real Date.now()
+        const checkInterval = setInterval(() => {
+            if (hasLoggedOutRef.current) {
+                return;
             }
-        } catch {
-            // Ignore
-        }
 
-        if (latestStored > lastActivityRef.current) {
-            lastActivityRef.current = latestStored;
-        }
+            // Sync from localStorage if another tab was active more recently
+            try {
+                const stored = localStorage.getItem(STORAGE_KEY_LAST_ACTIVE);
+                if (stored) {
+                    const storedTime = parseInt(stored, 10);
+                    if (storedTime && storedTime > lastActivityRef.current) {
+                        lastActivityRef.current = storedTime;
+                        if (isWarningActiveRef.current) {
+                            isWarningActiveRef.current = false;
+                            setIsWarningActive(false);
+                            setSecondsRemaining(null);
+                        }
+                    }
+                }
+            } catch {
+                // Ignore storage errors
+            }
 
-        const elapsed = Date.now() - lastActivityRef.current;
+            const elapsed = Date.now() - lastActivityRef.current;
+            const currentIdleMs = idleTimeoutMsRef.current;
+            const currentTotalMs = totalAllowedMsRef.current;
 
-        if (elapsed >= totalAllowedMs) {
-            performLogout();
-        } else if (elapsed >= idleTimeoutMs) {
-            startCountdown();
-        } else {
-            if (isWarningActiveRef.current) {
-                resetActivity(false);
+            if (elapsed >= currentTotalMs) {
+                setSecondsRemaining(0);
+                performLogout();
+            } else if (elapsed >= currentIdleMs) {
+                if (!isWarningActiveRef.current) {
+                    isWarningActiveRef.current = true;
+                    setIsWarningActive(true);
+                    onWarningRef.current?.();
+                }
+
+                const remainingMs = Math.max(0, currentTotalMs - elapsed);
+                setSecondsRemaining(Math.ceil(remainingMs / 1000));
             } else {
-                const remainingToIdle = idleTimeoutMs - elapsed;
-                if (timeoutRef.current) clearTimeout(timeoutRef.current);
-                timeoutRef.current = setTimeout(() => {
-                    startCountdown();
-                }, remainingToIdle);
+                if (isWarningActiveRef.current) {
+                    isWarningActiveRef.current = false;
+                    setIsWarningActive(false);
+                    setSecondsRemaining(null);
+                }
             }
-        }
-    }, [idleTimeoutMs, totalAllowedMs, performLogout, startCountdown, resetActivity]);
+        }, 500);
 
-    useEffect(() => {
-        resetActivity();
-    }, [resetActivity]);
-
-    useEffect(() => {
-        // Keep session alive every 4 minutes while user is active
-        const pingIntervalMs = 4 * 60 * 1000;
-        pingIntervalRef.current = setInterval(() => {
+        // 2. Keep-alive ping interval every 4 minutes while user is active
+        const pingInterval = setInterval(() => {
             if (!isWarningActiveRef.current && !hasLoggedOutRef.current) {
                 fetch('/keep-alive', { method: 'GET' }).catch(() => {});
             }
-        }, pingIntervalMs);
+        }, 4 * 60 * 1000);
 
-        let lastEventTime = 0;
+        // 3. User activity listeners (throttled)
+        let lastReportedTime = 0;
         const handleActivity = () => {
-            // If the warning dialog is currently showing, user must explicitly click "Stay Logged In"
+            // Once warning modal is active, user must explicitly click "Stay Logged In"
             if (isWarningActiveRef.current || hasLoggedOutRef.current) {
                 return;
             }
 
             const now = Date.now();
-            if (now - lastEventTime > 1500) {
-                lastEventTime = now;
-                resetActivity(true);
+            if (now - lastReportedTime > 1000) {
+                lastReportedTime = now;
+                lastActivityRef.current = now;
+                try {
+                    localStorage.setItem(STORAGE_KEY_LAST_ACTIVE, String(now));
+                } catch {
+                    // Ignore storage errors
+                }
             }
         };
 
         const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                checkInactivityState();
+            if (document.visibilityState === 'visible' && !hasLoggedOutRef.current) {
+                const elapsed = Date.now() - lastActivityRef.current;
+                if (elapsed >= totalAllowedMsRef.current) {
+                    performLogout();
+                }
             }
-        };
-
-        const handleFocus = () => {
-            checkInactivityState();
         };
 
         const handleStorage = (e: StorageEvent) => {
@@ -204,7 +182,9 @@ export const useInactivityTimer = ({
                 if (remoteTime && remoteTime > lastActivityRef.current) {
                     lastActivityRef.current = remoteTime;
                     if (isWarningActiveRef.current) {
-                        resetActivity(false);
+                        isWarningActiveRef.current = false;
+                        setIsWarningActive(false);
+                        setSecondsRemaining(null);
                     }
                 }
             } else if (e.key === STORAGE_KEY_LOGGED_OUT) {
@@ -212,29 +192,28 @@ export const useInactivityTimer = ({
             }
         };
 
-        const events = ['mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
+        const events = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart', 'click'];
         events.forEach((event) => {
             document.addEventListener(event, handleActivity, { capture: true, passive: true });
         });
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
-        window.addEventListener('focus', handleFocus);
+        window.addEventListener('focus', handleVisibilityChange);
         window.addEventListener('storage', handleStorage);
 
         return () => {
+            clearInterval(checkInterval);
+            clearInterval(pingInterval);
+
             events.forEach((event) => {
                 document.removeEventListener(event, handleActivity, true);
             });
 
             document.removeEventListener('visibilitychange', handleVisibilityChange);
-            window.removeEventListener('focus', handleFocus);
+            window.removeEventListener('focus', handleVisibilityChange);
             window.removeEventListener('storage', handleStorage);
-
-            if (timeoutRef.current) clearTimeout(timeoutRef.current);
-            if (intervalRef.current) clearInterval(intervalRef.current);
-            if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
         };
-    }, [resetActivity, checkInactivityState, performLogout]);
+    }, [performLogout]);
 
     return {
         isWarningActive,
