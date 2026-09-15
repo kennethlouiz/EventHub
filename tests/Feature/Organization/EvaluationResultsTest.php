@@ -197,3 +197,36 @@ test('organization can view results and download csv for ongoing event with resp
         ->assertOk()
         ->assertDownload('early-finish-event-evaluation-responses.csv');
 });
+
+test('enabling evaluation from the results page notifies active registrants', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->completed()->create([
+        'organization_id' => $organization->id,
+    ]);
+    $form = EvaluationForm::factory()->inactive()->create([
+        'event_id' => $event->id,
+    ]);
+    $student = Student::factory()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.evaluations.status', $event), [
+            'is_active' => true,
+        ])
+        ->assertRedirect(route('organization.evaluations', ['event' => $event->id]));
+
+    expect($student->notifications()->count())->toBe(1)
+        ->and($student->notifications()->first()->data['type'])->toBe('evaluation_opened');
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.evaluations.status', $event), [
+            'is_active' => true,
+        ])
+        ->assertRedirect();
+
+    expect($student->notifications()->count())->toBe(1);
+});

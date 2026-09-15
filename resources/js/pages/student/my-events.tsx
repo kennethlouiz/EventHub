@@ -15,6 +15,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { index as certificatesIndex } from '@/actions/App/Http/Controllers/Student/CertificateController';
 import { index as evaluationsIndex } from '@/actions/App/Http/Controllers/Student/EvaluationController';
 import { show as eventShow } from '@/actions/App/Http/Controllers/Student/EventController';
+import { EventBanner } from '@/components/events/event-banner';
 import { EventQrTicket } from '@/components/events/event-qr-ticket';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -45,9 +46,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student', href: '/student/dashboard' },
     { title: 'My Events', href: '/student/my-events' },
 ];
-
-const FALLBACK_IMAGE =
-    'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&q=80&w=800';
 
 interface MyEventsProps {
     events: { data: EventResource[] };
@@ -90,10 +88,11 @@ export default function MyEvents({ events }: MyEventsProps) {
     const EventCard = ({ event }: { event: EventResource }) => (
         <Card className="flex h-full flex-col overflow-hidden border-border transition-all hover:shadow-md">
             <div className="relative h-40 w-full">
-                <img
-                    src={event.banner_image || FALLBACK_IMAGE}
+                <EventBanner
+                    src={event.banner_image}
                     alt={event.title}
-                    className="h-full w-full object-cover"
+                    department={event.organization?.department}
+                    className="h-full w-full"
                 />
                 <div className="absolute top-2 right-2">
                     {statusBadge(event.my_status)}

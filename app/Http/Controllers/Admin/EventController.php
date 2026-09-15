@@ -58,6 +58,7 @@ class EventController extends Controller
         ]);
 
         $event->update($validated);
+        $event->notifyRegistrantsIfCancelled();
 
         return back()->with('toast_success', 'Event updated.');
     }

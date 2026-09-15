@@ -45,12 +45,12 @@ class HelpFaqs
             [
                 'category' => 'Evaluations',
                 'question' => 'When can I evaluate an event?',
-                'answer' => 'Evaluations appear after the event status is completed and the organization has enabled the form. You can submit if you registered or were waitlisted. Attendance is not required. Pending and completed forms are on the Evaluations page.',
+                'answer' => 'Evaluations appear after the event starts if the organization is accepting responses. You can submit if you registered or were waitlisted. Attendance is not required. Pending and completed forms are on the Evaluations page.',
             ],
             [
                 'category' => 'Certificates',
                 'question' => 'How do I get a certificate?',
-                'answer' => 'Submit the event evaluation after the event is completed. EventHub then issues your certificate. Preview or download it from Certificates. Certificates use the organization’s template when one is uploaded.',
+                'answer' => 'Submit the event evaluation after the event has started, while the organization is accepting responses. EventHub then issues your certificate. Preview or download it from Certificates. Certificates use the organization’s template when one is uploaded.',
             ],
             [
                 'category' => 'Receipts',

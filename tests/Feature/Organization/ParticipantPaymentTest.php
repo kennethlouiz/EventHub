@@ -20,6 +20,9 @@ test('organization can mark registration paid for its paid event', function () {
         ->assertRedirect();
 
     expect($registration->fresh()->fee_paid_at)->not->toBeNull();
+
+    expect($registration->student->notifications()->count())->toBe(1)
+        ->and($registration->student->notifications()->first()->data['type'])->toBe('payment_updated');
 });
 
 test('organization can undo payment for a registration', function () {
@@ -38,6 +41,8 @@ test('organization can undo payment for a registration', function () {
         ->assertRedirect();
 
     expect($registration->fresh()->fee_paid_at)->toBeNull();
+
+    expect($registration->student->notifications()->count())->toBe(0);
 });
 
 test('organization cannot mark paid for another organizations event', function () {
@@ -97,4 +102,7 @@ test('organization can waive fee for a registration with remarks', function () {
     $updated = $registration->fresh();
     expect($updated->payment_status)->toBe('waived')
         ->and($updated->payment_remarks)->toBe('Officer - Fee Waived');
+
+    expect($registration->student->notifications()->count())->toBe(1)
+        ->and($registration->student->notifications()->first()->data['type'])->toBe('payment_updated');
 });

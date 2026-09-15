@@ -7,11 +7,11 @@ use App\Http\Requests\Student\StoreEvaluationResponseRequest;
 use App\Http\Resources\EvaluationFormResource;
 use App\Models\Certificate;
 use App\Models\EvaluationAnswer;
-use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
 use App\Models\EvaluationResponse;
 use App\Models\Event;
 use App\Models\Student;
+use App\Notifications\CertificateIssuedNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +38,7 @@ class EvaluationController extends Controller
 
         $pending = Event::query()
             ->whereIn('status', ['published', 'ongoing', 'completed'])
-            ->where('end_datetime', '<=', now())
+            ->where('start_datetime', '<=', now())
             ->whereIn('id', $registeredEventIds)
             ->whereHas('evaluationForm', fn ($query) => $query
                 ->where('is_active', true)
@@ -112,17 +112,15 @@ class EvaluationController extends Controller
         Event::syncLifecycleStatuses();
         $event->refresh();
 
+        $event->loadMissing(['evaluationForm.questions']);
+
         abort_unless(
-            in_array($event->status, ['published', 'ongoing', 'completed'], true),
+            $event->isOpenForStudentEvaluation(),
             403,
             'This event is not open for evaluation.'
         );
 
-        $form = EvaluationForm::query()
-            ->where('event_id', $event->id)
-            ->where('is_active', true)
-            ->with('questions')
-            ->first();
+        $form = $event->evaluationForm;
 
         abort_if($form === null, 403, 'Evaluation is not enabled for this event.');
 
@@ -141,8 +139,9 @@ class EvaluationController extends Controller
         abort_if($alreadySubmitted, 403, 'You have already submitted an evaluation for this event.');
 
         $answersInput = $request->validated('answers');
+        $certificate = null;
 
-        DB::transaction(function () use ($form, $student, $answersInput, $event): void {
+        DB::transaction(function () use ($form, $student, $answersInput, $event, &$certificate): void {
             $response = EvaluationResponse::query()->create([
                 'evaluation_form_id' => $form->id,
                 'student_id' => $student->id,
@@ -173,8 +172,13 @@ class EvaluationController extends Controller
                 ]);
             }
 
-            Certificate::issueFor($event, $student);
+            $certificate = Certificate::issueFor($event, $student);
         });
+
+        if ($certificate?->wasRecentlyCreated) {
+            $certificate->loadMissing('event');
+            $student->notify(new CertificateIssuedNotification($certificate));
+        }
 
         return redirect()
             ->route('student.evaluations')

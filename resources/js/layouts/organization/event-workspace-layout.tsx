@@ -1,9 +1,8 @@
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, ChevronDown, ChevronUp, Menu } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
-import { useState } from 'react';
 
-import { index as attendanceIndex } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
+import { showForEvent as eventAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
 import { edit as certificateTemplate } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
 import { edit as evaluationForm } from '@/actions/App/Http/Controllers/Organization/EvaluationFormController';
 import { index as announcementsIndex } from '@/actions/App/Http/Controllers/Organization/EventAnnouncementController';
@@ -51,13 +50,8 @@ export default function EventWorkspaceLayout({
     const { isCurrentUrl } = useCurrentUrl();
     const isCompetition = event.category === 'competition';
     const concluded = isEventCompleted(event);
-    const [isNavigationOpen, setIsNavigationOpen] = useState(() =>
-        typeof window === 'undefined'
-            ? true
-            : window.matchMedia('(min-width: 1024px)').matches,
-    );
 
-    const sidebarNavItems: EventWorkspaceNavItem[] = [
+    const navItems: EventWorkspaceNavItem[] = [
         {
             title: 'Overview',
             href: show.url(event.id),
@@ -74,7 +68,7 @@ export default function EventWorkspaceLayout({
             ? [
                   {
                       title: 'QR Attendance',
-                      href: attendanceIndex.url({ query: { event: event.id } }),
+                      href: eventAttendance.url(event.id),
                   },
               ]
             : []),
@@ -175,76 +169,41 @@ export default function EventWorkspaceLayout({
                 )}
             </div>
 
-            <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3 lg:hidden">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        className="w-full justify-between border-border bg-card"
-                        aria-expanded={isNavigationOpen}
-                        aria-controls="event-workspace-navigation"
-                        onClick={() => setIsNavigationOpen((open) => !open)}
-                    >
-                        <span className="flex items-center gap-2">
-                            <Menu className="size-4" />
-                            Event sections
-                        </span>
-                        {isNavigationOpen ? (
-                            <ChevronUp className="size-4" />
-                        ) : (
-                            <ChevronDown className="size-4" />
-                        )}
-                    </Button>
-                </div>
+            <div className="space-y-6">
+                <nav
+                    aria-label="Event sections"
+                    className="sticky top-16 z-10 -mx-4 border-b border-border bg-background/95 px-4 backdrop-blur-sm md:-mx-8 md:px-8"
+                >
+                    <div className="flex flex-nowrap items-center gap-1 overflow-x-auto py-1 [scrollbar-width:thin]">
+                        {navItems.map((item) => {
+                            const active = isCurrentUrl(item.href);
 
-                <div className="flex flex-col gap-4 lg:flex-row lg:gap-10">
-                    <aside
-                        id="event-workspace-navigation"
-                        hidden={!isNavigationOpen}
-                        className="w-full shrink-0 rounded-xl border border-border bg-card p-2 lg:w-52 lg:border-0 lg:bg-transparent lg:p-0"
-                    >
-                        <nav
-                            className="flex flex-col gap-1"
-                            aria-label="Event sections"
-                        >
-                            {sidebarNavItems.map((item) => (
+                            return (
                                 <Button
                                     key={toUrl(item.href)}
                                     size="sm"
                                     variant="ghost"
                                     asChild
-                                    className={cn('w-full justify-start', {
-                                        'bg-muted': isCurrentUrl(item.href),
-                                    })}
+                                    className={cn(
+                                        'h-9 shrink-0 rounded-none border-b-2 border-transparent px-3 whitespace-nowrap',
+                                        {
+                                            'border-primary bg-muted': active,
+                                        },
+                                    )}
                                 >
-                                    <Link href={item.href}>{item.title}</Link>
+                                    <Link
+                                        href={item.href}
+                                        aria-current={active ? 'page' : undefined}
+                                    >
+                                        {item.title}
+                                    </Link>
                                 </Button>
-                            ))}
-                        </nav>
-                    </aside>
-
-                    <div className="min-w-0 flex-1">
-                        <div className="mb-4 hidden justify-end lg:flex">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="border-border bg-card"
-                                aria-expanded={isNavigationOpen}
-                                aria-controls="event-workspace-navigation"
-                                onClick={() =>
-                                    setIsNavigationOpen((open) => !open)
-                                }
-                            >
-                                <Menu className="size-4" />
-                                {isNavigationOpen
-                                    ? 'Hide sections'
-                                    : 'Show sections'}
-                            </Button>
-                        </div>
-                        {children}
+                            );
+                        })}
                     </div>
-                </div>
+                </nav>
+
+                <div className="min-w-0">{children}</div>
             </div>
         </div>
     );

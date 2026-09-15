@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { EventBanner } from '@/components/events/event-banner';
 import { DepartmentStandingsCard } from '@/components/tournament/department-standings-card';
 import { EliminationBracket } from '@/components/tournament/elimination-bracket';
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
@@ -29,7 +30,6 @@ import type { TournamentDisplayMatch } from '@/components/tournament/match-card'
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
 import { ProtestDialog } from '@/components/tournament/protest-dialog';
 import { StandingsTable } from '@/components/tournament/standings-table';
-import type { OverallDepartmentStandings } from '@/types/models';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,6 +54,7 @@ import type {
     BreadcrumbItem,
     CulturalEventResource,
     EventResource,
+    OverallDepartmentStandings,
     SportEventResource,
     SportMatchResource,
     SportStandingRow,
@@ -64,9 +65,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student', href: '/student/dashboard' },
     { title: 'Sports and Cultural', href: '/student/sports' },
 ];
-
-const FALLBACK_IMAGE =
-    'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&q=80&w=800';
 
 interface TournamentCard {
     id: number;
@@ -512,13 +510,12 @@ export default function Sports({
                                                     className="flex gap-4 rounded-xl border border-border/50 p-3 transition-colors hover:bg-muted/50"
                                                 >
                                                     <div className="size-20 flex-shrink-0 overflow-hidden rounded-lg bg-muted">
-                                                        <img
-                                                            src={
-                                                                event.banner_image ||
-                                                                FALLBACK_IMAGE
-                                                            }
+                                                        <EventBanner
+                                                            src={event.banner_image}
                                                             alt={event.title}
-                                                            className="h-full w-full object-cover"
+                                                            department={event.organization?.department}
+                                                            className="h-full w-full"
+                                                            iconClassName="h-8 w-8"
                                                         />
                                                     </div>
                                                     <div className="min-w-0 flex-1 space-y-2">

@@ -4,6 +4,7 @@ import { useState  } from 'react';
 import type {ReactNode} from 'react';
 
 import { destroy, index, show } from '@/actions/App/Http/Controllers/Organization/EventController';
+import { EventBanner } from '@/components/events/event-banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -14,7 +15,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import { formatEventDateWithWeekday, formatEventTimeRange } from '@/lib/event-datetime';
@@ -47,7 +47,6 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
 export default function ShowEvent({ event: eventProp }: ShowEventProps) {
     const event = eventProp.data;
     const { auth } = usePage().props;
-    const deptColors = getDepartmentColors(auth.workspace?.department ?? auth.user.department);
     const [confirmDelete, setConfirmDelete] = useState(false);
 
     const breadcrumbs: BreadcrumbItem[] = [
@@ -87,21 +86,13 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                     </div>
 
                     <div className="overflow-hidden rounded-xl border border-border">
-                        <div className="relative h-44 w-full bg-muted md:h-56">
-                            {event.banner_image ? (
-                                <img
-                                    src={event.banner_image}
-                                    alt={event.title}
-                                    className="h-full w-full object-cover"
-                                />
-                            ) : (
-                                <div
-                                    className={`flex h-full w-full items-center justify-center ${deptColors?.className ?? 'bg-primary'} opacity-90`}
-                                >
-                                    <Calendar className="h-14 w-14 text-white/80" />
-                                </div>
-                            )}
-                        </div>
+                        <EventBanner
+                            src={event.banner_image}
+                            alt={event.title}
+                            department={event.organization?.department}
+                            className="relative h-44 w-full md:h-56"
+                            iconClassName="h-14 w-14"
+                        />
                     </div>
 
                     <div className="grid gap-6 lg:grid-cols-2">

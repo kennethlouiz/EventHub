@@ -125,7 +125,7 @@ test('student does not see pending evaluation when form is inactive', function (
         );
 });
 
-test('student does not see pending evaluation while event is still ongoing', function () {
+test('student sees pending evaluation while the event is ongoing if the form is accepting', function () {
     $event = Event::factory()->create([
         'status' => 'ongoing',
         'start_datetime' => now()->subHour(),
@@ -145,6 +145,38 @@ test('student does not see pending evaluation while event is still ongoing', fun
     Attendance::factory()->create([
         'event_id' => $event->id,
         'student_id' => $student->id,
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.evaluations'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('pending', 1));
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.my-events'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('events.data', fn ($events) => collect($events)->contains(
+                fn ($item) => $item['id'] === $event->id && $item['has_pending_evaluation'] === true
+            ))
+        );
+});
+
+test('student does not see pending evaluation before the event starts', function () {
+    $event = Event::factory()->published()->create([
+        'start_datetime' => now()->addDay(),
+        'end_datetime' => now()->addDay()->addHours(3),
+    ]);
+    EvaluationForm::factory()->create([
+        'event_id' => $event->id,
+        'is_active' => true,
+    ]);
+
+    $student = Student::factory()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
     ]);
 
     $this->actingAs($student, 'student')
@@ -223,6 +255,9 @@ test('student can submit evaluation when eligible', function () {
         'event_id' => $event->id,
         'student_id' => $student->id,
     ]);
+
+    expect($student->notifications()->count())->toBe(1)
+        ->and($student->notifications()->first()->data['type'])->toBe('certificate_issued');
 });
 
 test('student can submit evaluation without attendance when registered', function () {
@@ -260,6 +295,71 @@ test('student can submit evaluation without attendance when registered', functio
         'event_id' => $event->id,
         'student_id' => $student->id,
     ]);
+});
+
+test('student can submit evaluation during an ongoing event', function () {
+    $event = Event::factory()->create([
+        'status' => 'ongoing',
+        'start_datetime' => now()->subHour(),
+        'end_datetime' => now()->addHours(4),
+    ]);
+    $form = EvaluationForm::factory()->create([
+        'event_id' => $event->id,
+        'is_active' => true,
+    ]);
+    $rating = EvaluationQuestion::factory()->rating()->create([
+        'evaluation_form_id' => $form->id,
+    ]);
+
+    $student = Student::factory()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.evaluations.store', $event), [
+            'answers' => [
+                (string) $rating->id => 4,
+            ],
+        ])
+        ->assertRedirect(route('student.evaluations'))
+        ->assertSessionHas('toast_success');
+
+    $this->assertDatabaseHas('evaluation_responses', [
+        'evaluation_form_id' => $form->id,
+        'student_id' => $student->id,
+    ]);
+});
+
+test('student cannot submit evaluation before the event starts', function () {
+    $event = Event::factory()->published()->create([
+        'start_datetime' => now()->addDay(),
+        'end_datetime' => now()->addDay()->addHours(3),
+    ]);
+    $form = EvaluationForm::factory()->create([
+        'event_id' => $event->id,
+        'is_active' => true,
+    ]);
+    $rating = EvaluationQuestion::factory()->rating()->create([
+        'evaluation_form_id' => $form->id,
+    ]);
+
+    $student = Student::factory()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.evaluations.store', $event), [
+            'answers' => [
+                (string) $rating->id => 4,
+            ],
+        ])
+        ->assertForbidden();
 });
 
 test('student cannot submit evaluation without registration', function () {

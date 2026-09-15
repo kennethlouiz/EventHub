@@ -75,6 +75,9 @@ class EvaluationFormController extends Controller
 
         $validated = $request->validated();
         $questions = $validated['questions'];
+        $wasActive = (bool) EvaluationForm::query()
+            ->where('event_id', $event->id)
+            ->value('is_active');
 
         DB::transaction(function () use ($event, $validated, $questions): void {
             $form = EvaluationForm::query()->firstOrCreate(
@@ -140,6 +143,12 @@ class EvaluationFormController extends Controller
 
             app(OrganizationContext::class)->stamp($form);
         });
+
+        $form = EvaluationForm::query()->where('event_id', $event->id)->first();
+
+        if ($form !== null) {
+            $event->notifyWhenEvaluationOpens($form, $wasActive);
+        }
 
         return back()->with('toast_success', 'Evaluation form saved.');
     }

@@ -237,3 +237,55 @@ test('attendance page lists session attendees sorted by department year and sect
             ->has('sessionAttendances.0.checked_in_at')
         );
 });
+
+test('event workspace attendance page stays nested under the event', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+        'title' => 'Workspace Attendance Event',
+    ]);
+    $session = AttendanceSession::factory()->open()->create([
+        'event_id' => $event->id,
+        'name' => 'Morning',
+    ]);
+    $student = Student::factory()->create([
+        'name' => 'Ann Student',
+        'department' => 'CAS',
+        'year_level' => '1st',
+        'section' => 'A',
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $student->id,
+        'checked_in_at' => now()->subMinutes(1),
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.attendance', [
+            'event' => $event,
+            'session' => $session->id,
+        ]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events/attendance')
+            ->where('event.data.id', $event->id)
+            ->where('event.data.title', 'Workspace Attendance Event')
+            ->where('selectedSessionId', $session->id)
+            ->has('sessionAttendances', 1)
+            ->where('sessionAttendances.0.student.name', 'Ann Student')
+        );
+});
+
+test('event workspace attendance page is forbidden when attendance is not required', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => false,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.attendance', $event))
+        ->assertForbidden();
+});

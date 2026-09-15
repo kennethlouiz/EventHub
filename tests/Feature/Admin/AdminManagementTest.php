@@ -2,6 +2,7 @@
 
 use App\Models\Admin;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
 
@@ -113,12 +114,33 @@ test('admin can view event details via student event route', function () {
 test('admin can cancel an event', function () {
     $admin = Admin::factory()->create();
     $event = Event::factory()->create(['status' => 'published']);
+    $registeredStudent = Student::factory()->create();
+    $cancelledStudent = Student::factory()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $registeredStudent->id,
+        'status' => 'registered',
+    ]);
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $cancelledStudent->id,
+        'status' => 'cancelled',
+    ]);
 
     $this->actingAs($admin, 'admin')
         ->patch(route('admin.events.update', $event), ['status' => 'cancelled'])
         ->assertRedirect();
 
-    expect($event->fresh()->status)->toBe('cancelled');
+    expect($event->fresh()->status)->toBe('cancelled')
+        ->and($registeredStudent->notifications()->count())->toBe(1)
+        ->and($registeredStudent->notifications()->first()->data['type'])->toBe('event_cancelled')
+        ->and($cancelledStudent->notifications()->count())->toBe(0);
+
+    $this->actingAs($admin, 'admin')
+        ->patch(route('admin.events.update', $event), ['status' => 'cancelled'])
+        ->assertRedirect();
+
+    expect($registeredStudent->notifications()->count())->toBe(1);
 });
 
 test('admin can delete an event', function () {

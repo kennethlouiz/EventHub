@@ -228,10 +228,12 @@ class EvaluationController extends Controller
 
         abort_if($form === null, 404, 'No evaluation form for this event.');
 
+        $wasActive = $form->is_active;
         $form->update([
             'is_active' => $request->boolean('is_active'),
         ]);
         app(OrganizationContext::class)->stamp($form);
+        $event->notifyWhenEvaluationOpens($form->fresh(), $wasActive);
 
         $message = $form->is_active
             ? 'Evaluation is now accepting responses.'

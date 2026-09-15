@@ -235,7 +235,7 @@ export default function EvaluationFormPage({ event: eventProp, form: formProp }:
                         <div>
                             <h3 className="text-lg font-semibold tracking-tight">Evaluation Form</h3>
                             <p className="text-sm text-muted-foreground">
-                                Draft questions during the event. Students can answer after the event ends, until you turn accepting responses off.
+                                Draft questions during the event. Students can answer after the event starts, until you turn accepting responses off.
                             </p>
                             <LastActorNote actor={form.last_actor} />
                         </div>
@@ -275,7 +275,7 @@ export default function EvaluationFormPage({ event: eventProp, form: formProp }:
                             <span>
                                 <span className="font-medium">Accepting responses.</span>
                                 <span className="block text-muted-foreground">
-                                    Students can answer after the event ends, until you turn this off.
+                                    Students can answer after the event starts, until you turn this off.
                                 </span>
                             </span>
                         </label>

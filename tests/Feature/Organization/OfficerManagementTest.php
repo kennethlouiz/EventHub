@@ -64,6 +64,9 @@ test('organization can add an officer', function () {
     expect($officer)->not->toBeNull()
         ->and($officer->position)->toBe('President')
         ->and($officer->assignedDuties())->toBe(['events', 'attendance']);
+
+    expect($student->notifications()->count())->toBe(1)
+        ->and($student->notifications()->first()->data['type'])->toBe('officer_assigned');
 });
 
 test('organization cannot add the same student as officer twice', function () {
@@ -101,6 +104,27 @@ test('organization can update an officer position', function () {
 
     expect($officer->position)->toBe('Vice President')
         ->and($officer->assignedDuties())->toBe(['participants']);
+
+    expect($officer->student->notifications()->count())->toBe(1)
+        ->and($officer->student->notifications()->first()->data['type'])->toBe('officer_updated');
+});
+
+test('organization officer update with the same duties does not notify', function () {
+    $organization = Organization::factory()->create();
+    $officer = OrganizationOfficer::factory()->create([
+        'organization_id' => $organization->id,
+        'position' => 'Secretary',
+        'duties' => ['participants'],
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.officers.update', $officer), [
+            'position' => 'Secretary',
+            'duties' => ['participants'],
+        ])
+        ->assertRedirect();
+
+    expect($officer->student->notifications()->count())->toBe(0);
 });
 
 test('organization can remove an officer', function () {

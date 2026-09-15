@@ -281,6 +281,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('participants', [OrganizationParticipantController::class, 'index'])->name('participants');
         Route::patch('events/{event}/registrations/{registration}/payment', [OrganizationParticipantController::class, 'updatePayment'])->name('registrations.payment');
         Route::get('attendance', [OrganizationAttendanceController::class, 'index'])->name('attendance');
+        Route::get('events/{event}/attendance', [OrganizationAttendanceController::class, 'showForEvent'])->name('events.attendance');
         Route::post('events/{event}/attendance-sessions', [OrganizationAttendanceSessionController::class, 'store'])->name('events.attendance-sessions.store');
         Route::patch('events/{event}/attendance-sessions/{session}', [OrganizationAttendanceSessionController::class, 'update'])->name('events.attendance-sessions.update');
         Route::delete('events/{event}/attendance-sessions/{session}', [OrganizationAttendanceSessionController::class, 'destroy'])->name('events.attendance-sessions.destroy');

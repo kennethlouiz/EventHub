@@ -8,6 +8,7 @@ use App\Http\Requests\Organization\UpdateOfficerRequest;
 use App\Models\Organization;
 use App\Models\OrganizationOfficer;
 use App\Models\Student;
+use App\Notifications\OfficerDutyNotification;
 use App\Support\OfficerDuties;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -63,11 +64,16 @@ class OfficerController extends Controller
         $organization = $request->user('organization');
         $validated = $request->validated();
 
-        $organization->officerMemberships()->create([
+        $officer = $organization->officerMemberships()->create([
             'student_id' => $validated['student_id'],
             'position' => $validated['position'],
             'duties' => OfficerDuties::sanitize($validated['duties'] ?? []),
         ]);
+        $officer->load(['student', 'organization']);
+
+        if ($officer->student !== null) {
+            $officer->student->notify(new OfficerDutyNotification($officer, 'officer_assigned'));
+        }
 
         return back()->with('toast_success', 'Officer added.');
     }
@@ -85,11 +91,22 @@ class OfficerController extends Controller
         }
 
         $validated = $request->validated();
+        $previousPosition = $officer->position;
+        $previousDuties = $officer->assignedDuties();
+        $nextDuties = OfficerDuties::sanitize($validated['duties'] ?? []);
 
         $officer->update([
             'position' => $validated['position'],
-            'duties' => OfficerDuties::sanitize($validated['duties'] ?? []),
+            'duties' => $nextDuties,
         ]);
+
+        if ($officer->position !== $previousPosition || $nextDuties !== $previousDuties) {
+            $officer->load(['student', 'organization']);
+
+            if ($officer->student !== null) {
+                $officer->student->notify(new OfficerDutyNotification($officer, 'officer_updated'));
+            }
+        }
 
         return back()->with('toast_success', 'Officer updated.');
     }

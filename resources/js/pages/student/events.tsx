@@ -13,6 +13,7 @@ import {
 import { useMemo, useState, useEffect } from 'react';
 
 import { show as eventShow } from '@/actions/App/Http/Controllers/Student/EventController';
+import { EventBanner } from '@/components/events/event-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -49,9 +50,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student', href: '/student/dashboard' },
     { title: 'Browse Events', href: '/student/events' },
 ];
-
-const FALLBACK_IMAGE =
-    'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&q=80&w=800';
 
 function organizationName(event: EventResource): string {
     return event.organization?.name || 'CSPC Organization';
@@ -190,12 +188,11 @@ export default function Events({ events }: EventsProps) {
                                 className="flex h-full flex-col overflow-hidden border-border transition-shadow hover:shadow-lg"
                             >
                                 <div className="relative aspect-video">
-                                    <img
-                                        src={
-                                            event.banner_image || FALLBACK_IMAGE
-                                        }
+                                    <EventBanner
+                                        src={event.banner_image}
                                         alt={event.title}
-                                        className="h-full w-full object-cover"
+                                        department={event.organization?.department}
+                                        className="h-full w-full"
                                     />
                                     <Badge className="absolute top-2 right-2 capitalize shadow-sm">
                                         {event.category_label ?? event.category}

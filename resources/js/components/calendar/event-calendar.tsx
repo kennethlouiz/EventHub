@@ -30,6 +30,8 @@ import {
     X,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+
+import { EventBanner } from '@/components/events/event-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -859,22 +861,12 @@ export default function EventCalendar({
                     <DialogContent className="w-[95vw] max-w-lg p-0 overflow-hidden rounded-2xl max-h-[88vh] flex flex-col">
                         <div className="overflow-y-auto flex-1">
                             {/* Event Banner */}
-                            {selectedEvent.cover_image || selectedEvent.banner_image ? (
-                                <div className="h-36 sm:h-44 w-full overflow-hidden bg-muted relative">
-                                    <img
-                                        src={(selectedEvent.cover_image || selectedEvent.banner_image) ?? undefined}
-                                        alt={selectedEvent.title}
-                                        className="h-full w-full object-cover"
-                                    />
-                                    <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-transparent" />
-                                </div>
-                            ) : (
-                                <div className="h-24 sm:h-28 w-full bg-gradient-to-r from-blue-900 via-indigo-900 to-purple-900 p-4 flex items-end">
-                                    <span className="text-white/90 text-xs font-semibold uppercase tracking-wider">
-                                        {getEventCategoryStyle(selectedEvent).label} Event
-                                    </span>
-                                </div>
-                            )}
+                            <EventBanner
+                                src={selectedEvent.cover_image || selectedEvent.banner_image}
+                                alt={selectedEvent.title}
+                                department={selectedEvent.organization?.department}
+                                className="h-36 w-full sm:h-44"
+                            />
 
                             <div className="p-4 sm:p-5 space-y-4">
                                 <DialogHeader>

@@ -3,6 +3,7 @@
 use App\Models\Attendance;
 use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
+use App\Models\EvaluationResponse;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
@@ -175,7 +176,7 @@ test('organization cannot update evaluation form for another organization event'
         ->assertForbidden();
 });
 
-test('enabling evaluation during the event does not show it to students until completed', function () {
+test('enabling evaluation during the event shows it to registered students', function () {
     $organization = Organization::factory()->create();
     $event = Event::factory()->create([
         'organization_id' => $organization->id,
@@ -219,7 +220,7 @@ test('enabling evaluation during the event does not show it to students until co
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('student/evaluations')
-            ->has('pending', 0)
+            ->has('pending', 1)
         );
 
     $this->actingAs($student, 'student')
@@ -227,7 +228,76 @@ test('enabling evaluation during the event does not show it to students until co
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('events.data', fn ($events) => collect($events)->contains(
-                fn ($item) => $item['id'] === $event->id && $item['has_pending_evaluation'] === false
+                fn ($item) => $item['id'] === $event->id && $item['has_pending_evaluation'] === true
             ))
         );
+});
+
+test('activating an evaluation form notifies active registrants who have not submitted', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->completed()->create([
+        'organization_id' => $organization->id,
+    ]);
+    $form = EvaluationForm::factory()->inactive()->create([
+        'event_id' => $event->id,
+        'title' => 'Feedback',
+    ]);
+    $question = EvaluationQuestion::factory()->rating()->create([
+        'evaluation_form_id' => $form->id,
+    ]);
+
+    $registeredStudent = Student::factory()->create();
+    $submittedStudent = Student::factory()->create();
+    $cancelledStudent = Student::factory()->create();
+
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $registeredStudent->id,
+        'status' => 'registered',
+    ]);
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $submittedStudent->id,
+        'status' => 'registered',
+    ]);
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $cancelledStudent->id,
+        'status' => 'cancelled',
+    ]);
+    EvaluationResponse::factory()->create([
+        'evaluation_form_id' => $form->id,
+        'student_id' => $submittedStudent->id,
+    ]);
+
+    $payload = [
+        'title' => 'Feedback',
+        'description' => null,
+        'is_active' => true,
+        'questions' => [
+            [
+                'id' => $question->id,
+                'question_text' => $question->question_text,
+                'type' => 'rating',
+                'options' => [],
+                'is_required' => true,
+                'order' => 0,
+            ],
+        ],
+    ];
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.evaluation-form.update', $event), $payload)
+        ->assertRedirect();
+
+    expect($registeredStudent->notifications()->count())->toBe(1)
+        ->and($registeredStudent->notifications()->first()->data['type'])->toBe('evaluation_opened')
+        ->and($submittedStudent->notifications()->count())->toBe(0)
+        ->and($cancelledStudent->notifications()->count())->toBe(0);
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.evaluation-form.update', $event), $payload)
+        ->assertRedirect();
+
+    expect($registeredStudent->notifications()->count())->toBe(1);
 });

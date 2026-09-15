@@ -309,7 +309,7 @@ export default function Evaluations({ events, selectedEventId, selected }: Evalu
                                         <span>
                                             <span className="font-medium">Accepting responses.</span>
                                             <span className="block text-muted-foreground">
-                                                Students can answer after the event ends, until you turn
+                                                Students can answer after the event starts, until you turn
                                                 this off.
                                             </span>
                                         </span>

@@ -423,9 +423,18 @@ export interface AnnouncementResource {
 export interface StudentNotification {
     id: string;
     read_at: string | null;
-    type: 'event_announcement' | 'attendance_opened' | 'registration_status';
+    type:
+        | 'event_announcement'
+        | 'attendance_opened'
+        | 'registration_status'
+        | 'evaluation_opened'
+        | 'certificate_issued'
+        | 'officer_assigned'
+        | 'officer_updated'
+        | 'payment_updated'
+        | 'event_cancelled';
     registration_status?: 'registered' | 'waitlisted' | 'cancelled';
-    event_id: number;
+    event_id?: number;
     event_title: string;
     title: string;
     body: string;

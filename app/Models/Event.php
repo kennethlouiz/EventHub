@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Concerns\HasLastActor;
+use App\Notifications\EvaluationOpenedNotification;
+use App\Notifications\EventCancelledNotification;
 use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
@@ -14,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 
 class Event extends Model
 {
@@ -311,6 +315,22 @@ class Event extends Model
     }
 
     /**
+     * Students can submit when the form is accepting and the event has started.
+     */
+    public function isOpenForStudentEvaluation(): bool
+    {
+        if (! $this->canManageEvaluationForm()) {
+            return false;
+        }
+
+        if ($this->start_datetime === null || $this->start_datetime->isFuture()) {
+            return false;
+        }
+
+        return (bool) $this->evaluationForm?->is_active;
+    }
+
+    /**
      * Postpone, move, or extend a concluded event and reopen it when the new end is in the future.
      *
      * @param  array{start_datetime: mixed, end_datetime: mixed, venue?: mixed, location_url?: mixed}  $attributes
@@ -531,5 +551,51 @@ class Event extends Model
         $this->registration_blocked_reason = $this->registrationBlockedReasonFor($student);
         $this->is_fee_exempt = $this->isStudentFeeExempt($student);
         $this->effective_fee = $this->is_fee_exempt ? 0.0 : ((float) ($this->fee ?? 0.0));
+    }
+
+    /**
+     * Notify students with an active registration for this event.
+     *
+     * @param  list<int>  $exceptStudentIds
+     */
+    public function notifyActiveRegistrants(Notification $notification, array $exceptStudentIds = []): void
+    {
+        $except = array_flip($exceptStudentIds);
+
+        $students = $this->registrations()
+            ->active()
+            ->with('student')
+            ->get()
+            ->pluck('student')
+            ->filter()
+            ->reject(fn (Student $student): bool => isset($except[$student->id]))
+            ->values();
+
+        if ($students->isEmpty()) {
+            return;
+        }
+
+        NotificationFacade::send($students, $notification);
+    }
+
+    public function notifyWhenEvaluationOpens(EvaluationForm $form, bool $wasActive): void
+    {
+        if ($wasActive || ! $form->is_active) {
+            return;
+        }
+
+        $this->notifyActiveRegistrants(
+            new EvaluationOpenedNotification($this),
+            $form->responses()->pluck('student_id')->all(),
+        );
+    }
+
+    public function notifyRegistrantsIfCancelled(): void
+    {
+        if ($this->status !== 'cancelled' || ! $this->wasChanged('status')) {
+            return;
+        }
+
+        $this->notifyActiveRegistrants(new EventCancelledNotification($this));
     }
 }

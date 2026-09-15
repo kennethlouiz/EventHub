@@ -108,13 +108,7 @@ class AttendanceSessionController extends Controller
         });
         app(OrganizationContext::class)->stamp($session->fresh());
 
-        $event->registrations()
-            ->active()
-            ->with('student')
-            ->get()
-            ->pluck('student')
-            ->filter()
-            ->each(fn ($student) => $student->notify(new AttendanceOpenedNotification($session->fresh('event'))));
+        $event->notifyActiveRegistrants(new AttendanceOpenedNotification($session->fresh('event')));
 
         return back()->with('toast_success', "{$session->name} is now open for attendance.");
     }

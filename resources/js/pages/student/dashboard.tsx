@@ -17,6 +17,7 @@ import { useState, useEffect } from 'react';
 
 import { index as studentEvents } from '@/actions/App/Http/Controllers/Student/EventController';
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
+import { EventBanner } from '@/components/events/event-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,9 +33,6 @@ import type { BreadcrumbItem, EventResource } from '@/types';
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student Dashboard', href: '/student/dashboard' },
 ];
-
-const FALLBACK_IMAGE =
-    'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?w=800&q=80';
 
 interface StudentDashboardProps {
     stats: {
@@ -263,13 +261,12 @@ export default function StudentDashboard({
                                         className="group overflow-hidden border-border bg-card/50 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
                                     >
                                         <div className="relative h-48 overflow-hidden">
-                                            <img
-                                                src={
-                                                    event.banner_image ||
-                                                    FALLBACK_IMAGE
-                                                }
+                                            <EventBanner
+                                                src={event.banner_image}
                                                 alt={event.title}
-                                                className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                                                department={event.organization?.department}
+                                                className="h-full w-full"
+                                                imgClassName="transition-transform duration-700 group-hover:scale-110"
                                             />
                                             <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent" />
                                             <div className="absolute right-4 bottom-4 left-4 flex items-end justify-between">

@@ -276,6 +276,7 @@ class SportController extends Controller
             $event->collaborators()->sync($validated['collaborator_ids']);
         }
         EventPersistence::syncCompetitionSections($event, $validated);
+        $event->notifyRegistrantsIfCancelled();
         app(OrganizationContext::class)->stamp($event);
 
         return to_route('organization.events.show', $event)

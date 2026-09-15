@@ -2,8 +2,10 @@
 
 use App\Models\CulturalEvent;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\SportEvent;
+use App\Models\Student;
 use App\Support\EventCompetitionSections;
 use App\Support\Venues;
 use Illuminate\Http\UploadedFile;
@@ -653,4 +655,31 @@ test('organization cannot delete another organization event', function () {
         ->assertForbidden();
 
     $this->assertDatabaseHas('events', ['id' => $event->id]);
+});
+
+test('organization cancelling an ongoing event notifies active registrants', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'workshop',
+        'status' => 'ongoing',
+        'start_datetime' => now()->subHour(),
+        'end_datetime' => now()->addHours(4),
+    ]);
+    $student = Student::factory()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
+            'status' => 'cancelled',
+        ]))
+        ->assertRedirect(route('organization.events.show', $event));
+
+    expect($event->fresh()->status)->toBe('cancelled')
+        ->and($student->notifications()->count())->toBe(1)
+        ->and($student->notifications()->first()->data['type'])->toBe('event_cancelled');
 });

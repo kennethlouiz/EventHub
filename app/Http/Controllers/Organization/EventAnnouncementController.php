@@ -41,14 +41,8 @@ class EventAnnouncementController extends Controller
         $this->authorizeEvent($event);
 
         $announcement = $event->announcements()->create($request->validated());
-
-        $event->registrations()
-            ->active()
-            ->with('student')
-            ->get()
-            ->pluck('student')
-            ->filter()
-            ->each(fn ($student) => $student->notify(new EventAnnouncementNotification($announcement)));
+        $announcement->setRelation('event', $event);
+        $event->notifyActiveRegistrants(new EventAnnouncementNotification($announcement));
 
         return back()->with('toast_success', 'Announcement posted.');
     }

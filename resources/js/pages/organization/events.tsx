@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 
 import { create, destroy, edit, show } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { showForEvent as eventParticipants } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import { EventBanner } from '@/components/events/event-banner';
 import LastActorNote from '@/components/last-actor-note';
 import { Pagination } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
@@ -136,17 +137,12 @@ export default function Events({ events }: EventsProps) {
                                 <Card key={event.id} className="overflow-hidden flex flex-col group border-border/70 hover:border-primary/50 transition-all duration-300">
                                     <Link href={show.url(event.id)} className="flex flex-1 flex-col">
                                         <div className="relative h-48 w-full overflow-hidden bg-muted">
-                                            {event.banner_image ? (
-                                                <img
-                                                    src={event.banner_image}
-                                                    className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
-                                                    alt={event.title}
-                                                />
-                                            ) : (
-                                                <div className={`flex h-full w-full items-center justify-center ${deptColors?.className ?? 'bg-primary'} opacity-90`}>
-                                                    <Calendar className="h-12 w-12 text-white/80" />
-                                                </div>
-                                            )}
+                                            <EventBanner
+                                                src={event.banner_image}
+                                                alt={event.title}
+                                                department={event.organization?.department}
+                                                className="h-full w-full"
+                                            />
                                             <div className="absolute top-4 right-4">
                                                 <Badge className={STATUS_STYLES[event.status] ?? ''}>
                                                     <span className="capitalize">

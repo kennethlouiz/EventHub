@@ -38,38 +38,15 @@ class AttendanceController extends Controller
         $selectedEventId = $request->integer('event') ?: $events->first()?->id;
 
         $selectedEvent = null;
-        $sessions = [];
-        $openSession = null;
-        $selectedSessionId = null;
-        $registeredCount = 0;
-        $sessionAttendances = [];
+        $sessionState = $this->emptySessionState();
 
         if ($selectedEventId) {
-            $event = Event::query()
-                ->accessibleTo($organization)
-                ->where('attendance_required', true)
-                ->with(['attendanceSessions' => fn ($query) => $query->withCount('attendances')])
-                ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])
-                ->findOrFail($selectedEventId);
+            $event = $this->loadAttendanceEvent($organization, $selectedEventId);
 
             Gate::forUser($organization)->authorize('view', $event);
 
             $selectedEvent = (new EventResource($event))->resolve();
-            $sessions = AttendanceSessionResource::collection($event->attendanceSessions)->resolve();
-            $openSession = $event->attendanceSessions->firstWhere('status', 'open');
-            $registeredCount = (int) $event->registrations_count;
-
-            $requestedSessionId = $request->integer('session') ?: null;
-            $selectedSession = $this->resolveSelectedSession(
-                $event->attendanceSessions,
-                $requestedSessionId,
-                $openSession,
-            );
-            $selectedSessionId = $selectedSession?->id;
-
-            if ($selectedSession !== null) {
-                $sessionAttendances = $this->sessionAttendances($selectedSession);
-            }
+            $sessionState = $this->sessionState($event, $request->integer('session') ?: null);
         }
 
         return Inertia::render('organization/attendance', [
@@ -80,14 +57,100 @@ class AttendanceController extends Controller
             ])->values()->all(),
             'selectedEventId' => $selectedEventId,
             'selectedEvent' => $selectedEvent,
-            'sessions' => $sessions,
+            ...$sessionState,
+        ]);
+    }
+
+    /**
+     * QR attendance inside the event workspace.
+     */
+    public function showForEvent(Request $request, Event $event): Response
+    {
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+
+        Event::syncLifecycleStatuses();
+
+        Gate::forUser($organization)->authorize('view', $event);
+        abort_unless($event->attendance_required, 403, 'Attendance is not required for this event.');
+
+        $event->load([
+            'organization',
+            'collaborators',
+            'sportEvents',
+            'culturalEvents',
+            'attendanceSessions' => fn ($query) => $query->withCount('attendances'),
+        ])->loadCount([
+            'registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted']),
+            'attendances',
+        ]);
+
+        return Inertia::render('organization/events/attendance', [
+            'event' => new EventResource($event),
+            ...$this->sessionState($event, $request->integer('session') ?: null),
+        ]);
+    }
+
+    private function loadAttendanceEvent(Organization $organization, int $eventId): Event
+    {
+        return Event::query()
+            ->accessibleTo($organization)
+            ->where('attendance_required', true)
+            ->with(['attendanceSessions' => fn ($query) => $query->withCount('attendances')])
+            ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])
+            ->findOrFail($eventId);
+    }
+
+    /**
+     * @return array{
+     *     sessions: mixed,
+     *     openSession: mixed,
+     *     selectedSessionId: int|null,
+     *     registeredCount: int,
+     *     sessionAttendances: list<array<string, mixed>>
+     * }
+     */
+    private function emptySessionState(): array
+    {
+        return [
+            'sessions' => [],
+            'openSession' => null,
+            'selectedSessionId' => null,
+            'registeredCount' => 0,
+            'sessionAttendances' => [],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     sessions: mixed,
+     *     openSession: mixed,
+     *     selectedSessionId: int|null,
+     *     registeredCount: int,
+     *     sessionAttendances: list<array<string, mixed>>
+     * }
+     */
+    private function sessionState(Event $event, ?int $requestedSessionId): array
+    {
+        $sessions = $event->attendanceSessions;
+        $openSession = $sessions->firstWhere('status', 'open');
+        $selectedSession = $this->resolveSelectedSession(
+            $sessions,
+            $requestedSessionId,
+            $openSession,
+        );
+
+        return [
+            'sessions' => AttendanceSessionResource::collection($sessions)->resolve(),
             'openSession' => $openSession
                 ? (new AttendanceSessionResource($openSession->loadCount('attendances')))->resolve()
                 : null,
-            'selectedSessionId' => $selectedSessionId,
-            'registeredCount' => $registeredCount,
-            'sessionAttendances' => $sessionAttendances,
-        ]);
+            'selectedSessionId' => $selectedSession?->id,
+            'registeredCount' => (int) $event->registrations_count,
+            'sessionAttendances' => $selectedSession !== null
+                ? $this->sessionAttendances($selectedSession)
+                : [],
+        ];
     }
 
     /**

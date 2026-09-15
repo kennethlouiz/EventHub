@@ -25,6 +25,7 @@ import { index as certificatesIndex } from '@/actions/App/Http/Controllers/Stude
 import { index as evaluationsIndex } from '@/actions/App/Http/Controllers/Student/EvaluationController';
 import { index as eventsIndex } from '@/actions/App/Http/Controllers/Student/EventController';
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
+import { EventBanner } from '@/components/events/event-banner';
 import { EventQrTicket } from '@/components/events/event-qr-ticket';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
@@ -73,9 +74,6 @@ import type {
     OrganizationSummary,
     RegistrationQuestionResource,
 } from '@/types';
-
-const FALLBACK_IMAGE =
-    'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&q=80&w=800';
 
 type AnswerMap = Record<string, string>;
 type AnswerErrors = Record<string, string>;
@@ -289,13 +287,13 @@ export default function EventDashboard({
                         </div>
                     </div>
                     <div className="overflow-hidden rounded-xl border border-border">
-                        <div className="relative aspect-video w-full bg-muted md:max-h-80">
-                            <img
-                                src={event.banner_image || FALLBACK_IMAGE}
-                                alt={event.title}
-                                className="h-full w-full object-cover"
-                            />
-                        </div>
+                        <EventBanner
+                            src={event.banner_image}
+                            alt={event.title}
+                            department={event.organization?.department}
+                            className="relative aspect-video w-full md:max-h-80"
+                            iconClassName="h-14 w-14"
+                        />
                     </div>
                 </div>
 

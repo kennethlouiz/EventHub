@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
-import { Bell, Check, CheckCircle2, Megaphone, ScanLine } from 'lucide-react';
-import { useState } from 'react';
+import { Award, Ban, Banknote, Bell, Check, CheckCircle2, ClipboardList, Megaphone, ScanLine, Shield } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import {
     markAllAsRead as markAllNotificationsAsRead,
@@ -16,6 +16,42 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import type { StudentNotification, StudentNotifications } from '@/types';
+
+function notificationIcon(type: StudentNotification['type']): ReactNode {
+    switch (type) {
+        case 'attendance_opened':
+            return <ScanLine className="size-4" />;
+        case 'registration_status':
+            return <CheckCircle2 className="size-4" />;
+        case 'evaluation_opened':
+            return <ClipboardList className="size-4" />;
+        case 'certificate_issued':
+            return <Award className="size-4" />;
+        case 'officer_assigned':
+        case 'officer_updated':
+            return <Shield className="size-4" />;
+        case 'payment_updated':
+            return <Banknote className="size-4" />;
+        case 'event_cancelled':
+            return <Ban className="size-4" />;
+        default:
+            return <Megaphone className="size-4" />;
+    }
+}
+
+function notificationActionLabel(type: StudentNotification['type']): string {
+    switch (type) {
+        case 'evaluation_opened':
+            return 'View evaluation';
+        case 'certificate_issued':
+            return 'View certificate';
+        case 'officer_assigned':
+        case 'officer_updated':
+            return 'View organization';
+        default:
+            return 'View event';
+    }
+}
 
 export function StudentNotificationBell() {
     const { props } = usePage();
@@ -67,7 +103,7 @@ export function StudentNotificationBell() {
                     <DialogHeader>
                         <DialogTitle>Notifications</DialogTitle>
                         <DialogDescription>
-                            Updates from events you are registered for.
+                            Updates from events, certificates, and officer roles.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -87,13 +123,7 @@ export function StudentNotificationBell() {
                                 >
                                     <div className="flex gap-3">
                                         <div className="mt-0.5 rounded-full bg-primary/10 p-2 text-primary">
-                                            {notification.type === 'attendance_opened' ? (
-                                                <ScanLine className="size-4" />
-                                            ) : notification.type === 'registration_status' ? (
-                                                <CheckCircle2 className="size-4" />
-                                            ) : (
-                                                <Megaphone className="size-4" />
-                                            )}
+                                            {notificationIcon(notification.type)}
                                         </div>
                                         <div className="min-w-0 flex-1 space-y-1">
                                             <div className="flex items-start justify-between gap-3">
@@ -105,7 +135,7 @@ export function StudentNotificationBell() {
                                             <div className="flex items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
                                                 <time dateTime={notification.created_at}>{new Date(notification.created_at).toLocaleString()}</time>
                                                 <a className="font-semibold text-primary hover:underline" href={notification.event_url} onClick={(event) => event.stopPropagation()}>
-                                                    View event
+                                                    {notificationActionLabel(notification.type)}
                                                 </a>
                                             </div>
                                         </div>

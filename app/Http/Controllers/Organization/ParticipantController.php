@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Notifications\PaymentUpdatedNotification;
 use App\Support\Departments;
 use App\Support\OrganizationContext;
 use Illuminate\Database\Eloquent\Collection;
@@ -125,6 +126,7 @@ class ParticipantController extends Controller
                 'payment_remarks' => $remarks ?? 'Fee Waived / Exempted',
             ]);
             app(OrganizationContext::class)->stamp($registration);
+            $this->notifyPaymentUpdate($registration);
 
             return back()->with('toast_success', 'Fee marked as waived for '.$studentName.'.');
         }
@@ -136,6 +138,7 @@ class ParticipantController extends Controller
                 'payment_remarks' => $remarks,
             ]);
             app(OrganizationContext::class)->stamp($registration);
+            $this->notifyPaymentUpdate($registration);
 
             return back()->with('toast_success', 'Payment confirmed for '.$studentName.'.');
         }
@@ -169,6 +172,7 @@ class ParticipantController extends Controller
             'payment_remarks' => $remarks,
         ]);
         app(OrganizationContext::class)->stamp($registration);
+        $this->notifyPaymentUpdate($registration);
 
         return back()->with('toast_success', 'Payment confirmed for '.$studentName.'.');
     }
@@ -216,6 +220,17 @@ class ParticipantController extends Controller
                 ])->filter()->max();
             })
             ->values();
+    }
+
+    private function notifyPaymentUpdate(EventRegistration $registration): void
+    {
+        $registration->loadMissing(['student', 'event']);
+
+        if ($registration->student === null) {
+            return;
+        }
+
+        $registration->student->notify(new PaymentUpdatedNotification($registration));
     }
 
     /**
