@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, ShieldAlert, Clock, Trophy, AlertTriangle, Scale, CheckCircle2 } from 'lucide-react';
+import { BookOpen, Clock, Trophy, AlertTriangle, Scale } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -127,23 +127,6 @@ export function OfficialRulesModal({ sportType }: OfficialRulesModalProps) {
                             )}
                         </div>
                     )}
-
-                    {/* Official Protest Protocol */}
-                    <div className="border border-destructive/30 bg-destructive/5 rounded-lg p-3.5 space-y-1.5">
-                        <div className="flex items-center gap-2 text-destructive font-semibold text-xs uppercase tracking-wide">
-                            <ShieldAlert className="size-3.5" />
-                            <span>Official Protest Procedure (Rule 13)</span>
-                        </div>
-                        <p className="text-xs text-foreground leading-relaxed">
-                            {rules.protestRule}
-                        </p>
-                        <ul className="text-xs text-muted-foreground space-y-0.5 list-disc pl-4 pt-1">
-                            <li>Must be in writing contesting the result of the game.</li>
-                            <li>Submitted strictly within <strong>six (6) hours</strong> after match conclusion.</li>
-                            <li>Addressed to the <strong>Adjudication Committee</strong> (Atty. Maria Francia S. Abaca).</li>
-                            <li>Requires mandatory payment of <strong>Php 5,000.00</strong> protest fee.</li>
-                        </ul>
-                    </div>
                 </div>
             </DialogContent>
         </Dialog>

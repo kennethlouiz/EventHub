@@ -996,7 +996,6 @@ class CspcIntramuralsRules
                 'timeouts' => '30 seconds each.',
                 'warm_up' => '5 minutes warm-up before match; 3 minutes to clear venue after match.',
                 'bench' => 'Only registered players, 1 faculty coach, and 1 student coach in official uniform are allowed on the bench.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1009,7 +1008,6 @@ class CspcIntramuralsRules
                 'warm_up' => '5 minutes warm-up before match.',
                 'default_rule' => 'Failure to gather six (6) eligible players after the 5-minute warm-up forfeits the game in favor of opponent.',
                 'bench' => 'Players, head coach, assistant coach/trainer, and Dean allowed on bench in official team uniform.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1022,7 +1020,6 @@ class CspcIntramuralsRules
                 'entries' => '2 entries for singles, 1 entry for doubles per participating department (4 boys, 4 girls).',
                 'substitutions' => 'No substitution allowed, especially after the draw of lots.',
                 'succession' => 'Players must be in venue at all times. Forfeit if not in court 5 minutes after previous match.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1034,7 +1031,6 @@ class CspcIntramuralsRules
                 'scoring' => 'First to 11 points wins set. First team to score 2 sets wins game.',
                 'equipment' => 'Players must bring their own racquet/paddle.',
                 'default_rule' => 'Player forfeited if not in playing court 5 minutes after previous match concludes.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1047,7 +1043,6 @@ class CspcIntramuralsRules
                 'scoring' => '15 points with minimum 2-point lead. At 14-all, first to 17 points or 2-point lead wins. 3rd set court switch at 8 points.',
                 'substitutions' => '2 substitutions permitted per set.',
                 'succession' => 'Teams must be in playing courts 15 minutes prior to match.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1059,7 +1054,6 @@ class CspcIntramuralsRules
                 'scoring' => 'Straight Eight (8) games format, No Advantage, No Tie-Break Set. First to 8 games wins game, set, and match.',
                 'deuce_rule' => 'Deciding Point Receiver\'s Choice at 40-all: receiver chooses service court; next point wins game.',
                 'defaulting' => 'Succession of games: 15 minutes plus 5 minutes grace period (20 minutes total defaulting time).',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1069,7 +1063,6 @@ class CspcIntramuralsRules
                 'format' => 'Round Robin',
                 'rules' => 'Touch-move rule, check/checkmate, pawn promotion, castling, en passant, 50-move rule, 3-fold repetition.',
                 'clock_rule' => 'Tournament manager may put a clock on a game at any time if stalling or excessive time occurs.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1083,7 +1076,6 @@ class CspcIntramuralsRules
                 'scoring_values' => 'Body kick: 2 pts; Turning kick to body: 4 pts; Head kick: 3 pts; Turning kick to head: 5 pts.',
                 'subpoints' => '1st place: 5 pts, 2nd: 4 pts, 3rd: 3 pts, Participation: 1 pt per weight division. Men and Women computed separately.',
                 'weigh_in' => 'Nov 3, 2025 at CSPC Medical Clinic. Shirt with shorts, no footwear/jewelry. Strict weight limits, no allowances.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1097,7 +1089,6 @@ class CspcIntramuralsRules
                 'draw_rule' => 'Superiority based on: 1. Superiority/aggressiveness; 2. Major advance technique; 3. Artistic delivery.',
                 'roster_limit' => 'Maximum 6 participants distributed evenly among divisions. 1 entry per weight category.',
                 'subpoints' => '1st place: 5 pts, 2nd: 4 pts, 3rd: 3 pts, Participation: 1 pt per division. Men and Women computed separately.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1110,7 +1101,6 @@ class CspcIntramuralsRules
                 'unfinished_finals' => 'Rankings based on time trials or semifinals results.',
                 'overlap_rule' => 'In 3000m run, overlapped runners are removed until only 6 runners remain on track.',
                 'subpoints' => 'Individual: 1st (5 pts), 2nd (4 pts), 3rd (3 pts), Participation (1 pt). Relay: 1st (10 pts), 2nd (8 pts), 3rd (6 pts), Participation (2 pts).',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1122,7 +1112,6 @@ class CspcIntramuralsRules
                 'game_mode' => 'Custom 5v5 Tournament Mode (Draft Pick). All official heroes permitted unless banned by event marshals.',
                 'devices' => 'Mobile smartphones only. Tablets, iPads, emulators, and physical trigger buttons are strictly prohibited.',
                 'pause_rule' => 'Each team is allotted up to 5 minutes of technical pause per game for verifiable hardware or connection failure.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
@@ -1134,14 +1123,12 @@ class CspcIntramuralsRules
                 'game_mode' => 'Multiplayer Competitive 5v5. Standard tournament loadout, perk, and weapon restriction lists apply.',
                 'devices' => 'Mobile smartphones only. Emulators, iPads, tablets, and external triggers/controllers are strictly prohibited.',
                 'pause_rule' => 'Technical pause allowed upon marshal approval in case of disconnects or client crashes.',
-                'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
             ];
         }
 
         return [
             'title' => $sportType,
             'format' => self::defaultFormatForSport($sportType),
-            'protest' => 'Written protest within 6 hours + Php 5,000.00 fee submitted to Adjudication Committee.',
         ];
     }
 }

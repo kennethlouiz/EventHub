@@ -32,9 +32,4 @@ class CulturalEvent extends Model
     {
         return $this->hasMany(CulturalEntry::class);
     }
-
-    public function protests(): HasMany
-    {
-        return $this->hasMany(CompetitionProtest::class);
-    }
 }

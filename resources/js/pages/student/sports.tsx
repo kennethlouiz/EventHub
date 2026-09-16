@@ -28,7 +28,6 @@ import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { TournamentMatchCard } from '@/components/tournament/match-card';
 import type { TournamentDisplayMatch } from '@/components/tournament/match-card';
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
-import { ProtestDialog } from '@/components/tournament/protest-dialog';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -805,12 +804,6 @@ export default function Sports({
                                                 ).replaceAll('_', ' ')}
                                             </Badge>
                                             <OfficialRulesModal sportType={tournament.sport_type} />
-                                            <ProtestDialog
-                                                eventId={tournament.event_id}
-                                                sportEventId={tournament.id}
-                                                gameName={tournament.sport_type}
-                                                triggerText="Protest"
-                                            />
                                         </div>
                                     </div>
                                     <FixtureSchedule
@@ -923,12 +916,6 @@ export default function Sports({
                                             </p>
                                             <div className="flex items-center gap-2 ml-auto">
                                                 <OfficialRulesModal sportType={bracketTournament.sport_type} />
-                                                <ProtestDialog
-                                                    eventId={bracketTournament.event_id}
-                                                    sportEventId={bracketTournament.id}
-                                                    gameName={bracketTournament.sport_type}
-                                                    triggerText="File Protest"
-                                                />
                                             </div>
                                         </div>
                                         <EliminationBracket

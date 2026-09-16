@@ -29,7 +29,7 @@ class CulturalScoringController extends Controller
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
 
-        $culturalEvent->load(['entries.scores', 'protests']);
+        $culturalEvent->load(['entries.scores']);
 
         $allSpecs = CspcIntramuralsRules::culturalEventSpecs();
         $spec = $allSpecs[$culturalEvent->cultural_type] ?? [
@@ -79,7 +79,6 @@ class CulturalScoringController extends Controller
                         'remarks' => $score->remarks,
                     ]),
                 ]),
-                'protests' => $culturalEvent->protests,
             ],
             'spec' => $spec,
             'departments' => $departments,

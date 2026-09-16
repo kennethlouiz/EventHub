@@ -16,7 +16,6 @@ export interface SportRuleDetails {
     substitutions?: string;
     defaultingRule?: string;
     successionRule?: string;
-    protestRule: string;
     generalTier: string;
     subPointsRule?: string;
     weighIn?: string;
@@ -60,7 +59,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         timeouts: '30 seconds each.',
         warmUp: '5 minutes warm-up before match; 3 minutes to clear venue.',
         defaultingRule: 'Game succession observed starting from scheduled games. Forfeit if not present.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_25',
     },
     Volleyball: {
@@ -71,7 +69,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         orderOfPlay: 'Court switch in the 3rd set after a team scores 8 points.',
         warmUp: '5 minutes warm-up before match.',
         defaultingRule: 'Failure to gather six (6) eligible players after the 5-minute warm-up forfeits the game in favor of opponent.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_25',
     },
     Badminton: {
@@ -82,7 +79,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         scoringRules: '21-point best-of-3 rally point system. At 20-all, must lead by 2. At 29-all, first to 30 points wins.',
         substitutions: 'No substitution allowed, especially after the drawing of lots.',
         successionRule: 'Players must be in venue at all times. Forfeited if not on court 5 minutes after previous match.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_20',
     },
     'Table Tennis': {
@@ -93,7 +89,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         scoringRules: 'First to 11 points wins set. First team to score 2 sets wins match (best of 3).',
         materialsOrRepertoire: 'Players must bring their own racquet/paddle.',
         defaultingRule: 'Forfeited if not in court 5 minutes after previous match.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_20',
     },
     'Sepak Takraw': {
@@ -104,7 +99,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         scoringRules: 'Best of 3 sets to 15 points (2-point lead). At 14-all, capped at 17 points. 3rd set court switch at 8 points.',
         substitutions: '2 substitutions permitted per set.',
         successionRule: 'Teams must be in playing courts 15 minutes prior to match start.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_20',
     },
     'Lawn Tennis': {
@@ -115,7 +109,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         scoringRules: 'Straight Eight (8) games format, No Advantage, No Tie-Break Set. First to score 8 games wins.',
         timeouts: 'Deciding Point Receiver\'s Choice at 40-all: receiver chooses service court; next point wins game.',
         defaultingRule: '15 minutes plus 5 minutes grace period (20 minutes total defaulting time).',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_20',
     },
     Chess: {
@@ -125,7 +118,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         scoringRules: 'Team Round-robin format (every department meets all others). Matches contested across 1–4 individual boards. Win: 1 pt, Draw: 0.5 pt, Loss: 0 pt.',
         duration: 'Standard rules: touch-move, pawn promotion, en passant, castling, 50-move rule, 3-fold repetition.',
         timeouts: 'Clock may be placed at tournament manager\'s discretion if stalling or excessive time occurs.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_8',
     },
     Taekwondo: {
@@ -137,7 +129,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         overtime: 'Tied round superiority: Turning kick pts -> High value tech (Head > Trunk > Punch > Gam-jeom) -> Registered hits -> Referee decision.',
         subPointsRule: '1st: 5 pts, 2nd: 4 pts, 3rd: 3 pts, Participation: 1 pt per weight division. Men and Women calculated separately.',
         weighIn: 'Nov 3, 2025 at CSPC Medical Clinic. Men: 63kg, 68kg, 73kg, 79kg, 85kg, 86+kg. Women: 53kg, 57kg, 62kg, 67kg, 73kg, 74+kg.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_25',
     },
     Arnis: {
@@ -150,7 +141,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         substitutions: 'Max 6 participants distributed evenly among divisions. 1 entry per weight category.',
         subPointsRule: '1st: 5 pts, 2nd: 4 pts, 3rd: 3 pts, Participation: 1 pt per division. Men and Women calculated separately.',
         weighIn: 'Men: 65kg, 72kg, 80kg, 89kg, 99kg, 100+kg. Women: 56kg, 62kg, 69kg, 77kg, 86kg, 87+kg.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_25',
     },
     Athletics: {
@@ -161,7 +151,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         substitutions: 'Max 3 individual events + 2 relays per athlete. Max 2 athletes per individual event. Relays: max 2 substitutions.',
         defaultingRule: 'In 3000m run, overlapped runners are removed until only 6 runners remain.',
         subPointsRule: 'Individual: 1st (5 pts), 2nd (4 pts), 3rd (3 pts), Participation (1 pt). Relay: 1st (10 pts), 2nd (8 pts), 3rd (6 pts), Participation (2 pts).',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_25',
     },
     'Mobile Legends': {
@@ -172,7 +161,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         scoringRules: 'Custom 5v5 Tournament Mode (Draft Pick). All standard heroes allowed unless banned by event marshals.',
         substitutions: '5 main players + 2 substitutes (maximum 7 players). 1 student coach, 1 faculty coach.',
         defaultingRule: 'Mobile smartphones only. Tablets, iPads, emulators, and hardware triggers prohibited. 5 min pause per game allowed.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_20',
     },
     'Call of Duty': {
@@ -183,7 +171,6 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         scoringRules: 'Competitive 5v5 multiplayer rules with standard Garena/Activision restricted weapons/perks.',
         substitutions: '5 main players + 2 substitutes (maximum 7 players). 1 student coach, 1 faculty coach.',
         defaultingRule: 'Smartphones only. Emulators, iPads/tablets, and external controllers prohibited.',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_20',
     },
 };
@@ -199,7 +186,6 @@ export function getSportRules(sportType: string): SportRuleDetails {
         title: sportType,
         format: 'single_elimination',
         formatLabel: 'Single Elimination',
-        protestRule: 'Written contest submitted to Adjudication Committee within 6 hours of match conclusion with Php 5,000.00 fee.',
         generalTier: 'TIER_20',
     };
 }

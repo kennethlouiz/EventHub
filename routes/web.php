@@ -27,7 +27,6 @@ use App\Http\Controllers\Organization\OfficerController as OrganizationOfficerCo
 use App\Http\Controllers\Organization\ParticipantController as OrganizationParticipantController;
 use App\Http\Controllers\Organization\ProfileCompletionController as OrganizationProfileCompletionController;
 use App\Http\Controllers\Organization\ProfileController as OrganizationProfileController;
-use App\Http\Controllers\Organization\ProtestController as OrganizationProtestController;
 use App\Http\Controllers\Organization\RegistrationFormController as OrganizationRegistrationFormController;
 use App\Http\Controllers\Organization\ReportController as OrganizationReportController;
 use App\Http\Controllers\Organization\SportController as OrganizationSportController;
@@ -272,8 +271,6 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::delete('events/{event}/tournament/{sportEvent}/matches/{match}', [OrganizationSportMatchController::class, 'destroy'])->name('events.tournament.matches.destroy');
         Route::post('events/{event}/competition-teams', [OrganizationCompetitionTeamController::class, 'store'])->name('events.competition-teams.store');
         Route::delete('events/{event}/competition-teams/{competitionTeam}', [OrganizationCompetitionTeamController::class, 'destroy'])->name('events.competition-teams.destroy');
-        Route::post('events/{event}/protests', [OrganizationProtestController::class, 'store'])->name('events.protests.store');
-        Route::patch('events/{event}/protests/{protest}', [OrganizationProtestController::class, 'update'])->name('events.protests.update');
         Route::get('events/{event}/cultural/{culturalEvent}', [OrganizationCulturalScoringController::class, 'show'])->name('events.cultural.show');
         Route::post('events/{event}/cultural/{culturalEvent}/entries', [OrganizationCulturalScoringController::class, 'storeEntry'])->name('events.cultural.entries.store');
         Route::post('events/{event}/cultural/{culturalEvent}/entries/{entry}/scores', [OrganizationCulturalScoringController::class, 'storeScore'])->name('events.cultural.scores.store');

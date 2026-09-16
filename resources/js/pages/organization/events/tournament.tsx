@@ -42,9 +42,10 @@ import { EliminationBracket } from '@/components/tournament/elimination-bracket'
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { LiveScorePanel } from '@/components/tournament/live-score-panel';
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
-import { ParticipantManager } from '@/components/tournament/participant-manager';
-import type { RegisteredTournamentStudent } from '@/components/tournament/participant-manager';
-import { ProtestDialog } from '@/components/tournament/protest-dialog';
+import {
+    ParticipantManager,
+    type RegisteredTournamentStudent,
+} from '@/components/tournament/participant-manager';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -366,12 +367,6 @@ export default function TournamentPage({
 
                         <div className="flex flex-wrap items-center gap-2 sm:flex-row">
                             <OfficialRulesModal sportType={sportEvent.sport_type} />
-                            <ProtestDialog
-                                eventId={event.id}
-                                sportEventId={sportEvent.id}
-                                gameName={sportEvent.sport_type}
-                                isOrganizer={true}
-                            />
                             {sports.data.length > 1 && (
                                 <Select
                                     value={String(sportEvent.id)}

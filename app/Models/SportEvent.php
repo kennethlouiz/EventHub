@@ -98,11 +98,6 @@ class SportEvent extends Model
         return $this->belongsTo(SportTeam::class, 'champion_team_id');
     }
 
-    public function protests(): HasMany
-    {
-        return $this->hasMany(CompetitionProtest::class);
-    }
-
     public function hasPlayoffs(): bool
     {
         return $this->bracket_format === 'round_robin'

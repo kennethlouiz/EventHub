@@ -29,7 +29,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { ProtestDialog } from '@/components/tournament/protest-dialog';
 import type { EventResource, CulturalEventResource, CulturalEntry, CulturalCriterion } from '@/types/models';
 
 interface CulturalScoringPageProps {
@@ -205,13 +204,6 @@ export default function CulturalScoringPage({
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <ProtestDialog
-                            eventId={currentEvent.id}
-                            culturalEventId={culturalEvent.id}
-                            gameName={culturalEvent.cultural_type}
-                            existingProtests={culturalEvent.protests}
-                            isOrganizer={true}
-                        />
                         <Button
                             size="sm"
                             className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"

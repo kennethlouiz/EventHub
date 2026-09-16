@@ -207,9 +207,4 @@ class SportMatch extends Model
             $this->score_details,
         );
     }
-
-    public function protests(): HasMany
-    {
-        return $this->hasMany(CompetitionProtest::class);
-    }
 }

@@ -263,28 +263,6 @@ export type TournamentTieBreaker =
 
 export type QualificationStatus = 'pending' | 'qualified' | 'eliminated' | 'disqualified';
 
-export type ProtestStatus = 'pending' | 'under_review' | 'upheld' | 'dismissed';
-
-export interface CompetitionProtest {
-    id: number;
-    event_id: number;
-    sport_event_id?: number | null;
-    cultural_event_id?: number | null;
-    sport_match_id?: number | null;
-    organization_id: number;
-    game_name: string;
-    contested_decision: string;
-    reason: string;
-    fee_amount: number;
-    fee_paid: boolean;
-    status: ProtestStatus;
-    adjudication_notes?: string | null;
-    adjudicated_by?: string | null;
-    adjudicated_at?: string | null;
-    filed_at: string;
-    created_at: string;
-}
-
 export interface CulturalCriterion {
     name: string;
     weight: number;
@@ -322,7 +300,6 @@ export interface CulturalEventResource {
     venue?: string | null;
     schedule?: string | null;
     entries?: CulturalEntry[];
-    protests?: CompetitionProtest[];
 }
 
 export type OrganizationStatus = 'pending' | 'approved' | 'rejected';

@@ -167,11 +167,6 @@ class Event extends Model
         return $this->hasMany(Announcement::class)->orderByDesc('created_at')->orderByDesc('id');
     }
 
-    public function protests(): HasMany
-    {
-        return $this->hasMany(CompetitionProtest::class)->latest('filed_at');
-    }
-
     public function competitionTeams(): HasMany
     {
         return $this->hasMany(CompetitionTeam::class)->orderBy('name');
