@@ -35,6 +35,8 @@ class OrganizationController extends Controller
             ->withQueryString();
 
         $departmentCounts = Organization::query()
+            ->where('affiliation_type', Organization::AFFILIATION_COLLEGE)
+            ->whereNotNull('department')
             ->selectRaw('department, COUNT(*) as total')
             ->groupBy('department')
             ->pluck('total', 'department');
@@ -47,6 +49,9 @@ class OrganizationController extends Controller
                 'pending' => Organization::where('status', 'pending')->count(),
             ],
             'departmentCounts' => $departmentCounts,
+            'institutionalCount' => Organization::query()
+                ->where('affiliation_type', Organization::AFFILIATION_INSTITUTIONAL)
+                ->count(),
             'filters' => ['search' => $request->string('search')->toString()],
         ]);
     }

@@ -43,10 +43,11 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { OrganizationAffiliationFields } from '@/components/organization-affiliation-fields';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { getDepartmentColors, getDepartmentLabel } from '@/config/department-colors';
+import { getDepartmentColors, getOrganizationAffiliationLabel } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -89,6 +90,8 @@ interface OrganizationProfileProps {
 interface ProfileFormData {
     name: string;
     acronym: string;
+    affiliation_type: 'college' | 'institutional';
+    department: string;
     description: string;
 }
 
@@ -112,11 +115,16 @@ function toggleDuty(duties: string[], duty: string): string[] {
 export default function OrganizationProfile({ stats, officers, duty_options }: OrganizationProfileProps) {
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
-    const deptLabel = getDepartmentLabel(auth.user.department);
+    const affiliationLabel = getOrganizationAffiliationLabel(
+        typeof auth.user.affiliation_type === 'string' ? auth.user.affiliation_type : null,
+        auth.user.department,
+    );
 
     const { data, setData, patch, processing, recentlySuccessful, errors } = useForm<ProfileFormData>({
         name: auth.user.name,
         acronym: auth.user.acronym ?? '',
+        affiliation_type: auth.user.affiliation_type === 'institutional' ? 'institutional' : 'college',
+        department: auth.user.department ?? '',
         description: auth.user.description ?? '',
     });
 
@@ -294,7 +302,7 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
                                 </Badge>
                             </div>
                             <div className="flex items-center gap-4 text-muted-foreground font-medium text-sm">
-                                <span className="flex items-center gap-1"><Building2 className="h-4 w-4" /> {deptLabel}</span>
+                                <span className="flex items-center gap-1"><Building2 className="h-4 w-4" /> {affiliationLabel}</span>
                                 <span className="hidden md:flex items-center gap-1"><Hash className="h-4 w-4" /> {data.acronym || 'ORG'}</span>
                             </div>
                         </div>
@@ -354,6 +362,22 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
                                         </div>
                                     </div>
 
+                                    <OrganizationAffiliationFields
+                                        affiliationType={data.affiliation_type}
+                                        department={data.department}
+                                        errors={{
+                                            affiliation_type: errors.affiliation_type,
+                                            department: errors.department,
+                                        }}
+                                        onAffiliationTypeChange={(value) => {
+                                            setData('affiliation_type', value);
+                                            if (value === 'institutional') {
+                                                setData('department', '');
+                                            }
+                                        }}
+                                        onDepartmentChange={(value) => setData('department', value)}
+                                    />
+
                                     <div className="grid gap-2">
                                         <Label htmlFor="description" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Description</Label>
                                         <Textarea
@@ -393,8 +417,8 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
                                         <p className="font-semibold text-sm">{data.name}</p>
                                     </div>
                                     <div className="space-y-1">
-                                        <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Department</p>
-                                        <p className="font-semibold text-sm">{deptLabel}</p>
+                                        <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Affiliation</p>
+                                        <p className="font-semibold text-sm">{affiliationLabel}</p>
                                     </div>
                                     <div className="space-y-1">
                                         <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Description Preview</p>
@@ -429,7 +453,11 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
                                         <div className="p-2 bg-muted rounded-lg">
                                             <Building2 className="h-4 w-4 text-muted-foreground" />
                                         </div>
-                                        <span className="font-medium">{deptLabel} Office</span>
+                                        <span className="font-medium">
+                                            {data.affiliation_type === 'institutional'
+                                                ? 'Campus-wide'
+                                                : `${affiliationLabel} Office`}
+                                        </span>
                                     </div>
                                 </CardContent>
                             </Card>

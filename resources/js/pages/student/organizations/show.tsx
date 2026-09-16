@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/card';
 import {
     getDepartmentColors,
-    getDepartmentLabel,
+    getOrganizationAffiliationLabel,
 } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
@@ -54,6 +54,7 @@ interface OrganizationDetail {
     name: string;
     acronym: string | null;
     department: string | null;
+    affiliation_type?: 'college' | 'institutional' | null;
     description: string | null;
     logo: string | null;
 }
@@ -136,7 +137,10 @@ export default function StudentOrganizationShow({
                             </div>
                             <p className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <Building2 className="h-4 w-4 shrink-0" />
-                                {getDepartmentLabel(organization.department)}
+                                {getOrganizationAffiliationLabel(
+                                    organization.affiliation_type,
+                                    organization.department,
+                                )}
                             </p>
                             <p className="text-sm">
                                 Your position:{' '}

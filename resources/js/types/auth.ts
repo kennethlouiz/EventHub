@@ -18,6 +18,7 @@ export type User = {
     course?: string | null;
     // Organization-specific fields
     acronym?: string | null;
+    affiliation_type?: 'college' | 'institutional' | null;
     description?: string | null;
     logo?: string | null;
     status?: string | null;
@@ -40,6 +41,7 @@ export type OfficerWorkspace = {
     name: string;
     acronym: string | null;
     department: string | null;
+    affiliation_type?: 'college' | 'institutional' | null;
     position: string;
     duties: string[];
 };

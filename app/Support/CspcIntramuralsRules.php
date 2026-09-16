@@ -27,7 +27,6 @@ class CspcIntramuralsRules
         "Volleyball (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
         'Sepak Takraw' => self::FORMAT_SINGLE_ELIMINATION,
         "Sepak Takraw (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
-        "Sepak Takraw (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
         'Arnis' => self::FORMAT_SINGLE_ELIMINATION,
         "Arnis (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
         "Arnis (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
@@ -128,7 +127,6 @@ class CspcIntramuralsRules
         "Badminton (Women's)" => 'TIER_20',
         'Sepak Takraw' => 'TIER_20',
         "Sepak Takraw (Men's)" => 'TIER_20',
-        "Sepak Takraw (Women's)" => 'TIER_20',
         'Table Tennis' => 'TIER_20',
         "Table Tennis (Men's)" => 'TIER_20',
         "Table Tennis (Women's)" => 'TIER_20',
@@ -182,11 +180,13 @@ class CspcIntramuralsRules
         'Charcoal Rendering' => 'TIER_5',
         'Pencil Drawing' => 'TIER_5',
         'On the Spot Poster Making' => 'TIER_5',
+        'On-the-Spot Poster Making' => 'TIER_5',
         'Painting' => 'TIER_5',
 
         // Special
         'Mr. and Ms. Intrams' => 'TIER_PAGEANT',
         'Mr. and Ms. Intrams 2025' => 'TIER_PAGEANT',
+        'Mr. and Ms. Intramurals' => 'TIER_PAGEANT',
     ];
 
     /**
@@ -267,12 +267,16 @@ class CspcIntramuralsRules
      */
     public static function getGeneralPoints(string $eventName, int $rank): int
     {
-        $tierName = 'TIER_5';
+        $tierName = null;
         foreach (self::EVENT_TIERS as $key => $tier) {
             if (stripos($eventName, $key) !== false) {
                 $tierName = $tier;
                 break;
             }
+        }
+
+        if ($tierName === null) {
+            return 0;
         }
 
         $table = match ($tierName) {
@@ -364,20 +368,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 45,
                 'min_players' => 3,
-                'max_players' => 4,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'CSPC Takraw Court',
-            ],
-            [
-                'sport_type' => "Sepak Takraw (Women's)",
-                'format' => 'team',
-                'bracket_format' => 'single_elimination',
-                'has_third_place_match' => true,
-                'allow_draws' => false,
-                'match_duration_minutes' => 45,
-                'min_players' => 3,
-                'max_players' => 4,
+                'max_players' => 6,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Takraw Court',
@@ -391,7 +382,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 45,
                 'min_players' => 4,
-                'max_players' => 8,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Gymnasium',
@@ -404,7 +395,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 45,
                 'min_players' => 4,
-                'max_players' => 8,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Gymnasium',
@@ -417,8 +408,8 @@ class CspcIntramuralsRules
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 30,
-                'min_players' => 3,
-                'max_players' => 6,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Duran Hall',
@@ -430,8 +421,8 @@ class CspcIntramuralsRules
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 30,
-                'min_players' => 3,
-                'max_players' => 6,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Duran Hall',
@@ -444,8 +435,8 @@ class CspcIntramuralsRules
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 60,
-                'min_players' => 3,
-                'max_players' => 6,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'NCPS',
@@ -457,8 +448,8 @@ class CspcIntramuralsRules
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 60,
-                'min_players' => 3,
-                'max_players' => 6,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'NCPS',
@@ -526,7 +517,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 20,
                 'min_players' => 1,
-                'max_players' => 8,
+                'max_players' => 6,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'Acad. Building III Ground Floor',
@@ -539,7 +530,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 20,
                 'min_players' => 1,
-                'max_players' => 8,
+                'max_players' => 6,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'Acad. Building III Ground Floor',
@@ -553,7 +544,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 30,
                 'min_players' => 1,
-                'max_players' => 12,
+                'max_players' => 10,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'NCPS Oval',
@@ -566,7 +557,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 30,
                 'min_players' => 1,
-                'max_players' => 12,
+                'max_players' => 10,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'NCPS Oval',
@@ -580,7 +571,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 45,
                 'min_players' => 5,
-                'max_players' => 7,
+                'max_players' => 6,
                 'student_coaches' => 1,
                 'faculty_coaches' => 1,
                 'default_venue' => 'CSPC Pearl Function Hall',
@@ -593,7 +584,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 45,
                 'min_players' => 5,
-                'max_players' => 7,
+                'max_players' => 6,
                 'student_coaches' => 1,
                 'faculty_coaches' => 1,
                 'default_venue' => 'CSPC Pearl Function Hall',
@@ -639,9 +630,12 @@ class CspcIntramuralsRules
     public static function getOfficialCulturalTemplates(): array
     {
         return [
-            ['cultural_type' => 'Extemporaneous Speech / Dagliang Talumpati', 'default_venue' => 'CSPC Auditorium'],
-            ['cultural_type' => 'Story Telling / Pagkukwento', 'default_venue' => 'CSPC Auditorium'],
-            ['cultural_type' => 'Essay Writing / Pagsulat ng Sanaysay', 'default_venue' => 'CSPC Computer Laboratory'],
+            ['cultural_type' => 'Extemporaneous Speaking', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Dagliang Talumpati', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Story Telling', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Pagkwekwento', 'default_venue' => 'CSPC Auditorium'],
+            ['cultural_type' => 'Essay Writing', 'default_venue' => 'CSPC Computer Laboratory'],
+            ['cultural_type' => 'Pagsulat ng Sanaysay', 'default_venue' => 'CSPC Computer Laboratory'],
             ['cultural_type' => 'Radio Drama', 'default_venue' => 'CSPC Auditorium'],
             ['cultural_type' => 'Pop Solo', 'default_venue' => 'CSPC Auditorium'],
             ['cultural_type' => 'Vocal Solo (Kundiman)', 'default_venue' => 'CSPC Auditorium'],
@@ -669,7 +663,7 @@ class CspcIntramuralsRules
      */
     public static function culturalEventSpecs(): array
     {
-        return [
+        $specs = [
             'Extemporaneous Speech / Dagliang Talumpati' => [
                 'category' => 'Literary',
                 'participants' => ['student' => 1, 'student_coach' => 2, 'faculty_coach' => 4],
@@ -720,7 +714,7 @@ class CspcIntramuralsRules
                     ['name' => 'Organization and Structure', 'weight' => 25],
                     ['name' => 'Creativity and Originality', 'weight' => 20],
                     ['name' => 'Grammar and Mechanics', 'weight' => 10],
-                    ['name' => 'Impact and Persuasiveness', 'weight' => 15],
+                    ['name' => 'Impact and Persuasiveness', 'weight' => 10],
                 ],
                 'deductions' => [
                     'rule' => 'Deduction of two (2) points when words are less than 600 or more than 800.',
@@ -728,6 +722,7 @@ class CspcIntramuralsRules
                     'min_words' => 600,
                     'max_words' => 800,
                 ],
+                'confirmation_required' => 'The printed criteria total 95% although the proposal states a 100% total.',
             ],
             'Radio Drama' => [
                 'category' => 'Literary',
@@ -868,6 +863,7 @@ class CspcIntramuralsRules
                     ['name' => 'Dance Characterization', 'weight' => 10],
                 ],
                 'deductions' => [],
+                'confirmation_required' => 'The proposal lists criteria but does not print their weights.',
             ],
             'Cheer Dance Competition' => [
                 'category' => 'Special Events',
@@ -876,7 +872,7 @@ class CspcIntramuralsRules
                 'mandatory' => 'Mandatory Cheer integrated into routine. Spotters required.',
                 'stunt_limits' => 'Only moves/stunts/tosses/pyramids up to second level allowed.',
                 'prohibited' => 'Mini trampolines, springboards, pyro/fire, height-increasing apparatus.',
-                'general_tier' => 'TIER_20',
+                'general_tier' => null,
                 'criteria' => [
                     ['name' => 'Choreography & Synchronization', 'weight' => 30],
                     ['name' => 'Overall relevance to the theme', 'weight' => 25],
@@ -885,11 +881,13 @@ class CspcIntramuralsRules
                     ['name' => 'Overall impact', 'weight' => 15],
                 ],
                 'deductions' => [
+                    'undertime_penalty' => 2.0,
                     'time_penalty_rate_per_30s' => 1.0,
                     'stunt_level_violation_penalty' => 5.0,
                     'min_seconds' => 240,
                     'max_seconds' => 300,
                 ],
+                'confirmation_required' => 'The overall-impact criterion weight and general placing-points tier are not printed in the proposal.',
             ],
             'Charcoal Rendering' => [
                 'category' => 'Visual Arts',
@@ -962,7 +960,7 @@ class CspcIntramuralsRules
             ],
             'Academic Contest / Quiz Bowl' => [
                 'category' => 'Special Events',
-                'participants' => ['student' => 5, 'student_coach' => 1, 'faculty_coach' => 2],
+                'participants' => ['student' => 5, 'student_coach' => 2, 'faculty_coach' => 2],
                 'rounds' => [
                     ['name' => 'Easy', 'points' => 1, 'time_seconds' => 20, 'questions' => 5],
                     ['name' => 'Average', 'points' => 3, 'time_seconds' => 40, 'questions' => 5],
@@ -977,6 +975,37 @@ class CspcIntramuralsRules
                 'deductions' => [],
             ],
         ];
+
+        $specs['Extemporaneous Speaking'] = $specs['Extemporaneous Speech / Dagliang Talumpati'];
+        $specs['Dagliang Talumpati'] = $specs['Extemporaneous Speech / Dagliang Talumpati'];
+        $specs['Story Telling'] = $specs['Story Telling / Pagkukwento'];
+        $specs['Pagkwekwento'] = $specs['Story Telling / Pagkukwento'];
+        $specs['Essay Writing'] = $specs['Essay Writing / Pagsulat ng Sanaysay'];
+        $specs['Pagsulat ng Sanaysay'] = [
+            ...$specs['Essay Writing / Pagsulat ng Sanaysay'],
+            'confirmation_required' => 'The proposal applies English-only essay instructions to the combined English/Filipino section.',
+        ];
+        foreach ([
+            'Instrumental Solo (Bandurria)',
+            'Instrumental Solo (Piano/Keyboard)',
+            'Instrumental Solo (Classical Guitar)',
+        ] as $instrumentalType) {
+            $specs[$instrumentalType] = [
+                ...$specs['Instrumental Solo'],
+                'participants' => ['student' => 1, 'student_coach' => 3, 'faculty_coach' => 4],
+            ];
+        }
+        $specs['Instrumental Solo (Bandurria)']['confirmation_required'] = 'The approved proposal does not print a duration for Bandurria.';
+        $specs['Mr. and Ms. Intramurals'] = [
+            'category' => 'Special Events',
+            'participants' => ['student' => 4, 'student_coach' => 2, 'faculty_coach' => 4],
+            'general_tier' => 'TIER_PAGEANT',
+            'criteria' => [],
+            'deductions' => [],
+            'confirmation_required' => 'The approved proposal does not include a pageant rubric.',
+        ];
+
+        return $specs;
     }
 
     /**

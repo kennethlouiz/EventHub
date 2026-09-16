@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Organization;
 
+use App\Models\Organization;
 use App\Support\Departments;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -21,16 +22,49 @@ class CompleteProfileRequest extends FormRequest
         return $this->user('organization') !== null;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (! $this->filled('affiliation_type') && $this->filled('department')) {
+            $this->merge(['affiliation_type' => Organization::AFFILIATION_COLLEGE]);
+        }
+
+        if (
+            $this->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL
+            && ! $this->filled('department')
+        ) {
+            $this->merge(['department' => null]);
+        }
+    }
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
+        $isInstitutional = $this->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL;
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'acronym' => ['required', 'string', 'max:50'],
-            'department' => ['required', 'string', Rule::in(self::DEPARTMENTS)],
+            'affiliation_type' => ['required', Rule::in(Organization::AFFILIATION_TYPES)],
+            'department' => [
+                Rule::requiredIf(! $isInstitutional),
+                'nullable',
+                'string',
+                Rule::in(self::DEPARTMENTS),
+                Rule::prohibitedIf($isInstitutional),
+            ],
             'description' => ['nullable', 'string', 'max:2000'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'department.prohibited' => 'Institutional organizations are not affiliated with a college.',
         ];
     }
 }

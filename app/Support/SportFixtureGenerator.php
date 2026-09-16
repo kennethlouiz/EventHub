@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\SportTeam;
@@ -26,6 +27,7 @@ class SportFixtureGenerator
         }
 
         $teams = $sportEvent->teams()
+            ->withCount('memberships')
             ->orderByRaw('seed is null')
             ->orderBy('seed')
             ->orderBy('id')
@@ -33,6 +35,28 @@ class SportFixtureGenerator
 
         if ($teams->count() < 2) {
             throw new InvalidArgumentException('At least 2 participants are required to generate fixtures.');
+        }
+
+        $sportEvent->loadMissing('event');
+        if ($sportEvent->event?->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025) {
+            $limits = CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type);
+            $incompleteTeam = $teams->first(
+                fn (SportTeam $team): bool => $team->memberships_count < $limits['min_players'],
+            );
+            if ($incompleteTeam !== null) {
+                throw new InvalidArgumentException(
+                    "{$incompleteTeam->name} requires at least {$limits['min_players']} verified players.",
+                );
+            }
+
+            $unverifiedTeam = $teams->first(
+                fn (SportTeam $team): bool => ! $team->eligibility_verified,
+            );
+            if ($unverifiedTeam !== null) {
+                throw new InvalidArgumentException(
+                    "Verify eligibility documents for {$unverifiedTeam->name} before generating fixtures.",
+                );
+            }
         }
 
         return DB::transaction(function () use ($sportEvent, $format, $teams, $replaceExisting): Collection {

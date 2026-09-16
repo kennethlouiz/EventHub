@@ -140,6 +140,7 @@ class OrganizationContext
             'name' => $organization->name,
             'acronym' => $organization->acronym,
             'department' => $organization->department,
+            'affiliation_type' => $organization->affiliation_type,
             'position' => $membership->position,
             'duties' => OfficerDuties::sanitize($membership->duties),
         ];

@@ -17,13 +17,18 @@ test('admin can view the dashboard with platform stats', function () {
         ->assertOk();
 });
 
-test('admin can view the organizations list', function () {
+test('admin organizations list reports institutional count separately', function () {
     $admin = Admin::factory()->create();
-    Organization::factory()->count(3)->create();
+    Organization::factory()->count(2)->create();
+    Organization::factory()->institutional()->create();
 
     $this->actingAs($admin, 'admin')
         ->get(route('admin.organizations'))
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/organizations')
+            ->where('institutionalCount', 1)
+        );
 });
 
 test('admin can approve an organization', function () {

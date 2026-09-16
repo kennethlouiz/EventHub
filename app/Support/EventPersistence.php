@@ -27,6 +27,7 @@ class EventPersistence
 
         if (($data['category'] ?? null) !== 'competition') {
             $data['competition_kind'] = null;
+            $data['competition_ruleset'] = null;
         } else {
             $data['registration_deadline'] = null;
         }
@@ -284,7 +285,7 @@ class EventPersistence
         self::syncSportEvents($event, $validated);
         self::syncCulturalEvents($event, $validated);
 
-        if (empty($validated['sports']) && empty($validated['culturals']) && ($validated['category'] ?? $event->category) === 'competition') {
+        if ($event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025) {
             $event->provisionOfficialTemplates($validated['competition_kind'] ?? $event->competition_kind);
         }
     }

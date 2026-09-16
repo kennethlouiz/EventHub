@@ -219,6 +219,47 @@ test('organization can create a sports competition', function () {
     ]);
 });
 
+test('SIKLAB ruleset provisions approved templates while generic competitions stay empty', function () {
+    $organization = Organization::factory()->create();
+    $base = [
+        'category' => 'competition',
+        'competition_kind' => 'sports_and_cultural',
+        'status' => 'draft',
+        'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+        'end_datetime' => now()->addWeek()->addDay()->format('Y-m-d H:i:s'),
+        'is_featured' => '0',
+        'attendance_required' => '1',
+        'sports' => [],
+        'culturals' => [],
+    ];
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.sports.store'), [
+            ...$base,
+            'title' => 'Generic Competition',
+        ])
+        ->assertRedirect(route('organization.sports'));
+
+    $generic = Event::query()->where('title', 'Generic Competition')->firstOrFail();
+    expect($generic->competition_ruleset)->toBeNull()
+        ->and($generic->sportEvents()->count())->toBe(0)
+        ->and($generic->culturalEvents()->count())->toBe(0);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.sports.store'), [
+            ...$base,
+            'title' => 'SIKLAB 2025',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ])
+        ->assertRedirect(route('organization.sports'));
+
+    $siklab = Event::query()->where('title', 'SIKLAB 2025')->firstOrFail();
+    expect($siklab->competition_ruleset)->toBe(Event::RULESET_CSPC_INTRAMURALS_2025)
+        ->and($siklab->sportEvents()->where('sport_type', "Sepak Takraw (Men's)")->exists())->toBeTrue()
+        ->and($siklab->sportEvents()->where('sport_type', "Sepak Takraw (Women's)")->exists())->toBeFalse()
+        ->and($siklab->culturalEvents()->where('cultural_type', 'Dagliang Talumpati')->exists())->toBeTrue();
+});
+
 test('competition create ignores registration deadline', function () {
     $organization = Organization::factory()->create();
 
@@ -388,7 +429,7 @@ test('cultural competition rejects sport fields', function () {
         ->assertSessionHasErrors('sports');
 });
 
-test('cultural competition auto-provisions cultural templates when omitted', function () {
+test('generic cultural competition does not provision SIKLAB templates', function () {
     $organization = Organization::factory()->create();
 
     $this->actingAs($organization, 'organization')
@@ -403,10 +444,10 @@ test('cultural competition auto-provisions cultural templates when omitted', fun
         ->assertSessionHasNoErrors();
 
     $event = Event::where('title', 'Auto Provisioned Cultural Event')->first();
-    expect($event->culturalEvents()->count())->toBeGreaterThan(0);
+    expect($event->culturalEvents()->count())->toBe(0);
 });
 
-test('sports competition auto-provisions sports templates when omitted', function () {
+test('generic sports competition does not provision SIKLAB templates', function () {
     $organization = Organization::factory()->create();
 
     $this->actingAs($organization, 'organization')
@@ -421,7 +462,7 @@ test('sports competition auto-provisions sports templates when omitted', functio
         ->assertSessionHasNoErrors();
 
     $event = Event::where('title', 'Auto Provisioned Sport Event')->first();
-    expect($event->sportEvents()->count())->toBe(20);
+    expect($event->sportEvents()->count())->toBe(0);
 });
 
 test('organization can attach multiple sports to one competition', function () {

@@ -177,6 +177,11 @@ class UpdateSportMatchRequest extends FormRequest
                 $scoreDetails = $this->input('score_details', $match->score_details);
 
                 if (is_array($scoreDetails) && ! empty($scoreDetails)) {
+                    $this->validateScoreDetails($validator, $sportEvent, $scoreDetails);
+                    if ($validator->errors()->isNotEmpty()) {
+                        return;
+                    }
+
                     $computed = app(SportScoringEngine::class)
                         ->computeSummary($sportEvent->sport_type, $scoreDetails, $homeScore, $awayScore);
                     if ($homeScore === null) {
@@ -216,5 +221,105 @@ class UpdateSportMatchRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     */
+    private function validateScoreDetails(
+        Validator $validator,
+        SportEvent $sportEvent,
+        array $details,
+    ): void {
+        $engine = app(SportScoringEngine::class);
+        $profile = $engine->resolveProfile($sportEvent->sport_type);
+        $lower = strtolower($sportEvent->sport_type);
+
+        if ($profile === SportScoringEngine::PROFILE_SET_BASED) {
+            $sets = $details['sets'] ?? null;
+            if (! is_array($sets) || count($sets) > 3) {
+                $validator->errors()->add('score_details', 'This match requires no more than three scored sets.');
+
+                return;
+            }
+
+            foreach ($sets as $index => $set) {
+                if (empty($set['is_completed'])) {
+                    continue;
+                }
+
+                $home = (int) ($set['home'] ?? 0);
+                $away = (int) ($set['away'] ?? 0);
+                $target = str_contains($lower, 'volleyball')
+                    ? ($index === 2 ? 15 : 20)
+                    : (str_contains($lower, 'table tennis')
+                        ? 11
+                        : (str_contains($lower, 'sepak takraw') ? 15 : 21));
+                $cap = str_contains($lower, 'badminton')
+                    ? 30
+                    : (str_contains($lower, 'sepak takraw') ? 17 : null);
+                $leader = max($home, $away);
+                $valid = $leader >= $target
+                    && (abs($home - $away) >= 2 || ($cap !== null && $leader === $cap));
+
+                if (! $valid) {
+                    $validator->errors()->add('score_details', 'A completed set contains an invalid final score.');
+
+                    return;
+                }
+            }
+        }
+
+        if ($profile === SportScoringEngine::PROFILE_TENNIS) {
+            $home = (int) ($details['games']['home'] ?? 0);
+            $away = (int) ($details['games']['away'] ?? 0);
+            if (max($home, $away) !== 8 || $home === $away) {
+                $validator->errors()->add('score_details', 'Lawn Tennis must finish when one side reaches eight games.');
+            }
+        }
+
+        if ($profile === SportScoringEngine::PROFILE_ESPORTS) {
+            $target = (int) ($details['target_sets'] ?? 2);
+            $games = $details['games'] ?? [];
+            if ($target < 1 || $target > 4 || ! is_array($games) || count($games) > ($target * 2 - 1)) {
+                $validator->errors()->add('score_details', 'Select a valid best-of-1, 3, 5, or 7 series.');
+
+                return;
+            }
+
+            $homeWins = collect($games)->where('winner', 'home')->count();
+            $awayWins = collect($games)->where('winner', 'away')->count();
+            if (max($homeWins, $awayWins) !== $target) {
+                $validator->errors()->add('score_details', 'The esports series winner has not reached the required wins.');
+            }
+        }
+
+        if ($profile === SportScoringEngine::PROFILE_COMBAT) {
+            $rounds = $details['rounds'] ?? [];
+            if (empty($details['division']) || ! is_array($rounds) || count($rounds) > 3) {
+                $validator->errors()->add('score_details', 'Combat results require an official weight division and no more than three rounds.');
+
+                return;
+            }
+
+            $completedRounds = collect($rounds)->filter(fn (array $round): bool => ! empty($round['is_completed']));
+            if (
+                $completedRounds->contains(
+                    fn (array $round): bool => (int) ($round['home'] ?? 0) === (int) ($round['away'] ?? 0),
+                )
+            ) {
+                $validator->errors()->add('score_details', 'Completed combat rounds require a winner.');
+            }
+        }
+
+        if ($profile === SportScoringEngine::PROFILE_METRICS) {
+            $mode = $details['mode'] ?? null;
+            $discipline = trim((string) ($details['discipline'] ?? ''));
+            $home = (float) ($details['marks']['home'] ?? 0);
+            $away = (float) ($details['marks']['away'] ?? 0);
+            if ($discipline === '' || ! in_array($mode, ['time', 'distance'], true) || $home <= 0 || $away <= 0 || $home === $away) {
+                $validator->errors()->add('score_details', 'Athletics results require a discipline, two positive non-tied marks, and a measurement mode.');
+            }
+        }
     }
 }

@@ -168,6 +168,42 @@ test('organization can complete its profile and gain access', function () {
     expect($organization->profile_completed_at)->not->toBeNull();
     expect($organization->name)->toBe('Computer Science Society');
     expect($organization->acronym)->toBe('CSS');
+    expect($organization->affiliation_type)->toBe('college');
+    expect($organization->department)->toBe('CCS');
+});
+
+test('organization can complete an institutional profile without a department', function () {
+    $organization = Organization::factory()->incompleteProfile()->institutional()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.profile.complete.store'), [
+            'name' => 'Supreme Student Council',
+            'acronym' => 'SSC',
+            'affiliation_type' => 'institutional',
+            'description' => 'Campus-wide student government.',
+        ])
+        ->assertRedirect(route('organization.dashboard'));
+
+    $organization->refresh();
+
+    expect($organization->profile_completed_at)->not->toBeNull();
+    expect($organization->affiliation_type)->toBe('institutional');
+    expect($organization->department)->toBeNull();
+});
+
+test('institutional profile completion rejects a college department', function () {
+    $organization = Organization::factory()->incompleteProfile()->institutional()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.profile.complete.store'), [
+            'name' => 'Supreme Student Council',
+            'acronym' => 'SSC',
+            'affiliation_type' => 'institutional',
+            'department' => 'CCS',
+        ])
+        ->assertSessionHasErrors('department');
+
+    expect($organization->fresh()->profile_completed_at)->toBeNull();
 });
 
 test('organization profile completion requires core fields', function () {
@@ -175,7 +211,7 @@ test('organization profile completion requires core fields', function () {
 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.profile.complete.store'), [])
-        ->assertSessionHasErrors(['name', 'acronym', 'department']);
+        ->assertSessionHasErrors(['name', 'acronym', 'affiliation_type', 'department']);
 
     expect($organization->fresh()->profile_completed_at)->toBeNull();
 });

@@ -24,6 +24,8 @@ class OrganizationResource extends JsonResource
             'email' => $this->email,
             'acronym' => $this->acronym,
             'department' => $this->department,
+            'affiliation_type' => $this->affiliation_type,
+            'affiliation_label' => $this->affiliationLabel(),
             'description' => $this->description,
             'logo' => $this->logo,
             'status' => $this->status,

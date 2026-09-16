@@ -153,6 +153,17 @@ export function getDepartmentLabel(deptCode: string | null | undefined): string 
     return departments[upper]?.label ?? deptCode;
 }
 
+export function getOrganizationAffiliationLabel(
+    affiliationType?: string | null,
+    department?: string | null,
+): string {
+    if (affiliationType === 'institutional') {
+        return 'Institutional Organization';
+    }
+
+    return getDepartmentLabel(department);
+}
+
 /**
  * Get all department codes for use in dropdowns, etc.
  */

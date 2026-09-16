@@ -287,6 +287,9 @@ class SportScoringEngine
             case self::PROFILE_ESPORTS:
                 return $this->computeEsportsSummary($scoreDetails);
 
+            case self::PROFILE_METRICS:
+                return $this->computeMetricsSummary($scoreDetails);
+
             default:
                 $home = isset($scoreDetails['home_score']) ? (int) $scoreDetails['home_score'] : $fallbackHome;
                 $away = isset($scoreDetails['away_score']) ? (int) $scoreDetails['away_score'] : $fallbackAway;
@@ -632,6 +635,33 @@ class SportScoringEngine
             'away_score' => $awayMapsWon,
             'winner_side' => $winnerSide,
             'formatted' => "{$homeMapsWon} - {$awayMapsWon}{$breakdownStr}",
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     */
+    private function computeMetricsSummary(array $details): array
+    {
+        $mode = ($details['mode'] ?? 'time') === 'distance' ? 'distance' : 'time';
+        $unit = (string) ($details['unit'] ?? ($mode === 'time' ? 'seconds' : 'meters'));
+        $homeMark = (float) ($details['marks']['home'] ?? 0);
+        $awayMark = (float) ($details['marks']['away'] ?? 0);
+        $winnerSide = 'draw';
+
+        if ($homeMark !== $awayMark) {
+            $homeWins = $mode === 'time'
+                ? $homeMark < $awayMark
+                : $homeMark > $awayMark;
+            $winnerSide = $homeWins ? 'home' : 'away';
+        }
+
+        return [
+            'home_score' => $winnerSide === 'home' ? 1 : 0,
+            'away_score' => $winnerSide === 'away' ? 1 : 0,
+            'winner_side' => $winnerSide,
+            'formatted' => "{$homeMark} {$unit} – {$awayMark} {$unit}",
         ];
     }
 

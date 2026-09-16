@@ -27,6 +27,7 @@ class ProfileCompletionController extends Controller
                 'avatar_type' => $organization->avatar_type,
                 'acronym' => $organization->acronym,
                 'department' => $organization->department,
+                'affiliation_type' => $organization->affiliation_type,
                 'description' => $organization->description,
             ],
             'departments' => CompleteProfileRequest::DEPARTMENTS,
@@ -41,8 +42,14 @@ class ProfileCompletionController extends Controller
         /** @var Organization $organization */
         $organization = $request->user('organization');
 
+        $validated = $request->validated();
+
+        if (($validated['affiliation_type'] ?? Organization::AFFILIATION_COLLEGE) === Organization::AFFILIATION_INSTITUTIONAL) {
+            $validated['department'] = null;
+        }
+
         $organization->update([
-            ...$request->validated(),
+            ...$validated,
             'profile_completed_at' => now(),
         ]);
 

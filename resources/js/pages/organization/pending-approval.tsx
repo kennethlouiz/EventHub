@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { getOrganizationAffiliationLabel } from '@/config/department-colors';
 
 interface PendingApprovalProps {
     organization: {
@@ -12,6 +13,7 @@ interface PendingApprovalProps {
         email: string;
         status: string;
         department?: string | null;
+        affiliation_type?: string | null;
         created_at?: string;
     };
 }
@@ -95,12 +97,15 @@ export default function PendingApproval({ organization }: PendingApprovalProps) 
                                 <span>Email Address</span>
                                 <span className="font-medium text-foreground">{organization.email}</span>
                             </div>
-                            {organization.department && (
-                                <div className="flex justify-between items-center text-xs text-muted-foreground">
-                                    <span>Department</span>
-                                    <span className="font-medium text-foreground">{organization.department}</span>
-                                </div>
-                            )}
+                            <div className="flex justify-between items-center text-xs text-muted-foreground">
+                                <span>Affiliation</span>
+                                <span className="font-medium text-foreground">
+                                    {getOrganizationAffiliationLabel(
+                                        organization.affiliation_type,
+                                        organization.department,
+                                    )}
+                                </span>
+                            </div>
                         </div>
 
                         {!isRejected ? (

@@ -1,4 +1,13 @@
-import { Award, CheckCircle2, Flame, Minus, Plus, Shield, Swords, Trophy } from 'lucide-react';
+import {
+    Award,
+    CheckCircle2,
+    Flame,
+    Minus,
+    Plus,
+    Shield,
+    Swords,
+    Trophy,
+} from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -23,6 +32,7 @@ export interface CombatRound {
 export interface CombatScoreDetails {
     rounds: CombatRound[];
     method: string;
+    division?: string;
 }
 
 interface CombatScorerProps {
@@ -30,7 +40,11 @@ interface CombatScorerProps {
     awayName: string;
     sportType?: string | null;
     scoreDetails?: CombatScoreDetails | null;
-    onChange: (details: CombatScoreDetails, homeScore: number, awayScore: number) => void;
+    onChange: (
+        details: CombatScoreDetails,
+        homeScore: number,
+        awayScore: number,
+    ) => void;
 }
 
 const COMBAT_METHODS = [
@@ -42,6 +56,16 @@ const COMBAT_METHODS = [
     'Superiority (SUP)',
     'Withdrawal (WDR)',
 ];
+
+const TAEKWONDO_WEIGHTS = {
+    men: ['63kg', '68kg', '73kg', '79kg', '85kg', '86kg & above'],
+    women: ['53kg', '57kg', '62kg', '67kg', '73kg', '74kg & above'],
+};
+
+const ARNIS_WEIGHTS = {
+    men: ['65kg', '72kg', '80kg', '89kg', '99kg', '100kg & above'],
+    women: ['56kg', '62kg', '69kg', '77kg', '86kg', '87kg & above'],
+};
 
 export function CombatScorer({
     homeName,
@@ -64,44 +88,67 @@ export function CombatScorer({
     const [method, setMethod] = useState<string>(
         scoreDetails?.method ?? 'Points (PTF)',
     );
+    const [division, setDivision] = useState(scoreDetails?.division ?? '');
+    const isWomen = sportType?.toLowerCase().includes('women');
+    const weightOptions = sportType?.toLowerCase().includes('arnis')
+        ? ARNIS_WEIGHTS[isWomen ? 'women' : 'men']
+        : TAEKWONDO_WEIGHTS[isWomen ? 'women' : 'men'];
 
     const [activeRoundIndex, setActiveRoundIndex] = useState<number>(0);
     const activeRound = rounds[activeRoundIndex] ?? rounds[0];
 
-    const homeRoundsWon = rounds.filter((r) => r.is_completed && r.home > r.away).length;
-    const awayRoundsWon = rounds.filter((r) => r.is_completed && r.away > r.home).length;
+    const homeRoundsWon = rounds.filter(
+        (r) => r.is_completed && r.home > r.away,
+    ).length;
+    const awayRoundsWon = rounds.filter(
+        (r) => r.is_completed && r.away > r.home,
+    ).length;
     const homeTotal = rounds.reduce((sum, r) => sum + r.home, 0);
     const awayTotal = rounds.reduce((sum, r) => sum + r.away, 0);
 
-    const updateRound = (index: number, newHome: number, newAway: number, completed?: boolean) => {
+    const updateRound = (
+        index: number,
+        newHome: number,
+        newAway: number,
+        completed?: boolean,
+    ) => {
         const nextRounds = rounds.map((r, idx) => {
             if (idx === index) {
                 return {
                     ...r,
                     home: Math.max(0, newHome),
                     away: Math.max(0, newAway),
-                    is_completed: completed !== undefined ? completed : r.is_completed,
+                    is_completed:
+                        completed !== undefined ? completed : r.is_completed,
                 };
             }
             return r;
         });
 
-        const newHomeRounds = nextRounds.filter((r) => r.is_completed && r.home > r.away).length;
-        const newAwayRounds = nextRounds.filter((r) => r.is_completed && r.away > r.home).length;
+        const newHomeRounds = nextRounds.filter(
+            (r) => r.is_completed && r.home > r.away,
+        ).length;
+        const newAwayRounds = nextRounds.filter(
+            (r) => r.is_completed && r.away > r.home,
+        ).length;
         const newHomeTotal = nextRounds.reduce((sum, r) => sum + r.home, 0);
         const newAwayTotal = nextRounds.reduce((sum, r) => sum + r.away, 0);
 
         onChange(
-            { rounds: nextRounds, method },
-            newHomeRounds > 0 || newAwayRounds > 0 ? newHomeRounds : newHomeTotal,
-            newHomeRounds > 0 || newAwayRounds > 0 ? newAwayRounds : newAwayTotal,
+            { rounds: nextRounds, method, division },
+            newHomeRounds > 0 || newAwayRounds > 0
+                ? newHomeRounds
+                : newHomeTotal,
+            newHomeRounds > 0 || newAwayRounds > 0
+                ? newAwayRounds
+                : newAwayTotal,
         );
     };
 
     const handleMethodChange = (newMethod: string) => {
         setMethod(newMethod);
         onChange(
-            { rounds, method: newMethod },
+            { rounds, method: newMethod, division },
             homeRoundsWon > 0 || awayRoundsWon > 0 ? homeRoundsWon : homeTotal,
             homeRoundsWon > 0 || awayRoundsWon > 0 ? awayRoundsWon : awayTotal,
         );
@@ -110,25 +157,31 @@ export function CombatScorer({
     return (
         <div className="space-y-6">
             {/* Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-muted/40 border border-border/70">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/40 p-4">
                 <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <Swords className="size-3.5 text-primary" /> {sportType ?? 'Combat'} Match (3 Rounds)
+                    <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                        <Swords className="size-3.5 text-primary" />{' '}
+                        {sportType ?? 'Combat'} Match (3 Rounds)
                     </span>
-                    <div className="flex items-center gap-2 mt-1">
+                    <div className="mt-1 flex items-center gap-2">
                         <span className="text-xl font-black">
                             {homeTotal} – {awayTotal}
                         </span>
-                        <span className="text-xs text-muted-foreground">total points</span>
+                        <span className="text-xs text-muted-foreground">
+                            total points
+                        </span>
                         {homeRoundsWon > 0 || awayRoundsWon > 0 ? (
-                            <Badge variant="secondary" className="text-xs ml-2">
+                            <Badge variant="secondary" className="ml-2 text-xs">
                                 {homeRoundsWon}–{awayRoundsWon} rounds
                             </Badge>
                         ) : null}
                     </div>
                 </div>
 
-                <Badge variant="outline" className="border-primary/30 text-primary bg-primary/5">
+                <Badge
+                    variant="outline"
+                    className="border-primary/30 bg-primary/5 text-primary"
+                >
                     {method}
                 </Badge>
             </div>
@@ -144,13 +197,15 @@ export function CombatScorer({
                             size="sm"
                             variant={isSelected ? 'default' : 'outline'}
                             onClick={() => setActiveRoundIndex(idx)}
-                            className="rounded-xl gap-1.5 text-xs shrink-0"
+                            className="shrink-0 gap-1.5 rounded-xl text-xs"
                         >
                             <span>Round {r.round}</span>
                             <span className="font-mono font-bold">
                                 ({r.home}–{r.away})
                             </span>
-                            {r.is_completed && <CheckCircle2 className="size-3 text-emerald-400" />}
+                            {r.is_completed && (
+                                <CheckCircle2 className="size-3 text-emerald-400" />
+                            )}
                         </Button>
                     );
                 })}
@@ -158,9 +213,9 @@ export function CombatScorer({
 
             {/* Active Round Card */}
             <Card className="border-primary/20 bg-card shadow-sm">
-                <CardContent className="p-6 space-y-6">
-                    <div className="flex items-center justify-between pb-3 border-b border-border/60">
-                        <h4 className="font-black text-base">
+                <CardContent className="space-y-6 p-6">
+                    <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                        <h4 className="text-base font-black">
                             Round {activeRound.round} Scoring
                         </h4>
                         <span className="text-xs text-muted-foreground">
@@ -168,10 +223,10 @@ export function CombatScorer({
                         </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-6 items-center">
+                    <div className="grid grid-cols-2 items-center gap-6">
                         {/* Home Team */}
-                        <div className="flex flex-col items-center gap-3 p-4 rounded-2xl bg-muted/20 border border-border/50">
-                            <span className="text-sm font-bold text-center truncate max-w-full">
+                        <div className="flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-muted/20 p-4">
+                            <span className="max-w-full truncate text-center text-sm font-bold">
                                 {homeName}
                             </span>
                             <div className="flex items-center gap-2">
@@ -180,7 +235,13 @@ export function CombatScorer({
                                     variant="outline"
                                     size="icon"
                                     className="h-10 w-10 rounded-xl"
-                                    onClick={() => updateRound(activeRoundIndex, activeRound.home - 1, activeRound.away)}
+                                    onClick={() =>
+                                        updateRound(
+                                            activeRoundIndex,
+                                            activeRound.home - 1,
+                                            activeRound.away,
+                                        )
+                                    }
                                     disabled={activeRound.home <= 0}
                                 >
                                     <Minus className="size-4" />
@@ -189,15 +250,27 @@ export function CombatScorer({
                                     type="number"
                                     min={0}
                                     value={activeRound.home}
-                                    onChange={(e) => updateRound(activeRoundIndex, Number(e.target.value), activeRound.away)}
-                                    className="w-20 h-16 text-center text-3xl font-black rounded-xl"
+                                    onChange={(e) =>
+                                        updateRound(
+                                            activeRoundIndex,
+                                            Number(e.target.value),
+                                            activeRound.away,
+                                        )
+                                    }
+                                    className="h-16 w-20 rounded-xl text-center text-3xl font-black"
                                 />
                                 <Button
                                     type="button"
                                     variant="default"
                                     size="icon"
                                     className="h-10 w-10 rounded-xl shadow-sm"
-                                    onClick={() => updateRound(activeRoundIndex, activeRound.home + 1, activeRound.away)}
+                                    onClick={() =>
+                                        updateRound(
+                                            activeRoundIndex,
+                                            activeRound.home + 1,
+                                            activeRound.away,
+                                        )
+                                    }
                                 >
                                     <Plus className="size-4" />
                                 </Button>
@@ -205,8 +278,8 @@ export function CombatScorer({
                         </div>
 
                         {/* Away Team */}
-                        <div className="flex flex-col items-center gap-3 p-4 rounded-2xl bg-muted/20 border border-border/50">
-                            <span className="text-sm font-bold text-center truncate max-w-full">
+                        <div className="flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-muted/20 p-4">
+                            <span className="max-w-full truncate text-center text-sm font-bold">
                                 {awayName}
                             </span>
                             <div className="flex items-center gap-2">
@@ -215,7 +288,13 @@ export function CombatScorer({
                                     variant="outline"
                                     size="icon"
                                     className="h-10 w-10 rounded-xl"
-                                    onClick={() => updateRound(activeRoundIndex, activeRound.home, activeRound.away - 1)}
+                                    onClick={() =>
+                                        updateRound(
+                                            activeRoundIndex,
+                                            activeRound.home,
+                                            activeRound.away - 1,
+                                        )
+                                    }
                                     disabled={activeRound.away <= 0}
                                 >
                                     <Minus className="size-4" />
@@ -224,15 +303,27 @@ export function CombatScorer({
                                     type="number"
                                     min={0}
                                     value={activeRound.away}
-                                    onChange={(e) => updateRound(activeRoundIndex, activeRound.home, Number(e.target.value))}
-                                    className="w-20 h-16 text-center text-3xl font-black rounded-xl"
+                                    onChange={(e) =>
+                                        updateRound(
+                                            activeRoundIndex,
+                                            activeRound.home,
+                                            Number(e.target.value),
+                                        )
+                                    }
+                                    className="h-16 w-20 rounded-xl text-center text-3xl font-black"
                                 />
                                 <Button
                                     type="button"
                                     variant="default"
                                     size="icon"
                                     className="h-10 w-10 rounded-xl shadow-sm"
-                                    onClick={() => updateRound(activeRoundIndex, activeRound.home, activeRound.away + 1)}
+                                    onClick={() =>
+                                        updateRound(
+                                            activeRoundIndex,
+                                            activeRound.home,
+                                            activeRound.away + 1,
+                                        )
+                                    }
                                 >
                                     <Plus className="size-4" />
                                 </Button>
@@ -240,12 +331,50 @@ export function CombatScorer({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-border/50">
+                    <div className="grid grid-cols-1 gap-4 border-t border-border/50 pt-2 md:grid-cols-3">
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground">
+                                Official weight division
+                            </label>
+                            <Select
+                                value={division}
+                                onValueChange={(newDivision) => {
+                                    setDivision(newDivision);
+                                    onChange(
+                                        {
+                                            rounds,
+                                            method,
+                                            division: newDivision,
+                                        },
+                                        homeRoundsWon > 0 || awayRoundsWon > 0
+                                            ? homeRoundsWon
+                                            : homeTotal,
+                                        homeRoundsWon > 0 || awayRoundsWon > 0
+                                            ? awayRoundsWon
+                                            : awayTotal,
+                                    );
+                                }}
+                            >
+                                <SelectTrigger className="h-11 rounded-xl">
+                                    <SelectValue placeholder="Select division" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {weightOptions.map((weight) => (
+                                        <SelectItem key={weight} value={weight}>
+                                            {weight}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-foreground">
                                 Decision / Victory Method
                             </label>
-                            <Select value={method} onValueChange={handleMethodChange}>
+                            <Select
+                                value={method}
+                                onValueChange={handleMethodChange}
+                            >
                                 <SelectTrigger className="h-11 rounded-xl">
                                     <SelectValue placeholder="Select method" />
                                 </SelectTrigger>
@@ -262,12 +391,25 @@ export function CombatScorer({
                         <div className="flex items-end justify-end">
                             <Button
                                 type="button"
-                                variant={activeRound.is_completed ? 'secondary' : 'outline'}
-                                onClick={() => updateRound(activeRoundIndex, activeRound.home, activeRound.away, !activeRound.is_completed)}
-                                className="rounded-xl gap-2 font-bold w-full md:w-auto h-11"
+                                variant={
+                                    activeRound.is_completed
+                                        ? 'secondary'
+                                        : 'outline'
+                                }
+                                onClick={() =>
+                                    updateRound(
+                                        activeRoundIndex,
+                                        activeRound.home,
+                                        activeRound.away,
+                                        !activeRound.is_completed,
+                                    )
+                                }
+                                className="h-11 w-full gap-2 rounded-xl font-bold md:w-auto"
                             >
                                 <CheckCircle2 className="size-4 text-emerald-500" />
-                                {activeRound.is_completed ? 'Round Completed' : 'Mark Round Completed'}
+                                {activeRound.is_completed
+                                    ? 'Round Completed'
+                                    : 'Mark Round Completed'}
                             </Button>
                         </div>
                     </div>

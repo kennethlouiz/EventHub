@@ -9,6 +9,8 @@ export type EventCategory = 'academic' | 'seminar' | 'workshop' | 'competition';
 
 export type CompetitionKind = 'sports' | 'cultural' | 'sports_and_cultural';
 
+export type CompetitionRuleset = 'cspc_intramurals_2025';
+
 export type RegistrationStatus = 'registered' | 'waitlisted' | 'cancelled';
 
 export type SportEventFormat = 'individual' | 'team';
@@ -70,6 +72,8 @@ export interface SportTeamResource {
     department: string | null;
     seed: number | null;
     qualification_status: QualificationStatus;
+    eligibility_verified?: boolean;
+    eligibility_verification_notes?: string | null;
     members_count?: number | null;
     member_ids?: number[];
     member_names?: string[];
@@ -169,6 +173,7 @@ export interface OverallDepartmentStandings {
     event_id?: number | null;
     event_title?: string | null;
     is_intramurals?: boolean;
+    is_partial?: boolean;
     last_updated: string;
     total_sports: number;
     departments: DepartmentStandingRow[];
@@ -261,7 +266,11 @@ export type TournamentTieBreaker =
     | 'wins'
     | 'organizer_decision';
 
-export type QualificationStatus = 'pending' | 'qualified' | 'eliminated' | 'disqualified';
+export type QualificationStatus =
+    | 'pending'
+    | 'qualified'
+    | 'eliminated'
+    | 'disqualified';
 
 export interface CulturalCriterion {
     name: string;
@@ -314,6 +323,7 @@ export interface EventResource {
     cover_image?: string | null;
     category: EventCategory | string;
     competition_kind?: CompetitionKind | null;
+    competition_ruleset?: CompetitionRuleset | null;
     category_label?: string;
     venue: string | null;
     location_url: string | null;
@@ -429,6 +439,8 @@ export interface OrganizationSummary {
     name: string;
     acronym: string | null;
     department: string | null;
+    affiliation_type?: 'college' | 'institutional' | null;
+    affiliation_label?: string | null;
     logo: string | null;
 }
 

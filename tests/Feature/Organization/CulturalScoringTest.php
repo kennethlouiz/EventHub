@@ -113,3 +113,42 @@ test('organization can finalize rankings across contestants', function () {
     expect($entry1->fresh()->rank)->toBe(1);
     expect($entry2->fresh()->rank)->toBe(2);
 });
+
+test('cultural scoring enforces criterion maxima and applies approved time deductions', function () {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    $event = Event::factory()->cultural()->create(['organization_id' => $organization->id]);
+    $cultural = CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Radio Drama',
+    ]);
+    $entry = CulturalEntry::create([
+        'cultural_event_id' => $cultural->id,
+        'department' => 'CCS',
+        'contestant_name' => 'Radio Team',
+    ]);
+    $scores = [
+        'Radio Drama Script (Theme 10, Characters 10, Flow/Continuity 10)' => 30,
+        'Technical Quality (Sounds 10, Smoothness 10, Precision/Timing 10)' => 30,
+        'Vocal Quality (Flexibility 15, Creativity 15)' => 30,
+        'Over-all Appeal (Dramatic effect 5, Rendering/Delivery 5)' => 10,
+    ];
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.scores.store', [$event, $cultural, $entry]), [
+            'judge_name' => 'Judge 1',
+            'criteria_scores' => $scores,
+            'duration_seconds' => 450,
+        ])
+        ->assertRedirect();
+
+    expect((float) $entry->scores()->firstOrFail()->deductions)->toBe(5.0)
+        ->and((float) $entry->fresh()->final_score)->toBe(95.0);
+
+    $scores['Over-all Appeal (Dramatic effect 5, Rendering/Delivery 5)'] = 11;
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.scores.store', [$event, $cultural, $entry]), [
+            'judge_name' => 'Judge 2',
+            'criteria_scores' => $scores,
+        ])
+        ->assertSessionHasErrors();
+});

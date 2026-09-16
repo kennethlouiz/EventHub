@@ -404,6 +404,33 @@ class SportFixtureGeneratorTest extends TestCase
         }
     }
 
+    #[Test]
+    public function siklab_fixture_generation_requires_verified_minimum_rosters(): void
+    {
+        $event = Event::factory()->create([
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+        $sport = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'sport_type' => "Badminton (Men's)",
+            'bracket_format' => 'double_elimination',
+        ]);
+        $teams = SportTeam::factory()->count(2)->create([
+            'sport_event_id' => $sport->id,
+            'eligibility_verified' => false,
+        ]);
+        foreach ($teams as $team) {
+            foreach (range(1, 4) as $player) {
+                $team->memberships()->create(['name' => "Player {$player}"]);
+            }
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Verify eligibility documents');
+
+        app(SportFixtureGenerator::class)->generate($sport);
+    }
+
     private function sport(string $bracketFormat): SportEvent
     {
         $event = Event::factory()->competition('sports')->create();

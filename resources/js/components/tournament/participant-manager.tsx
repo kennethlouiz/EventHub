@@ -73,8 +73,19 @@ interface ParticipantManagerProps {
     departmentOptions: DepartmentOption[];
     showDepartmentField: boolean;
     readOnly?: boolean;
-    declaredTeams?: Array<{ id: number; name: string; code?: string | null; color?: string | null; department?: string | null }>;
-    templateLimits?: { min_players: number; max_players: number; student_coaches: number; faculty_coaches: number };
+    declaredTeams?: Array<{
+        id: number;
+        name: string;
+        code?: string | null;
+        color?: string | null;
+        department?: string | null;
+    }>;
+    templateLimits?: {
+        min_players: number;
+        max_players: number;
+        student_coaches: number;
+        faculty_coaches: number;
+    };
 }
 
 export function ParticipantManager({
@@ -115,6 +126,8 @@ export function ParticipantManager({
         player_names: [] as string[],
         logo: null as File | null,
         remove_logo: false,
+        eligibility_verified: false,
+        eligibility_verification_notes: '',
     });
     const route = { event: eventId, sportEvent: sportEventId };
 
@@ -134,7 +147,9 @@ export function ParticipantManager({
 
         form.data.student_ids.forEach((id) => {
             const found = registeredStudents.find((s) => s.id === id);
-            const editPlayer = editingParticipant?.players?.find((p) => p.id === id);
+            const editPlayer = editingParticipant?.players?.find(
+                (p) => p.id === id,
+            );
             list.push({
                 key: `account-${id}`,
                 id,
@@ -153,7 +168,12 @@ export function ParticipantManager({
         });
 
         return list;
-    }, [form.data.student_ids, form.data.player_names, registeredStudents, editingParticipant]);
+    }, [
+        form.data.student_ids,
+        form.data.player_names,
+        registeredStudents,
+        editingParticipant,
+    ]);
 
     const handleRemovePlayer = (player: RosterPlayer) => {
         if (player.isAccount && player.id !== undefined) {
@@ -170,10 +190,15 @@ export function ParticipantManager({
     };
 
     const handleAddPlayerByName = (nameToAdd?: string) => {
-        const raw = (nameToAdd !== undefined ? nameToAdd : teamPlayerInput).trim();
+        const raw = (
+            nameToAdd !== undefined ? nameToAdd : teamPlayerInput
+        ).trim();
         if (!raw) return;
 
-        if (templateLimits && rosterPlayers.length >= templateLimits.max_players) {
+        if (
+            templateLimits &&
+            rosterPlayers.length >= templateLimits.max_players
+        ) {
             return;
         }
 
@@ -189,7 +214,10 @@ export function ParticipantManager({
         setTeamPlayerInput('');
     };
 
-    const handleToggleAccountStudent = (student: { id: number; name: string }) => {
+    const handleToggleAccountStudent = (student: {
+        id: number;
+        name: string;
+    }) => {
         const isSelected = form.data.student_ids.includes(student.id);
         if (isSelected) {
             form.setData(
@@ -197,7 +225,10 @@ export function ParticipantManager({
                 form.data.student_ids.filter((id) => id !== student.id),
             );
         } else {
-            if (templateLimits && rosterPlayers.length >= templateLimits.max_players) {
+            if (
+                templateLimits &&
+                rosterPlayers.length >= templateLimits.max_players
+            ) {
                 return;
             }
             form.setData('student_ids', [...form.data.student_ids, student.id]);
@@ -248,8 +279,11 @@ export function ParticipantManager({
         if (!isIndividual && teamPlayerInput.trim()) {
             const pendingName = teamPlayerInput.trim();
             if (
-                !rosterPlayers.some((p) => p.name.toLowerCase() === pendingName.toLowerCase()) &&
-                (!templateLimits || rosterPlayers.length < templateLimits.max_players)
+                !rosterPlayers.some(
+                    (p) => p.name.toLowerCase() === pendingName.toLowerCase(),
+                ) &&
+                (!templateLimits ||
+                    rosterPlayers.length < templateLimits.max_players)
             ) {
                 currentCustomPlayers.push(pendingName);
             }
@@ -268,6 +302,11 @@ export function ParticipantManager({
                   department: form.data.department || null,
                   logo: form.data.logo,
                   remove_logo: form.data.remove_logo ? (1 as any) : (0 as any),
+                  eligibility_verified: form.data.eligibility_verified
+                      ? (1 as any)
+                      : (0 as any),
+                  eligibility_verification_notes:
+                      form.data.eligibility_verification_notes,
               }
             : {
                   name: form.data.name,
@@ -277,6 +316,11 @@ export function ParticipantManager({
                   player_names: currentCustomPlayers,
                   logo: form.data.logo,
                   remove_logo: form.data.remove_logo ? (1 as any) : (0 as any),
+                  eligibility_verified: form.data.eligibility_verified
+                      ? (1 as any)
+                      : (0 as any),
+                  eligibility_verification_notes:
+                      form.data.eligibility_verification_notes,
               };
 
         if (editingId) {
@@ -330,12 +374,17 @@ export function ParticipantManager({
             player_names: customNames,
             logo: null,
             remove_logo: false,
+            eligibility_verified: participant.eligibility_verified ?? false,
+            eligibility_verification_notes:
+                participant.eligibility_verification_notes ?? '',
         });
         form.clearErrors();
     };
 
-    const [confirmRemoveTeam, setConfirmRemoveTeam] = useState<SportTeamResource | null>(null);
-    const [confirmWithdrawTeam, setConfirmWithdrawTeam] = useState<SportTeamResource | null>(null);
+    const [confirmRemoveTeam, setConfirmRemoveTeam] =
+        useState<SportTeamResource | null>(null);
+    const [confirmWithdrawTeam, setConfirmWithdrawTeam] =
+        useState<SportTeamResource | null>(null);
 
     const handleConfirmRemove = () => {
         if (!confirmRemoveTeam) return;
@@ -350,9 +399,13 @@ export function ParticipantManager({
         if (!confirmWithdrawTeam) return;
         const participant = confirmWithdrawTeam;
         setConfirmWithdrawTeam(null);
-        router.post(withdraw.url({ ...route, team: participant.id }), {}, {
-            preserveScroll: true,
-        });
+        router.post(
+            withdraw.url({ ...route, team: participant.id }),
+            {},
+            {
+                preserveScroll: true,
+            },
+        );
     };
 
     const handleDeclareTeam = (e: FormEvent) => {
@@ -413,31 +466,49 @@ export function ParticipantManager({
                                             <div className="flex items-center justify-between">
                                                 <Label htmlFor="individual-declared-team">
                                                     Team / Delegation{' '}
-                                                    <span className="text-destructive">*</span>
+                                                    <span className="text-destructive">
+                                                        *
+                                                    </span>
                                                 </Label>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setIsDeclareTeamModalOpen(true)}
-                                                    className="text-xs text-primary hover:underline font-medium cursor-pointer"
+                                                    onClick={() =>
+                                                        setIsDeclareTeamModalOpen(
+                                                            true,
+                                                        )
+                                                    }
+                                                    className="cursor-pointer text-xs font-medium text-primary hover:underline"
                                                 >
                                                     + Declare New Team
                                                 </button>
                                             </div>
                                             <Select
                                                 value={
-                                                    form.data.competition_team_id
-                                                        ? String(form.data.competition_team_id)
+                                                    form.data
+                                                        .competition_team_id
+                                                        ? String(
+                                                              form.data
+                                                                  .competition_team_id,
+                                                          )
                                                         : ''
                                                 }
                                                 onValueChange={(val) => {
-                                                    const team = declaredTeams.find(
-                                                        (t) => String(t.id) === val,
-                                                    );
+                                                    const team =
+                                                        declaredTeams.find(
+                                                            (t) =>
+                                                                String(t.id) ===
+                                                                val,
+                                                        );
                                                     form.setData((prev) => ({
                                                         ...prev,
-                                                        competition_team_id: team ? team.id : null,
+                                                        competition_team_id:
+                                                            team
+                                                                ? team.id
+                                                                : null,
                                                         department:
-                                                            team?.department || prev.department || '',
+                                                            team?.department ||
+                                                            prev.department ||
+                                                            '',
                                                     }));
                                                 }}
                                             >
@@ -449,25 +520,36 @@ export function ParticipantManager({
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     {declaredTeams.map((t) => (
-                                                        <SelectItem key={t.id} value={String(t.id)}>
+                                                        <SelectItem
+                                                            key={t.id}
+                                                            value={String(t.id)}
+                                                        >
                                                             <div className="flex items-center gap-2">
                                                                 {t.color && (
                                                                     <span
-                                                                        className="size-2 rounded-full shrink-0"
+                                                                        className="size-2 shrink-0 rounded-full"
                                                                         style={{
-                                                                            backgroundColor: t.color,
+                                                                            backgroundColor:
+                                                                                t.color,
                                                                         }}
                                                                     />
                                                                 )}
-                                                                <span className="font-medium">{t.name}</span>
+                                                                <span className="font-medium">
+                                                                    {t.name}
+                                                                </span>
                                                                 {t.code && (
                                                                     <span className="text-xs text-muted-foreground">
-                                                                        ({t.code})
+                                                                        (
+                                                                        {t.code}
+                                                                        )
                                                                     </span>
                                                                 )}
                                                                 {t.department && (
                                                                     <span className="text-xs text-muted-foreground">
-                                                                        · {t.department}
+                                                                        ·{' '}
+                                                                        {
+                                                                            t.department
+                                                                        }
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -475,12 +557,17 @@ export function ParticipantManager({
                                                     ))}
                                                 </SelectContent>
                                             </Select>
-                                            <InputError message={form.errors.competition_team_id} />
+                                            <InputError
+                                                message={
+                                                    form.errors
+                                                        .competition_team_id
+                                                }
+                                            />
                                         </div>
                                     )}
 
                                     {/* Toggle Mode: Mention Account vs Type Name Directly */}
-                                    <div className="grid grid-cols-2 p-1 bg-muted/60 rounded-xl text-xs font-medium text-muted-foreground gap-1">
+                                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 text-xs font-medium text-muted-foreground">
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -488,9 +575,9 @@ export function ParticipantManager({
                                                 form.clearErrors('name');
                                             }}
                                             className={cn(
-                                                'flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg transition-all cursor-pointer',
+                                                'flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 transition-all',
                                                 entryMode === 'account'
-                                                    ? 'bg-background text-foreground shadow-xs font-semibold'
+                                                    ? 'bg-background font-semibold text-foreground shadow-xs'
                                                     : 'hover:text-foreground',
                                             )}
                                         >
@@ -505,9 +592,9 @@ export function ParticipantManager({
                                                 form.clearErrors('student_id');
                                             }}
                                             className={cn(
-                                                'flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg transition-all cursor-pointer',
+                                                'flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 transition-all',
                                                 entryMode === 'custom'
-                                                    ? 'bg-background text-foreground shadow-xs font-semibold'
+                                                    ? 'bg-background font-semibold text-foreground shadow-xs'
                                                     : 'hover:text-foreground',
                                             )}
                                         >
@@ -617,7 +704,7 @@ export function ParticipantManager({
                                                 />
                                                 {registeredStudents.length ===
                                                     0 && (
-                                                    <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 text-xs text-muted-foreground flex items-center justify-between gap-2">
+                                                    <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/40 p-2.5 text-xs text-muted-foreground">
                                                         <span>
                                                             No registered
                                                             students available.
@@ -641,7 +728,7 @@ export function ParticipantManager({
                                             </div>
 
                                             {form.data.student_id && (
-                                                <div className="p-2.5 rounded-xl border border-primary/20 bg-primary/5 text-xs space-y-1">
+                                                <div className="space-y-1 rounded-xl border border-primary/20 bg-primary/5 p-2.5 text-xs">
                                                     <div className="flex items-center gap-1.5 font-medium text-foreground">
                                                         <UserCheck className="size-3.5 text-primary" />
                                                         <span>
@@ -662,9 +749,7 @@ export function ParticipantManager({
                                                         }
                                                         {registeredStudents.find(
                                                             (s) =>
-                                                                String(
-                                                                    s.id,
-                                                                ) ===
+                                                                String(s.id) ===
                                                                 form.data
                                                                     .student_id,
                                                         )?.department &&
@@ -746,22 +831,22 @@ export function ParticipantManager({
                                         </Label>
                                         <div className="flex items-center gap-3">
                                             {logoPreview || currentTeamLogo ? (
-                                                <div className="relative size-12 rounded-xl overflow-hidden border border-border/80 bg-background/80 p-0.5 shadow-sm shrink-0">
+                                                <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-background/80 p-0.5 shadow-sm">
                                                     <img
                                                         src={
                                                             logoPreview ||
                                                             currentTeamLogo!
                                                         }
                                                         alt="Photo Preview"
-                                                        className="size-full object-contain rounded-lg"
+                                                        className="size-full rounded-lg object-contain"
                                                     />
                                                 </div>
                                             ) : (
-                                                <div className="flex size-12 items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/30 text-muted-foreground shrink-0">
+                                                <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/30 text-muted-foreground">
                                                     <Upload className="size-4" />
                                                 </div>
                                             )}
-                                            <div className="flex flex-col gap-1 flex-1">
+                                            <div className="flex flex-1 flex-col gap-1">
                                                 <Input
                                                     id="participant-photo"
                                                     type="file"
@@ -793,7 +878,7 @@ export function ParticipantManager({
                                                         type="button"
                                                         variant="ghost"
                                                         size="sm"
-                                                        className="h-5 w-fit text-[10px] text-destructive hover:text-destructive hover:bg-destructive/10 px-1.5"
+                                                        className="h-5 w-fit px-1.5 text-[10px] text-destructive hover:bg-destructive/10 hover:text-destructive"
                                                         onClick={() => {
                                                             form.setData(
                                                                 'logo',
@@ -828,8 +913,12 @@ export function ParticipantManager({
                                             {declaredTeams.length > 0 && (
                                                 <button
                                                     type="button"
-                                                    onClick={() => setIsDeclareTeamModalOpen(true)}
-                                                    className="text-xs text-primary hover:underline font-medium cursor-pointer"
+                                                    onClick={() =>
+                                                        setIsDeclareTeamModalOpen(
+                                                            true,
+                                                        )
+                                                    }
+                                                    className="cursor-pointer text-xs font-medium text-primary hover:underline"
                                                 >
                                                     + Declare New Team
                                                 </button>
@@ -839,41 +928,63 @@ export function ParticipantManager({
                                             <Select
                                                 value={form.data.name}
                                                 onValueChange={(val) => {
-                                                    const team = declaredTeams.find((t) => t.name === val);
+                                                    const team =
+                                                        declaredTeams.find(
+                                                            (t) =>
+                                                                t.name === val,
+                                                        );
                                                     form.setData((prev) => ({
                                                         ...prev,
                                                         name: val,
-                                                        competition_team_id: team?.id || null,
-                                                        department: team?.department || '',
+                                                        competition_team_id:
+                                                            team?.id || null,
+                                                        department:
+                                                            team?.department ||
+                                                            '',
                                                     }));
                                                 }}
                                             >
-                                                <SelectTrigger id="participant-name" className="w-full">
+                                                <SelectTrigger
+                                                    id="participant-name"
+                                                    className="w-full"
+                                                >
                                                     <SelectValue placeholder="Select from declared teams..." />
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     {declaredTeams.map((t) => {
-                                                        const isAlreadyAdded = participants.some(
-                                                            (p) =>
-                                                                p.name.toLowerCase() === t.name.toLowerCase() &&
-                                                                p.id !== editingId,
-                                                        );
+                                                        const isAlreadyAdded =
+                                                            participants.some(
+                                                                (p) =>
+                                                                    p.name.toLowerCase() ===
+                                                                        t.name.toLowerCase() &&
+                                                                    p.id !==
+                                                                        editingId,
+                                                            );
                                                         return (
                                                             <SelectItem
                                                                 key={t.id}
                                                                 value={t.name}
-                                                                disabled={isAlreadyAdded}
+                                                                disabled={
+                                                                    isAlreadyAdded
+                                                                }
                                                             >
                                                                 <div className="flex items-center gap-2">
-                                                                    <span>{t.name}</span>
+                                                                    <span>
+                                                                        {t.name}
+                                                                    </span>
                                                                     {t.code && (
                                                                         <span className="text-xs text-muted-foreground">
-                                                                            ({t.code})
+                                                                            (
+                                                                            {
+                                                                                t.code
+                                                                            }
+                                                                            )
                                                                         </span>
                                                                     )}
                                                                     {isAlreadyAdded && (
                                                                         <span className="text-[10px] text-muted-foreground italic">
-                                                                            (Already entered)
+                                                                            (Already
+                                                                            entered)
                                                                         </span>
                                                                     )}
                                                                 </div>
@@ -906,43 +1017,66 @@ export function ParticipantManager({
                                         </Label>
                                         <div className="flex items-center gap-3">
                                             {logoPreview || currentTeamLogo ? (
-                                                <div className="relative size-12 rounded-xl overflow-hidden border border-border/80 bg-background/80 p-0.5 shadow-sm shrink-0">
+                                                <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-background/80 p-0.5 shadow-sm">
                                                     <img
-                                                        src={logoPreview || currentTeamLogo!}
+                                                        src={
+                                                            logoPreview ||
+                                                            currentTeamLogo!
+                                                        }
                                                         alt="Logo Preview"
-                                                        className="size-full object-contain rounded-lg"
+                                                        className="size-full rounded-lg object-contain"
                                                     />
                                                 </div>
                                             ) : (
-                                                <div className="flex size-12 items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/30 text-muted-foreground shrink-0">
+                                                <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/30 text-muted-foreground">
                                                     <Upload className="size-4" />
                                                 </div>
                                             )}
-                                            <div className="flex flex-col gap-1 flex-1">
+                                            <div className="flex flex-1 flex-col gap-1">
                                                 <Input
                                                     id="participant-logo"
                                                     type="file"
                                                     accept="image/png,image/jpeg,image/webp,image/svg+xml"
                                                     onChange={(e) => {
-                                                        const file = e.target.files?.[0];
+                                                        const file =
+                                                            e.target.files?.[0];
                                                         if (file) {
-                                                            form.setData('logo', file);
-                                                            form.setData('remove_logo', false);
-                                                            setLogoPreview(URL.createObjectURL(file));
+                                                            form.setData(
+                                                                'logo',
+                                                                file,
+                                                            );
+                                                            form.setData(
+                                                                'remove_logo',
+                                                                false,
+                                                            );
+                                                            setLogoPreview(
+                                                                URL.createObjectURL(
+                                                                    file,
+                                                                ),
+                                                            );
                                                         }
                                                     }}
                                                     className="text-xs"
                                                 />
-                                                {(logoPreview || currentTeamLogo) && (
+                                                {(logoPreview ||
+                                                    currentTeamLogo) && (
                                                     <Button
                                                         type="button"
                                                         variant="ghost"
                                                         size="sm"
-                                                        className="h-5 w-fit text-[10px] text-destructive hover:text-destructive hover:bg-destructive/10 px-1.5"
+                                                        className="h-5 w-fit px-1.5 text-[10px] text-destructive hover:bg-destructive/10 hover:text-destructive"
                                                         onClick={() => {
-                                                            form.setData('logo', null);
-                                                            form.setData('remove_logo', true);
-                                                            setLogoPreview(null);
+                                                            form.setData(
+                                                                'logo',
+                                                                null,
+                                                            );
+                                                            form.setData(
+                                                                'remove_logo',
+                                                                true,
+                                                            );
+                                                            setLogoPreview(
+                                                                null,
+                                                            );
                                                         }}
                                                     >
                                                         Remove logo
@@ -950,57 +1084,62 @@ export function ParticipantManager({
                                                 )}
                                             </div>
                                         </div>
-                                        <InputError message={form.errors.logo} />
+                                        <InputError
+                                            message={form.errors.logo}
+                                        />
                                     </div>
 
-                                    {showDepartmentField && declaredTeams.length === 0 && (
-                                        <div className="grid gap-2">
-                                            <Label htmlFor="participant-department">
-                                                Department
-                                            </Label>
-                                            <Select
-                                                value={form.data.department}
-                                                onValueChange={(value) =>
-                                                    form.setData(
-                                                        'department',
-                                                        value,
-                                                    )
-                                                }
-                                            >
-                                                <SelectTrigger
-                                                    id="participant-department"
-                                                    className="w-full"
+                                    {showDepartmentField &&
+                                        declaredTeams.length === 0 && (
+                                            <div className="grid gap-2">
+                                                <Label htmlFor="participant-department">
+                                                    Department
+                                                </Label>
+                                                <Select
+                                                    value={form.data.department}
+                                                    onValueChange={(value) =>
+                                                        form.setData(
+                                                            'department',
+                                                            value,
+                                                        )
+                                                    }
                                                 >
-                                                    <SelectValue placeholder="Select department" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {departmentOptions.map(
-                                                        (department) => (
-                                                            <SelectItem
-                                                                key={
-                                                                    department.code
-                                                                }
-                                                                value={
-                                                                    department.code
-                                                                }
-                                                            >
-                                                                {
-                                                                    department.code
-                                                                }{' '}
-                                                                —{' '}
-                                                                {
-                                                                    department.label
-                                                                }
-                                                            </SelectItem>
-                                                        ),
-                                                    )}
-                                                </SelectContent>
-                                            </Select>
-                                            <InputError
-                                                message={form.errors.department}
-                                            />
-                                        </div>
-                                    )}
+                                                    <SelectTrigger
+                                                        id="participant-department"
+                                                        className="w-full"
+                                                    >
+                                                        <SelectValue placeholder="Select department" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {departmentOptions.map(
+                                                            (department) => (
+                                                                <SelectItem
+                                                                    key={
+                                                                        department.code
+                                                                    }
+                                                                    value={
+                                                                        department.code
+                                                                    }
+                                                                >
+                                                                    {
+                                                                        department.code
+                                                                    }{' '}
+                                                                    —{' '}
+                                                                    {
+                                                                        department.label
+                                                                    }
+                                                                </SelectItem>
+                                                            ),
+                                                        )}
+                                                    </SelectContent>
+                                                </Select>
+                                                <InputError
+                                                    message={
+                                                        form.errors.department
+                                                    }
+                                                />
+                                            </div>
+                                        )}
 
                                     <div className="grid gap-2">
                                         <div className="flex items-center justify-between">
@@ -1009,41 +1148,54 @@ export function ParticipantManager({
                                                 <span
                                                     className={cn(
                                                         'text-xs font-semibold',
-                                                        rosterPlayers.length > templateLimits.max_players
+                                                        rosterPlayers.length >
+                                                            templateLimits.max_players
                                                             ? 'text-destructive'
                                                             : 'text-primary',
                                                     )}
                                                 >
-                                                    {rosterPlayers.length} / {templateLimits.max_players} players (min: {templateLimits.min_players})
+                                                    {rosterPlayers.length} /{' '}
+                                                    {templateLimits.max_players}{' '}
+                                                    players (min:{' '}
+                                                    {templateLimits.min_players}
+                                                    )
                                                 </span>
                                             )}
                                         </div>
 
                                         {/* Added Players List Chips */}
                                         {rosterPlayers.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 p-2 rounded-lg border bg-muted/20">
+                                            <div className="flex flex-wrap gap-1.5 rounded-lg border bg-muted/20 p-2">
                                                 {rosterPlayers.map((player) => (
                                                     <Badge
                                                         key={player.key}
                                                         variant="secondary"
-                                                        className="gap-1.5 pl-2.5 pr-1 py-1 text-xs font-medium bg-background border shadow-xs"
+                                                        className="gap-1.5 border bg-background py-1 pr-1 pl-2.5 text-xs font-medium shadow-xs"
                                                     >
                                                         {player.isAccount ? (
-                                                            <UserCheck className="size-3 text-primary shrink-0" />
+                                                            <UserCheck className="size-3 shrink-0 text-primary" />
                                                         ) : (
-                                                            <User className="size-3 text-muted-foreground shrink-0" />
+                                                            <User className="size-3 shrink-0 text-muted-foreground" />
                                                         )}
-                                                        <span className="truncate max-w-[160px]">{player.name}</span>
+                                                        <span className="max-w-[160px] truncate">
+                                                            {player.name}
+                                                        </span>
                                                         {player.isAccount && (
-                                                            <span className="text-[10px] text-primary/80 font-normal">
+                                                            <span className="text-[10px] font-normal text-primary/80">
                                                                 (Account)
                                                             </span>
                                                         )}
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleRemovePlayer(player)}
-                                                            disabled={form.processing}
-                                                            className="ml-0.5 rounded-full p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                                                            onClick={() =>
+                                                                handleRemovePlayer(
+                                                                    player,
+                                                                )
+                                                            }
+                                                            disabled={
+                                                                form.processing
+                                                            }
+                                                            className="ml-0.5 cursor-pointer rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                                             aria-label={`Remove ${player.name}`}
                                                         >
                                                             <X className="size-3" />
@@ -1064,7 +1216,10 @@ export function ParticipantManager({
                                                         )
                                                     }
                                                     onKeyDown={(event) => {
-                                                        if (event.key === 'Enter') {
+                                                        if (
+                                                            event.key ===
+                                                            'Enter'
+                                                        ) {
                                                             event.preventDefault();
                                                             handleAddPlayerByName();
                                                         }
@@ -1074,95 +1229,141 @@ export function ParticipantManager({
                                                     disabled={
                                                         Boolean(
                                                             templateLimits &&
-                                                            rosterPlayers.length >= templateLimits.max_players,
+                                                            rosterPlayers.length >=
+                                                                templateLimits.max_players,
                                                         ) || form.processing
                                                     }
                                                 />
                                                 <Button
                                                     type="button"
                                                     variant="secondary"
-                                                    onClick={() => handleAddPlayerByName()}
+                                                    onClick={() =>
+                                                        handleAddPlayerByName()
+                                                    }
                                                     disabled={
                                                         !teamPlayerInput.trim() ||
                                                         Boolean(
                                                             templateLimits &&
-                                                            rosterPlayers.length >= templateLimits.max_players,
+                                                            rosterPlayers.length >=
+                                                                templateLimits.max_players,
                                                         ) ||
                                                         form.processing
                                                     }
                                                     className="shrink-0 cursor-pointer"
                                                 >
-                                                    <UserPlus className="size-3.5 mr-1" />
+                                                    <UserPlus className="mr-1 size-3.5" />
                                                     Add Player
                                                 </Button>
                                             </div>
                                             <p className="text-xs text-muted-foreground">
-                                                Type player name and press Enter or click Add Player. Mentioning an account is not required.
+                                                Type player name and press Enter
+                                                or click Add Player. Mentioning
+                                                an account is not required.
                                             </p>
                                         </div>
 
                                         {/* Suggestions for matching registered student accounts */}
-                                        {teamPlayerInput.trim() !== '' && matchingAccountStudents.length > 0 && (
-                                            <div className="rounded-md border p-2 bg-muted/20 space-y-1">
-                                                <p className="text-[11px] font-medium text-muted-foreground">
-                                                    Matching registered accounts (optional):
-                                                </p>
-                                                <div className="max-h-32 space-y-1 overflow-y-auto">
-                                                    {matchingAccountStudents.map((student) => {
-                                                        const isAlreadyInTeam = form.data.student_ids.includes(student.id);
-                                                        const isCurrentTeamMember =
-                                                            participants
-                                                                .find((item) => item.id === editingId)
-                                                                ?.member_ids?.includes(student.id) ?? false;
-                                                        const atLimit = Boolean(
-                                                            templateLimits &&
-                                                            rosterPlayers.length >= templateLimits.max_players &&
-                                                            !isAlreadyInTeam,
-                                                        );
+                                        {teamPlayerInput.trim() !== '' &&
+                                            matchingAccountStudents.length >
+                                                0 && (
+                                                <div className="space-y-1 rounded-md border bg-muted/20 p-2">
+                                                    <p className="text-[11px] font-medium text-muted-foreground">
+                                                        Matching registered
+                                                        accounts (optional):
+                                                    </p>
+                                                    <div className="max-h-32 space-y-1 overflow-y-auto">
+                                                        {matchingAccountStudents.map(
+                                                            (student) => {
+                                                                const isAlreadyInTeam =
+                                                                    form.data.student_ids.includes(
+                                                                        student.id,
+                                                                    );
+                                                                const isCurrentTeamMember =
+                                                                    participants
+                                                                        .find(
+                                                                            (
+                                                                                item,
+                                                                            ) =>
+                                                                                item.id ===
+                                                                                editingId,
+                                                                        )
+                                                                        ?.member_ids?.includes(
+                                                                            student.id,
+                                                                        ) ??
+                                                                    false;
+                                                                const atLimit =
+                                                                    Boolean(
+                                                                        templateLimits &&
+                                                                        rosterPlayers.length >=
+                                                                            templateLimits.max_players &&
+                                                                        !isAlreadyInTeam,
+                                                                    );
 
-                                                        return (
-                                                            <div
-                                                                key={student.id}
-                                                                className="flex items-center justify-between p-1.5 rounded hover:bg-background text-xs transition-colors"
-                                                            >
-                                                                <span className="flex items-center gap-1.5 truncate">
-                                                                    <UserCheck className="size-3 text-primary shrink-0" />
-                                                                    <span className="font-medium truncate">{student.name}</span>
-                                                                    {student.student_number && (
-                                                                        <span className="text-muted-foreground text-[11px] shrink-0">
-                                                                            ({student.student_number})
+                                                                return (
+                                                                    <div
+                                                                        key={
+                                                                            student.id
+                                                                        }
+                                                                        className="flex items-center justify-between rounded p-1.5 text-xs transition-colors hover:bg-background"
+                                                                    >
+                                                                        <span className="flex items-center gap-1.5 truncate">
+                                                                            <UserCheck className="size-3 shrink-0 text-primary" />
+                                                                            <span className="truncate font-medium">
+                                                                                {
+                                                                                    student.name
+                                                                                }
+                                                                            </span>
+                                                                            {student.student_number && (
+                                                                                <span className="shrink-0 text-[11px] text-muted-foreground">
+                                                                                    (
+                                                                                    {
+                                                                                        student.student_number
+                                                                                    }
+                                                                                    )
+                                                                                </span>
+                                                                            )}
                                                                         </span>
-                                                                    )}
-                                                                </span>
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="ghost"
-                                                                    size="sm"
-                                                                    onClick={() => handleToggleAccountStudent(student)}
-                                                                    disabled={
-                                                                        isAlreadyInTeam ||
-                                                                        (student.is_assigned && !isCurrentTeamMember) ||
-                                                                        atLimit ||
-                                                                        form.processing
-                                                                    }
-                                                                    className="h-6 text-[11px] px-2 text-primary cursor-pointer"
-                                                                >
-                                                                    {isAlreadyInTeam ? 'Added' : '+ Link Account'}
-                                                                </Button>
-                                                            </div>
-                                                        );
-                                                    })}
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="ghost"
+                                                                            size="sm"
+                                                                            onClick={() =>
+                                                                                handleToggleAccountStudent(
+                                                                                    student,
+                                                                                )
+                                                                            }
+                                                                            disabled={
+                                                                                isAlreadyInTeam ||
+                                                                                (student.is_assigned &&
+                                                                                    !isCurrentTeamMember) ||
+                                                                                atLimit ||
+                                                                                form.processing
+                                                                            }
+                                                                            className="h-6 cursor-pointer px-2 text-[11px] text-primary"
+                                                                        >
+                                                                            {isAlreadyInTeam
+                                                                                ? 'Added'
+                                                                                : '+ Link Account'}
+                                                                        </Button>
+                                                                    </div>
+                                                                );
+                                                            },
+                                                        )}
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        )}
+                                            )}
 
                                         {/* Optional accordion to browse registered students */}
                                         {registeredStudents.length > 0 && (
                                             <div className="pt-1">
                                                 <button
                                                     type="button"
-                                                    onClick={() => setIsBrowseAccountsOpen(!isBrowseAccountsOpen)}
-                                                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                                                    onClick={() =>
+                                                        setIsBrowseAccountsOpen(
+                                                            !isBrowseAccountsOpen,
+                                                        )
+                                                    }
+                                                    className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                                                 >
                                                     {isBrowseAccountsOpen ? (
                                                         <ChevronUp className="size-3" />
@@ -1170,62 +1371,109 @@ export function ParticipantManager({
                                                         <ChevronDown className="size-3" />
                                                     )}
                                                     <span>
-                                                        {isBrowseAccountsOpen ? 'Hide registered students' : 'Browse registered student accounts'} ({registeredStudents.length})
+                                                        {isBrowseAccountsOpen
+                                                            ? 'Hide registered students'
+                                                            : 'Browse registered student accounts'}{' '}
+                                                        (
+                                                        {
+                                                            registeredStudents.length
+                                                        }
+                                                        )
                                                     </span>
                                                 </button>
 
                                                 {isBrowseAccountsOpen && (
                                                     <div className="mt-2 space-y-2">
                                                         <Input
-                                                            value={studentSearch}
+                                                            value={
+                                                                studentSearch
+                                                            }
                                                             onChange={(event) =>
-                                                                setStudentSearch(event.target.value)
+                                                                setStudentSearch(
+                                                                    event.target
+                                                                        .value,
+                                                                )
                                                             }
                                                             placeholder="Filter accounts by name, student number..."
                                                             className="h-8 text-xs"
                                                         />
                                                         <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-md border p-2 text-xs">
-                                                            {visibleStudents.map((student) => {
-                                                                const isCurrentTeamMember =
-                                                                    participants
-                                                                        .find((item) => item.id === editingId)
-                                                                        ?.member_ids?.includes(student.id) ?? false;
-                                                                const isSelected = form.data.student_ids.includes(student.id);
-                                                                const atLimit = Boolean(
-                                                                    templateLimits &&
-                                                                    rosterPlayers.length >= templateLimits.max_players &&
-                                                                    !isSelected,
-                                                                );
+                                                            {visibleStudents.map(
+                                                                (student) => {
+                                                                    const isCurrentTeamMember =
+                                                                        participants
+                                                                            .find(
+                                                                                (
+                                                                                    item,
+                                                                                ) =>
+                                                                                    item.id ===
+                                                                                    editingId,
+                                                                            )
+                                                                            ?.member_ids?.includes(
+                                                                                student.id,
+                                                                            ) ??
+                                                                        false;
+                                                                    const isSelected =
+                                                                        form.data.student_ids.includes(
+                                                                            student.id,
+                                                                        );
+                                                                    const atLimit =
+                                                                        Boolean(
+                                                                            templateLimits &&
+                                                                            rosterPlayers.length >=
+                                                                                templateLimits.max_players &&
+                                                                            !isSelected,
+                                                                        );
 
-                                                                return (
-                                                                    <label
-                                                                        key={student.id}
-                                                                        className={cn(
-                                                                            'flex items-center gap-2 p-1 rounded hover:bg-muted/40 transition-colors',
-                                                                            atLimit && !isSelected
-                                                                                ? 'opacity-50 cursor-not-allowed'
-                                                                                : 'cursor-pointer',
-                                                                        )}
-                                                                    >
-                                                                        <Checkbox
-                                                                            checked={isSelected}
-                                                                            disabled={
-                                                                                (student.is_assigned && !isCurrentTeamMember) ||
-                                                                                atLimit ||
-                                                                                form.processing
+                                                                    return (
+                                                                        <label
+                                                                            key={
+                                                                                student.id
                                                                             }
-                                                                            onCheckedChange={() => handleToggleAccountStudent(student)}
-                                                                        />
-                                                                        <span className="truncate">
-                                                                            {student.name}
-                                                                            {student.student_number ? ` · ${student.student_number}` : ''}
-                                                                        </span>
-                                                                    </label>
-                                                                );
-                                                            })}
-                                                            {visibleStudents.length === 0 && (
-                                                                <p className="text-xs text-muted-foreground p-1">
-                                                                    No registered students match filter.
+                                                                            className={cn(
+                                                                                'flex items-center gap-2 rounded p-1 transition-colors hover:bg-muted/40',
+                                                                                atLimit &&
+                                                                                    !isSelected
+                                                                                    ? 'cursor-not-allowed opacity-50'
+                                                                                    : 'cursor-pointer',
+                                                                            )}
+                                                                        >
+                                                                            <Checkbox
+                                                                                checked={
+                                                                                    isSelected
+                                                                                }
+                                                                                disabled={
+                                                                                    (student.is_assigned &&
+                                                                                        !isCurrentTeamMember) ||
+                                                                                    atLimit ||
+                                                                                    form.processing
+                                                                                }
+                                                                                onCheckedChange={() =>
+                                                                                    handleToggleAccountStudent(
+                                                                                        student,
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                            <span className="truncate">
+                                                                                {
+                                                                                    student.name
+                                                                                }
+                                                                                {student.student_number
+                                                                                    ? ` · ${student.student_number}`
+                                                                                    : ''}
+                                                                            </span>
+                                                                        </label>
+                                                                    );
+                                                                },
+                                                            )}
+                                                            {visibleStudents.length ===
+                                                                0 && (
+                                                                <p className="p-1 text-xs text-muted-foreground">
+                                                                    No
+                                                                    registered
+                                                                    students
+                                                                    match
+                                                                    filter.
                                                                 </p>
                                                             )}
                                                         </div>
@@ -1235,11 +1483,52 @@ export function ParticipantManager({
                                         )}
 
                                         <InputError
-                                            message={form.errors.student_ids || form.errors.player_names}
+                                            message={
+                                                form.errors.student_ids ||
+                                                form.errors.player_names
+                                            }
                                         />
                                     </div>
                                 </>
                             )}
+
+                            <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3">
+                                <label className="flex items-start gap-3 text-sm">
+                                    <Checkbox
+                                        checked={form.data.eligibility_verified}
+                                        onCheckedChange={(checked) =>
+                                            form.setData(
+                                                'eligibility_verified',
+                                                checked === true,
+                                            )
+                                        }
+                                    />
+                                    <span>
+                                        <strong className="block">
+                                            Eligibility documents verified
+                                        </strong>
+                                        <span className="text-xs text-muted-foreground">
+                                            Confirms school ID, medical
+                                            certificate, parental consent,
+                                            enrollment, uniform/parade, and
+                                            varsity restrictions were checked by
+                                            the organizer.
+                                        </span>
+                                    </span>
+                                </label>
+                                <Input
+                                    value={
+                                        form.data.eligibility_verification_notes
+                                    }
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'eligibility_verification_notes',
+                                            event.target.value,
+                                        )
+                                    }
+                                    placeholder="Optional verification notes"
+                                />
+                            </div>
 
                             <div className="flex gap-2">
                                 <Button
@@ -1247,11 +1536,15 @@ export function ParticipantManager({
                                     disabled={
                                         form.processing ||
                                         (isIndividual
-                                            ? (declaredTeams.length > 0 && !form.data.competition_team_id) ||
+                                            ? (declaredTeams.length > 0 &&
+                                                  !form.data
+                                                      .competition_team_id) ||
                                               (entryMode === 'account'
                                                   ? !form.data.student_id
                                                   : !form.data.name.trim())
-                                            : (declaredTeams.length > 0 && !form.data.competition_team_id) ||
+                                            : (declaredTeams.length > 0 &&
+                                                  !form.data
+                                                      .competition_team_id) ||
                                               !form.data.name.trim())
                                     }
                                 >
@@ -1310,13 +1603,13 @@ export function ParticipantManager({
                         {participants.map((participant) => (
                             <Card key={participant.id}>
                                 <CardContent className="flex items-start justify-between gap-3 pt-6">
-                                    <div className="flex items-start gap-3 min-w-0">
+                                    <div className="flex min-w-0 items-start gap-3">
                                         {participant.logo_url && (
-                                            <div className="relative size-10 rounded-xl overflow-hidden border border-border/80 bg-background p-0.5 shadow-sm shrink-0 mt-0.5">
+                                            <div className="relative mt-0.5 size-10 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-background p-0.5 shadow-sm">
                                                 <img
                                                     src={participant.logo_url}
                                                     alt={participant.name}
-                                                    className="size-full object-contain rounded-lg"
+                                                    className="size-full rounded-lg object-contain"
                                                 />
                                             </div>
                                         )}
@@ -1325,58 +1618,78 @@ export function ParticipantManager({
                                                 <p className="truncate font-semibold">
                                                     {participant.name}
                                                 </p>
-                                                {participant.qualification_status === 'disqualified' && (
-                                                    <Badge variant="destructive" className="text-[10px] uppercase font-bold py-0 h-4 shrink-0">
+                                                {participant.qualification_status ===
+                                                    'disqualified' && (
+                                                    <Badge
+                                                        variant="destructive"
+                                                        className="h-4 shrink-0 py-0 text-[10px] font-bold uppercase"
+                                                    >
                                                         Withdrawn
                                                     </Badge>
                                                 )}
                                             </div>
-                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
-                                                {isIndividual && (() => {
-                                                    const team =
-                                                        participant.competition_team ||
-                                                        declaredTeams.find(
-                                                            (t) => t.id === participant.competition_team_id,
-                                                        );
-                                                    if (!team) return null;
-                                                    return (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="text-[10px] font-medium gap-1 py-0 h-4 rounded bg-primary/10 border-primary/30 text-primary"
-                                                        >
-                                                            <Shield className="size-2.5 shrink-0" />
-                                                            <span>{team.name}</span>
-                                                            {team.code && (
-                                                                <span className="opacity-75">
-                                                                    ({team.code})
+                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                {isIndividual &&
+                                                    (() => {
+                                                        const team =
+                                                            participant.competition_team ||
+                                                            declaredTeams.find(
+                                                                (t) =>
+                                                                    t.id ===
+                                                                    participant.competition_team_id,
+                                                            );
+                                                        if (!team) return null;
+                                                        return (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="h-4 gap-1 rounded border-primary/30 bg-primary/10 py-0 text-[10px] font-medium text-primary"
+                                                            >
+                                                                <Shield className="size-2.5 shrink-0" />
+                                                                <span>
+                                                                    {team.name}
                                                                 </span>
-                                                            )}
-                                                        </Badge>
-                                                    );
-                                                })()}
+                                                                {team.code && (
+                                                                    <span className="opacity-75">
+                                                                        (
+                                                                        {
+                                                                            team.code
+                                                                        }
+                                                                        )
+                                                                    </span>
+                                                                )}
+                                                            </Badge>
+                                                        );
+                                                    })()}
                                                 {participant.department && (
                                                     <p className="text-xs text-muted-foreground">
                                                         {participant.department}
                                                     </p>
                                                 )}
-                                                {isIndividual && (
-                                                    participant.member_ids && participant.member_ids.length > 0 ? (
-                                                        <Badge variant="outline" className="text-[10px] gap-1 py-0 h-4 font-normal text-primary border-primary/30 bg-primary/5">
+                                                {isIndividual &&
+                                                    (participant.member_ids &&
+                                                    participant.member_ids
+                                                        .length > 0 ? (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="h-4 gap-1 border-primary/30 bg-primary/5 py-0 text-[10px] font-normal text-primary"
+                                                        >
                                                             <UserCheck className="size-2.5" />
                                                             Account Linked
                                                         </Badge>
                                                     ) : (
-                                                        <Badge variant="secondary" className="text-[10px] gap-1 py-0 h-4 font-normal text-muted-foreground">
+                                                        <Badge
+                                                            variant="secondary"
+                                                            className="h-4 gap-1 py-0 text-[10px] font-normal text-muted-foreground"
+                                                        >
                                                             <User className="size-2.5" />
                                                             Direct Name
                                                         </Badge>
-                                                    )
-                                                )}
+                                                    ))}
                                             </div>
                                             {!isIndividual &&
                                                 participant.member_names &&
-                                                participant.member_names.length >
-                                                    0 && (
+                                                participant.member_names
+                                                    .length > 0 && (
                                                     <p className="mt-2 text-sm text-muted-foreground">
                                                         {participant.member_names.join(
                                                             ', ',
@@ -1398,12 +1711,17 @@ export function ParticipantManager({
                                             >
                                                 <Pencil className="size-4" />
                                             </Button>
-                                             {participant.qualification_status !== 'disqualified' && (
+                                            {participant.qualification_status !==
+                                                'disqualified' && (
                                                 <Button
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon"
-                                                    onClick={() => setConfirmWithdrawTeam(participant)}
+                                                    onClick={() =>
+                                                        setConfirmWithdrawTeam(
+                                                            participant,
+                                                        )
+                                                    }
                                                     title="Withdraw / Disqualify participant"
                                                     aria-label={`Withdraw ${participant.name}`}
                                                 >
@@ -1414,7 +1732,11 @@ export function ParticipantManager({
                                                 type="button"
                                                 variant="ghost"
                                                 size="icon"
-                                                onClick={() => setConfirmRemoveTeam(participant)}
+                                                onClick={() =>
+                                                    setConfirmRemoveTeam(
+                                                        participant,
+                                                    )
+                                                }
                                                 aria-label={`Remove ${participant.name}`}
                                             >
                                                 <Trash2 className="size-4 text-destructive" />
@@ -1429,23 +1751,39 @@ export function ParticipantManager({
             </div>
 
             {/* Modal: Confirm Remove Participant */}
-            <Dialog open={Boolean(confirmRemoveTeam)} onOpenChange={(open) => !open && setConfirmRemoveTeam(null)}>
-                <DialogContent className="sm:max-w-md rounded-2xl">
+            <Dialog
+                open={Boolean(confirmRemoveTeam)}
+                onOpenChange={(open) => !open && setConfirmRemoveTeam(null)}
+            >
+                <DialogContent className="rounded-2xl sm:max-w-md">
                     <DialogHeader>
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive mb-2">
+                        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
                             <AlertTriangle className="h-6 w-6" />
                         </div>
-                        <DialogTitle className="text-center text-lg">Remove {label}?</DialogTitle>
+                        <DialogTitle className="text-center text-lg">
+                            Remove {label}?
+                        </DialogTitle>
                         <DialogDescription className="text-center text-sm">
                             Are you sure you want to remove{' '}
-                            <span className="font-semibold text-foreground">{confirmRemoveTeam?.name}</span> from this tournament?
+                            <span className="font-semibold text-foreground">
+                                {confirmRemoveTeam?.name}
+                            </span>{' '}
+                            from this tournament?
                         </DialogDescription>
                     </DialogHeader>
-                    <DialogFooter className="sm:justify-center gap-2 mt-4">
-                        <Button variant="outline" onClick={() => setConfirmRemoveTeam(null)} className="rounded-xl">
+                    <DialogFooter className="mt-4 gap-2 sm:justify-center">
+                        <Button
+                            variant="outline"
+                            onClick={() => setConfirmRemoveTeam(null)}
+                            className="rounded-xl"
+                        >
                             Cancel
                         </Button>
-                        <Button variant="destructive" onClick={handleConfirmRemove} className="rounded-xl">
+                        <Button
+                            variant="destructive"
+                            onClick={handleConfirmRemove}
+                            className="rounded-xl"
+                        >
                             Remove {label}
                         </Button>
                     </DialogFooter>
@@ -1453,40 +1791,66 @@ export function ParticipantManager({
             </Dialog>
 
             {/* Modal: Confirm Withdraw Participant */}
-            <Dialog open={Boolean(confirmWithdrawTeam)} onOpenChange={(open) => !open && setConfirmWithdrawTeam(null)}>
-                <DialogContent className="sm:max-w-md rounded-2xl">
+            <Dialog
+                open={Boolean(confirmWithdrawTeam)}
+                onOpenChange={(open) => !open && setConfirmWithdrawTeam(null)}
+            >
+                <DialogContent className="rounded-2xl sm:max-w-md">
                     <DialogHeader>
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-500/10 text-orange-500 mb-2">
+                        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-orange-500/10 text-orange-500">
                             <UserX className="h-6 w-6" />
                         </div>
-                        <DialogTitle className="text-center text-lg">Withdraw / Disqualify {label}?</DialogTitle>
+                        <DialogTitle className="text-center text-lg">
+                            Withdraw / Disqualify {label}?
+                        </DialogTitle>
                         <DialogDescription className="text-center text-sm">
                             Mark{' '}
-                            <span className="font-semibold text-foreground">{confirmWithdrawTeam?.name}</span> as Disqualified/Withdrawn? All remaining scheduled matches will be auto-forfeited.
+                            <span className="font-semibold text-foreground">
+                                {confirmWithdrawTeam?.name}
+                            </span>{' '}
+                            as Disqualified/Withdrawn? All remaining scheduled
+                            matches will be auto-forfeited.
                         </DialogDescription>
                     </DialogHeader>
-                    <DialogFooter className="sm:justify-center gap-2 mt-4">
-                        <Button variant="outline" onClick={() => setConfirmWithdrawTeam(null)} className="rounded-xl">
+                    <DialogFooter className="mt-4 gap-2 sm:justify-center">
+                        <Button
+                            variant="outline"
+                            onClick={() => setConfirmWithdrawTeam(null)}
+                            className="rounded-xl"
+                        >
                             Cancel
                         </Button>
-                        <Button onClick={handleConfirmWithdraw} className="bg-orange-600 hover:bg-orange-700 text-white rounded-xl gap-2">
+                        <Button
+                            onClick={handleConfirmWithdraw}
+                            className="gap-2 rounded-xl bg-orange-600 text-white hover:bg-orange-700"
+                        >
                             <UserX className="h-4 w-4" /> Withdraw {label}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
             {/* Modal: Declare Team */}
-            <Dialog open={isDeclareTeamModalOpen} onOpenChange={setIsDeclareTeamModalOpen}>
-                <DialogContent className="sm:max-w-md rounded-2xl">
+            <Dialog
+                open={isDeclareTeamModalOpen}
+                onOpenChange={setIsDeclareTeamModalOpen}
+            >
+                <DialogContent className="rounded-2xl sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="text-lg">Declare Competition Team</DialogTitle>
+                        <DialogTitle className="text-lg">
+                            Declare Competition Team
+                        </DialogTitle>
                         <DialogDescription className="text-sm">
-                            Declare an official team for this competition. Once declared, it can be assigned to this sport and any other sport in this competition.
+                            Declare an official team for this competition. Once
+                            declared, it can be assigned to this sport and any
+                            other sport in this competition.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4 py-2">
                         <div className="grid gap-2">
-                            <Label htmlFor="declare-team-name">Team Name <span className="text-destructive">*</span></Label>
+                            <Label htmlFor="declare-team-name">
+                                Team Name{' '}
+                                <span className="text-destructive">*</span>
+                            </Label>
                             <Input
                                 id="declare-team-name"
                                 value={newTeamName}
@@ -1497,28 +1861,38 @@ export function ParticipantManager({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="grid gap-2">
-                                <Label htmlFor="declare-team-code">Team Code / Tag</Label>
+                                <Label htmlFor="declare-team-code">
+                                    Team Code / Tag
+                                </Label>
                                 <Input
                                     id="declare-team-code"
                                     value={newTeamCode}
-                                    onChange={(e) => setNewTeamCode(e.target.value)}
+                                    onChange={(e) =>
+                                        setNewTeamCode(e.target.value)
+                                    }
                                     placeholder="e.g. ZPH, CCS"
                                     maxLength={10}
                                 />
                             </div>
                             <div className="grid gap-2">
-                                <Label htmlFor="declare-team-color">Team Color</Label>
+                                <Label htmlFor="declare-team-color">
+                                    Team Color
+                                </Label>
                                 <div className="flex items-center gap-2">
                                     <input
                                         id="declare-team-color"
                                         type="color"
                                         value={newTeamColor}
-                                        onChange={(e) => setNewTeamColor(e.target.value)}
-                                        className="h-9 w-12 rounded-lg border border-input p-0.5 cursor-pointer bg-background"
+                                        onChange={(e) =>
+                                            setNewTeamColor(e.target.value)
+                                        }
+                                        className="h-9 w-12 cursor-pointer rounded-lg border border-input bg-background p-0.5"
                                     />
                                     <Input
                                         value={newTeamColor}
-                                        onChange={(e) => setNewTeamColor(e.target.value)}
+                                        onChange={(e) =>
+                                            setNewTeamColor(e.target.value)
+                                        }
                                         placeholder="#0ea5e9"
                                         className="font-mono text-xs uppercase"
                                     />
@@ -1540,7 +1914,7 @@ export function ParticipantManager({
                             type="button"
                             onClick={handleDeclareTeam}
                             disabled={isDeclaringTeam || !newTeamName.trim()}
-                            className="rounded-xl gap-2"
+                            className="gap-2 rounded-xl"
                         >
                             {isDeclaringTeam ? 'Declaring...' : 'Declare Team'}
                         </Button>

@@ -62,6 +62,7 @@ export default function EditEvent({
             description: current.description ?? '',
             category: current.category ?? categories[0] ?? 'academic',
             competition_kind: '',
+            competition_ruleset: '',
             is_published: ['published', 'ongoing', 'completed'].includes(
                 current.status ?? 'draft',
             ),
@@ -177,7 +178,7 @@ export default function EditEvent({
                                 venues={venues}
                                 organizations={organizations}
                                 rescheduleOnly={concluded}
-                                eventId={event.id}
+                                eventId={current.id}
                             />
                             <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>

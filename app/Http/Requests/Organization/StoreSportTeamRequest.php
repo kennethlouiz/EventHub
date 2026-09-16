@@ -6,6 +6,7 @@ use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportTeamMember;
+use App\Models\Student;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -32,6 +33,8 @@ class StoreSportTeamRequest extends FormRequest
             'player_names' => ['nullable', 'array'],
             'player_names.*' => ['string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
+            'eligibility_verified' => ['boolean'],
+            'eligibility_verification_notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -105,6 +108,8 @@ class StoreSportTeamRequest extends FormRequest
                     }
 
                     if (! empty($studentIds)) {
+                        $this->validateEventParticipationLimits($validator, $event, $studentIds);
+
                         $registeredStudentIds = $event->registrations()
                             ->active()
                             ->whereIn('student_id', $studentIds)
@@ -155,6 +160,8 @@ class StoreSportTeamRequest extends FormRequest
                 }
 
                 if ($studentId > 0) {
+                    $this->validateEventParticipationLimits($validator, $event, [$studentId]);
+
                     $isRegistered = $event->registrations()
                         ->active()
                         ->where('student_id', $studentId)
@@ -186,5 +193,39 @@ class StoreSportTeamRequest extends FormRequest
         $event = $this->route('event');
 
         return $event->allowed_departments ?: Departments::CODES;
+    }
+
+    /**
+     * @param  list<int>  $studentIds
+     */
+    private function validateEventParticipationLimits(
+        Validator $validator,
+        Event $event,
+        array $studentIds,
+    ): void {
+        if ($event->competition_ruleset !== Event::RULESET_CSPC_INTRAMURALS_2025 || $studentIds === []) {
+            return;
+        }
+
+        $departments = Student::query()->whereKey($studentIds)->pluck('department', 'id');
+        $counts = SportTeamMember::query()
+            ->whereIn('student_id', $studentIds)
+            ->whereHas(
+                'team.sportEvent',
+                fn ($query) => $query->where('event_id', $event->id),
+            )
+            ->selectRaw('student_id, count(*) as event_count')
+            ->groupBy('student_id')
+            ->pluck('event_count', 'student_id');
+
+        foreach ($studentIds as $studentId) {
+            $limit = strtoupper((string) $departments->get($studentId)) === 'BUHI' ? 3 : 2;
+            if ((int) $counts->get($studentId, 0) >= $limit) {
+                $validator->errors()->add(
+                    'student_ids',
+                    "Student {$studentId} has reached the SIKLAB limit of {$limit} events.",
+                );
+            }
+        }
     }
 }

@@ -30,6 +30,7 @@ class EventResource extends JsonResource
             'banner_image' => PublicStoragePath::toUrl($this->banner_image),
             'category' => $this->category,
             'competition_kind' => $this->competition_kind,
+            'competition_ruleset' => $this->competition_ruleset,
             'category_label' => $this->category === 'competition' && $this->competition_kind
                 ? (StoreEventRequest::COMPETITION_KIND_LABELS[$this->competition_kind] ?? 'Competition')
                 : ucfirst($this->category),

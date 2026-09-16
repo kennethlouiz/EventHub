@@ -43,6 +43,8 @@ class SportTeamController extends Controller
             'competition_team_id' => $competitionTeamId,
             'logo_path' => $logoPath,
             'seed' => null,
+            'eligibility_verified' => (bool) ($validated['eligibility_verified'] ?? false),
+            'eligibility_verification_notes' => $validated['eligibility_verification_notes'] ?? null,
         ]);
 
         $this->syncTeamMembers($team, $sportEvent, $validated, $attributes);
@@ -82,6 +84,8 @@ class SportTeamController extends Controller
             ...$attributes,
             'competition_team_id' => $competitionTeamId,
             'logo_path' => $logoPath,
+            'eligibility_verified' => (bool) ($validated['eligibility_verified'] ?? $team->eligibility_verified),
+            'eligibility_verification_notes' => $validated['eligibility_verification_notes'] ?? $team->eligibility_verification_notes,
         ]);
 
         $this->syncTeamMembers($team, $sportEvent, $validated, $attributes);

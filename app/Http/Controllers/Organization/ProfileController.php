@@ -72,9 +72,15 @@ class ProfileController extends Controller
 
         $validated = $request->validated();
 
+        if (($validated['affiliation_type'] ?? Organization::AFFILIATION_COLLEGE) === Organization::AFFILIATION_INSTITUTIONAL) {
+            $validated['department'] = null;
+        }
+
         $organization->update([
             'name' => $validated['name'],
             'acronym' => $validated['acronym'] ?? null,
+            'affiliation_type' => $validated['affiliation_type'],
+            'department' => $validated['department'] ?? null,
             'description' => $validated['description'] ?? null,
         ]);
 

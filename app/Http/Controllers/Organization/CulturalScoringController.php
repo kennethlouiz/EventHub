@@ -15,6 +15,7 @@ use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -28,20 +29,23 @@ class CulturalScoringController extends Controller
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
+        abort_unless($culturalEvent->event_id === $event->id, 404);
 
         $culturalEvent->load(['entries.scores']);
 
         $allSpecs = CspcIntramuralsRules::culturalEventSpecs();
         $spec = $allSpecs[$culturalEvent->cultural_type] ?? [
             'category' => 'Cultural',
-            'general_tier' => 'TIER_5',
+            'general_tier' => null,
             'criteria' => [
                 ['name' => 'Performance & Execution', 'weight' => 50],
                 ['name' => 'Creativity & Interpretation', 'weight' => 30],
                 ['name' => 'Overall Appeal', 'weight' => 20],
             ],
             'deductions' => [],
+            'confirmation_required' => 'No approved SIKLAB rubric is available for this event type.',
         ];
+        $spec['max_score'] = collect($spec['criteria'])->sum('weight');
 
         $departments = collect($event->allowed_departments ?: Departments::CODES)
             ->map(fn (string $code) => [
@@ -93,6 +97,7 @@ class CulturalScoringController extends Controller
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
+        abort_unless($culturalEvent->event_id === $event->id, 404);
 
         $validated = $request->validate([
             'id' => ['nullable', 'exists:cultural_entries,id'],
@@ -133,21 +138,47 @@ class CulturalScoringController extends Controller
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
+        abort_unless(
+            $culturalEvent->event_id === $event->id
+            && $entry->cultural_event_id === $culturalEvent->id,
+            404,
+        );
+
+        $spec = CspcIntramuralsRules::culturalEventSpecs()[$culturalEvent->cultural_type] ?? null;
+        abort_if($spec === null || empty($spec['criteria']), 422, 'No confirmed scoring rubric is available for this event.');
+        $criteria = collect($spec['criteria'])->keyBy('name');
 
         $validated = $request->validate([
             'judge_name' => ['required', 'string', 'max:255'],
             'criteria_scores' => ['required', 'array'],
-            'criteria_scores.*' => ['required', 'numeric', 'min:0', 'max:100'],
+            'criteria_scores.*' => ['required', 'numeric', 'min:0'],
             'deductions' => ['nullable', 'numeric', 'min:0'],
+            'duration_seconds' => ['nullable', 'integer', 'min:0'],
+            'word_count' => ['nullable', 'integer', 'min:0'],
+            'stunt_violations' => ['nullable', 'integer', 'min:0'],
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        if (array_diff(array_keys($validated['criteria_scores']), $criteria->keys()->all()) !== []
+            || array_diff($criteria->keys()->all(), array_keys($validated['criteria_scores'])) !== []) {
+            throw ValidationException::withMessages([
+                'criteria_scores' => 'Submit every approved criterion exactly once.',
+            ]);
+        }
+
         $subtotal = 0;
-        foreach ($validated['criteria_scores'] as $score) {
+        foreach ($validated['criteria_scores'] as $criterionName => $score) {
+            $maximum = (float) $criteria[$criterionName]['weight'];
+            if ((float) $score > $maximum) {
+                throw ValidationException::withMessages([
+                    "criteria_scores.{$criterionName}" => "The maximum score for {$criterionName} is {$maximum}.",
+                ]);
+            }
             $subtotal += (float) $score;
         }
 
-        $deductions = (float) ($validated['deductions'] ?? 0);
+        $deductions = (float) ($validated['deductions'] ?? 0)
+            + $this->automaticDeductions($spec['deductions'] ?? [], $validated);
         $totalScore = max(0, round($subtotal - $deductions, 2));
 
         CulturalScore::updateOrCreate(
@@ -178,6 +209,7 @@ class CulturalScoringController extends Controller
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
+        abort_unless($culturalEvent->event_id === $event->id, 404);
 
         $entries = $culturalEvent->entries()->with('scores')->get();
 
@@ -193,5 +225,41 @@ class CulturalScoringController extends Controller
         }
 
         return back()->with('toast_success', 'Cultural contest scores and rankings finalized.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $rules
+     * @param  array<string, mixed>  $validated
+     */
+    private function automaticDeductions(array $rules, array $validated): float
+    {
+        $deductions = 0.0;
+        $duration = $validated['duration_seconds'] ?? null;
+
+        if ($duration !== null && isset($rules['min_seconds'], $rules['max_seconds'])) {
+            if ($duration < $rules['min_seconds']) {
+                $deductions += isset($rules['undertime_penalty'])
+                    ? (float) $rules['undertime_penalty']
+                    : ceil(($rules['min_seconds'] - $duration) / 30)
+                        * (float) ($rules['rate_per_30s'] ?? $rules['time_penalty_rate_per_30s'] ?? 0);
+            } elseif ($duration > $rules['max_seconds']) {
+                $deductions += ceil(($duration - $rules['max_seconds']) / 30)
+                    * (float) ($rules['rate_per_30s'] ?? $rules['time_penalty_rate_per_30s'] ?? 0);
+            }
+        }
+
+        $wordCount = $validated['word_count'] ?? null;
+        if (
+            $wordCount !== null
+            && isset($rules['min_words'], $rules['max_words'], $rules['word_count_penalty'])
+            && ($wordCount < $rules['min_words'] || $wordCount > $rules['max_words'])
+        ) {
+            $deductions += (float) $rules['word_count_penalty'];
+        }
+
+        $deductions += (int) ($validated['stunt_violations'] ?? 0)
+            * (float) ($rules['stunt_level_violation_penalty'] ?? 0);
+
+        return $deductions;
     }
 }

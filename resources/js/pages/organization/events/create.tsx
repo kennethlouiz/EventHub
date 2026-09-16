@@ -45,6 +45,7 @@ export default function CreateEvent({
             description: '',
             category: categories[0] ?? 'academic',
             competition_kind: '',
+            competition_ruleset: '',
             is_published: false,
             venue: '',
             location_url: '',

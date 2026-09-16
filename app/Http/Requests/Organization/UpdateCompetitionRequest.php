@@ -60,6 +60,7 @@ class UpdateCompetitionRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:5000'],
             'category' => ['required', 'string', Rule::in(['competition'])],
             'competition_kind' => ['required', Rule::in(StoreEventRequest::COMPETITION_KINDS)],
+            'competition_ruleset' => ['nullable', 'string', Rule::in(Event::COMPETITION_RULESETS)],
             'venue' => ['nullable', 'string', 'max:255'],
             'location_url' => ['nullable', 'url', 'max:2048'],
             'start_datetime' => ['required', 'date'],
@@ -158,6 +159,16 @@ class UpdateCompetitionRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if (
+                    $this->input('competition_ruleset') === Event::RULESET_CSPC_INTRAMURALS_2025
+                    && $this->input('competition_kind') !== 'sports_and_cultural'
+                ) {
+                    $validator->errors()->add(
+                        'competition_kind',
+                        'The SIKLAB 2025 ruleset requires both sports and cultural events.',
+                    );
+                }
+
                 if (! $validator->errors()->has('venue') && ! $validator->errors()->has('start_datetime') && ! $validator->errors()->has('end_datetime')) {
                     $event = $this->route('event');
                     $ignoreEventId = $event instanceof Event ? $event->id : null;

@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { getAllDepartments, getDepartmentColors, getDepartmentLabel } from '@/config/department-colors';
+import { getAllDepartments, getDepartmentColors, getOrganizationAffiliationLabel } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem, OrganizationResource, PaginatedResponse } from '@/types';
 
@@ -49,6 +49,7 @@ interface OrganizationsProps {
         pending?: number;
     };
     departmentCounts: Record<string, number>;
+    institutionalCount?: number;
     filters: { search: string };
 }
 
@@ -94,11 +95,9 @@ function OrganizationProfileModal({
                                 {org.email}
                             </p>
                             <div className="flex items-center gap-2 pt-0.5">
-                                {org.department && (
-                                    <Badge variant="outline" className="text-[10px]">
-                                        {getDepartmentLabel(org.department)}
-                                    </Badge>
-                                )}
+                                <Badge variant="outline" className="text-[10px]">
+                                    {getOrganizationAffiliationLabel(org.affiliation_type, org.department)}
+                                </Badge>
                                 {org.status === 'approved' && (
                                     <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] gap-1">
                                         <CheckCircle2 className="h-3 w-3" /> Approved
@@ -140,10 +139,10 @@ function OrganizationProfileModal({
                         </div>
                         <div>
                             <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
-                                Department
+                                Affiliation
                             </span>
                             <span className="text-sm font-bold">
-                                {org.department ? getDepartmentLabel(org.department) : 'N/A'}
+                                {getOrganizationAffiliationLabel(org.affiliation_type, org.department)}
                             </span>
                         </div>
                     </div>
@@ -223,6 +222,7 @@ export default function Organizations({
     organizations,
     stats,
     departmentCounts,
+    institutionalCount = 0,
     filters,
 }: OrganizationsProps) {
     const [search, setSearch] = useState(filters.search || '');
@@ -255,14 +255,23 @@ export default function Organizations({
     };
 
     const filteredOrganizations = organizations.data.filter((org) => {
-        if (selectedDept !== 'all' && org.department !== selectedDept) return false;
+        if (selectedDept === 'institutional') {
+            if (org.affiliation_type !== 'institutional') return false;
+        } else if (selectedDept !== 'all' && org.department !== selectedDept) {
+            return false;
+        }
         if (selectedStatus !== 'all' && org.status !== selectedStatus) return false;
         if (search.trim()) {
             const q = search.toLowerCase();
+            const affiliation = getOrganizationAffiliationLabel(
+                org.affiliation_type,
+                org.department,
+            ).toLowerCase();
             return (
                 org.name.toLowerCase().includes(q) ||
                 (org.acronym && org.acronym.toLowerCase().includes(q)) ||
                 (org.email && org.email.toLowerCase().includes(q)) ||
+                affiliation.includes(q) ||
                 (org.department && org.department.toLowerCase().includes(q))
             );
         }
@@ -349,7 +358,7 @@ export default function Organizations({
                 </div>
 
                 {/* Department Cards Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
                     {departments.map((dept) => {
                         const colors = getDepartmentColors(dept.code);
                         const isSelected = selectedDept === dept.code;
@@ -371,6 +380,20 @@ export default function Organizations({
                             </Card>
                         );
                     })}
+                    <Card
+                        className={`border-border shadow-sm hover:shadow-md transition-all cursor-pointer group ${selectedDept === 'institutional' ? 'ring-2 ring-primary' : ''}`}
+                        onClick={() => setSelectedDept(selectedDept === 'institutional' ? 'all' : 'institutional')}
+                    >
+                        <CardContent className="p-3 flex flex-col items-center text-center gap-2">
+                            <div className="p-2 rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+                                <Building2 className="h-4 w-4" />
+                            </div>
+                            <div className="space-y-0.5">
+                                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Inst.</p>
+                                <p className="text-lg font-black leading-none">{institutionalCount}</p>
+                            </div>
+                        </CardContent>
+                    </Card>
                 </div>
 
                 {/* Main Table Card */}
@@ -408,7 +431,7 @@ export default function Organizations({
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    All Departments
+                                    All Organizations
                                     <span className={`text-[10px] tabular-nums px-1.5 py-0.5 rounded-full ${selectedDept === 'all' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
                                         {stats.total}
                                     </span>
@@ -430,6 +453,20 @@ export default function Organizations({
                                         </span>
                                     </button>
                                 ))}
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedDept('institutional')}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                                        selectedDept === 'institutional'
+                                            ? 'bg-background shadow text-foreground'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    Institutional
+                                    <span className={`text-[10px] tabular-nums px-1.5 py-0.5 rounded-full ${selectedDept === 'institutional' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                                        {institutionalCount}
+                                    </span>
+                                </button>
                             </div>
 
                             {/* Status Filter Pills */}
@@ -476,7 +513,7 @@ export default function Organizations({
                                 <TableRow className="bg-muted/30">
                                     <TableHead className="font-bold">Organization</TableHead>
                                     <TableHead className="font-bold">Contact Email</TableHead>
-                                    <TableHead className="font-bold">Department</TableHead>
+                                    <TableHead className="font-bold">Affiliation</TableHead>
                                     <TableHead className="font-bold text-center">Status</TableHead>
                                     <TableHead className="font-bold text-center">Events</TableHead>
                                     <TableHead className="text-right font-bold">Actions</TableHead>
@@ -505,7 +542,7 @@ export default function Organizations({
                                         <TableCell className="text-sm text-muted-foreground">{org.email}</TableCell>
                                         <TableCell>
                                             <Badge variant="outline" className="text-[10px]">
-                                                {org.department ? getDepartmentLabel(org.department) : 'N/A'}
+                                                {getOrganizationAffiliationLabel(org.affiliation_type, org.department)}
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="text-center">

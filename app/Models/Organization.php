@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Departments;
 use Database\Factories\OrganizationFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -21,6 +22,25 @@ class Organization extends Authenticatable implements MustVerifyEmail
      */
     protected $table = 'organizations';
 
+    public const AFFILIATION_COLLEGE = 'college';
+
+    public const AFFILIATION_INSTITUTIONAL = 'institutional';
+
+    /**
+     * @var list<string>
+     */
+    public const AFFILIATION_TYPES = [
+        self::AFFILIATION_COLLEGE,
+        self::AFFILIATION_INSTITUTIONAL,
+    ];
+
+    /**
+     * @var array<string, string>
+     */
+    protected $attributes = [
+        'affiliation_type' => self::AFFILIATION_COLLEGE,
+    ];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -34,6 +54,7 @@ class Organization extends Authenticatable implements MustVerifyEmail
         'avatar',
         'avatar_type',
         'department',
+        'affiliation_type',
         'acronym',
         'description',
         'logo',
@@ -87,6 +108,24 @@ class Organization extends Authenticatable implements MustVerifyEmail
     public function hasCompletedProfile(): bool
     {
         return $this->profile_completed_at !== null;
+    }
+
+    public function isInstitutional(): bool
+    {
+        return $this->affiliation_type === self::AFFILIATION_INSTITUTIONAL;
+    }
+
+    public function affiliationLabel(): string
+    {
+        if ($this->isInstitutional()) {
+            return 'Institutional Organization';
+        }
+
+        if ($this->department) {
+            return Departments::label($this->department);
+        }
+
+        return 'College-based';
     }
 
     /**

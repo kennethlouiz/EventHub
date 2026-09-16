@@ -165,6 +165,7 @@ Route::middleware('role:organization')->group(function () {
                 'email' => $organization->email,
                 'status' => $organization->status,
                 'department' => $organization->department,
+                'affiliation_type' => $organization->affiliation_type,
                 'created_at' => optional($organization->created_at)->toFormattedDateString(),
             ],
         ]);

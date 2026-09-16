@@ -41,6 +41,8 @@ class SportTeamResource extends JsonResource
             'department' => $this->department,
             'seed' => $this->seed,
             'qualification_status' => $this->qualification_status,
+            'eligibility_verified' => (bool) $this->eligibility_verified,
+            'eligibility_verification_notes' => $this->eligibility_verification_notes,
             'members_count' => $this->when(
                 isset($this->memberships_count) || $this->relationLoaded('memberships') || isset($this->students_count) || $this->relationLoaded('students'),
                 function () {

@@ -2,6 +2,8 @@
 
 namespace Tests\Unit;
 
+use App\Models\CulturalEntry;
+use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
@@ -14,7 +16,7 @@ class DepartmentStandingsCalculatorTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function it_calculates_overall_department_standings_across_sub_sports(): void
+    public function test_it_calculates_overall_department_standings_across_sub_sports(): void
     {
         $event = Event::factory()->create(['title' => 'CSPC Intramurals 2025']);
 
@@ -103,5 +105,93 @@ class DepartmentStandingsCalculatorTest extends TestCase
         $this->assertSame(0, $rank2['total_points']);
         $this->assertSame(0, $rank2['wins']);
         $this->assertSame(2, $rank2['losses']);
+    }
+
+    public function test_it_uses_only_official_placement_points_for_siklab_standings(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2025',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+        $basketball = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'sport_type' => "Basketball (Men's)",
+        ]);
+        $champion = SportTeam::factory()->create([
+            'sport_event_id' => $basketball->id,
+            'name' => 'CHS',
+            'department' => 'CHS',
+        ]);
+        SportTeam::factory()->create([
+            'sport_event_id' => $basketball->id,
+            'name' => 'CCS',
+            'department' => 'CCS',
+        ]);
+        $basketball->update(['champion_team_id' => $champion->id]);
+
+        $popSolo = CulturalEvent::factory()->create([
+            'event_id' => $event->id,
+            'cultural_type' => 'Pop Solo',
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $popSolo->id,
+            'department' => 'CCS',
+            'contestant_name' => 'CCS Singer',
+            'rank' => 1,
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $popSolo->id,
+            'department' => 'CHS',
+            'contestant_name' => 'CHS Singer',
+            'rank' => 2,
+        ]);
+
+        $result = (new DepartmentStandingsCalculator)->calculateForEvent($event);
+        $rows = collect($result['departments'])->keyBy('department_code');
+
+        $this->assertSame(29, $rows['CHS']['total_points']);
+        $this->assertSame(10, $rows['CCS']['total_points']);
+        $this->assertSame(0, $rows['CHS']['match_points']);
+        $this->assertSame(1, $rows['CHS']['gold_medals']);
+        $this->assertSame(1, $rows['CHS']['silver_medals']);
+    }
+
+    public function test_scheduled_chess_matchups_do_not_award_placement_points(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2025',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+        $chess = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'sport_type' => "Chess (Men's)",
+            'bracket_format' => 'round_robin',
+            'playoff_format' => 'none',
+        ]);
+        $chs = SportTeam::factory()->create([
+            'sport_event_id' => $chess->id,
+            'name' => 'CHS',
+            'department' => 'CHS',
+        ]);
+        $ccs = SportTeam::factory()->create([
+            'sport_event_id' => $chess->id,
+            'name' => 'CCS',
+            'department' => 'CCS',
+        ]);
+        SportMatch::factory()->create([
+            'sport_event_id' => $chess->id,
+            'home_team_id' => $chs->id,
+            'away_team_id' => $ccs->id,
+            'status' => SportMatch::STATUS_SCHEDULED,
+            'phase' => SportMatch::PHASE_ROUND_ROBIN,
+        ]);
+
+        $result = (new DepartmentStandingsCalculator)->calculateForEvent($event);
+
+        $this->assertTrue($result['is_partial']);
+        $this->assertSame([0, 0], collect($result['departments'])->pluck('total_points')->all());
+        $this->assertSame([null, null], collect($result['departments'])
+            ->flatMap(fn (array $row): array => array_column($row['sports_breakdown'], 'rank'))
+            ->all());
     }
 }

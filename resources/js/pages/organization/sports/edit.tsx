@@ -78,6 +78,7 @@ export default function EditCompetition({
             category: 'competition',
             competition_kind:
                 current.competition_kind ?? competitionKinds[0] ?? 'sports',
+            competition_ruleset: current.competition_ruleset ?? '',
             is_published: ['published', 'ongoing', 'completed'].includes(
                 current.status ?? 'draft',
             ),
@@ -110,7 +111,8 @@ export default function EditCompetition({
                           schedule: sport.schedule ?? '',
                           officials: sport.officials ?? '',
                           bracket_format: sport.bracket_format ?? '',
-                          has_third_place_match: sport.has_third_place_match ?? false,
+                          has_third_place_match:
+                              sport.has_third_place_match ?? false,
                           allow_draws: sport.allow_draws ?? true,
                           win_points: String(sport.win_points ?? 3),
                           draw_points: String(sport.draw_points ?? 1),
@@ -300,6 +302,56 @@ export default function EditCompetition({
                                             typeof message === 'string',
                                     )}
                                 />
+                            )}
+                            {!concluded && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setData(
+                                                'competition_ruleset',
+                                                'cspc_intramurals_2025',
+                                            );
+                                            setData(
+                                                'competition_kind',
+                                                'sports_and_cultural',
+                                            );
+                                        }}
+                                        className={`rounded-xl border-2 p-4 text-left transition-colors ${
+                                            data.competition_ruleset ===
+                                            'cspc_intramurals_2025'
+                                                ? 'border-primary bg-primary/10'
+                                                : 'border-border/70 hover:bg-muted/30'
+                                        }`}
+                                    >
+                                        <span className="block font-semibold">
+                                            SIKLAB 2025 Official Rules
+                                        </span>
+                                        <span className="mt-1 block text-xs text-muted-foreground">
+                                            Applies the approved CSPC ruleset to
+                                            this competition.
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setData('competition_ruleset', '')
+                                        }
+                                        className={`rounded-xl border-2 p-4 text-left transition-colors ${
+                                            data.competition_ruleset === ''
+                                                ? 'border-primary bg-primary/10'
+                                                : 'border-border/70 hover:bg-muted/30'
+                                        }`}
+                                    >
+                                        <span className="block font-semibold">
+                                            Custom Competition
+                                        </span>
+                                        <span className="mt-1 block text-xs text-muted-foreground">
+                                            Keeps this competition independent
+                                            of SIKLAB-specific rules.
+                                        </span>
+                                    </button>
+                                </div>
                             )}
                             <EventFormFields
                                 data={data}

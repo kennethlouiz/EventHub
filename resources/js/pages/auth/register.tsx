@@ -92,6 +92,7 @@ export default function Register({
     const { data, setData, errors, post, processing } = useForm({
         name: '',
         acronym: '',
+        affiliation_type: 'college',
         department: '',
         description: '',
         email: '',
@@ -179,7 +180,10 @@ export default function Register({
         data.password === data.password_confirmation
     );
 
-    const isOrgReady = selectedRole !== 'organization' || (Boolean(data.department) && data.name.trim().length > 0);
+    const isOrgReady =
+        selectedRole !== 'organization' ||
+        (data.name.trim().length > 0 &&
+            (data.affiliation_type === 'institutional' || Boolean(data.department)));
     const canSubmit =
         !processing &&
         canContinue &&
@@ -369,7 +373,46 @@ export default function Register({
                         </div>
 
                         <div className="flex flex-col gap-2 w-full min-w-0">
-                            <Label htmlFor="department">Department</Label>
+                            <Label>Affiliation</Label>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setData('affiliation_type', 'college')}
+                                    className={`rounded-xl border-2 p-3 text-left text-sm transition-colors ${
+                                        data.affiliation_type === 'college'
+                                            ? 'border-primary bg-primary/10'
+                                            : 'border-border/70 hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <span className="block font-semibold">College-based</span>
+                                    <span className="mt-1 block text-xs text-muted-foreground">
+                                        Affiliated with a CSPC college or campus.
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setData('affiliation_type', 'institutional');
+                                        setData('department', '');
+                                    }}
+                                    className={`rounded-xl border-2 p-3 text-left text-sm transition-colors ${
+                                        data.affiliation_type === 'institutional'
+                                            ? 'border-primary bg-primary/10'
+                                            : 'border-border/70 hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <span className="block font-semibold">Institutional organization</span>
+                                    <span className="mt-1 block text-xs text-muted-foreground">
+                                        Campus-wide, not under a college.
+                                    </span>
+                                </button>
+                            </div>
+                            <InputError message={errors.affiliation_type} />
+                        </div>
+
+                        {data.affiliation_type === 'college' && (
+                        <div className="flex flex-col gap-2 w-full min-w-0">
+                            <Label htmlFor="department">College / campus</Label>
                             <Select
                                 value={data.department}
                                 onValueChange={(value) => setData('department', value)}
@@ -387,6 +430,7 @@ export default function Register({
                             </Select>
                             <InputError message={errors.department} />
                         </div>
+                        )}
 
                         <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="description">
@@ -418,7 +462,7 @@ export default function Register({
                                 placeholder="org@cspc.edu.ph"
                             />
                             <p className="text-xs text-muted-foreground">
-                                Accepts institutional accounts (@cspc.edu.ph or @my.cspc.edu.ph). A verification OTP will be sent.
+                                We recommend a CSPC address (@cspc.edu.ph) when you have one. Other email addresses are accepted. A verification OTP will be sent.
                             </p>
                             <InputError message={errors.email} />
                         </div>

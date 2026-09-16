@@ -26,6 +26,12 @@ class Event extends Model
 
     public const CONCLUDED_MUTATION_MESSAGE = 'This event has concluded. You can postpone, move, or extend the schedule.';
 
+    public const RULESET_CSPC_INTRAMURALS_2025 = 'cspc_intramurals_2025';
+
+    public const COMPETITION_RULESETS = [
+        self::RULESET_CSPC_INTRAMURALS_2025,
+    ];
+
     /**
      * @var list<string>
      */
@@ -36,6 +42,7 @@ class Event extends Model
         'banner_image',
         'category',
         'competition_kind',
+        'competition_ruleset',
         'venue',
         'location_url',
         'start_datetime',
@@ -214,6 +221,10 @@ class Event extends Model
      */
     public function provisionOfficialTemplates(?string $competitionKind = null): void
     {
+        if ($this->competition_ruleset !== self::RULESET_CSPC_INTRAMURALS_2025) {
+            return;
+        }
+
         $kind = $competitionKind ?? $this->competition_kind;
         if (! $kind) {
             return;
@@ -224,7 +235,7 @@ class Event extends Model
 
         if ($includesSports) {
             foreach (CspcIntramuralsRules::getOfficialSportsTemplates() as $tpl) {
-                $this->sportEvents()->firstOrCreate(
+                $this->sportEvents()->updateOrCreate(
                     ['sport_type' => $tpl['sport_type']],
                     [
                         'format' => $tpl['format'],
@@ -240,7 +251,7 @@ class Event extends Model
 
         if ($includesCultural) {
             foreach (CspcIntramuralsRules::getOfficialCulturalTemplates() as $tpl) {
-                $this->culturalEvents()->firstOrCreate(
+                $this->culturalEvents()->updateOrCreate(
                     ['cultural_type' => $tpl['cultural_type']],
                     [
                         'venue' => $tpl['default_venue'] ?? null,

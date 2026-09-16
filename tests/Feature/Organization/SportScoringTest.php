@@ -49,8 +49,8 @@ test('volleyball match calculates sets won and summary breakdown from set scores
 
     $scoreDetails = [
         'sets' => [
-            ['set_number' => 1, 'home' => 25, 'away' => 21, 'is_completed' => true],
-            ['set_number' => 2, 'home' => 22, 'away' => 25, 'is_completed' => true],
+            ['set_number' => 1, 'home' => 20, 'away' => 18, 'is_completed' => true],
+            ['set_number' => 2, 'home' => 18, 'away' => 20, 'is_completed' => true],
             ['set_number' => 3, 'home' => 15, 'away' => 12, 'is_completed' => true],
         ],
     ];
@@ -68,7 +68,7 @@ test('volleyball match calculates sets won and summary breakdown from set scores
         ->and($fresh->home_score)->toBe(2)
         ->and($fresh->away_score)->toBe(1)
         ->and($fresh->winnerTeamId())->toBe($home->id)
-        ->and($fresh->scoreDisplay())->toBe('2 - 1 (25-21, 22-25, 15-12)');
+        ->and($fresh->scoreDisplay())->toBe('2 - 1 (20-18, 18-20, 15-12)');
 });
 
 test('basketball match calculates total points accumulated from quarter scores', function () {

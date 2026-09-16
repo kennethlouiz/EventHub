@@ -24,7 +24,7 @@ test('shared inertia props provide inactivity settings for organization user', f
         ->get(route('organization.dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('inactivityTimeoutMinutes', 1)
+            ->where('inactivityTimeoutMinutes', 30)
             ->where('inactivityWarningSeconds', 30)
         );
 });
@@ -36,7 +36,7 @@ test('shared inertia props provide inactivity settings for admin user', function
         ->get(route('admin.dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('inactivityTimeoutMinutes', 1)
+            ->where('inactivityTimeoutMinutes', 30)
             ->where('inactivityWarningSeconds', 30)
         );
 });

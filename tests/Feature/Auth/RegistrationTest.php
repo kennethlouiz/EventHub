@@ -108,9 +108,11 @@ test('organization registration rejects email that belongs to a registered stude
     ]);
 });
 
-test('organization registration rejects non-institutional email', function () {
+test('organization registration accepts a non-CSPC email', function () {
+    Mail::fake();
+
     $response = $this->from('/register')->post('/register', [
-        'name' => 'Unauthorized Org',
+        'name' => 'External Partner Org',
         'department' => 'CCS',
         'email' => 'org@gmail.com',
         'password' => 'password',
@@ -119,7 +121,13 @@ test('organization registration rejects non-institutional email', function () {
     ]);
 
     $response->assertRedirect('/register');
-    $response->assertSessionHasErrors('email');
+    $response->assertSessionHas('otp_sent', true);
+    $response->assertSessionHas('pending_email', 'org@gmail.com');
+    $response->assertSessionHasNoErrors();
+
+    Mail::assertSent(OrganizationRegistrationOtpMail::class, function ($mail) {
+        return $mail->hasTo('org@gmail.com');
+    });
 });
 
 test('organization can verify valid OTP and account is created with pending status', function () {
@@ -150,8 +158,79 @@ test('organization can verify valid OTP and account is created with pending stat
     expect($org->profile_completed_at)->not->toBeNull();
     expect($org->name)->toBe('Alliance of Computer Engineering Students');
     expect($org->department)->toBe('CEA');
+    expect($org->affiliation_type)->toBe('college');
     expect($org->description)->toBe('CEA student leaders.');
     $this->assertAuthenticatedAs($org, 'organization');
+});
+
+test('college-based organization registration requires a department', function () {
+    $this->from('/register')->post('/register', [
+        'name' => 'College Society',
+        'affiliation_type' => 'college',
+        'email' => 'college-society@cspc.edu.ph',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'role' => 'organization',
+    ])->assertRedirect('/register')
+        ->assertSessionHasErrors('department');
+});
+
+test('institutional organization registration does not require a department', function () {
+    Mail::fake();
+
+    $response = $this->from('/register')->post('/register', [
+        'name' => 'Supreme Student Council',
+        'acronym' => 'SSC',
+        'affiliation_type' => 'institutional',
+        'email' => 'ssc@gmail.com',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'role' => 'organization',
+    ]);
+
+    $response->assertRedirect('/register');
+    $response->assertSessionHas('otp_sent', true);
+    $response->assertSessionHasNoErrors();
+});
+
+test('institutional organization registration rejects a college department', function () {
+    $this->from('/register')->post('/register', [
+        'name' => 'Campus Media Guild',
+        'affiliation_type' => 'institutional',
+        'department' => 'CCS',
+        'email' => 'media@cspc.edu.ph',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'role' => 'organization',
+    ])->assertRedirect('/register')
+        ->assertSessionHasErrors('department');
+});
+
+test('institutional organization OTP verification stores a null department', function () {
+    $sessionData = [
+        'name' => 'Supreme Student Council',
+        'acronym' => 'SSC',
+        'affiliation_type' => 'institutional',
+        'department' => null,
+        'description' => 'Campus-wide student government.',
+        'email' => 'ssc@cspc.edu.ph',
+        'password' => Hash::make('password'),
+        'otp' => Hash::make('123456'),
+        'expires_at' => now()->addMinutes(10)->timestamp,
+        'last_sent_at' => now()->timestamp,
+    ];
+
+    $this->withSession(['pending_org_registration' => $sessionData])
+        ->post('/register/organization/verify-otp', [
+            'email' => 'ssc@cspc.edu.ph',
+            'code' => '123456',
+        ])
+        ->assertRedirect(route('organization.pending'));
+
+    $org = Organization::where('email', 'ssc@cspc.edu.ph')->first();
+    expect($org)->not->toBeNull();
+    expect($org->affiliation_type)->toBe('institutional');
+    expect($org->department)->toBeNull();
 });
 
 test('organization OTP verification rejects invalid code', function () {

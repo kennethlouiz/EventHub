@@ -14,7 +14,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { getDepartmentLabel } from '@/config/department-colors';
+import { getOrganizationAffiliationLabel } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -36,6 +36,7 @@ interface OfficerOrganizationSummary {
     name: string;
     acronym: string | null;
     department: string | null;
+    affiliation_type?: 'college' | 'institutional' | null;
     logo: string | null;
     position: string;
     duties?: string[];
@@ -114,7 +115,8 @@ export default function StudentOrganizationsIndex({
                                                 )}
                                             </div>
                                             <p className="mt-1 text-sm text-muted-foreground">
-                                                {getDepartmentLabel(
+                                                {getOrganizationAffiliationLabel(
+                                                    organization.affiliation_type,
                                                     organization.department,
                                                 )}{' '}
                                                 · Your position:{' '}

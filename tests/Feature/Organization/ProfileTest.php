@@ -29,6 +29,24 @@ test('organization can update its profile without officers payload', function ()
     expect($organization->description)->toBe('We do great things.');
 });
 
+test('organization can switch its profile to institutional affiliation', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.profile.update'), [
+            'name' => $organization->name,
+            'acronym' => $organization->acronym,
+            'affiliation_type' => 'institutional',
+            'description' => $organization->description,
+        ])
+        ->assertRedirect();
+
+    $organization->refresh();
+
+    expect($organization->affiliation_type)->toBe('institutional');
+    expect($organization->department)->toBeNull();
+});
+
 test('organization profile update validates required name', function () {
     $organization = Organization::factory()->create();
 

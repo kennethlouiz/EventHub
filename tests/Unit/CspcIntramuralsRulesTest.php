@@ -47,7 +47,7 @@ test('intramurals rules award official general points per tier', function () {
     expect(CspcIntramuralsRules::getGeneralPoints('Painting', 4))->toBe(1);
 });
 
-test('cultural event rubrics have criteria that sum to exactly 100 percent', function () {
+test('cultural event rubrics preserve confirmed weights and flag proposal gaps', function () {
     $specs = CspcIntramuralsRules::culturalEventSpecs();
 
     expect($specs)->toHaveKey('Extemporaneous Speech / Dagliang Talumpati');
@@ -69,11 +69,35 @@ test('cultural event rubrics have criteria that sum to exactly 100 percent', fun
     expect($specs)->toHaveKey('On-the-Spot Poster Making');
     expect($specs)->toHaveKey('Photography');
     expect($specs)->toHaveKey('Academic Contest / Quiz Bowl');
+    expect($specs)->toHaveKey('Mr. and Ms. Intramurals');
 
     foreach ($specs as $name => $spec) {
+        if (isset($spec['confirmation_required'])) {
+            continue;
+        }
+
         $totalWeight = array_sum(array_column($spec['criteria'], 'weight'));
         expect($totalWeight)->toBe(100, "Criteria weights for {$name} must sum to 100");
     }
+
+    expect(array_sum(array_column($specs['Essay Writing']['criteria'], 'weight')))->toBe(95)
+        ->and($specs['Essay Writing'])->toHaveKey('confirmation_required')
+        ->and($specs['Dance Sports'])->toHaveKey('confirmation_required')
+        ->and($specs['Cheer Dance Competition']['general_tier'])->toBeNull()
+        ->and($specs['Mr. and Ms. Intramurals']['criteria'])->toBeEmpty();
+});
+
+test('official templates match approved divisions and roster limits', function () {
+    $templates = collect(CspcIntramuralsRules::getOfficialSportsTemplates())->keyBy('sport_type');
+
+    expect($templates)->not->toHaveKey("Sepak Takraw (Women's)")
+        ->and($templates["Sepak Takraw (Men's)"]['max_players'])->toBe(6)
+        ->and($templates["Badminton (Men's)"]['max_players'])->toBe(4)
+        ->and($templates["Table Tennis (Women's)"]['max_players'])->toBe(4)
+        ->and($templates["Lawn Tennis (Men's)"]['max_players'])->toBe(4)
+        ->and($templates["Athletics (Women's)"]['max_players'])->toBe(10)
+        ->and($templates["Arnis (Men's)"]['max_players'])->toBe(6)
+        ->and(CspcIntramuralsRules::getGeneralPoints('Cheer Dance Competition', 1))->toBe(0);
 });
 
 test('sport mechanics text accurately reflects house rules', function () {

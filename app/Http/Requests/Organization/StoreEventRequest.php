@@ -92,14 +92,23 @@ class StoreEventRequest extends FormRequest
      * @var list<string>
      */
     public const CULTURAL_TYPES = [
+        'Extemporaneous Speaking',
+        'Dagliang Talumpati',
         'Extemporaneous Speech / Dagliang Talumpati',
+        'Story Telling',
+        'Pagkwekwento',
         'Story Telling / Pagkukwento',
+        'Essay Writing',
+        'Pagsulat ng Sanaysay',
         'Essay Writing / Pagsulat ng Sanaysay',
         'Radio Drama',
         'Pop Solo',
         'Vocal Solo (Kundiman)',
         'Vocal Duet',
         'Instrumental Solo',
+        'Instrumental Solo (Bandurria)',
+        'Instrumental Solo (Piano/Keyboard)',
+        'Instrumental Solo (Classical Guitar)',
         'Philippine Folk Dance',
         'Hip Hop Dance',
         'Contemporary Dance',
@@ -111,6 +120,7 @@ class StoreEventRequest extends FormRequest
         'On-the-Spot Poster Making',
         'Photography',
         'Academic Contest / Quiz Bowl',
+        'Mr. and Ms. Intramurals',
         // Legacy types for compatibility
         'Dance',
         'Vocal Solo',

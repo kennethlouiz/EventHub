@@ -48,10 +48,28 @@ class RegisterController extends Controller
         $role = $request->input('role', 'student');
 
         if ($role === 'organization') {
+            if (! $request->filled('affiliation_type') && $request->filled('department')) {
+                $request->merge(['affiliation_type' => Organization::AFFILIATION_COLLEGE]);
+            }
+
+            if (
+                $request->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL
+                && ! $request->filled('department')
+            ) {
+                $request->merge(['department' => null]);
+            }
+
             $validated = $request->validate([
                 'name' => ['required', 'string', 'max:255'],
                 'acronym' => ['nullable', 'string', 'max:50'],
-                'department' => ['required', 'string', Rule::in(Departments::CODES)],
+                'affiliation_type' => ['required', Rule::in(Organization::AFFILIATION_TYPES)],
+                'department' => [
+                    Rule::requiredIf($request->input('affiliation_type', Organization::AFFILIATION_COLLEGE) === Organization::AFFILIATION_COLLEGE),
+                    'nullable',
+                    'string',
+                    Rule::in(Departments::CODES),
+                    Rule::prohibitedIf($request->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL),
+                ],
                 'description' => ['nullable', 'string', 'max:2000'],
                 'email' => [
                     'required',
@@ -64,6 +82,7 @@ class RegisterController extends Controller
                 'role' => ['required', 'string', 'in:student,organization'],
             ], [
                 'password.confirmed' => 'The password confirmation does not match.',
+                'department.prohibited' => 'Institutional organizations are not affiliated with a college.',
             ]);
 
             TurnstileVerifier::validateRequest($request);
@@ -115,7 +134,10 @@ class RegisterController extends Controller
         $request->session()->put('pending_org_registration', [
             'name' => $validated['name'],
             'acronym' => $validated['acronym'] ?? null,
-            'department' => $validated['department'],
+            'affiliation_type' => $validated['affiliation_type'],
+            'department' => $validated['affiliation_type'] === Organization::AFFILIATION_INSTITUTIONAL
+                ? null
+                : ($validated['department'] ?? null),
             'description' => $validated['description'] ?? null,
             'email' => $email,
             'password' => $validated['password'],
@@ -180,7 +202,10 @@ class RegisterController extends Controller
         $organization = Organization::create([
             'name' => $pending['name'],
             'acronym' => $pending['acronym'] ?? null,
-            'department' => $pending['department'] ?? null,
+            'affiliation_type' => $pending['affiliation_type'] ?? Organization::AFFILIATION_COLLEGE,
+            'department' => ($pending['affiliation_type'] ?? Organization::AFFILIATION_COLLEGE) === Organization::AFFILIATION_INSTITUTIONAL
+                ? null
+                : ($pending['department'] ?? null),
             'description' => $pending['description'] ?? null,
             'email' => $pending['email'],
             'password' => $pending['password'],

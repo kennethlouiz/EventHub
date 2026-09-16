@@ -42,6 +42,8 @@ class SportTeam extends Model
         'department',
         'seed',
         'qualification_status',
+        'eligibility_verified',
+        'eligibility_verification_notes',
     ];
 
     /**
@@ -51,6 +53,7 @@ class SportTeam extends Model
     {
         return [
             'seed' => 'integer',
+            'eligibility_verified' => 'boolean',
         ];
     }
 

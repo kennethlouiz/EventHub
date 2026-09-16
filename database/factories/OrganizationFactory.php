@@ -34,6 +34,7 @@ class OrganizationFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
             'department' => fake()->randomElement($departments),
+            'affiliation_type' => Organization::AFFILIATION_COLLEGE,
             'acronym' => strtoupper(Str::substr($orgName, 0, 3)),
             'description' => fake()->sentence(),
             'logo' => null,
@@ -71,8 +72,16 @@ class OrganizationFactory extends Factory
      */
     public function pending(): static
     {
-        return $this->state(fn (array $attributes) => [
+        return $this->state(fn () => [
             'status' => 'pending',
+        ]);
+    }
+
+    public function institutional(): static
+    {
+        return $this->state(fn () => [
+            'affiliation_type' => Organization::AFFILIATION_INSTITUTIONAL,
+            'department' => null,
         ]);
     }
 

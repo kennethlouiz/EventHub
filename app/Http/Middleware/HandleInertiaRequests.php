@@ -67,10 +67,26 @@ class HandleInertiaRequests extends Middleware
                 'warning' => $request->session()->pull('toast_warning') ?? $request->session()->get('warning'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
-            'inactivityTimeoutMinutes' => (float) config('inactivity.timeout_minutes', 1),
+            'inactivityTimeoutMinutes' => (float) $this->inactivityTimeoutMinutes(),
             'inactivityWarningSeconds' => (int) config('inactivity.warning_seconds', 30),
             'inactivityWarningMinutes' => (float) config('inactivity.warning_minutes', 0.5),
         ];
+    }
+
+    /**
+     * Idle minutes before the logout warning, based on the authenticated guard.
+     */
+    private function inactivityTimeoutMinutes(): float
+    {
+        if (Auth::guard('admin')->check()) {
+            return (float) config('inactivity.timeout_minutes_admin', 30);
+        }
+
+        if (Auth::guard('organization')->check()) {
+            return (float) config('inactivity.timeout_minutes_organization', 30);
+        }
+
+        return (float) config('inactivity.timeout_minutes', 1);
     }
 
     /**

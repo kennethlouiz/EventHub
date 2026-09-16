@@ -10,15 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { getDepartmentLabel } from '@/config/department-colors';
+import { OrganizationAffiliationFields } from '@/components/organization-affiliation-fields';
 import { logout } from '@/routes';
 
 interface OrganizationData {
@@ -27,6 +20,7 @@ interface OrganizationData {
     avatar: string | null;
     avatar_type: string | null;
     acronym: string | null;
+    affiliation_type?: 'college' | 'institutional' | null;
     department: string | null;
     description: string | null;
 }
@@ -40,6 +34,7 @@ export default function CompleteOrganizationProfile({ organization, departments 
     const { data, setData, post, processing, errors } = useForm({
         name: organization.name ?? '',
         acronym: organization.acronym ?? '',
+        affiliation_type: organization.affiliation_type === 'institutional' ? 'institutional' : 'college',
         department: organization.department ?? '',
         description: organization.description ?? '',
     });
@@ -114,22 +109,22 @@ export default function CompleteOrganizationProfile({ organization, departments 
                             </div>
                         </div>
 
-                        <div className="grid gap-2">
-                            <Label htmlFor="department">Department</Label>
-                            <Select value={data.department} onValueChange={(value) => setData('department', value)}>
-                                <SelectTrigger id="department" className="w-full">
-                                    <SelectValue placeholder="Select department" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {departments.map((dept) => (
-                                        <SelectItem key={dept} value={dept}>
-                                            {dept} — {getDepartmentLabel(dept)}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <InputError message={errors.department} />
-                        </div>
+                        <OrganizationAffiliationFields
+                            affiliationType={data.affiliation_type}
+                            department={data.department}
+                            departmentCodes={departments}
+                            errors={{
+                                affiliation_type: errors.affiliation_type,
+                                department: errors.department,
+                            }}
+                            onAffiliationTypeChange={(value) => {
+                                setData('affiliation_type', value);
+                                if (value === 'institutional') {
+                                    setData('department', '');
+                                }
+                            }}
+                            onDepartmentChange={(value) => setData('department', value)}
+                        />
 
                         <div className="grid gap-2">
                             <Label htmlFor="description">Description (optional)</Label>

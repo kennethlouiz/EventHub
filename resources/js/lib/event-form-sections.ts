@@ -37,6 +37,7 @@ export interface EventFormData {
     description: string;
     category: string;
     competition_kind: string;
+    competition_ruleset: string;
     is_published: boolean;
     venue: string;
     location_url: string;
