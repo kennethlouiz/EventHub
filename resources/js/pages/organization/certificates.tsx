@@ -17,7 +17,6 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 
 import {
-    index as certificatesIndex,
     exportBulkPdf,
     update as certificateUpdate,
 } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
@@ -121,6 +120,10 @@ function formatEventDate(start?: string | null, end?: string | null): string {
     return `${dateStr} – ${endDateStr}`;
 }
 
+function certificatesUrl(eventId?: string | number): string {
+    return eventId ? `/organization/certificates?event=${eventId}` : '/organization/certificates';
+}
+
 export default function Certificates({
     events,
     selectedEventId,
@@ -136,7 +139,7 @@ export default function Certificates({
 
     const selectEvent = (eventId: string | number) => {
         router.get(
-            certificatesIndex.url({ query: { event: eventId } }),
+            certificatesUrl(eventId),
             {},
             { preserveScroll: true },
         );
@@ -144,7 +147,7 @@ export default function Certificates({
 
     const backToEvents = () => {
         router.get(
-            certificatesIndex.url(),
+            certificatesUrl(),
             {},
             { preserveScroll: true },
         );
@@ -186,7 +189,7 @@ export default function Certificates({
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
         { title: 'Certificates', href: '/organization/certificates' },
-        ...(selectedEvent ? [{ title: selectedEvent.title, href: certificatesIndex.url({ query: { event: selectedEvent.id } }) }] : []),
+        ...(selectedEvent ? [{ title: selectedEvent.title, href: certificatesUrl(selectedEvent.id) }] : []),
     ];
 
     // Form state for selected event
@@ -196,7 +199,7 @@ export default function Certificates({
         certificate_name_offset_x: selectedEvent?.certificate_name_offset_x ?? 50,
         certificate_name_font_size: selectedEvent?.certificate_name_font_size ?? 48,
         remove_template: false,
-        redirect_to: selectedEvent ? certificatesIndex.url({ query: { event: selectedEvent.id } }) : undefined,
+        redirect_to: selectedEvent ? certificatesUrl(selectedEvent.id) : undefined,
     });
 
     // Keep form in sync if selected event changes
@@ -208,7 +211,7 @@ export default function Certificates({
                 certificate_name_offset_x: selectedEvent.certificate_name_offset_x ?? 50,
                 certificate_name_font_size: selectedEvent.certificate_name_font_size ?? 48,
                 remove_template: false,
-                redirect_to: certificatesIndex.url({ query: { event: selectedEvent.id } }),
+                redirect_to: certificatesUrl(selectedEvent.id),
             });
         }
     }, [selectedEvent?.id]);
