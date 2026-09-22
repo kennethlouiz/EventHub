@@ -1,11 +1,18 @@
 import { router, useForm } from '@inertiajs/react';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
+    AlertCircle,
+    AlertTriangle,
     CheckCircle2,
+    Clock,
+    Download,
     LoaderCircle,
+    Lock,
     Plus,
     QrCode,
     Scan,
+    Search,
+    ShieldAlert,
     Trash2,
     Users,
     XCircle,
@@ -30,7 +37,17 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
     Select,
     SelectContent,
@@ -270,6 +287,14 @@ export default function QrAttendancePanel({
     const [checkedInCount, setCheckedInCount] = useState(
         openSession?.attendances_count ?? 0,
     );
+    const [attendeeSearch, setAttendeeSearch] = useState('');
+    const [sessionToAdd, setSessionToAdd] = useState<string | null>(null);
+    const [sessionToDelete, setSessionToDelete] =
+        useState<AttendanceSessionResource | null>(null);
+    const [deleteConfirmName, setDeleteConfirmName] = useState('');
+    const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
+    const [isDeletingSession, setIsDeletingSession] = useState(false);
+
     const scannerRef = useRef<Html5Qrcode | null>(null);
     const lastScanAt = useRef(0);
     const processingScan = useRef(false);
@@ -282,12 +307,33 @@ export default function QrAttendancePanel({
         setAttendees(sessionAttendances);
         setCheckedInCount(openSession?.attendances_count ?? 0);
         setLastResult(null);
+        setAttendeeSearch('');
     }, [
         sessionAttendances,
         openSession?.id,
         openSession?.attendances_count,
         selectedSessionId,
     ]);
+
+    const filteredAttendees = attendees.filter((item) => {
+        if (!attendeeSearch.trim()) {
+            return true;
+        }
+        const query = attendeeSearch.toLowerCase().trim();
+        const name = (item.student.name ?? '').toLowerCase();
+        const studentNum = (item.student.student_number ?? '').toLowerCase();
+        const dept = (item.student.department ?? '').toLowerCase();
+        const year = (item.student.year_level ?? '').toLowerCase();
+        const sec = (item.student.section ?? '').toLowerCase();
+
+        return (
+            name.includes(query) ||
+            studentNum.includes(query) ||
+            dept.includes(query) ||
+            year.includes(query) ||
+            sec.includes(query)
+        );
+    });
 
     useEffect(() => {
         return () => {
@@ -326,6 +372,10 @@ export default function QrAttendancePanel({
         );
     };
 
+    const handlePresetClick = (name: string) => {
+        setSessionToAdd(name);
+    };
+
     const handleCreateSubmit = (event: React.FormEvent) => {
         event.preventDefault();
 
@@ -333,10 +383,103 @@ export default function QrAttendancePanel({
             return;
         }
 
-        sessionForm.post(storeAttendanceSession.url(selectedEventId), {
-            preserveScroll: true,
-            onSuccess: () => sessionForm.reset('name'),
-        });
+        setSessionToAdd(sessionForm.data.name.trim());
+    };
+
+    const confirmCreateSession = () => {
+        if (!sessionToAdd) {
+            return;
+        }
+
+        createSession(sessionToAdd);
+        setSessionToAdd(null);
+    };
+
+    const handleDeleteClick = (session: AttendanceSessionResource) => {
+        setSessionToDelete(session);
+        setDeleteConfirmName('');
+        setDeleteAcknowledged(false);
+    };
+
+    const hasAttendancesToDelete = (sessionToDelete?.attendances_count ?? 0) > 0;
+    const canDeleteSession = sessionToDelete
+        ? hasAttendancesToDelete
+            ? deleteConfirmName.trim().toLowerCase() ===
+                  sessionToDelete.name.trim().toLowerCase() &&
+              deleteAcknowledged
+            : true
+        : false;
+
+    const confirmDeleteSession = () => {
+        if (!selectedEventId || !sessionToDelete || !canDeleteSession) {
+            return;
+        }
+
+        setIsDeletingSession(true);
+        router.delete(
+            destroyAttendanceSession.url({
+                event: selectedEventId,
+                session: sessionToDelete.id,
+            }),
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(`Session "${sessionToDelete.name}" deleted.`);
+                    setSessionToDelete(null);
+                    setDeleteConfirmName('');
+                    setDeleteAcknowledged(false);
+                },
+                onFinish: () => setIsDeletingSession(false),
+            },
+        );
+    };
+
+    const downloadAttendeesCsv = () => {
+        if (!attendees || attendees.length === 0) {
+            toast.error('No attendees to download.');
+            return;
+        }
+
+        const currentSession = sessions.find((s) => s.id === selectedSessionId);
+        const sessionName = currentSession?.name ?? 'session';
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const filename = `${selectedEvent?.title ?? 'event'}-${sessionName}-attendees-${dateTag}.csv`
+            .replace(/[^a-z0-9]/gi, '_')
+            .toLowerCase();
+
+        const headers = [
+            'Event',
+            'Session',
+            'Student Name',
+            'Student Number',
+            'Department',
+            'Year Level',
+            'Section',
+            'Checked-in At',
+        ];
+
+        const rows = attendees.map((item) => [
+            `"${(selectedEvent?.title ?? '').replace(/"/g, '""')}"`,
+            `"${sessionName.replace(/"/g, '""')}"`,
+            `"${(item.student.name ?? '').replace(/"/g, '""')}"`,
+            `"${(item.student.student_number ?? '').replace(/"/g, '""')}"`,
+            `"${(item.student.department ?? '').replace(/"/g, '""')}"`,
+            `"${(item.student.year_level ?? '').replace(/"/g, '""')}"`,
+            `"${(item.student.section ?? '').replace(/"/g, '""')}"`,
+            `"${(item.checked_in_at ? new Date(item.checked_in_at).toLocaleString() : '').replace(/"/g, '""')}"`,
+        ]);
+
+        const csvContent =
+            'data:text/csv;charset=utf-8,\uFEFF' +
+            [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement('a');
+        link.setAttribute('href', encodedUri);
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        toast.success('Attendance CSV downloaded.');
     };
 
     const stopCamera = async () => {
@@ -493,21 +636,50 @@ export default function QrAttendancePanel({
     };
 
     return (
-        <>
+        <div className="space-y-6">
+            {eventConcluded && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-900 dark:text-amber-200">
+                    <div className="flex items-start gap-3">
+                        <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <div className="space-y-1">
+                            <h4 className="text-sm font-semibold">QR Attendance is Unavailable</h4>
+                            <p className="text-xs sm:text-sm text-amber-800 dark:text-amber-300/90 leading-relaxed">
+                                This event has ended. QR code scanning and attendance session management are closed and unavailable. All recorded attendee data remains viewable below for review and reporting.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <div className="grid gap-6 lg:grid-cols-12">
                 <div className="flex flex-col gap-4 lg:col-span-7">
-                    <div className="relative aspect-square w-full overflow-hidden rounded-2xl border bg-black shadow-xl">
+                    <div className="relative aspect-[4/3] sm:aspect-square max-h-[380px] sm:max-h-[480px] w-full overflow-hidden rounded-2xl border bg-black shadow-xl">
                         <ScannerSurface />
-                        {!cameraOn && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/70">
-                                <Scan className="size-16 opacity-40" />
-                                <p className="max-w-xs text-center text-sm">
+                        {eventConcluded ? (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-white/80">
+                                <div className="rounded-full bg-amber-500/15 p-3.5 ring-1 ring-amber-500/30">
+                                    <AlertTriangle className="size-8 sm:size-10 text-amber-400" />
+                                </div>
+                                <div className="space-y-1">
+                                    <p className="text-sm sm:text-base font-semibold text-white">QR Scanner Disabled</p>
+                                    <p className="max-w-xs text-xs text-zinc-400">
+                                        Attendance scanning is unavailable because this event has concluded.
+                                    </p>
+                                </div>
+                                <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs">
+                                    Event Ended
+                                </Badge>
+                            </div>
+                        ) : !cameraOn ? (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/70 p-4">
+                                <Scan className="size-12 sm:size-16 opacity-40" />
+                                <p className="max-w-xs text-center text-xs sm:text-sm">
                                     {openSession
                                         ? `Camera off — open the camera to scan for ${openSession.name}.`
                                         : 'Open a session below to start scanning.'}
                                 </p>
                             </div>
-                        )}
+                        ) : null}
                         {cameraOn && (
                             <div className="absolute top-4 left-4">
                                 <Badge className="border-green-500/30 bg-green-500/20 text-green-300 backdrop-blur-md">
@@ -519,12 +691,18 @@ export default function QrAttendancePanel({
                     </div>
 
                     <Button
-                        className="w-full py-6 text-lg"
+                        className="w-full py-5 sm:py-6 text-base sm:text-lg font-medium shadow-sm transition-all"
                         size="lg"
                         onClick={() => void toggleCamera()}
                         disabled={!openSession || eventConcluded}
                     >
-                        {cameraOn ? 'Stop Camera' : 'Start Camera'}
+                        {eventConcluded
+                            ? 'Scanning Unavailable (Event Ended)'
+                            : cameraOn
+                              ? 'Stop Camera'
+                              : openSession
+                                ? `Start Camera (${openSession.name})`
+                                : 'Start Camera'}
                     </Button>
 
                     {lastResult && (
@@ -608,7 +786,7 @@ export default function QrAttendancePanel({
                                                 (session) => session.name === name,
                                             )
                                         }
-                                        onClick={() => createSession(name)}
+                                        onClick={() => handlePresetClick(name)}
                                     >
                                         <Plus className="size-3.5" /> {name}
                                     </Button>
@@ -620,7 +798,11 @@ export default function QrAttendancePanel({
                                 className="flex gap-2"
                             >
                                 <Input
-                                    placeholder="Custom session name"
+                                    placeholder={
+                                        eventConcluded
+                                            ? 'Event has ended — sessions closed'
+                                            : 'Custom session name'
+                                    }
                                     value={sessionForm.data.name}
                                     onChange={(e) =>
                                         sessionForm.setData('name', e.target.value)
@@ -724,18 +906,7 @@ export default function QrAttendancePanel({
                                                     size="sm"
                                                     variant="ghost"
                                                     disabled={eventConcluded}
-                                                    onClick={() =>
-                                                        router.delete(
-                                                            destroyAttendanceSession.url(
-                                                                {
-                                                                    event: selectedEventId!,
-                                                                    session:
-                                                                        session.id,
-                                                                },
-                                                            ),
-                                                            { preserveScroll: true },
-                                                        )
-                                                    }
+                                                    onClick={() => handleDeleteClick(session)}
                                                 >
                                                     <Trash2 className="size-4" />
                                                 </Button>
@@ -753,38 +924,70 @@ export default function QrAttendancePanel({
                 <CardHeader className="space-y-3">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <CardTitle className="flex items-center gap-2 text-lg">
-                                <Users className="size-4" /> Session attendees
-                            </CardTitle>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <CardTitle className="flex items-center gap-2 text-lg">
+                                    <Users className="size-4" /> Session attendees
+                                </CardTitle>
+                                <Badge
+                                    variant="outline"
+                                    className="text-[11px] font-normal gap-1 bg-muted/40 text-muted-foreground"
+                                >
+                                    <Lock className="size-3 text-muted-foreground" /> Read-only Log
+                                </Badge>
+                            </div>
                             <CardDescription>
-                                Sorted by department, year, and section.
+                                Sorted by department, year, and section. Records are immutable.
                             </CardDescription>
                         </div>
-                        <div className="w-full sm:w-56">
-                            <Select
-                                value={
-                                    selectedSessionId
-                                        ? String(selectedSessionId)
-                                        : undefined
-                                }
-                                onValueChange={selectAttendanceSession}
-                                disabled={sessions.length === 0}
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                            <div className="relative w-full sm:w-52">
+                                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                                <Input
+                                    type="search"
+                                    placeholder="Search attendees..."
+                                    value={attendeeSearch}
+                                    onChange={(e) => setAttendeeSearch(e.target.value)}
+                                    className="pl-8 text-xs sm:text-sm h-9"
+                                    disabled={sessions.length === 0 || attendees.length === 0}
+                                />
+                            </div>
+                            <div className="w-full sm:w-48">
+                                <Select
+                                    value={
+                                        selectedSessionId
+                                            ? String(selectedSessionId)
+                                            : undefined
+                                    }
+                                    onValueChange={selectAttendanceSession}
+                                    disabled={sessions.length === 0}
+                                >
+                                    <SelectTrigger className="h-9">
+                                        <SelectValue placeholder="Select session" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {sessions.map((session) => (
+                                            <SelectItem
+                                                key={session.id}
+                                                value={String(session.id)}
+                                            >
+                                                {session.name} (
+                                                {session.attendances_count ?? 0})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={downloadAttendeesCsv}
+                                disabled={attendees.length === 0}
+                                className="h-9 gap-1.5 shrink-0"
                             >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Select session" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {sessions.map((session) => (
-                                        <SelectItem
-                                            key={session.id}
-                                            value={String(session.id)}
-                                        >
-                                            {session.name} (
-                                            {session.attendances_count ?? 0})
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                <Download className="size-4" />
+                                <span>Export CSV</span>
+                            </Button>
                         </div>
                     </div>
                 </CardHeader>
@@ -797,46 +1000,267 @@ export default function QrAttendancePanel({
                         <p className="text-sm text-muted-foreground">
                             No check-ins for this session yet.
                         </p>
+                    ) : filteredAttendees.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                            No attendees matching &ldquo;{attendeeSearch}&rdquo;.
+                        </p>
                     ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Name</TableHead>
-                                    <TableHead>Student no.</TableHead>
-                                    <TableHead>Department</TableHead>
-                                    <TableHead>Year</TableHead>
-                                    <TableHead>Section</TableHead>
-                                    <TableHead className="text-right">Time</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {attendees.map((item) => (
-                                    <TableRow key={item.id}>
-                                        <TableCell className="font-medium">
-                                            {item.student.name ?? 'Student'}
-                                        </TableCell>
-                                        <TableCell>
-                                            {item.student.student_number ?? '—'}
-                                        </TableCell>
-                                        <TableCell>
-                                            {item.student.department ?? '—'}
-                                        </TableCell>
-                                        <TableCell>
-                                            {item.student.year_level ?? '—'}
-                                        </TableCell>
-                                        <TableCell>
-                                            {item.student.section ?? '—'}
-                                        </TableCell>
-                                        <TableCell className="text-right text-muted-foreground">
-                                            {formatCheckInTime(item.checked_in_at)}
-                                        </TableCell>
-                                    </TableRow>
+                        <>
+                            {/* Mobile Card List View */}
+                            <div className="divide-y divide-border/60 sm:hidden">
+                                {filteredAttendees.map((item) => (
+                                    <div key={item.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div>
+                                                <p className="font-semibold text-sm leading-snug">
+                                                    {item.student.name ?? 'Student'}
+                                                </p>
+                                                {item.student.student_number && (
+                                                    <p className="text-xs text-muted-foreground font-mono">
+                                                        {item.student.student_number}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <Badge variant="outline" className="text-[11px] font-normal shrink-0 gap-1 bg-muted/40">
+                                                <Clock className="size-3 text-muted-foreground" />
+                                                {formatCheckInTime(item.checked_in_at)}
+                                            </Badge>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                            {item.student.department && (
+                                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                                                    {item.student.department}
+                                                </Badge>
+                                            )}
+                                            {item.student.year_level && (
+                                                <span className="text-muted-foreground/80">
+                                                    {item.student.year_level} Year
+                                                </span>
+                                            )}
+                                            {item.student.section && (
+                                                <>
+                                                    <span>•</span>
+                                                    <span className="text-muted-foreground/80">
+                                                        Sec. {item.student.section}
+                                                    </span>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
                                 ))}
-                            </TableBody>
-                        </Table>
+                            </div>
+
+                            {/* Desktop / Tablet Table View */}
+                            <div className="hidden sm:block">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Name</TableHead>
+                                            <TableHead>Student no.</TableHead>
+                                            <TableHead>Department</TableHead>
+                                            <TableHead>Year</TableHead>
+                                            <TableHead>Section</TableHead>
+                                            <TableHead className="text-right">Time</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {filteredAttendees.map((item) => (
+                                            <TableRow key={item.id}>
+                                                <TableCell className="font-medium">
+                                                    {item.student.name ?? 'Student'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {item.student.student_number ?? '—'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {item.student.department ?? '—'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {item.student.year_level ?? '—'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {item.student.section ?? '—'}
+                                                </TableCell>
+                                                <TableCell className="text-right text-muted-foreground">
+                                                    {formatCheckInTime(item.checked_in_at)}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </>
                     )}
                 </CardContent>
             </Card>
-        </>
+
+            {/* Confirmation Dialog for Adding a Session */}
+            <Dialog
+                open={sessionToAdd !== null}
+                onOpenChange={(open) => !open && setSessionToAdd(null)}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Plus className="size-5 text-primary" />
+                            Confirm New Attendance Session
+                        </DialogTitle>
+                        <DialogDescription>
+                            Are you sure you want to create this attendance session?
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="rounded-lg border bg-muted/40 p-4 space-y-2">
+                        <div className="flex items-center justify-between text-sm">
+                            <span className="text-muted-foreground">Session Name:</span>
+                            <span className="font-semibold">{sessionToAdd}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-sm">
+                            <span className="text-muted-foreground">Initial Status:</span>
+                            <Badge variant="outline">Scheduled</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground pt-1">
+                            Once created, you can open this session whenever you are ready to scan student QR codes.
+                        </p>
+                    </div>
+
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setSessionToAdd(null)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={confirmCreateSession}
+                            disabled={sessionForm.processing}
+                        >
+                            {sessionForm.processing ? (
+                                <LoaderCircle className="size-4 animate-spin" />
+                            ) : (
+                                'Yes, Create Session'
+                            )}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Strict Confirmation Dialog for Deleting a Session */}
+            <Dialog
+                open={sessionToDelete !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setSessionToDelete(null);
+                        setDeleteConfirmName('');
+                        setDeleteAcknowledged(false);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-destructive">
+                            <ShieldAlert className="size-5 shrink-0" />
+                            {hasAttendancesToDelete
+                                ? 'Delete Session & Wipe Records?'
+                                : 'Delete Attendance Session?'}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {hasAttendancesToDelete
+                                ? 'This session contains existing attendance records. Deletion requires strict confirmation.'
+                                : `Are you sure you want to delete "${sessionToDelete?.name}"?`}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {hasAttendancesToDelete ? (
+                        <div className="space-y-4 py-1">
+                            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 space-y-2 text-destructive">
+                                <div className="flex items-center gap-2 font-semibold text-sm">
+                                    <AlertTriangle className="size-4 shrink-0" />
+                                    <span>Irreversible Data Loss Warning</span>
+                                </div>
+                                <p className="text-xs leading-relaxed text-destructive/90">
+                                    This session has{' '}
+                                    <strong className="underline">
+                                        {sessionToDelete?.attendances_count} recorded student check-in(s)
+                                    </strong>
+                                    . Deleting it will permanently wipe out all of these check-in records. This action{' '}
+                                    <strong>CANNOT</strong> be undone.
+                                </p>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label className="text-xs font-medium">
+                                    Type the session name{' '}
+                                    <span className="font-mono font-bold text-destructive">
+                                        {sessionToDelete?.name}
+                                    </span>{' '}
+                                    to confirm:
+                                </Label>
+                                <Input
+                                    value={deleteConfirmName}
+                                    onChange={(e) => setDeleteConfirmName(e.target.value)}
+                                    placeholder={sessionToDelete?.name}
+                                    className="font-mono text-sm"
+                                    autoFocus
+                                />
+                            </div>
+
+                            <div className="flex items-start gap-2.5 pt-1">
+                                <Checkbox
+                                    id="delete-session-ack"
+                                    checked={deleteAcknowledged}
+                                    onCheckedChange={(val) => setDeleteAcknowledged(!!val)}
+                                />
+                                <Label
+                                    htmlFor="delete-session-ack"
+                                    className="text-xs text-muted-foreground leading-normal cursor-pointer"
+                                >
+                                    I acknowledge that all {sessionToDelete?.attendances_count} attendance check-ins will be permanently erased.
+                                </Label>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
+                            Session <strong className="text-foreground">{sessionToDelete?.name}</strong> has no recorded check-ins and will be permanently removed.
+                        </div>
+                    )}
+
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                                setSessionToDelete(null);
+                                setDeleteConfirmName('');
+                                setDeleteAcknowledged(false);
+                            }}
+                            disabled={isDeletingSession}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={confirmDeleteSession}
+                            disabled={!canDeleteSession || isDeletingSession}
+                            className="gap-1.5"
+                        >
+                            {isDeletingSession ? (
+                                <LoaderCircle className="size-4 animate-spin" />
+                            ) : (
+                                <Trash2 className="size-4" />
+                            )}
+                            <span>
+                                {hasAttendancesToDelete
+                                    ? 'Permanently Delete Session'
+                                    : 'Delete Session'}
+                            </span>
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </div>
     );
 }

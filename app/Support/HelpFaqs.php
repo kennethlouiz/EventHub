@@ -114,7 +114,7 @@ class HelpFaqs
             [
                 'category' => 'Evaluations',
                 'question' => 'How do I view results and stop accepting responses?',
-                'answer' => 'Evaluation Results shows a summary of ratings and choices plus individual responses. Download a CSV when you need a spreadsheet. Turn off Accepting responses when you want to close the form. EventHub does not auto-close evaluations by date.',
+                'answer' => 'Evaluations shows a summary of ratings and choices plus individual responses. Download a CSV when you need a spreadsheet. Turn off Accept Responses when you want to close the form. EventHub does not auto-close evaluations by date.',
             ],
             [
                 'category' => 'Certificates',

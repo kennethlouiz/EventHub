@@ -23,6 +23,93 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 class CertificateTemplateController extends Controller
 {
     /**
+     * Certificates hub: browse events, view certificate stats, configure templates, and bulk export.
+     */
+    public function index(Request $request): Response
+    {
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+
+        Event::syncLifecycleStatuses();
+
+        $events = Event::query()
+            ->accessibleTo($organization)
+            ->whereIn('status', ['published', 'ongoing', 'completed'])
+            ->withCount([
+                'certificates',
+                'registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted']),
+                'attendances',
+            ])
+            ->orderByDesc('start_datetime')
+            ->get([
+                'id',
+                'organization_id',
+                'title',
+                'status',
+                'start_datetime',
+                'end_datetime',
+                'category',
+                'competition_kind',
+                'venue',
+                'certificate_template',
+                'certificate_name_offset_y',
+                'certificate_name_offset_x',
+                'certificate_name_font_size',
+            ]);
+
+        $selectedEventId = $request->has('event') && $request->integer('event')
+            ? $request->integer('event')
+            : null;
+
+        $selectedEvent = null;
+        $certificatesCount = 0;
+
+        if ($selectedEventId) {
+            $event = Event::query()
+                ->accessibleTo($organization)
+                ->findOrFail($selectedEventId);
+
+            Gate::forUser($organization)->authorize('update', $event);
+
+            abort_unless(
+                $event->canManageEvaluationForm(),
+                403,
+                'Certificates can only be managed for published, ongoing, or completed events.',
+            );
+
+            $event->load(['sportEvents', 'culturalEvents', 'organization'])
+                ->loadCount(['registrations', 'attendances']);
+
+            $selectedEvent = (new EventResource($event))->resolve();
+            $certificatesCount = Certificate::query()
+                ->where('event_id', $event->id)
+                ->count();
+        }
+
+        return Inertia::render('organization/certificates', [
+            'events' => $events->map(fn (Event $event) => [
+                'id' => $event->id,
+                'title' => $event->title,
+                'status' => $event->status,
+                'start_datetime' => optional($event->start_datetime)->toIso8601String(),
+                'end_datetime' => optional($event->end_datetime)->toIso8601String(),
+                'category' => $event->category,
+                'competition_kind' => $event->competition_kind,
+                'venue' => $event->venue,
+                'certificate_template' => $event->certificate_template,
+                'has_custom_template' => ! empty($event->certificate_template),
+                'certificates_count' => (int) $event->certificates_count,
+                'registered_count' => (int) $event->registrations_count,
+                'attendances_count' => (int) $event->attendances_count,
+                'has_concluded' => $event->hasConcluded(),
+            ])->values()->all(),
+            'selectedEventId' => $selectedEventId,
+            'selectedEvent' => $selectedEvent,
+            'certificatesCount' => $certificatesCount,
+        ]);
+    }
+
+    /**
      * Show the certificate template editor for a published, ongoing, or completed event.
      */
     public function edit(Request $request, Event $event): Response
@@ -195,6 +282,10 @@ class CertificateTemplateController extends Controller
 
         $event->save();
         app(OrganizationContext::class)->stamp($event);
+
+        if ($request->filled('redirect_to')) {
+            return redirect($request->input('redirect_to'))->with('toast_success', 'Certificate template saved.');
+        }
 
         return redirect()
             ->route('organization.events.certificate.edit', $event)

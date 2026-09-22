@@ -32,12 +32,9 @@ class EvaluationController extends Controller
 
         $events = Event::query()
             ->accessibleTo($organization)
-            ->where(function ($query) {
-                $query->where('status', 'completed')
-                    ->orWhereHas('evaluationForm.responses');
-            })
+            ->whereIn('status', ['published', 'ongoing', 'completed'])
             ->with(['evaluationForm' => fn ($query) => $query->withCount('responses')->with('questions')])
-            ->orderByDesc('end_datetime')
+            ->orderByDesc('start_datetime')
             ->get()
             ->map(function (Event $event) {
                 $form = $event->evaluationForm;
@@ -54,27 +51,31 @@ class EvaluationController extends Controller
                     'id' => $event->id,
                     'title' => $event->title,
                     'status' => $event->status,
+                    'start_datetime' => optional($event->start_datetime)->toIso8601String(),
                     'end_datetime' => optional($event->end_datetime)->toIso8601String(),
+                    'category' => $event->category,
+                    'competition_kind' => $event->competition_kind,
+                    'venue' => $event->venue,
                     'has_form' => $form !== null,
                     'is_active' => (bool) ($form?->is_active ?? false),
                     'questions_count' => $form?->questions->count() ?? 0,
                     'responses_count' => (int) ($form?->responses_count ?? 0),
                     'average_rating' => $avgRating !== null ? round((float) $avgRating, 1) : null,
+                    'has_concluded' => $event->hasConcluded(),
                 ];
             })
             ->values()
             ->all();
 
-        $selectedEventId = $request->integer('event') ?: ($events[0]['id'] ?? null);
+        $selectedEventId = $request->has('event') && $request->integer('event')
+            ? $request->integer('event')
+            : null;
         $selected = null;
 
         if ($selectedEventId) {
             $event = Event::query()
                 ->accessibleTo($organization)
-                ->where(function ($query) {
-                    $query->where('status', 'completed')
-                        ->orWhereHas('evaluationForm.responses');
-                })
+                ->whereIn('status', ['published', 'ongoing', 'completed'])
                 ->with([
                     'evaluationForm.questions',
                     'evaluationForm.responses' => fn ($query) => $query
@@ -91,7 +92,11 @@ class EvaluationController extends Controller
                 'id' => $event->id,
                 'title' => $event->title,
                 'status' => $event->status,
+                'start_datetime' => optional($event->start_datetime)->toIso8601String(),
                 'end_datetime' => optional($event->end_datetime)->toIso8601String(),
+                'category' => $event->category,
+                'venue' => $event->venue,
+                'has_concluded' => $event->hasConcluded(),
                 'form' => $form === null ? null : [
                     'id' => $form->id,
                     'title' => $form->title,

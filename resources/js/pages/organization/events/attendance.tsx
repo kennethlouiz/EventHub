@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { AlertTriangle } from 'lucide-react';
 
 import { showForEvent as eventAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
 import {
@@ -44,7 +45,7 @@ export default function EventAttendancePage({
             <Head title={`${event.title} · QR Attendance`} />
             <EventWorkspaceLayout event={event}>
                 <div className="space-y-6">
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                         <h3 className="text-lg font-semibold tracking-tight">
                             QR Attendance
                         </h3>
@@ -53,10 +54,10 @@ export default function EventAttendancePage({
                             window only.
                         </p>
                         {eventConcluded && (
-                            <p className="text-sm text-muted-foreground">
-                                This event has concluded. Attendance records remain
-                                viewable.
-                            </p>
+                            <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:text-sm text-amber-800 dark:text-amber-300">
+                                <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                <span>This event has ended. QR attendance scanning and session controls are unavailable. Attendance records remain viewable.</span>
+                            </div>
                         )}
                     </div>
                     <QrAttendancePanel

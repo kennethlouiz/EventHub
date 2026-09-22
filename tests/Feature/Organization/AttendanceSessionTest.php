@@ -168,6 +168,31 @@ test('attendance page lists events that require attendance', function () {
         );
 });
 
+test('attendance hub renders event cards grid first when no event is selected', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+        'title' => 'Sample Hub Event',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.attendance'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/attendance')
+            ->where('selectedEventId', null)
+            ->where('selectedEvent', null)
+            ->has('events', 1)
+            ->where('events.0.id', $event->id)
+            ->where('events.0.title', 'Sample Hub Event')
+            ->where('events.0.has_concluded', false)
+            ->has('events.0.sessions_count')
+            ->has('events.0.registered_count')
+            ->has('events.0.attendances_count')
+        );
+});
+
 test('attendance page lists session attendees sorted by department year and section', function () {
     $organization = Organization::factory()->create();
     $event = Event::factory()->published()->create([
@@ -288,4 +313,46 @@ test('event workspace attendance page is forbidden when attendance is not requir
     $this->actingAs($organization, 'organization')
         ->get(route('organization.events.attendance', $event))
         ->assertForbidden();
+});
+
+test('organization can download attendance records as CSV', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+        'title' => 'Export Event Test',
+    ]);
+    $session = AttendanceSession::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'Morning Window',
+    ]);
+    $student = Student::factory()->create([
+        'name' => 'Carla Diaz',
+        'student_number' => '2026-00123',
+        'department' => 'CCS',
+        'year_level' => '3rd',
+        'section' => 'A',
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $student->id,
+        'checked_in_at' => now(),
+    ]);
+
+    $response = $this->actingAs($organization, 'organization')
+        ->get(route('organization.attendance.export', [
+            'event' => $event->id,
+            'session' => $session->id,
+        ]));
+
+    $response->assertOk();
+    $content = $response->streamedContent();
+    expect($content)
+        ->toContain('Event,Session,"Student Name"')
+        ->toContain('Export Event Test')
+        ->toContain('Morning Window')
+        ->toContain('Carla Diaz')
+        ->toContain('2026-00123')
+        ->toContain('CCS');
 });

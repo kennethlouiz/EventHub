@@ -41,7 +41,8 @@ const organizationNavItems: NavItem[] = [
     { title: 'Sports and Cultural', href: '/organization/sports', icon: Trophy },
     { title: 'Participants', href: '/organization/participants', icon: UserCheck },
     { title: 'QR Attendance', href: '/organization/attendance', icon: QrCode },
-    { title: 'Evaluation Results', href: '/organization/evaluations', icon: ClipboardCheck },
+    { title: 'Certificates', href: '/organization/certificates', icon: Award },
+    { title: 'Evaluations', href: '/organization/evaluations', icon: ClipboardCheck },
     { title: 'Reports', href: '/organization/reports', icon: BarChart3 },
     { title: 'My Organization', href: '/organization/profile', icon: Building },
 ];

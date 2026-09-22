@@ -230,3 +230,26 @@ test('enabling evaluation from the results page notifies active registrants', fu
 
     expect($student->notifications()->count())->toBe(1);
 });
+
+test('organization can view evaluations hub page with event cards list', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Conference 2026',
+    ]);
+    Event::factory()->published()->create([
+        'title' => 'Other Org Conference',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.evaluations'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/evaluations')
+            ->has('events', 1)
+            ->where('events.0.id', $event->id)
+            ->where('events.0.title', 'Conference 2026')
+            ->where('selectedEventId', null)
+            ->where('selected', null)
+        );
+});
