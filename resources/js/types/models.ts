@@ -423,6 +423,7 @@ export interface StudentNotification {
     registration_status?: 'registered' | 'waitlisted' | 'cancelled';
     event_id?: number;
     event_title: string;
+    organization_name?: string | null;
     title: string;
     body: string;
     event_url: string;

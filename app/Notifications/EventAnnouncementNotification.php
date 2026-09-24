@@ -32,6 +32,7 @@ class EventAnnouncementNotification extends Notification
             'type' => 'event_announcement',
             'event_id' => $this->announcement->event_id,
             'event_title' => $this->announcement->event->title,
+            'organization_name' => $this->announcement->event->organization?->name,
             'title' => $this->announcement->title,
             'body' => $this->announcement->body,
             'event_url' => route('student.events.show', $this->announcement->event_id),

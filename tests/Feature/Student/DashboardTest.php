@@ -2,6 +2,7 @@
 
 use App\Models\Event;
 use App\Models\EventRegistration;
+use App\Models\Organization;
 use App\Models\Student;
 use App\Notifications\EventAnnouncementNotification;
 
@@ -112,4 +113,31 @@ test('student profile page exposes student stats', function () {
     $this->actingAs($student, 'student')
         ->get(route('profile.edit'))
         ->assertOk();
+});
+
+test('student dashboard includes event announcements with organization and event name', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create(['name' => 'Computer Science Society']);
+    $event = Event::factory()->published()->create([
+        'title' => 'CodeFest 2026',
+        'organization_id' => $organization->id,
+    ]);
+
+    $announcement = $event->announcements()->create([
+        'title' => 'Room Assignment Update',
+        'body' => 'Please proceed to Lab 3.',
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/dashboard')
+            ->has('announcements', 1)
+            ->where('announcements.0.id', $announcement->id)
+            ->where('announcements.0.title', 'Room Assignment Update')
+            ->where('announcements.0.body', 'Please proceed to Lab 3.')
+            ->where('announcements.0.event_title', 'CodeFest 2026')
+            ->where('announcements.0.organization_name', 'Computer Science Society')
+        );
 });

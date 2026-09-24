@@ -1,5 +1,9 @@
 import { router, useForm } from '@inertiajs/react';
-import { Html5Qrcode } from 'html5-qrcode';
+import {
+    Html5Qrcode,
+    Html5QrcodeSupportedFormats,
+    type Html5QrcodeCameraScanConfig,
+} from 'html5-qrcode';
 import {
     AlertCircle,
     AlertTriangle,
@@ -68,14 +72,10 @@ import type { AttendanceSessionResource, EventResource } from '@/types';
 
 const PRESET_SESSIONS = ['Morning', 'Noon', 'Afternoon'] as const;
 const SCANNER_ELEMENT_ID = 'attendance-qr-reader';
-const SCANNER_CONFIG = {
-    fps: 10,
-    qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-        const edge = Math.min(viewfinderWidth, viewfinderHeight, 280) * 0.75;
-
-        return { width: edge, height: edge };
-    },
-} as const;
+const SCANNER_CONFIG: Html5QrcodeCameraScanConfig = {
+    fps: 15,
+    disableFlip: true,
+};
 
 const ScannerSurface = memo(function ScannerSurface() {
     return <div id={SCANNER_ELEMENT_ID} className="scanner-surface size-full" />;
@@ -521,7 +521,10 @@ export default function QrAttendancePanel({
             await wait(300);
             releaseScannerMediaTracks();
 
-            const scanner = new Html5Qrcode(SCANNER_ELEMENT_ID);
+            const scanner = new Html5Qrcode(SCANNER_ELEMENT_ID, {
+                formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+                verbose: false,
+            });
             scannerRef.current = scanner;
 
             await startScannerWithFallback(scanner, (decodedText) => {
@@ -553,8 +556,9 @@ export default function QrAttendancePanel({
         await startCamera();
     };
 
-    const handleScan = async (token: string) => {
-        if (!selectedEventId || !openSession || eventConcluded || processingScan.current) {
+    const handleScan = async (rawToken: string) => {
+        const token = rawToken.trim();
+        if (!token || !selectedEventId || !openSession || eventConcluded || processingScan.current) {
             return;
         }
 
@@ -567,6 +571,14 @@ export default function QrAttendancePanel({
         lastScanAt.current = now;
         processingScan.current = true;
         setScanning(true);
+
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try {
+                navigator.vibrate(100);
+            } catch {
+                // Vibration may not be permitted in all contexts
+            }
+        }
 
         try {
             const response = await fetch(scanAttendance.url(), {
@@ -681,12 +693,29 @@ export default function QrAttendancePanel({
                             </div>
                         ) : null}
                         {cameraOn && (
-                            <div className="absolute top-4 left-4">
-                                <Badge className="border-green-500/30 bg-green-500/20 text-green-300 backdrop-blur-md">
-                                    <span className="mr-2 size-1.5 animate-pulse rounded-full bg-green-400" />
-                                    {scanning ? 'Recording…' : 'Scanner active'}
-                                </Badge>
-                            </div>
+                            <>
+                                <div className="absolute top-4 left-4 z-10">
+                                    <Badge className="border-green-500/30 bg-green-500/20 text-green-300 backdrop-blur-md">
+                                        <span className="mr-2 size-1.5 animate-pulse rounded-full bg-green-400" />
+                                        {scanning ? 'Recording…' : 'Scanner active'}
+                                    </Badge>
+                                </div>
+
+                                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                    <div className="relative size-56 sm:size-64 rounded-2xl border-2 border-white/25">
+                                        <div className="absolute -top-0.5 -left-0.5 size-5 rounded-tl-lg border-t-3 border-l-3 border-primary" />
+                                        <div className="absolute -top-0.5 -right-0.5 size-5 rounded-tr-lg border-t-3 border-r-3 border-primary" />
+                                        <div className="absolute -bottom-0.5 -left-0.5 size-5 rounded-bl-lg border-b-3 border-l-3 border-primary" />
+                                        <div className="absolute -bottom-0.5 -right-0.5 size-5 rounded-br-lg border-b-3 border-r-3 border-primary" />
+                                    </div>
+                                </div>
+
+                                <div className="pointer-events-none absolute bottom-3 inset-x-0 flex justify-center px-4 z-10">
+                                    <span className="rounded-full bg-black/60 px-3 py-1 text-[11px] text-white/90 backdrop-blur-md border border-white/10 text-center">
+                                        Aim at QR code · Hold 20–30 cm (8–12 in) away
+                                    </span>
+                                </div>
+                            </>
                         )}
                     </div>
 

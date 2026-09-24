@@ -12,8 +12,10 @@ import {
     Bell,
     CheckCircle2,
     Receipt,
+    Building2,
+    Megaphone,
 } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 import { index as studentEvents } from '@/actions/App/Http/Controllers/Student/EventController';
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
@@ -34,6 +36,18 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student Dashboard', href: '/student/dashboard' },
 ];
 
+export interface DashboardAnnouncement {
+    id: number;
+    title: string;
+    body: string;
+    event_id: number;
+    event_title: string;
+    organization_name: string;
+    organization_acronym?: string | null;
+    is_registered: boolean;
+    created_at: string;
+}
+
 interface StudentDashboardProps {
     stats: {
         registered: number;
@@ -42,6 +56,7 @@ interface StudentDashboardProps {
     };
     upcomingEvents: { data: EventResource[] };
     recommendedEvents: { data: EventResource[] };
+    announcements?: DashboardAnnouncement[];
 }
 
 function eventDate(iso: string | null): string {
@@ -54,13 +69,35 @@ function eventDate(iso: string | null): string {
     });
 }
 
+function formatAnnouncementDate(iso: string): string {
+    const date = new Date(iso);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMins / 60);
+    const diffDays = Math.floor(diffHours / 24);
+
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays}d ago`;
+
+    return date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+    });
+}
+
 export default function StudentDashboard({
     stats,
     upcomingEvents,
     recommendedEvents,
+    announcements = [],
 }: StudentDashboardProps) {
     const { auth } = usePage().props;
     const [currentTime, setCurrentTime] = useState(new Date());
+    const [announcementFilter, setAnnouncementFilter] = useState<'all' | 'registered'>('all');
 
     useEffect(() => {
         const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -70,13 +107,24 @@ export default function StudentDashboard({
     useEffect(() => {
         const interval = setInterval(() => {
             router.reload({
-                only: ['upcomingEvents', 'recommendedEvents', 'stats'],
+                only: ['upcomingEvents', 'recommendedEvents', 'stats', 'announcements'],
                 preserveUrl: true,
             });
         }, 3000);
 
         return () => clearInterval(interval);
     }, []);
+
+    const filteredAnnouncements = useMemo(() => {
+        if (announcementFilter === 'registered') {
+            return announcements.filter((a) => a.is_registered);
+        }
+        return announcements;
+    }, [announcements, announcementFilter]);
+
+    const registeredAnnouncementsCount = useMemo(() => {
+        return announcements.filter((a) => a.is_registered).length;
+    }, [announcements]);
 
     const greeting = () => {
         const hour = currentTime.getHours();
@@ -341,6 +389,119 @@ export default function StudentDashboard({
                             </Card>
                         )}
 
+                        {/* Campus & Event Announcements Section */}
+                        <div className="space-y-4">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-2">
+                                <div className="space-y-1">
+                                    <h2 className="flex items-center gap-2.5 text-2xl font-black tracking-tight">
+                                        <Megaphone className="size-6 text-primary" />
+                                        Event Announcements
+                                    </h2>
+                                    <p className="text-xs text-muted-foreground font-medium">
+                                        Important updates and notices directly from event organizers.
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-1.5 self-start sm:self-auto">
+                                    <Button
+                                        variant={announcementFilter === 'all' ? 'default' : 'outline'}
+                                        size="sm"
+                                        className="h-8 rounded-full text-xs font-semibold"
+                                        onClick={() => setAnnouncementFilter('all')}
+                                    >
+                                        All ({announcements.length})
+                                    </Button>
+                                    <Button
+                                        variant={announcementFilter === 'registered' ? 'default' : 'outline'}
+                                        size="sm"
+                                        className="h-8 rounded-full text-xs font-semibold"
+                                        onClick={() => setAnnouncementFilter('registered')}
+                                    >
+                                        My Events ({registeredAnnouncementsCount})
+                                    </Button>
+                                </div>
+                            </div>
+
+                            {filteredAnnouncements.length > 0 ? (
+                                <div className="space-y-4">
+                                    {filteredAnnouncements.map((announcement) => (
+                                        <Card
+                                            key={announcement.id}
+                                            className="overflow-hidden border-border bg-card/60 backdrop-blur-sm shadow-xs transition-all hover:border-primary/40 hover:shadow-md"
+                                        >
+                                            <CardContent className="space-y-3.5 p-5 md:p-6">
+                                                {/* Top Meta Header */}
+                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Badge variant="secondary" className="gap-1 text-xs font-semibold py-0.5">
+                                                            <Building2 className="size-3 text-primary" />
+                                                            {announcement.organization_name}
+                                                        </Badge>
+                                                        <Link
+                                                            href={`/student/events/${announcement.event_id}`}
+                                                            className="flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                                                        >
+                                                            <Calendar className="size-3" />
+                                                            {announcement.event_title}
+                                                        </Link>
+                                                        {announcement.is_registered && (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-semibold"
+                                                            >
+                                                                Registered Event
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                    <span className="text-xs text-muted-foreground font-medium">
+                                                        {formatAnnouncementDate(announcement.created_at)}
+                                                    </span>
+                                                </div>
+
+                                                {/* Title and Message Body */}
+                                                <div className="space-y-2">
+                                                    <h3 className="text-lg font-bold text-foreground tracking-tight">
+                                                        {announcement.title}
+                                                    </h3>
+                                                    <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
+                                                        <p className="whitespace-pre-wrap text-sm text-foreground/90 leading-relaxed font-normal">
+                                                            {announcement.body}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Card Footer Link */}
+                                                <div className="flex items-center justify-end pt-1">
+                                                    <Link
+                                                        href={`/student/events/${announcement.event_id}`}
+                                                        className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                                                    >
+                                                        View Event Details
+                                                        <ArrowUpRight className="size-3.5" />
+                                                    </Link>
+                                                </div>
+                                            </CardContent>
+                                        </Card>
+                                    ))}
+                                </div>
+                            ) : (
+                                <Card className="border-dashed bg-card/40">
+                                    <CardContent className="flex flex-col items-center justify-center py-12 text-center space-y-2">
+                                        <div className="rounded-full bg-primary/10 p-3 text-primary">
+                                            <Megaphone className="size-6 opacity-70" />
+                                        </div>
+                                        <p className="text-sm font-semibold text-foreground">
+                                            {announcementFilter === 'registered'
+                                                ? 'No announcements for your registered events.'
+                                                : 'No campus announcements posted yet.'}
+                                        </p>
+                                        <p className="max-w-xs text-xs text-muted-foreground">
+                                            Updates from student organizations will appear here as soon as they are announced.
+                                        </p>
+                                    </CardContent>
+                                </Card>
+                            )}
+                        </div>
+
                         {/* Your Upcoming Events */}
                         <Card className="overflow-hidden border-border shadow-sm">
                             <CardHeader className="border-b bg-muted/30">
@@ -458,6 +619,61 @@ export default function StudentDashboard({
                                 </Link>
                             ))}
                         </div>
+
+                        {/* Side Column: Latest Announcements & Notices */}
+                        <Card className="overflow-hidden border-border bg-card/50 backdrop-blur-sm shadow-sm">
+                            <CardHeader className="border-b bg-muted/30 pb-3">
+                                <div className="flex items-center justify-between">
+                                    <CardTitle className="flex items-center gap-2 text-sm font-black tracking-widest uppercase">
+                                        <Megaphone className="size-4 text-primary" />
+                                        Announcements
+                                    </CardTitle>
+                                    <Badge variant="outline" className="text-[10px] font-semibold">
+                                        {announcements.length}
+                                    </Badge>
+                                </div>
+                            </CardHeader>
+                            <CardContent className="p-0">
+                                {announcements.length > 0 ? (
+                                    <div className="divide-y divide-border/50">
+                                        {announcements.slice(0, 4).map((announcement) => (
+                                            <Link
+                                                key={announcement.id}
+                                                href={`/student/events/${announcement.event_id}`}
+                                                className="group block p-4 transition-colors hover:bg-muted/50"
+                                            >
+                                                <div className="space-y-1.5">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="line-clamp-1 text-[11px] font-bold text-primary">
+                                                            {announcement.organization_name}
+                                                        </span>
+                                                        <span className="text-[10px] text-muted-foreground shrink-0">
+                                                            {formatAnnouncementDate(announcement.created_at)}
+                                                        </span>
+                                                    </div>
+                                                    <p className="line-clamp-1 text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
+                                                        {announcement.title}
+                                                    </p>
+                                                    <p className="line-clamp-2 text-xs text-muted-foreground leading-relaxed">
+                                                        {announcement.body}
+                                                    </p>
+                                                    <div className="flex items-center gap-1 pt-1 text-[11px] font-medium text-muted-foreground italic">
+                                                        <span>Event:</span>
+                                                        <span className="truncate not-italic font-semibold text-foreground/80">
+                                                            {announcement.event_title}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </Link>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="p-6 text-center text-xs text-muted-foreground">
+                                        No recent announcements.
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
 
                         <Card className="border-border bg-muted/20 backdrop-blur-sm">
                             <CardHeader>

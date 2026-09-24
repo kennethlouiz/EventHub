@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EventResource;
+use App\Models\Announcement;
 use App\Models\Event;
 use App\Models\Student;
 use Illuminate\Http\Request;
@@ -49,6 +50,28 @@ class DashboardController extends Controller
             ->get()
             ->each(fn (Event $event) => $event->applyStudentRegistrationContext($student));
 
+        $announcements = Announcement::query()
+            ->whereHas('event', function ($query) {
+                $query->whereNotIn('status', ['draft', 'cancelled']);
+            })
+            ->with(['event.organization'])
+            ->latest()
+            ->take(15)
+            ->get()
+            ->map(function (Announcement $announcement) use ($registeredEventIds) {
+                return [
+                    'id' => $announcement->id,
+                    'title' => $announcement->title,
+                    'body' => $announcement->body,
+                    'event_id' => $announcement->event_id,
+                    'event_title' => $announcement->event->title,
+                    'organization_name' => $announcement->event->organization?->name ?? 'Campus Organization',
+                    'organization_acronym' => $announcement->event->organization?->acronym,
+                    'is_registered' => $registeredEventIds->contains($announcement->event_id),
+                    'created_at' => $announcement->created_at?->toIso8601String(),
+                ];
+            });
+
         return Inertia::render('student/dashboard', [
             'stats' => [
                 'registered' => $registeredEventIds->count(),
@@ -57,6 +80,7 @@ class DashboardController extends Controller
             ],
             'upcomingEvents' => EventResource::collection($upcomingEvents),
             'recommendedEvents' => EventResource::collection($recommendedEvents),
+            'announcements' => $announcements,
         ]);
     }
 }

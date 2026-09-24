@@ -130,7 +130,15 @@ export function StudentNotificationBell() {
                                                 <h3 className="font-semibold">{notification.title}</h3>
                                                 {!notification.read_at && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
                                             </div>
-                                            <p className="text-xs font-medium text-muted-foreground">{notification.event_title}</p>
+                                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                                <span className="font-medium text-foreground/90">{notification.event_title}</span>
+                                                {notification.organization_name && (
+                                                    <>
+                                                        <span>•</span>
+                                                        <span className="font-medium text-primary">{notification.organization_name}</span>
+                                                    </>
+                                                )}
+                                            </div>
                                             <p className="whitespace-pre-wrap text-sm text-muted-foreground">{notification.body}</p>
                                             <div className="flex items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
                                                 <time dateTime={notification.created_at}>{new Date(notification.created_at).toLocaleString()}</time>
