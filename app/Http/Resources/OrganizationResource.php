@@ -27,6 +27,7 @@ class OrganizationResource extends JsonResource
             'affiliation_type' => $this->affiliation_type,
             'affiliation_label' => $this->affiliationLabel(),
             'description' => $this->description,
+            'office_location' => $this->office_location,
             'logo' => $this->logo,
             'status' => $this->status,
             'events_count' => $this->whenCounted('events'),

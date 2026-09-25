@@ -50,7 +50,7 @@ class StoreEventRequest extends FormRequest
     public const STATUSES = ['draft', 'published', 'ongoing', 'completed', 'cancelled'];
 
     /**
-     * Allowed sport types for sports/competition events.
+     * Allowed sport types for sports/competition events (canonical list for selection).
      *
      * @var list<string>
      */
@@ -77,9 +77,6 @@ class StoreEventRequest extends FormRequest
         "Athletics (Women's)",
         "Sepak Takraw (Men's)",
         "Sepak Takraw (Women's)",
-        'Mobile Legends: Bang Bang',
-        'Call of Duty Mobile',
-        'Call of Duty: Mobile',
         'E-Games (Mobile Legends: Bang Bang)',
         'E-Games (Call of Duty: Mobile)',
         'VALORANT',
@@ -87,25 +84,32 @@ class StoreEventRequest extends FormRequest
     ];
 
     /**
-     * Allowed cultural contest types for cultural competitions.
+     * Legacy sport types retained for backwards compatibility.
+     *
+     * @var list<string>
+     */
+    public const LEGACY_SPORT_TYPES = [
+        'Mobile Legends: Bang Bang',
+        'Call of Duty Mobile',
+        'Call of Duty: Mobile',
+    ];
+
+    /**
+     * Allowed cultural contest types for cultural competitions (canonical list matching official SIKLAB templates).
      *
      * @var list<string>
      */
     public const CULTURAL_TYPES = [
         'Extemporaneous Speaking',
         'Dagliang Talumpati',
-        'Extemporaneous Speech / Dagliang Talumpati',
         'Story Telling',
         'Pagkwekwento',
-        'Story Telling / Pagkukwento',
         'Essay Writing',
         'Pagsulat ng Sanaysay',
-        'Essay Writing / Pagsulat ng Sanaysay',
         'Radio Drama',
         'Pop Solo',
         'Vocal Solo (Kundiman)',
         'Vocal Duet',
-        'Instrumental Solo',
         'Instrumental Solo (Bandurria)',
         'Instrumental Solo (Piano/Keyboard)',
         'Instrumental Solo (Classical Guitar)',
@@ -121,7 +125,18 @@ class StoreEventRequest extends FormRequest
         'Photography',
         'Academic Contest / Quiz Bowl',
         'Mr. and Ms. Intramurals',
-        // Legacy types for compatibility
+    ];
+
+    /**
+     * Legacy cultural types retained for backwards compatibility.
+     *
+     * @var list<string>
+     */
+    public const LEGACY_CULTURAL_TYPES = [
+        'Extemporaneous Speech / Dagliang Talumpati',
+        'Story Telling / Pagkukwento',
+        'Essay Writing / Pagsulat ng Sanaysay',
+        'Instrumental Solo',
         'Dance',
         'Vocal Solo',
         'Band',
@@ -129,6 +144,26 @@ class StoreEventRequest extends FormRequest
         'Spoken Word',
         'Theatrical Play',
     ];
+
+    /**
+     * Get all allowed sport types including legacy aliases for validation.
+     *
+     * @return list<string>
+     */
+    public static function allSportTypes(): array
+    {
+        return array_values(array_unique([...self::SPORT_TYPES, ...self::LEGACY_SPORT_TYPES]));
+    }
+
+    /**
+     * Get all allowed cultural contest types including legacy aliases for validation.
+     *
+     * @return list<string>
+     */
+    public static function allCulturalTypes(): array
+    {
+        return array_values(array_unique([...self::CULTURAL_TYPES, ...self::LEGACY_CULTURAL_TYPES]));
+    }
 
     /**
      * Allowed sport event formats.

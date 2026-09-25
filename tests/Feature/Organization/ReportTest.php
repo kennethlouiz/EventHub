@@ -99,7 +99,7 @@ test('dashboard computes metrics from real records', function () {
         );
 });
 
-test('dashboard limits participant data to the organization department', function () {
+test('dashboard shows all event participants by default and filters by department when specified', function () {
     $organization = Organization::factory()->create(['department' => 'CCS']);
     $event = Event::factory()->create(['organization_id' => $organization->id]);
     $ccsStudent = Student::factory()->create(['department' => 'CCS']);
@@ -118,6 +118,16 @@ test('dashboard limits participant data to the organization department', functio
 
     $this->actingAs($organization, 'organization')
         ->get(route('organization.reports'))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.department', null)
+            ->where('summary.total_registrations', 2)
+            ->where('registration.total', 2)
+            ->where('eventPerformance.data.0.registrations', 2)
+        );
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports', ['department' => 'CCS']))
         ->assertSuccessful()
         ->assertInertia(fn ($page) => $page
             ->where('filters.department', 'CCS')
@@ -307,16 +317,26 @@ test('event report page shows full breakdown including sports and cultural secti
         ->assertInertia(fn ($page) => $page
             ->component('organization/reports/event')
             ->where('report.event.id', $event->id)
-            ->where('report.summary.eligible', 1)
-            ->where('report.demographics.departments.0.label', 'CCS')
-            ->where('report.sports.0.teams_count', 1)
-            ->where('report.sports.0.participants_count', 1)
+            ->where('report.summary.eligible', 2)
+            ->where('report.sports.0.teams_count', 2)
+            ->where('report.sports.0.participants_count', 2)
             ->where('report.sports.0.matches_count', 2)
             ->where('report.sports.0.completed_matches_count', 1)
             ->where('report.sports.0.remaining_matches_count', 1)
             ->where('report.cultural.scored_results_available', false)
             ->where('report.cultural.disciplines.0.cultural_type', 'choral_singing')
-            ->has('report.sports.0.standings', 1)
+            ->has('report.sports.0.standings', 2)
+        );
+
+    // Can still filter by department on single event report if requested
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.show', ['event' => $event->id, 'department' => 'CCS']))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->where('report.summary.eligible', 1)
+            ->where('report.demographics.departments.0.label', 'CCS')
+            ->where('report.sports.0.teams_count', 1)
+            ->where('report.sports.0.participants_count', 1)
         );
 });
 
@@ -328,4 +348,26 @@ test('officers cannot open reports of events their organization does not manage'
     $this->actingAs($organization, 'organization')
         ->get(route('organization.reports.events.show', ['event' => $foreignEvent->id]))
         ->assertForbidden();
+});
+
+test('organization can download overall pdf and event pdf reports with all participants', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+    $student = Student::factory()->create(['department' => 'CEA']);
+
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.export.pdf'))
+        ->assertSuccessful()
+        ->assertHeader('content-type', 'application/pdf');
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.export.pdf', ['event' => $event->id]))
+        ->assertSuccessful()
+        ->assertHeader('content-type', 'application/pdf');
 });

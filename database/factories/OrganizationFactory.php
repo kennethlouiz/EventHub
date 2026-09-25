@@ -37,6 +37,7 @@ class OrganizationFactory extends Factory
             'affiliation_type' => Organization::AFFILIATION_COLLEGE,
             'acronym' => strtoupper(Str::substr($orgName, 0, 3)),
             'description' => fake()->sentence(),
+            'office_location' => fake()->randomElement(['Student Center Rm 204', 'Academic Building III Rm 102', 'OSAS Hub Desk 3', null]),
             'logo' => null,
             'status' => 'approved',
             'google_id' => null,

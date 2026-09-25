@@ -97,7 +97,7 @@ class StoreCompetitionRequest extends FormRequest
         if ($includesSports) {
             $rules['sports'] = ['nullable', 'array', 'max:50'];
             $rules['sports.*.id'] = ['nullable', 'integer'];
-            $rules['sports.*.sport_type'] = ['required', 'string', Rule::in(StoreEventRequest::SPORT_TYPES), 'distinct'];
+            $rules['sports.*.sport_type'] = ['required', 'string', Rule::in(StoreEventRequest::allSportTypes()), 'distinct'];
             $rules['sports.*.format'] = ['required', Rule::in(StoreEventRequest::SPORT_FORMATS)];
             $rules['sports.*.sport_venue'] = ['nullable', 'string', 'max:255'];
             $rules['sports.*.schedule'] = ['nullable', 'string', 'max:5000'];
@@ -129,7 +129,7 @@ class StoreCompetitionRequest extends FormRequest
         if ($includesCultural) {
             $rules['culturals'] = ['nullable', 'array', 'max:50'];
             $rules['culturals.*.id'] = ['nullable', 'integer'];
-            $rules['culturals.*.cultural_type'] = ['required', 'string', Rule::in(StoreEventRequest::CULTURAL_TYPES), 'distinct'];
+            $rules['culturals.*.cultural_type'] = ['required', 'string', Rule::in(StoreEventRequest::allCulturalTypes()), 'distinct'];
             $rules['culturals.*.venue'] = ['nullable', 'string', 'max:255'];
             $rules['culturals.*.schedule'] = ['nullable', 'string', 'max:5000'];
         }

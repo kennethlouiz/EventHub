@@ -5,6 +5,7 @@ import {
     Building2,
     CalendarPlus,
     ClipboardCheck,
+    MapPin,
     QrCode,
     Trophy,
     UserCheck,
@@ -56,6 +57,7 @@ interface OrganizationDetail {
     department: string | null;
     affiliation_type?: 'college' | 'institutional' | null;
     description: string | null;
+    office_location?: string | null;
     logo: string | null;
 }
 
@@ -142,6 +144,12 @@ export default function StudentOrganizationShow({
                                     organization.department,
                                 )}
                             </p>
+                            {organization.office_location && (
+                                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                                    <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                                    <span>{organization.office_location}</span>
+                                </p>
+                            )}
                             <p className="text-sm">
                                 Your position:{' '}
                                 <span className="font-semibold">

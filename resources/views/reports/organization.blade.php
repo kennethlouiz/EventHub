@@ -228,6 +228,30 @@
         </tbody>
     </table>
 
+    @if (!empty($registration['departments']))
+        <h2>Participant Breakdown by Department</h2>
+        <table class="styled-table" style="max-width: 480px;">
+            <thead>
+                <tr>
+                    <th>Department</th>
+                    <th style="width: 90px; text-align: center;">Registrations</th>
+                    <th style="width: 75px; text-align: right;">Share</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($registration['departments'] as $dept)
+                    <tr>
+                        <td><strong>{{ $dept['label'] }}</strong></td>
+                        <td style="text-align: center;">{{ number_format($dept['total']) }}</td>
+                        <td style="text-align: right; font-weight: bold;">
+                            {{ $summary['total_registrations'] > 0 ? number_format(($dept['total'] / $summary['total_registrations']) * 100, 1) : '0.0' }}%
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <h2>Evaluation Criterion Summary</h2>
     <table class="styled-table">
         <thead>
@@ -247,7 +271,13 @@
                     <td style="text-align: center;">{{ $question['responses'] }}</td>
                 </tr>
             @empty
-                <tr><td colspan="4" style="text-align: center; color: #94a3b8;">No evaluation responses recorded.</td></tr>
+                <tr><td colspan="4" style="text-align: center; color: #64748b; padding: 8px;">
+                    @if (($summary['evaluation_responses'] ?? 0) > 0)
+                        {{ $summary['evaluation_responses'] }} evaluation {{ \Illuminate\Support\Str::plural('response', $summary['evaluation_responses']) }} recorded (qualitative or custom format). Detailed feedback is available in the individual event report.
+                    @else
+                        No evaluation responses recorded.
+                    @endif
+                </td></tr>
             @endforelse
         </tbody>
     </table>

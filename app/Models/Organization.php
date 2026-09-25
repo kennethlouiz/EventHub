@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -57,6 +58,7 @@ class Organization extends Authenticatable implements MustVerifyEmail
         'affiliation_type',
         'acronym',
         'description',
+        'office_location',
         'logo',
         'status',
         'email_verified_at',
@@ -157,5 +159,22 @@ class Organization extends Authenticatable implements MustVerifyEmail
         return $this->belongsToMany(Student::class, 'organization_officers')
             ->withPivot(['id', 'position', 'duties'])
             ->withTimestamps();
+    }
+
+    public function updateRequests(): HasMany
+    {
+        return $this->hasMany(OrganizationUpdateRequest::class);
+    }
+
+    public function pendingUpdateRequest(): HasOne
+    {
+        return $this->hasOne(OrganizationUpdateRequest::class)
+            ->where('status', OrganizationUpdateRequest::STATUS_PENDING)
+            ->latestOfMany();
+    }
+
+    public function latestUpdateRequest(): HasOne
+    {
+        return $this->hasOne(OrganizationUpdateRequest::class)->latestOfMany();
     }
 }

@@ -442,6 +442,7 @@ export interface OrganizationSummary {
     department: string | null;
     affiliation_type?: 'college' | 'institutional' | null;
     affiliation_label?: string | null;
+    office_location?: string | null;
     logo: string | null;
 }
 
@@ -450,6 +451,33 @@ export interface OrganizationResource extends OrganizationSummary {
     description: string | null;
     status: OrganizationStatus;
     events_count?: number;
+    created_at?: string;
+}
+
+export interface OrganizationPendingUpdateRequest {
+    id: number;
+    organization_id: number;
+    organization: {
+        id: number;
+        name: string;
+        acronym: string | null;
+        email: string;
+        logo: string | null;
+        affiliation_type?: string | null;
+        department?: string | null;
+        affiliation_label?: string | null;
+    };
+    requested_name: string;
+    requested_acronym: string | null;
+    requested_affiliation_type: 'college' | 'institutional';
+    requested_department: string | null;
+    requested_affiliation_label: string;
+    old_name: string | null;
+    old_acronym: string | null;
+    old_affiliation_type: string | null;
+    old_department: string | null;
+    old_affiliation_label: string;
+    status: 'pending' | 'approved' | 'rejected' | 'cancelled';
     created_at?: string;
 }
 

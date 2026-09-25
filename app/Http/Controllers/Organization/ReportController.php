@@ -46,12 +46,12 @@ class ReportController extends Controller
     /**
      * Complete report page for a single event.
      */
-    public function show(Event $event): InertiaResponse
+    public function show(Request $request, Event $event): InertiaResponse
     {
         $this->authorizeEvent($event);
 
         return Inertia::render('organization/reports/event', [
-            'report' => $this->reports->eventReport($event, $this->defaultParticipantFilters()),
+            'report' => $this->reports->eventReport($event, $this->defaultParticipantFilters($request)),
         ]);
     }
 
@@ -99,6 +99,7 @@ class ReportController extends Controller
             'organization' => $organization,
             'summary' => $summary,
             'rows' => $rows,
+            'registration' => $this->reports->registrationSummary($events, $filters),
             'evaluation' => $evaluation,
             'generatedAt' => now(),
         ])->download(Str::kebab($organization->name).'-dashboard-report-'.now()->format('Y-m-d').'.pdf');
@@ -169,7 +170,7 @@ class ReportController extends Controller
     {
         return [
             'registration_status' => $request?->query('registration_status'),
-            'department' => $request?->query('department') ?? $this->context->organization()->department,
+            'department' => $request?->query('department'),
         ];
     }
 

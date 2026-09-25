@@ -115,7 +115,10 @@ export function EventFormCulturalSection({
                                         <SelectValue placeholder="Select cultural type" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {culturalTypes.map((culturalType) => (
+                                        {(cultural.cultural_type && !culturalTypes.includes(cultural.cultural_type)
+                                            ? [cultural.cultural_type, ...culturalTypes]
+                                            : culturalTypes
+                                        ).map((culturalType) => (
                                             <SelectItem key={culturalType} value={culturalType}>
                                                 {culturalType}
                                             </SelectItem>

@@ -17,6 +17,9 @@ import {
     Pencil,
     Search,
     Loader2,
+    Clock,
+    XCircle,
+    X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -26,7 +29,7 @@ import {
     store as storeOfficer,
     update as updateOfficer,
 } from '@/actions/App/Http/Controllers/Organization/OfficerController';
-import { update } from '@/actions/App/Http/Controllers/Organization/ProfileController';
+import { cancelUpdateRequest, update } from '@/actions/App/Http/Controllers/Organization/ProfileController';
 import { store as avatarStore, destroy as avatarDestroy } from '@/routes/organization/avatar';
 import AvatarUpload from '@/components/avatar-upload';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -77,6 +80,24 @@ interface DutyOption {
     label: string;
 }
 
+interface PendingUpdateRequest {
+    id: number;
+    name: string;
+    acronym: string | null;
+    affiliation_type: 'college' | 'institutional';
+    department: string | null;
+    affiliation_label: string;
+    status: string;
+    created_at: string | null;
+}
+
+interface RejectedRequest {
+    id: number;
+    name: string;
+    admin_notes: string | null;
+    reviewed_at: string | null;
+}
+
 interface OrganizationProfileProps {
     stats: {
         events: number;
@@ -85,6 +106,8 @@ interface OrganizationProfileProps {
     };
     officers: Officer[];
     duty_options: DutyOption[];
+    pending_update_request?: PendingUpdateRequest | null;
+    latest_rejected_request?: RejectedRequest | null;
 }
 
 interface ProfileFormData {
@@ -93,6 +116,7 @@ interface ProfileFormData {
     affiliation_type: 'college' | 'institutional';
     department: string;
     description: string;
+    office_location: string;
 }
 
 interface StudentSearchResult {
@@ -112,7 +136,13 @@ function toggleDuty(duties: string[], duty: string): string[] {
     return [...duties, duty];
 }
 
-export default function OrganizationProfile({ stats, officers, duty_options }: OrganizationProfileProps) {
+export default function OrganizationProfile({
+    stats,
+    officers,
+    duty_options,
+    pending_update_request,
+    latest_rejected_request,
+}: OrganizationProfileProps) {
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
     const affiliationLabel = getOrganizationAffiliationLabel(
@@ -121,12 +151,17 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
     );
 
     const { data, setData, patch, processing, recentlySuccessful, errors } = useForm<ProfileFormData>({
-        name: auth.user.name,
-        acronym: auth.user.acronym ?? '',
-        affiliation_type: auth.user.affiliation_type === 'institutional' ? 'institutional' : 'college',
-        department: auth.user.department ?? '',
+        name: pending_update_request?.name ?? auth.user.name,
+        acronym: (pending_update_request ? pending_update_request.acronym : auth.user.acronym) ?? '',
+        affiliation_type: (pending_update_request ? pending_update_request.affiliation_type : auth.user.affiliation_type) === 'institutional' ? 'institutional' : 'college',
+        department: (pending_update_request ? pending_update_request.department : auth.user.department) ?? '',
         description: auth.user.description ?? '',
+        office_location: (auth.user.office_location as string | undefined) ?? '',
     });
+
+    const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
+    const [isCancelling, setIsCancelling] = useState(false);
+    const [dismissRejected, setDismissRejected] = useState(false);
 
     const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -185,6 +220,25 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         patch(update.url(), { preserveScroll: true });
+    };
+
+    const handleCancelRequest = () => {
+        if (!pending_update_request) return;
+        setIsCancelling(true);
+        router.delete(cancelUpdateRequest.url({ updateRequest: pending_update_request.id }), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsCancelDialogOpen(false);
+                setData({
+                    name: auth.user.name,
+                    acronym: auth.user.acronym ?? '',
+                    affiliation_type: auth.user.affiliation_type === 'institutional' ? 'institutional' : 'college',
+                    department: auth.user.department ?? '',
+                    description: auth.user.description ?? '',
+                });
+            },
+            onFinish: () => setIsCancelling(false),
+        });
     };
 
     const resetAddDialog = () => {
@@ -336,6 +390,78 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
                             </CardHeader>
                             <CardContent className="p-8">
                                 <div className="space-y-8">
+                                    {pending_update_request && (
+                                        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 space-y-4">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                                                        <Clock className="h-5 w-5" />
+                                                    </div>
+                                                    <div>
+                                                        <h4 className="font-bold text-amber-950 dark:text-amber-200 text-sm">
+                                                            Organization Details Update Pending Admin Approval
+                                                        </h4>
+                                                        <p className="text-xs text-amber-800/80 dark:text-amber-300/80">
+                                                            Submitted {pending_update_request.created_at ? new Date(pending_update_request.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'recently'}. Your current details remain active publicly until approved.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => setIsCancelDialogOpen(true)}
+                                                    className="border-amber-500/40 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20 shrink-0 rounded-xl"
+                                                >
+                                                    Cancel Request
+                                                </Button>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-amber-500/20 text-xs">
+                                                <div className="space-y-1">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800/70 dark:text-amber-300/70">Requested Name</span>
+                                                    <p className="font-semibold text-foreground">{pending_update_request.name}</p>
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800/70 dark:text-amber-300/70">Requested Acronym</span>
+                                                    <p className="font-semibold text-foreground">{pending_update_request.acronym || '—'}</p>
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800/70 dark:text-amber-300/70">Requested Affiliation</span>
+                                                    <p className="font-semibold text-foreground">{pending_update_request.affiliation_label}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {latest_rejected_request && !pending_update_request && !dismissRejected && (
+                                        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 flex items-start justify-between gap-3 text-xs">
+                                            <div className="flex items-start gap-3">
+                                                <XCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+                                                <div className="space-y-1">
+                                                    <h4 className="font-bold text-destructive">Previous Update Request Declined</h4>
+                                                    <p className="text-muted-foreground">
+                                                        Your previous request to change organization details was not approved by an administrator.
+                                                    </p>
+                                                    {latest_rejected_request.admin_notes && (
+                                                        <p className="p-2.5 rounded-lg bg-background/50 border border-destructive/20 text-foreground italic">
+                                                            "{latest_rejected_request.admin_notes}"
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-6 w-6 text-muted-foreground hover:text-foreground shrink-0"
+                                                onClick={() => setDismissRejected(true)}
+                                            >
+                                                <X className="h-4 w-4" />
+                                            </Button>
+                                        </div>
+                                    )}
+
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                         <div className="grid gap-2">
                                             <Label htmlFor="org_name" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Organization Name</Label>
@@ -390,12 +516,48 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
                                         {errors.description && <p className="text-sm text-destructive">{errors.description}</p>}
                                     </div>
 
-                                    <div className="pt-6 border-t flex flex-col md:flex-row items-center justify-between gap-4">
-                                        <p className="text-xs text-muted-foreground max-w-sm">
-                                            {recentlySuccessful ? 'Your changes have been saved.' : "Changes to your organization details will be reflected across all your published events."}
+                                    <div className="grid gap-2">
+                                        <div className="flex items-center justify-between">
+                                            <Label htmlFor="office_location" className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                                                <MapPin className="h-3.5 w-3.5 text-primary" /> Office Location / Headquarters
+                                            </Label>
+                                            <span className="text-[11px] text-muted-foreground font-normal">Updates immediately</span>
+                                        </div>
+                                        <Input
+                                            id="office_location"
+                                            className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
+                                            value={data.office_location}
+                                            onChange={(e) => setData('office_location', e.target.value)}
+                                            placeholder="e.g. Student Center Rm 204, OSAS Hub Desk 3, or Beside CCS Lab 2"
+                                        />
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Let students know where your office, headquarters, or desk is located on campus.
                                         </p>
-                                        <Button type="submit" disabled={processing} className="w-full md:w-32 h-11 rounded-xl shadow-lg shadow-primary/20">
-                                            {processing ? 'Saving...' : 'Save Changes'}
+                                        {errors.office_location && <p className="text-sm text-destructive">{errors.office_location}</p>}
+                                    </div>
+
+                                    <div className="pt-6 border-t flex flex-col md:flex-row items-center justify-between gap-4">
+                                        <div className="space-y-1 text-xs text-muted-foreground max-w-sm">
+                                            <p className="flex items-center gap-1.5 font-medium text-foreground">
+                                                <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+                                                Name, acronym, and affiliation changes require admin approval.
+                                            </p>
+                                            <p className="text-[11px]">
+                                                {recentlySuccessful
+                                                    ? 'Your changes have been submitted.'
+                                                    : 'Description and office location update immediately. Other details take effect after administrator approval.'}
+                                            </p>
+                                        </div>
+                                        <Button
+                                            type="submit"
+                                            disabled={processing}
+                                            className="w-full md:w-auto px-6 h-11 rounded-xl shadow-lg shadow-primary/20"
+                                        >
+                                            {processing
+                                                ? 'Saving...'
+                                                : pending_update_request
+                                                  ? 'Update Pending Request'
+                                                  : 'Save Changes'}
                                         </Button>
                                     </div>
                                 </div>
@@ -443,21 +605,38 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent className="p-6 pt-0 space-y-4">
-                                    <div className="flex items-center gap-3 text-sm">
-                                        <div className="p-2 bg-muted rounded-lg">
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <div className="p-2 bg-muted rounded-lg shrink-0 mt-0.5">
                                             <Mail className="h-4 w-4 text-muted-foreground" />
                                         </div>
-                                        <span className="font-medium truncate">{auth.user.email}</span>
+                                        <div className="min-w-0">
+                                            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none mb-1">Official Email</p>
+                                            <span className="font-medium truncate block">{auth.user.email}</span>
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-3 text-sm">
-                                        <div className="p-2 bg-muted rounded-lg">
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <div className="p-2 bg-muted rounded-lg shrink-0 mt-0.5">
                                             <Building2 className="h-4 w-4 text-muted-foreground" />
                                         </div>
-                                        <span className="font-medium">
-                                            {data.affiliation_type === 'institutional'
-                                                ? 'Campus-wide'
-                                                : `${affiliationLabel} Office`}
-                                        </span>
+                                        <div className="min-w-0">
+                                            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none mb-1">Office Location</p>
+                                            <span className="font-medium block break-words">
+                                                {data.office_location || 'No office location specified'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-3 text-sm">
+                                        <div className="p-2 bg-muted rounded-lg shrink-0 mt-0.5">
+                                            <Globe className="h-4 w-4 text-muted-foreground" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none mb-1">Scope</p>
+                                            <span className="font-medium block">
+                                                {data.affiliation_type === 'institutional'
+                                                    ? 'Campus-wide'
+                                                    : `${affiliationLabel} Scope`}
+                                            </span>
+                                        </div>
                                     </div>
                                 </CardContent>
                             </Card>
@@ -793,6 +972,34 @@ export default function OrganizationProfile({ stats, officers, duty_options }: O
                         </Button>
                         <Button variant="destructive" onClick={handleConfirmRemoveOfficer} className="rounded-xl">
                             Remove Officer
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Modal: Confirm Cancel Update Request */}
+            <Dialog open={isCancelDialogOpen} onOpenChange={setIsCancelDialogOpen}>
+                <DialogContent className="sm:max-w-md rounded-2xl">
+                    <DialogHeader>
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 mb-2">
+                            <Clock className="h-6 w-6" />
+                        </div>
+                        <DialogTitle className="text-center text-lg">Withdraw Update Request?</DialogTitle>
+                        <DialogDescription className="text-center text-sm">
+                            Are you sure you want to cancel this pending details update request? Your current public profile will remain unchanged.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="sm:justify-center gap-2 mt-4">
+                        <Button variant="outline" onClick={() => setIsCancelDialogOpen(false)} disabled={isCancelling} className="rounded-xl">
+                            Keep Request
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            onClick={handleCancelRequest}
+                            disabled={isCancelling}
+                            className="rounded-xl"
+                        >
+                            {isCancelling ? 'Cancelling...' : 'Yes, Withdraw Request'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

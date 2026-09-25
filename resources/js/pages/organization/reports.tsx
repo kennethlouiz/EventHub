@@ -416,6 +416,9 @@ export default function Reports({
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
+                                    <SelectItem value="all">
+                                        All departments
+                                    </SelectItem>
                                     {filterOptions.departments.map((department) => (
                                         <SelectItem key={department} value={department}>
                                             {department}

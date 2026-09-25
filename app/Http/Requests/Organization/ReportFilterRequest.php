@@ -73,7 +73,7 @@ class ReportFilterRequest extends FormRequest
             'date_from' => $validated['date_from'] ?? null,
             'date_to' => $validated['date_to'] ?? null,
             'registration_status' => $validated['registration_status'] ?? null,
-            'department' => $validated['department'] ?? $this->defaultDepartment(),
+            'department' => $validated['department'] ?? null,
             'search' => $validated['search'] ?? null,
             'sort' => $validated['sort'] ?? 'start_datetime',
             'direction' => $validated['direction'] ?? 'desc',
@@ -106,19 +106,10 @@ class ReportFilterRequest extends FormRequest
      */
     private function departmentValues(): array
     {
-        $department = $this->defaultDepartment();
-
-        return $department === null
-            ? []
-            : array_values(array_unique([
-                $department,
-                Departments::resolveCode($department),
-                Departments::LABELS[Departments::resolveCode($department)] ?? null,
-            ]));
-    }
-
-    private function defaultDepartment(): ?string
-    {
-        return app(OrganizationContext::class)->organization()->department;
+        return array_values(array_unique([
+            ...Departments::CODES,
+            ...array_keys(Departments::LABELS),
+            ...array_values(Departments::LABELS),
+        ]));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Http\Requests\Organization\StoreEventRequest;
 use App\Models\CulturalEvent;
 use App\Models\Event;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -17,14 +18,7 @@ class CulturalEventFactory extends Factory
     {
         return [
             'event_id' => Event::factory()->competition()->state(['competition_kind' => 'cultural']),
-            'cultural_type' => fake()->randomElement([
-                'Dance',
-                'Vocal Solo',
-                'Band',
-                'Cheerdance',
-                'Spoken Word',
-                'Theatrical Play',
-            ]),
+            'cultural_type' => fake()->randomElement(StoreEventRequest::CULTURAL_TYPES),
             'venue' => fake()->optional()->randomElement([
                 'CSPC Gymnasium',
                 'CSPC Auditorium',

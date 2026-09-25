@@ -201,7 +201,10 @@ export function EventFormSportsSection({
                                         <SelectValue placeholder="Select sport type" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {sportTypes.map((sportType) => (
+                                        {(sport.sport_type && !sportTypes.includes(sport.sport_type)
+                                            ? [sport.sport_type, ...sportTypes]
+                                            : sportTypes
+                                        ).map((sportType) => (
                                             <SelectItem
                                                 key={sportType}
                                                 value={sportType}

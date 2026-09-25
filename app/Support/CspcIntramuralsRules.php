@@ -985,6 +985,7 @@ class CspcIntramuralsRules
             ...$specs['Essay Writing / Pagsulat ng Sanaysay'],
             'confirmation_required' => 'The proposal applies English-only essay instructions to the combined English/Filipino section.',
         ];
+        $specs['Cheerdance'] = $specs['Cheer Dance Competition'];
         foreach ([
             'Instrumental Solo (Bandurria)',
             'Instrumental Solo (Piano/Keyboard)',

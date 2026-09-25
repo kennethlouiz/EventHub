@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\CalendarController as AdminCalendarController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\OrganizationController as AdminOrganizationController;
+use App\Http\Controllers\Admin\OrganizationUpdateRequestController as AdminOrganizationUpdateRequestController;
 use App\Http\Controllers\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -209,6 +210,8 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
         Route::get('organizations', [AdminOrganizationController::class, 'index'])->name('organizations');
+        Route::patch('organizations/update-requests/{updateRequest}/approve', [AdminOrganizationUpdateRequestController::class, 'approve'])->name('organizations.update-requests.approve');
+        Route::patch('organizations/update-requests/{updateRequest}/reject', [AdminOrganizationUpdateRequestController::class, 'reject'])->name('organizations.update-requests.reject');
         Route::patch('organizations/{organization}', [AdminOrganizationController::class, 'update'])->name('organizations.update');
         Route::delete('organizations/{organization}', [AdminOrganizationController::class, 'destroy'])->name('organizations.destroy');
 
@@ -232,6 +235,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('dashboard', [OrganizationDashboardController::class, 'index'])->name('dashboard');
         Route::get('profile', [OrganizationProfileController::class, 'edit'])->name('profile');
         Route::patch('profile', [OrganizationProfileController::class, 'update'])->name('profile.update');
+        Route::delete('profile/update-requests/{updateRequest}', [OrganizationProfileController::class, 'cancelUpdateRequest'])->name('profile.update-requests.cancel');
         Route::get('officers/students', [OrganizationOfficerController::class, 'searchStudents'])->name('officers.students');
         Route::post('officers', [OrganizationOfficerController::class, 'store'])->name('officers.store');
         Route::patch('officers/{officer}', [OrganizationOfficerController::class, 'update'])->name('officers.update');

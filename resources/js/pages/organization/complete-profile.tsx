@@ -23,6 +23,7 @@ interface OrganizationData {
     affiliation_type?: 'college' | 'institutional' | null;
     department: string | null;
     description: string | null;
+    office_location?: string | null;
 }
 
 interface CompleteProfileProps {
@@ -37,6 +38,7 @@ export default function CompleteOrganizationProfile({ organization, departments 
         affiliation_type: organization.affiliation_type === 'institutional' ? 'institutional' : 'college',
         department: organization.department ?? '',
         description: organization.description ?? '',
+        office_location: organization.office_location ?? '',
     });
 
     const submit = (e: React.FormEvent) => {
@@ -125,6 +127,20 @@ export default function CompleteOrganizationProfile({ organization, departments 
                             }}
                             onDepartmentChange={(value) => setData('department', value)}
                         />
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="office_location">Office Location / Headquarters (optional)</Label>
+                            <Input
+                                id="office_location"
+                                value={data.office_location}
+                                onChange={(e) => setData('office_location', e.target.value)}
+                                placeholder="e.g. Student Center Rm 204, OSAS Hub Desk 3, or Beside CCS Lab 2"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Let students know where your office or headquarters is physically located on campus.
+                            </p>
+                            <InputError message={errors.office_location} />
+                        </div>
 
                         <div className="grid gap-2">
                             <Label htmlFor="description">Description (optional)</Label>

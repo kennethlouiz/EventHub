@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\OrganizationResource;
 use App\Mail\OrganizationStatusUpdatedMail;
 use App\Models\Organization;
+use App\Models\OrganizationUpdateRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -41,6 +42,38 @@ class OrganizationController extends Controller
             ->groupBy('department')
             ->pluck('total', 'department');
 
+        $pendingUpdateRequests = OrganizationUpdateRequest::query()
+            ->with('organization')
+            ->where('status', OrganizationUpdateRequest::STATUS_PENDING)
+            ->latest()
+            ->get()
+            ->map(fn (OrganizationUpdateRequest $req) => [
+                'id' => $req->id,
+                'organization_id' => $req->organization_id,
+                'organization' => [
+                    'id' => $req->organization->id,
+                    'name' => $req->organization->name,
+                    'acronym' => $req->organization->acronym,
+                    'email' => $req->organization->email,
+                    'logo' => $req->organization->logo,
+                    'affiliation_type' => $req->organization->affiliation_type,
+                    'department' => $req->organization->department,
+                    'affiliation_label' => $req->organization->affiliationLabel(),
+                ],
+                'requested_name' => $req->name,
+                'requested_acronym' => $req->acronym,
+                'requested_affiliation_type' => $req->affiliation_type,
+                'requested_department' => $req->department,
+                'requested_affiliation_label' => $req->affiliationLabel(),
+                'old_name' => $req->old_name ?? $req->organization->name,
+                'old_acronym' => $req->old_acronym ?? $req->organization->acronym,
+                'old_affiliation_type' => $req->old_affiliation_type ?? $req->organization->affiliation_type,
+                'old_department' => $req->old_department ?? $req->organization->department,
+                'old_affiliation_label' => $req->oldAffiliationLabel(),
+                'status' => $req->status,
+                'created_at' => optional($req->created_at)->toIso8601String(),
+            ]);
+
         return Inertia::render('admin/organizations', [
             'organizations' => OrganizationResource::collection($organizations),
             'stats' => [
@@ -48,6 +81,7 @@ class OrganizationController extends Controller
                 'approved' => Organization::where('status', 'approved')->count(),
                 'pending' => Organization::where('status', 'pending')->count(),
             ],
+            'pendingUpdateRequests' => $pendingUpdateRequests,
             'departmentCounts' => $departmentCounts,
             'institutionalCount' => Organization::query()
                 ->where('affiliation_type', Organization::AFFILIATION_INSTITUTIONAL)

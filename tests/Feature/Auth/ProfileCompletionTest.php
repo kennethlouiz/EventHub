@@ -160,6 +160,7 @@ test('organization can complete its profile and gain access', function () {
             'acronym' => 'CSS',
             'department' => 'CCS',
             'description' => 'We build things.',
+            'office_location' => 'CCS Building Rm 201',
         ])
         ->assertRedirect(route('organization.dashboard'));
 
@@ -170,6 +171,7 @@ test('organization can complete its profile and gain access', function () {
     expect($organization->acronym)->toBe('CSS');
     expect($organization->affiliation_type)->toBe('college');
     expect($organization->department)->toBe('CCS');
+    expect($organization->office_location)->toBe('CCS Building Rm 201');
 });
 
 test('organization can complete an institutional profile without a department', function () {

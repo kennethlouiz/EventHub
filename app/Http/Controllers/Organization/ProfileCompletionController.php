@@ -29,6 +29,7 @@ class ProfileCompletionController extends Controller
                 'department' => $organization->department,
                 'affiliation_type' => $organization->affiliation_type,
                 'description' => $organization->description,
+                'office_location' => $organization->office_location,
             ],
             'departments' => CompleteProfileRequest::DEPARTMENTS,
         ]);

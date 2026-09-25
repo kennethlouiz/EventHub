@@ -741,9 +741,7 @@ class OrganizationReportService
      */
     private function departmentOptions(Organization $organization): array
     {
-        $department = Departments::resolveCode($organization->department);
-
-        return $department === null ? [] : [$department];
+        return Departments::CODES;
     }
 
     /**

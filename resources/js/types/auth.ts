@@ -20,6 +20,7 @@ export type User = {
     acronym?: string | null;
     affiliation_type?: 'college' | 'institutional' | null;
     description?: string | null;
+    office_location?: string | null;
     logo?: string | null;
     status?: string | null;
     created_at: string;

@@ -55,6 +55,7 @@ class CompleteProfileRequest extends FormRequest
                 Rule::prohibitedIf($isInstitutional),
             ],
             'description' => ['nullable', 'string', 'max:2000'],
+            'office_location' => ['nullable', 'string', 'max:255'],
         ];
     }
 
