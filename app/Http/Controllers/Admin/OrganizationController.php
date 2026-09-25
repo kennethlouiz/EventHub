@@ -22,14 +22,33 @@ class OrganizationController extends Controller
      */
     public function index(Request $request): Response
     {
+        $search = $request->string('search')->toString();
+        $department = $request->string('department')->toString();
+        $status = $request->string('status')->toString();
+
         $organizations = Organization::query()
             ->withCount('events')
-            ->when($request->string('search')->isNotEmpty(), function ($query) use ($request) {
-                $search = $request->string('search')->toString();
+            ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($inner) use ($search) {
                     $inner->where('name', 'like', "%{$search}%")
-                        ->orWhere('acronym', 'like', "%{$search}%");
+                        ->orWhere('acronym', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
                 });
+            })
+            ->when($department !== '' && $department !== 'all', function ($query) use ($department) {
+                if (strtolower($department) === 'institutional') {
+                    $query->where('affiliation_type', Organization::AFFILIATION_INSTITUTIONAL);
+                } else {
+                    $dept = strtoupper($department);
+                    $query->where('affiliation_type', Organization::AFFILIATION_COLLEGE)
+                        ->where(function ($sub) use ($dept, $department) {
+                            $sub->where('department', $dept)
+                                ->orWhere('department', $department);
+                        });
+                }
+            })
+            ->when($status !== '' && $status !== 'all', function ($query) use ($status) {
+                $query->where('status', strtolower($status));
             })
             ->orderBy('name')
             ->paginate(10)
@@ -80,13 +99,18 @@ class OrganizationController extends Controller
                 'total' => Organization::count(),
                 'approved' => Organization::where('status', 'approved')->count(),
                 'pending' => Organization::where('status', 'pending')->count(),
+                'rejected' => Organization::where('status', 'rejected')->count(),
             ],
             'pendingUpdateRequests' => $pendingUpdateRequests,
             'departmentCounts' => $departmentCounts,
             'institutionalCount' => Organization::query()
                 ->where('affiliation_type', Organization::AFFILIATION_INSTITUTIONAL)
                 ->count(),
-            'filters' => ['search' => $request->string('search')->toString()],
+            'filters' => [
+                'search' => $search,
+                'department' => $department ?: 'all',
+                'status' => $status ?: 'all',
+            ],
         ]);
     }
 

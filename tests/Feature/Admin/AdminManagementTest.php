@@ -31,6 +31,67 @@ test('admin organizations list reports institutional count separately', function
         );
 });
 
+test('admin can filter organizations by department and affiliation', function () {
+    $admin = Admin::factory()->create();
+    Organization::factory()->create(['name' => 'CCS Club', 'department' => 'CCS', 'affiliation_type' => 'college']);
+    Organization::factory()->create(['name' => 'CTHBM Club', 'department' => 'CTHBM', 'affiliation_type' => 'college']);
+    Organization::factory()->institutional()->create(['name' => 'Inst Club']);
+
+    // Filter by CCS
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.organizations', ['department' => 'CCS']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/organizations')
+            ->where('filters.department', 'CCS')
+            ->has('organizations.data', 1)
+            ->where('organizations.data.0.name', 'CCS Club')
+            ->where('organizations.meta.total', 1)
+        );
+
+    // Filter by institutional
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.organizations', ['department' => 'institutional']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/organizations')
+            ->where('filters.department', 'institutional')
+            ->has('organizations.data', 1)
+            ->where('organizations.data.0.name', 'Inst Club')
+            ->where('organizations.meta.total', 1)
+        );
+});
+
+test('admin can filter organizations by status and search query', function () {
+    $admin = Admin::factory()->create();
+    Organization::factory()->create(['name' => 'Approved Org', 'status' => 'approved', 'email' => 'approved@test.com']);
+    Organization::factory()->create(['name' => 'Pending Org', 'status' => 'pending', 'email' => 'pending@test.com']);
+
+    // Filter by pending status
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.organizations', ['status' => 'pending']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/organizations')
+            ->where('filters.status', 'pending')
+            ->has('organizations.data', 1)
+            ->where('organizations.data.0.name', 'Pending Org')
+            ->where('organizations.meta.total', 1)
+        );
+
+    // Filter by search
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.organizations', ['search' => 'approved@test.com']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/organizations')
+            ->where('filters.search', 'approved@test.com')
+            ->has('organizations.data', 1)
+            ->where('organizations.data.0.name', 'Approved Org')
+            ->where('organizations.meta.total', 1)
+        );
+});
+
 test('admin can approve an organization', function () {
     $admin = Admin::factory()->create();
     $organization = Organization::factory()->create(['status' => 'pending']);
