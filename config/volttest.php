@@ -38,7 +38,8 @@ return [
     |--------------------------------------------------------------------------
     */
     'use_base_url' => env('VOLTTEST_USE_BASE_URL', true),
-    'base_url' => env('VOLTTEST_BASE_URL', 'http://localhost:8000'),
+    'base_url' => env('VOLTTEST_BASE_URL', 'https://cspceventhub.tech'),
+    'bypass_csrf' => env('VOLTTEST_BYPASS_CSRF', true),
 
     /*
     |--------------------------------------------------------------------------

@@ -25,7 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // is detected correctly and asset URLs are not generated as http://.
         $middleware->trustProxies(at: '*');
 
-        if (env('VOLTTEST_BYPASS_CSRF', false)) {
+        if (config('volttest.bypass_csrf', true) || env('VOLTTEST_BYPASS_CSRF', false)) {
             $middleware->validateCsrfTokens(except: [
                 'login',
                 'student/events/*',
