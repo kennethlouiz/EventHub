@@ -12,9 +12,11 @@ test('web responses include core security headers', function () {
     $csp = $response->headers->get('Content-Security-Policy');
     expect($csp)->not->toBeNull();
     expect($csp)->toContain("default-src 'self'");
+    expect($csp)->toContain("object-src 'none'");
     expect($csp)->toContain("frame-ancestors 'self'");
     expect($csp)->toContain('https://challenges.cloudflare.com');
     expect($csp)->toContain('https://fonts.bunny.net');
+    expect($csp)->not->toContain('unsafe-eval');
 });
 
 test('secure requests include strict transport security header', function () {

@@ -24,12 +24,13 @@ class SetSecurityHeaders
 
         $cspDirectives = [
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com",
+            "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
             "font-src 'self' https://fonts.bunny.net data:",
-            "img-src 'self' data: https: blob:",
+            "img-src 'self' data: blob:",
             "connect-src 'self' https://challenges.cloudflare.com ws: wss:",
             "frame-src 'self' https://challenges.cloudflare.com",
+            "object-src 'none'",
             "frame-ancestors 'self'",
             "base-uri 'self'",
             "form-action 'self'",
