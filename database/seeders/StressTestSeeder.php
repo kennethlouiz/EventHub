@@ -19,17 +19,22 @@ class StressTestSeeder extends Seeder
     {
         $this->command->info('Setting up Stress Test data...');
 
-        // 1. Ensure at least one approved organization exists
-        $organization = Organization::first();
-        if (! $organization) {
-            $organization = Organization::factory()->create([
+        $passwordPlain = 'password123';
+        $hashedPassword = Hash::make($passwordPlain);
+
+        // 1. Ensure dedicated approved test organization exists
+        $organization = Organization::updateOrCreate(
+            ['email' => 'testorg@eventhub.test'],
+            [
                 'name' => 'Load Test Organization',
-                'email' => 'loadtest_org@eventhub.test',
+                'password' => $hashedPassword,
+                'email_verified_at' => now(),
+                'profile_completed_at' => now(),
                 'department' => 'CCS',
                 'acronym' => 'LTO',
                 'status' => 'approved',
-            ]);
-        }
+            ]
+        );
 
         // 2. Create or update the Stress Test Event
         $event = Event::updateOrCreate(
@@ -68,8 +73,6 @@ class StressTestSeeder extends Seeder
 
         // 3. Create 100 test student accounts & ensure registration
         $studentCount = 100;
-        $passwordPlain = 'password123';
-        $hashedPassword = Hash::make($passwordPlain);
 
         $csvRows = [
             ['email', 'password'],
