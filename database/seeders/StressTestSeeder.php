@@ -1,0 +1,101 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Event;
+use App\Models\Organization;
+use App\Models\Student;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+
+class StressTestSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        $this->command->info('Setting up Stress Test data...');
+
+        // 1. Ensure at least one approved organization exists
+        $organization = Organization::first();
+        if (! $organization) {
+            $organization = Organization::factory()->create([
+                'name' => 'Load Test Organization',
+                'email' => 'loadtest_org@eventhub.test',
+                'department' => 'CCS',
+                'acronym' => 'LTO',
+                'status' => 'approved',
+            ]);
+        }
+
+        // 2. Create or update the Stress Test Event
+        $event = Event::updateOrCreate(
+            ['title' => 'LOAD TEST EVENT - DO NOT DELETE'],
+            [
+                'organization_id' => $organization->id,
+                'description' => 'Target event for automated stress and load testing.',
+                'category' => 'academic',
+                'venue' => 'Main Gymnasium',
+                'start_datetime' => now()->addWeeks(2),
+                'end_datetime' => now()->addWeeks(2)->addHours(4),
+                'registration_deadline' => now()->addWeeks(2)->subDay(),
+                'max_participants' => 5000,
+                'status' => 'published',
+                'attendance_required' => true,
+                'fee' => null,
+                'allowed_departments' => null,
+                'allowed_programs' => null,
+            ]
+        );
+
+        $this->command->info("Dedicated Event Created! Event ID: {$event->id}");
+
+        // 3. Create 100 test student accounts
+        $studentCount = 100;
+        $passwordPlain = 'password123';
+        $hashedPassword = Hash::make($passwordPlain);
+
+        $csvRows = [
+            ['email', 'password'],
+        ];
+
+        for ($i = 1; $i <= $studentCount; $i++) {
+            $email = "teststudent_{$i}@eventhub.test";
+
+            Student::updateOrCreate(
+                ['email' => $email],
+                [
+                    'name' => "Stress Student {$i}",
+                    'password' => $hashedPassword,
+                    'email_verified_at' => now(),
+                    'profile_completed_at' => now(),
+                    'department' => 'CCS',
+                    'student_number' => sprintf('STRESS-%04d', $i),
+                    'year_level' => '3rd',
+                    'section' => 'A',
+                    'course' => 'BSCS',
+                ]
+            );
+
+            $csvRows[] = [$email, $passwordPlain];
+        }
+
+        $this->command->info("Created/Updated {$studentCount} test student accounts.");
+
+        // 4. Export to tests/Fixtures/students.csv
+        $fixturesDir = base_path('tests/Fixtures');
+        if (! is_dir($fixturesDir)) {
+            mkdir($fixturesDir, 0755, true);
+        }
+
+        $csvFile = fopen($fixturesDir.'/students.csv', 'w');
+        foreach ($csvRows as $row) {
+            fputcsv($csvFile, $row);
+        }
+        fclose($csvFile);
+
+        $this->command->info('Exported credentials to: tests/Fixtures/students.csv');
+        $this->command->warn("IMPORTANT: Use Event ID {$event->id} in your VoltTest scenarios.");
+    }
+}
