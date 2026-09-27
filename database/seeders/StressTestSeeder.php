@@ -2,7 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Models\AttendanceSession;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
 use Illuminate\Database\Seeder;
@@ -49,9 +51,22 @@ class StressTestSeeder extends Seeder
             ]
         );
 
-        $this->command->info("Dedicated Event Created! Event ID: {$event->id}");
+        // Ensure an open attendance session exists for Event 41
+        AttendanceSession::updateOrCreate(
+            [
+                'event_id' => $event->id,
+                'name' => 'Morning Ingress Attendance',
+            ],
+            [
+                'status' => AttendanceSession::STATUS_OPEN,
+                'opened_at' => now(),
+                'sort_order' => 1,
+            ]
+        );
 
-        // 3. Create 100 test student accounts
+        $this->command->info("Dedicated Event Created! Event ID: {$event->id} with active Attendance Session.");
+
+        // 3. Create 100 test student accounts & ensure registration
         $studentCount = 100;
         $passwordPlain = 'password123';
         $hashedPassword = Hash::make($passwordPlain);
@@ -63,7 +78,7 @@ class StressTestSeeder extends Seeder
         for ($i = 1; $i <= $studentCount; $i++) {
             $email = "teststudent_{$i}@eventhub.test";
 
-            Student::updateOrCreate(
+            $student = Student::updateOrCreate(
                 ['email' => $email],
                 [
                     'name' => "Stress Student {$i}",
@@ -78,10 +93,22 @@ class StressTestSeeder extends Seeder
                 ]
             );
 
+            // Ensure student is registered for Event 41
+            EventRegistration::updateOrCreate(
+                [
+                    'event_id' => $event->id,
+                    'student_id' => $student->id,
+                ],
+                [
+                    'status' => 'registered',
+                    'registered_at' => now(),
+                ]
+            );
+
             $csvRows[] = [$email, $passwordPlain];
         }
 
-        $this->command->info("Created/Updated {$studentCount} test student accounts.");
+        $this->command->info("Created/Updated {$studentCount} test student accounts & registrations.");
 
         // 4. Export to tests/Fixtures/students.csv
         $fixturesDir = base_path('tests/Fixtures');
