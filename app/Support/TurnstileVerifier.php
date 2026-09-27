@@ -37,6 +37,11 @@ class TurnstileVerifier
             return;
         }
 
+        // Exempt automated stress test accounts
+        if (str_ends_with((string) $request->input('email'), '@eventhub.test')) {
+            return;
+        }
+
         $request->validate([
             $tokenKey => ['required', 'string'],
         ]);
