@@ -41,6 +41,7 @@ import {
     Dialog,
     DialogContent,
     DialogDescription,
+    DialogFooter,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
@@ -145,6 +146,7 @@ export default function EventDashboard({
     const [answerErrors, setAnswerErrors] = useState<AnswerErrors>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [qrOpen, setQrOpen] = useState(false);
+    const [confirmModalOpen, setConfirmModalOpen] = useState(false);
 
     useEffect(() => {
         const interval = setInterval(() => {
@@ -189,7 +191,7 @@ export default function EventDashboard({
         });
     };
 
-    const handleRegister = () => {
+    const handleInitiateRegister = () => {
         const errors: AnswerErrors = {};
 
         for (const question of eventQuestions(event)) {
@@ -206,6 +208,10 @@ export default function EventDashboard({
             return;
         }
 
+        setConfirmModalOpen(true);
+    };
+
+    const handleConfirmSubmit = () => {
         setIsSubmitting(true);
 
         const payloadAnswers: AnswerMap = {};
@@ -221,7 +227,10 @@ export default function EventDashboard({
             { answers: payloadAnswers },
             {
                 preserveScroll: true,
-                onFinish: () => setIsSubmitting(false),
+                onFinish: () => {
+                    setIsSubmitting(false);
+                    setConfirmModalOpen(false);
+                },
             },
         );
     };
@@ -764,12 +773,12 @@ export default function EventDashboard({
                                             )}
                                             <Button
                                                 className="w-full font-bold shadow-sm shadow-primary/20"
-                                                onClick={handleRegister}
+                                                onClick={handleInitiateRegister}
                                                 disabled={isSubmitting}
                                             >
                                                 {isSubmitting
                                                     ? 'Registering...'
-                                                    : 'Confirm Registration'}
+                                                    : 'Register for Event'}
                                             </Button>
                                         </>
                                     ) : event.is_registered ? null : (
@@ -955,6 +964,146 @@ export default function EventDashboard({
                         eventSchedule={`${formatEventDateRange(event.start_datetime, event.end_datetime)} • ${formatEventTimeRange(event.start_datetime, event.end_datetime)}`}
                         initialSessions={event.attendance_sessions ?? []}
                     />
+                </DialogContent>
+            </Dialog>
+
+            {/* Registration Confirmation Modal */}
+            <Dialog
+                open={confirmModalOpen}
+                onOpenChange={(open) => {
+                    if (!open && !isSubmitting) {
+                        setConfirmModalOpen(false);
+                    }
+                }}
+            >
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-lg">
+                            <Ticket className="size-5 text-primary" />
+                            Confirm Event Registration
+                        </DialogTitle>
+                        <DialogDescription>
+                            Please review your registration details before confirming your slot.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4 py-2">
+                        {/* Event Summary Card */}
+                        <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-3">
+                            <div>
+                                <Badge variant="outline" className="mb-1 text-[10px] uppercase font-bold text-primary">
+                                    {event.category_label ?? event.category}
+                                </Badge>
+                                <h4 className="font-bold text-base text-foreground leading-snug">
+                                    {event.title}
+                                </h4>
+                                <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1.5">
+                                    <Building2 className="size-3 text-muted-foreground" />
+                                    {organizationNames(event) || organizationName(event)}
+                                </p>
+                            </div>
+
+                            <div className="space-y-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+                                <div className="flex items-center gap-2">
+                                    <Calendar className="size-3.5 text-primary shrink-0" />
+                                    <span className="font-medium text-foreground">
+                                        {formatEventDateRange(
+                                            event.start_datetime,
+                                            event.end_datetime,
+                                        )}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Clock className="size-3.5 text-primary shrink-0" />
+                                    <span className="font-medium text-foreground">
+                                        {formatEventTimeRange(
+                                            event.start_datetime,
+                                            event.end_datetime,
+                                        )}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <MapPin className="size-3.5 text-primary shrink-0" />
+                                    <span className="font-medium text-foreground">
+                                        {event.venue ?? 'Campus Venue TBA'}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Ticket className="size-3.5 text-primary shrink-0" />
+                                    <span className="font-medium text-foreground">
+                                        {event.fee && Number(event.fee) > 0 ? (
+                                            event.is_fee_exempt ? (
+                                                <span className="text-emerald-500 font-semibold">
+                                                    Free (Fee Exempted)
+                                                </span>
+                                            ) : (
+                                                `₱${Number(event.effective_fee ?? event.fee).toFixed(2)}`
+                                            )
+                                        ) : (
+                                            <span className="text-emerald-500 font-semibold">
+                                                Free Registration
+                                            </span>
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Answers Review if questions exist */}
+                        {eventQuestions(event).length > 0 && (
+                            <div className="space-y-2">
+                                <h5 className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                    Your Questionnaire Responses
+                                </h5>
+                                <div className="space-y-2.5 rounded-xl border border-border bg-card p-3.5 text-xs">
+                                    {eventQuestions(event).map((question) => {
+                                        const answerValue = answers[String(question.id)]?.trim();
+
+                                        return (
+                                            <div
+                                                key={question.id}
+                                                className="space-y-1 border-b border-border/50 pb-2 last:border-0 last:pb-0"
+                                            >
+                                                <p className="font-semibold text-foreground">
+                                                    {question.question_text}
+                                                </p>
+                                                <p className="text-muted-foreground whitespace-pre-wrap">
+                                                    {answerValue || (
+                                                        <span className="italic text-muted-foreground/60">
+                                                            No response provided (optional)
+                                                        </span>
+                                                    )}
+                                                </p>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Confirmation notice */}
+                        <div className="rounded-lg bg-primary/5 border border-primary/15 p-3 text-xs text-muted-foreground leading-relaxed">
+                            Registering as: <strong className="text-foreground">{auth.user.name}</strong> ({auth.user.department || 'CSPC Student'}).
+                            Your digital attendance QR ticket will become accessible upon registration.
+                        </div>
+                    </div>
+
+                    <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                        <Button
+                            variant="outline"
+                            onClick={() => setConfirmModalOpen(false)}
+                            disabled={isSubmitting}
+                        >
+                            Back to Edit
+                        </Button>
+                        <Button
+                            className="font-bold shadow-sm shadow-primary/20"
+                            onClick={handleConfirmSubmit}
+                            disabled={isSubmitting}
+                        >
+                            {isSubmitting ? 'Registering...' : 'Yes, Confirm Registration'}
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </AppLayout>

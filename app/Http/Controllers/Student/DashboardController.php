@@ -50,14 +50,29 @@ class DashboardController extends Controller
             ->get()
             ->each(fn (Event $event) => $event->applyStudentRegistrationContext($student));
 
-        $announcements = Announcement::query()
+        $registeredAnnouncements = Announcement::query()
+            ->whereIn('event_id', $registeredEventIds)
+            ->whereHas('event', function ($query) {
+                $query->whereNotIn('status', ['draft', 'cancelled']);
+            })
+            ->with(['event.organization'])
+            ->latest()
+            ->take(10)
+            ->get();
+
+        $otherAnnouncements = Announcement::query()
+            ->whereNotIn('event_id', $registeredEventIds)
             ->whereHas('event', function ($query) {
                 $query->whereNotIn('status', ['draft', 'cancelled']);
             })
             ->with(['event.organization'])
             ->latest()
             ->take(15)
-            ->get()
+            ->get();
+
+        $announcements = $registeredAnnouncements->concat($otherAnnouncements)
+            ->sortByDesc('created_at')
+            ->values()
             ->map(function (Announcement $announcement) use ($registeredEventIds) {
                 return [
                     'id' => $announcement->id,

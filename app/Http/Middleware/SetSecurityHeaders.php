@@ -22,13 +22,38 @@ class SetSecurityHeaders
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
 
+        $isLocal = app()->environment('local');
+
+        $scriptSources = [
+            "'self'",
+            "'unsafe-inline'",
+            'https://challenges.cloudflare.com',
+        ];
+
+        $connectSources = [
+            "'self'",
+            'https://challenges.cloudflare.com',
+            'ws:',
+            'wss:',
+        ];
+
+        if ($isLocal) {
+            $scriptSources[] = "'unsafe-eval'";
+            $scriptSources[] = 'http://localhost:5173';
+            $scriptSources[] = 'http://127.0.0.1:5173';
+            $connectSources[] = 'http://localhost:5173';
+            $connectSources[] = 'http://127.0.0.1:5173';
+            $connectSources[] = 'ws://localhost:5173';
+            $connectSources[] = 'ws://127.0.0.1:5173';
+        }
+
         $cspDirectives = [
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
+            'script-src '.implode(' ', $scriptSources),
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
             "font-src 'self' https://fonts.bunny.net data:",
             "img-src 'self' data: blob:",
-            "connect-src 'self' https://challenges.cloudflare.com ws: wss:",
+            'connect-src '.implode(' ', $connectSources),
             "frame-src 'self' https://challenges.cloudflare.com",
             "object-src 'none'",
             "frame-ancestors 'self'",

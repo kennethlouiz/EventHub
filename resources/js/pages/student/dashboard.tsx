@@ -3,31 +3,45 @@ import {
     Calendar,
     Clock,
     Zap,
-    Star,
     ChevronRight,
-    Trophy,
     ArrowUpRight,
     School,
     Award,
     Bell,
     CheckCircle2,
-    Receipt,
-    Building2,
     Megaphone,
+    MapPin,
+    Building2,
+    Users,
+    Ticket,
+    ShieldAlert,
 } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 
-import { index as studentEvents } from '@/actions/App/Http/Controllers/Student/EventController';
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
 import { EventBanner } from '@/components/events/event-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import {
+    formatEventDateRange,
+    formatEventTimeRange,
+} from '@/lib/event-datetime';
+import {
+    getExclusivityBadgeText,
     getRegistrationBlockedReason,
     isDepartmentEligible,
+    isEventExclusive,
     isRegistrationClosed,
 } from '@/lib/event-registration';
 import type { BreadcrumbItem, EventResource } from '@/types';
@@ -97,7 +111,9 @@ export default function StudentDashboard({
 }: StudentDashboardProps) {
     const { auth } = usePage().props;
     const [currentTime, setCurrentTime] = useState(new Date());
-    const [announcementFilter, setAnnouncementFilter] = useState<'all' | 'registered'>('all');
+    const [announcementFilter, setAnnouncementFilter] = useState<'registered' | 'all'>('registered');
+    const [confirmEvent, setConfirmEvent] = useState<EventResource | null>(null);
+    const [isJoining, setIsJoining] = useState(false);
 
     useEffect(() => {
         const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -136,21 +152,40 @@ export default function StudentDashboard({
     const department = auth.user.department || 'College of Computer Studies';
     const deptColors = getDepartmentColors(department);
 
-    const handleRegister = (event: EventResource) => {
-        if (isRegistrationClosed(event)) {
+    const handleJoinClick = (event: EventResource) => {
+        if (isRegistrationClosed(event) || !isDepartmentEligible(event)) {
+            return;
+        }
+
+        setConfirmEvent(event);
+    };
+
+    const handleConfirmJoin = () => {
+        if (!confirmEvent) {
             return;
         }
 
         if (
-            event.has_registration_questions ||
-            (event.registration_questions?.length ?? 0) > 0
+            confirmEvent.has_registration_questions ||
+            (confirmEvent.registration_questions?.length ?? 0) > 0
         ) {
-            router.visit(studentEvents.url());
-
+            router.visit(`/student/events/${confirmEvent.id}`);
+            setConfirmEvent(null);
             return;
         }
 
-        router.post(registerEvent.url(event.id), {}, { preserveScroll: true });
+        setIsJoining(true);
+        router.post(
+            registerEvent.url(confirmEvent.id),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setIsJoining(false);
+                    setConfirmEvent(null);
+                },
+            },
+        );
     };
 
     const honors = [
@@ -303,80 +338,180 @@ export default function StudentDashboard({
 
                         {recommendedEvents.data.length > 0 ? (
                             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                                {recommendedEvents.data.map((event) => (
-                                    <Card
-                                        key={event.id}
-                                        className="group overflow-hidden border-border bg-card/50 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
-                                    >
-                                        <div className="relative h-48 overflow-hidden">
-                                            <EventBanner
-                                                src={event.banner_image}
-                                                alt={event.title}
-                                                department={event.organization?.department}
-                                                className="h-full w-full"
-                                                imgClassName="transition-transform duration-700 group-hover:scale-110"
-                                            />
-                                            <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent" />
-                                            <div className="absolute right-4 bottom-4 left-4 flex items-end justify-between">
-                                                <div className="space-y-1">
-                                                    <Badge className="border-none bg-primary text-[10px] font-bold tracking-widest capitalize uppercase hover:bg-primary">
-                                                        {event.category}
-                                                    </Badge>
-                                                    <h3 className="text-lg leading-tight font-bold text-white">
+                                {recommendedEvents.data.map((event) => {
+                                    const registrationsCount = event.registrations_count ?? 0;
+                                    const slotsLeft = event.max_participants != null
+                                        ? Math.max(event.max_participants - registrationsCount, 0)
+                                        : null;
+
+                                    return (
+                                        <Card
+                                            key={event.id}
+                                            className="group flex flex-col overflow-hidden border-border bg-card/60 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl"
+                                        >
+                                            {/* Banner with Badges & Title Overlay */}
+                                            <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                                                <EventBanner
+                                                    src={event.banner_image}
+                                                    alt={event.title}
+                                                    department={event.organization?.department}
+                                                    className="h-full w-full"
+                                                    imgClassName="transition-transform duration-700 group-hover:scale-105"
+                                                />
+                                                <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/35 to-transparent" />
+
+                                                {/* Top Badges */}
+                                                <div className="absolute top-3 right-3 left-3 flex items-start justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <Badge className="border-none bg-primary/95 text-[10px] font-bold tracking-wider text-primary-foreground uppercase shadow-md">
+                                                            {event.category_label ?? event.category}
+                                                        </Badge>
+                                                        {isEventExclusive(event) && (
+                                                            <Badge className="flex items-center gap-1 border border-amber-500/40 bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-amber-300 shadow-md backdrop-blur-xs">
+                                                                <ShieldAlert className="size-3 shrink-0" />
+                                                                <span className="truncate max-w-[110px]">
+                                                                    {getExclusivityBadgeText(event)}
+                                                                </span>
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Fee / Free badge */}
+                                                    <div>
+                                                        {event.fee && Number(event.fee) > 0 ? (
+                                                            event.is_fee_exempt ? (
+                                                                <Badge className="border-none bg-emerald-500/90 text-[10px] font-bold text-white shadow-md">
+                                                                    Fee Exempt
+                                                                </Badge>
+                                                            ) : (
+                                                                <Badge className="border-none bg-black/75 px-2 py-0.5 text-[10px] font-bold text-white shadow-md backdrop-blur-xs">
+                                                                    ₱{Number(event.effective_fee ?? event.fee).toFixed(2)}
+                                                                </Badge>
+                                                            )
+                                                        ) : (
+                                                            <Badge className="border-none bg-emerald-600/90 text-[10px] font-bold text-white shadow-md">
+                                                                Free
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Bottom Title & Host Organization Overlay */}
+                                                <div className="absolute right-3.5 bottom-3 left-3.5 space-y-1">
+                                                    <Link
+                                                        href={`/student/events/${event.id}`}
+                                                        className="line-clamp-1 text-base font-bold text-white drop-shadow-sm transition-colors hover:text-primary hover:underline sm:text-lg"
+                                                    >
                                                         {event.title}
-                                                    </h3>
+                                                    </Link>
+                                                    <p className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+                                                        <Building2 className="size-3.5 shrink-0 text-primary" />
+                                                        <span className="truncate">
+                                                            {event.organization?.name || 'Campus Organization'}
+                                                        </span>
+                                                    </p>
                                                 </div>
                                             </div>
-                                        </div>
-                                        <CardContent className="flex items-center justify-between bg-muted/20 p-5">
-                                            <div className="flex items-center gap-3">
-                                                <div className="rounded-xl bg-primary/10 p-2">
-                                                    <Calendar className="size-4 text-primary" />
+
+                                            {/* Details Section */}
+                                            <CardContent className="flex-1 space-y-3 p-4">
+                                                {event.description && (
+                                                    <p className="line-clamp-2 text-xs text-muted-foreground leading-relaxed">
+                                                        {event.description}
+                                                    </p>
+                                                )}
+
+                                                <div className="grid grid-cols-1 gap-2 pt-1 text-xs text-muted-foreground sm:grid-cols-2">
+                                                    <div className="flex items-center gap-2">
+                                                        <Calendar className="size-3.5 shrink-0 text-primary" />
+                                                        <span className="truncate font-medium">
+                                                            {formatEventDateRange(
+                                                                event.start_datetime,
+                                                                event.end_datetime,
+                                                            )}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <Clock className="size-3.5 shrink-0 text-primary" />
+                                                        <span className="truncate font-medium">
+                                                            {formatEventTimeRange(
+                                                                event.start_datetime,
+                                                                event.end_datetime,
+                                                            )}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <MapPin className="size-3.5 shrink-0 text-primary" />
+                                                        <span
+                                                            className="truncate font-medium"
+                                                            title={event.venue ?? 'Campus Venue TBA'}
+                                                        >
+                                                            {event.venue ?? 'Campus Venue TBA'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <Users className="size-3.5 shrink-0 text-primary" />
+                                                        <span className="truncate font-medium">
+                                                            {slotsLeft !== null
+                                                                ? `${slotsLeft} slot${slotsLeft === 1 ? '' : 's'} left`
+                                                                : 'Open registration'}
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                                <span className="text-sm font-bold text-muted-foreground">
-                                                    {eventDate(
-                                                        event.start_datetime,
-                                                    )}
-                                                </span>
+                                            </CardContent>
+
+                                            {/* Footer Actions */}
+                                            <div className="flex items-center justify-between border-t border-border/60 bg-muted/20 px-4 py-3">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    asChild
+                                                    className="h-8 gap-1 px-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                                                >
+                                                    <Link href={`/student/events/${event.id}`}>
+                                                        View Details
+                                                        <ArrowUpRight className="size-3.5" />
+                                                    </Link>
+                                                </Button>
+
+                                                {isRegistrationClosed(event) ? (
+                                                    <Button
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        className="h-8 rounded-lg text-xs font-bold"
+                                                        disabled
+                                                    >
+                                                        Registration Ended
+                                                    </Button>
+                                                ) : !isDepartmentEligible(event) ? (
+                                                    <Button
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        className="h-8 rounded-lg text-xs font-bold"
+                                                        disabled
+                                                        title={
+                                                            getRegistrationBlockedReason(
+                                                                event,
+                                                            ) ?? undefined
+                                                        }
+                                                    >
+                                                        Not Available
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        size="sm"
+                                                        className="h-8 rounded-lg px-4 text-xs font-bold shadow-sm shadow-primary/25"
+                                                        onClick={() =>
+                                                            handleJoinClick(event)
+                                                        }
+                                                    >
+                                                        Join Event
+                                                    </Button>
+                                                )}
                                             </div>
-                                            {isRegistrationClosed(event) ? (
-                                                <Button
-                                                    variant="secondary"
-                                                    size="sm"
-                                                    className="rounded-xl font-bold"
-                                                    disabled
-                                                >
-                                                    Event Registration Ended
-                                                </Button>
-                                            ) : !isDepartmentEligible(event) ? (
-                                                <Button
-                                                    variant="secondary"
-                                                    size="sm"
-                                                    className="rounded-xl font-bold"
-                                                    disabled
-                                                    title={
-                                                        getRegistrationBlockedReason(
-                                                            event,
-                                                        ) ?? undefined
-                                                    }
-                                                >
-                                                    Not Available
-                                                </Button>
-                                            ) : (
-                                                <Button
-                                                    variant="secondary"
-                                                    size="sm"
-                                                    className="rounded-xl font-bold"
-                                                    onClick={() =>
-                                                        handleRegister(event)
-                                                    }
-                                                >
-                                                    Join Event
-                                                </Button>
-                                            )}
-                                        </CardContent>
-                                    </Card>
-                                ))}
+                                        </Card>
+                                    );
+                                })}
                             </div>
                         ) : (
                             <Card className="border-dashed">
@@ -388,119 +523,6 @@ export default function StudentDashboard({
                                 </CardContent>
                             </Card>
                         )}
-
-                        {/* Campus & Event Announcements Section */}
-                        <div className="space-y-4">
-                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-2">
-                                <div className="space-y-1">
-                                    <h2 className="flex items-center gap-2.5 text-2xl font-black tracking-tight">
-                                        <Megaphone className="size-6 text-primary" />
-                                        Event Announcements
-                                    </h2>
-                                    <p className="text-xs text-muted-foreground font-medium">
-                                        Important updates and notices directly from event organizers.
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-1.5 self-start sm:self-auto">
-                                    <Button
-                                        variant={announcementFilter === 'all' ? 'default' : 'outline'}
-                                        size="sm"
-                                        className="h-8 rounded-full text-xs font-semibold"
-                                        onClick={() => setAnnouncementFilter('all')}
-                                    >
-                                        All ({announcements.length})
-                                    </Button>
-                                    <Button
-                                        variant={announcementFilter === 'registered' ? 'default' : 'outline'}
-                                        size="sm"
-                                        className="h-8 rounded-full text-xs font-semibold"
-                                        onClick={() => setAnnouncementFilter('registered')}
-                                    >
-                                        My Events ({registeredAnnouncementsCount})
-                                    </Button>
-                                </div>
-                            </div>
-
-                            {filteredAnnouncements.length > 0 ? (
-                                <div className="space-y-4">
-                                    {filteredAnnouncements.map((announcement) => (
-                                        <Card
-                                            key={announcement.id}
-                                            className="overflow-hidden border-border bg-card/60 backdrop-blur-sm shadow-xs transition-all hover:border-primary/40 hover:shadow-md"
-                                        >
-                                            <CardContent className="space-y-3.5 p-5 md:p-6">
-                                                {/* Top Meta Header */}
-                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <Badge variant="secondary" className="gap-1 text-xs font-semibold py-0.5">
-                                                            <Building2 className="size-3 text-primary" />
-                                                            {announcement.organization_name}
-                                                        </Badge>
-                                                        <Link
-                                                            href={`/student/events/${announcement.event_id}`}
-                                                            className="flex items-center gap-1 text-xs font-bold text-primary hover:underline"
-                                                        >
-                                                            <Calendar className="size-3" />
-                                                            {announcement.event_title}
-                                                        </Link>
-                                                        {announcement.is_registered && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-semibold"
-                                                            >
-                                                                Registered Event
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-                                                    <span className="text-xs text-muted-foreground font-medium">
-                                                        {formatAnnouncementDate(announcement.created_at)}
-                                                    </span>
-                                                </div>
-
-                                                {/* Title and Message Body */}
-                                                <div className="space-y-2">
-                                                    <h3 className="text-lg font-bold text-foreground tracking-tight">
-                                                        {announcement.title}
-                                                    </h3>
-                                                    <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
-                                                        <p className="whitespace-pre-wrap text-sm text-foreground/90 leading-relaxed font-normal">
-                                                            {announcement.body}
-                                                        </p>
-                                                    </div>
-                                                </div>
-
-                                                {/* Card Footer Link */}
-                                                <div className="flex items-center justify-end pt-1">
-                                                    <Link
-                                                        href={`/student/events/${announcement.event_id}`}
-                                                        className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
-                                                    >
-                                                        View Event Details
-                                                        <ArrowUpRight className="size-3.5" />
-                                                    </Link>
-                                                </div>
-                                            </CardContent>
-                                        </Card>
-                                    ))}
-                                </div>
-                            ) : (
-                                <Card className="border-dashed bg-card/40">
-                                    <CardContent className="flex flex-col items-center justify-center py-12 text-center space-y-2">
-                                        <div className="rounded-full bg-primary/10 p-3 text-primary">
-                                            <Megaphone className="size-6 opacity-70" />
-                                        </div>
-                                        <p className="text-sm font-semibold text-foreground">
-                                            {announcementFilter === 'registered'
-                                                ? 'No announcements for your registered events.'
-                                                : 'No campus announcements posted yet.'}
-                                        </p>
-                                        <p className="max-w-xs text-xs text-muted-foreground">
-                                            Updates from student organizations will appear here as soon as they are announced.
-                                        </p>
-                                    </CardContent>
-                                </Card>
-                            )}
-                        </div>
 
                         {/* Your Upcoming Events */}
                         <Card className="overflow-hidden border-border shadow-sm">
@@ -565,78 +587,65 @@ export default function StudentDashboard({
                             </CardContent>
                         </Card>
 
-                        <div className="grid grid-cols-2 gap-4">
-                            {[
-                                {
-                                    label: 'Sports Events',
-                                    icon: Trophy,
-                                    color: 'bg-orange-500',
-                                    iconClass:
-                                        'bg-orange-500/10 text-orange-600 dark:text-orange-400',
-                                    href: '/student/sports',
-                                },
-                                {
-                                    label: 'Receipts',
-                                    icon: Receipt,
-                                    color: 'bg-purple-500',
-                                    iconClass:
-                                        'bg-purple-500/10 text-purple-600 dark:text-purple-400',
-                                    href: '/student/receipts',
-                                },
-                                {
-                                    label: 'Evaluations',
-                                    icon: Star,
-                                    color: 'bg-blue-500',
-                                    iconClass:
-                                        'bg-blue-500/10 text-blue-600 dark:text-blue-400',
-                                    href: '/student/evaluations',
-                                },
-                                {
-                                    label: 'Certificates',
-                                    icon: Award,
-                                    color: 'bg-rose-500',
-                                    iconClass:
-                                        'bg-rose-500/10 text-rose-600 dark:text-rose-400',
-                                    href: '/student/certificates',
-                                },
-                            ].map((action, i) => (
-                                <Link key={i} href={action.href}>
-                                    <Card className="group relative h-full cursor-pointer overflow-hidden border-border transition-all hover:border-primary/50 hover:bg-muted/50">
-                                        <div
-                                            className={`absolute top-0 left-0 h-full w-1 ${action.color}`}
-                                        />
-                                        <CardContent className="space-y-3 p-4">
-                                            <div
-                                                className={`w-fit rounded-lg p-2 ${action.iconClass}`}
-                                            >
-                                                <action.icon className="size-5" />
-                                            </div>
-                                            <p className="text-xs leading-none font-black tracking-widest uppercase">
-                                                {action.label}
-                                            </p>
-                                        </CardContent>
-                                    </Card>
-                                </Link>
-                            ))}
-                        </div>
+
 
                         {/* Side Column: Latest Announcements & Notices */}
                         <Card className="overflow-hidden border-border bg-card/50 backdrop-blur-sm shadow-sm">
-                            <CardHeader className="border-b bg-muted/30 pb-3">
+                            <CardHeader className="border-b bg-muted/30 pb-3 space-y-3">
                                 <div className="flex items-center justify-between">
                                     <CardTitle className="flex items-center gap-2 text-sm font-black tracking-widest uppercase">
                                         <Megaphone className="size-4 text-primary" />
                                         Announcements
                                     </CardTitle>
                                     <Badge variant="outline" className="text-[10px] font-semibold">
-                                        {announcements.length}
+                                        {announcementFilter === 'registered' ? registeredAnnouncementsCount : announcements.length}
                                     </Badge>
+                                </div>
+
+                                {/* Tiered / Tabbed Feed Switcher */}
+                                <div className="flex items-center rounded-lg bg-muted/60 p-1 text-xs">
+                                    <button
+                                        type="button"
+                                        onClick={() => setAnnouncementFilter('registered')}
+                                        className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-2 font-bold transition-all ${
+                                            announcementFilter === 'registered'
+                                                ? 'bg-background text-foreground shadow-xs'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        <span>My Events</span>
+                                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                                            announcementFilter === 'registered'
+                                                ? 'bg-primary/10 text-primary font-black'
+                                                : 'bg-muted text-muted-foreground'
+                                        }`}>
+                                            {registeredAnnouncementsCount}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setAnnouncementFilter('all')}
+                                        className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-2 font-bold transition-all ${
+                                            announcementFilter === 'all'
+                                                ? 'bg-background text-foreground shadow-xs'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        <span>All Campus</span>
+                                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                                            announcementFilter === 'all'
+                                                ? 'bg-primary/10 text-primary font-black'
+                                                : 'bg-muted text-muted-foreground'
+                                        }`}>
+                                            {announcements.length}
+                                        </span>
+                                    </button>
                                 </div>
                             </CardHeader>
                             <CardContent className="p-0">
-                                {announcements.length > 0 ? (
+                                {filteredAnnouncements.length > 0 ? (
                                     <div className="divide-y divide-border/50">
-                                        {announcements.slice(0, 4).map((announcement) => (
+                                        {filteredAnnouncements.slice(0, 5).map((announcement) => (
                                             <Link
                                                 key={announcement.id}
                                                 href={`/student/events/${announcement.event_id}`}
@@ -644,9 +653,16 @@ export default function StudentDashboard({
                                             >
                                                 <div className="space-y-1.5">
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <span className="line-clamp-1 text-[11px] font-bold text-primary">
-                                                            {announcement.organization_name}
-                                                        </span>
+                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                            <span className="truncate text-[11px] font-bold text-primary">
+                                                                {announcement.organization_name}
+                                                            </span>
+                                                            {announcement.is_registered && (
+                                                                <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                                    Registered
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         <span className="text-[10px] text-muted-foreground shrink-0">
                                                             {formatAnnouncementDate(announcement.created_at)}
                                                         </span>
@@ -668,8 +684,23 @@ export default function StudentDashboard({
                                         ))}
                                     </div>
                                 ) : (
-                                    <div className="p-6 text-center text-xs text-muted-foreground">
-                                        No recent announcements.
+                                    <div className="p-6 text-center text-xs text-muted-foreground space-y-2">
+                                        {announcementFilter === 'registered' ? (
+                                            <>
+                                                <p>No announcements for your registered events yet.</p>
+                                                {announcements.length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setAnnouncementFilter('all')}
+                                                        className="text-primary font-bold hover:underline"
+                                                    >
+                                                        View all campus announcements ({announcements.length})
+                                                    </button>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <p>No recent announcements across campus.</p>
+                                        )}
                                     </div>
                                 )}
                             </CardContent>
@@ -715,6 +746,132 @@ export default function StudentDashboard({
                     </div>
                 </div>
             </div>
+
+            {/* Join Event Confirmation Modal */}
+            <Dialog
+                open={confirmEvent !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isJoining) {
+                        setConfirmEvent(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-lg">
+                            <Zap className="size-5 text-primary" />
+                            {confirmEvent?.has_registration_questions ||
+                            (confirmEvent?.registration_questions?.length ?? 0) > 0
+                                ? 'Registration Questions Required'
+                                : 'Confirm Event Registration'}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {confirmEvent?.has_registration_questions ||
+                            (confirmEvent?.registration_questions?.length ?? 0) > 0
+                                ? 'This event requires additional questionnaire responses before you can join.'
+                                : 'Please verify the event schedule and details before completing your registration.'}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {confirmEvent && (
+                        <div className="space-y-4 py-2">
+                            {/* Event Card preview */}
+                            <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-3">
+                                <div>
+                                    <Badge variant="outline" className="mb-1 text-[10px] uppercase font-bold text-primary">
+                                        {confirmEvent.category_label ?? confirmEvent.category}
+                                    </Badge>
+                                    <h4 className="font-bold text-base text-foreground leading-snug">
+                                        {confirmEvent.title}
+                                    </h4>
+                                    <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1.5">
+                                        <Building2 className="size-3 text-muted-foreground" />
+                                        {confirmEvent.organization?.name || 'Campus Organization'}
+                                    </p>
+                                </div>
+
+                                <div className="space-y-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+                                    <div className="flex items-center gap-2">
+                                        <Calendar className="size-3.5 text-primary shrink-0" />
+                                        <span className="font-medium text-foreground">
+                                            {formatEventDateRange(
+                                                confirmEvent.start_datetime,
+                                                confirmEvent.end_datetime,
+                                            )}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Clock className="size-3.5 text-primary shrink-0" />
+                                        <span className="font-medium text-foreground">
+                                            {formatEventTimeRange(
+                                                confirmEvent.start_datetime,
+                                                confirmEvent.end_datetime,
+                                            )}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <MapPin className="size-3.5 text-primary shrink-0" />
+                                        <span className="font-medium text-foreground">
+                                            {confirmEvent.venue ?? 'Campus Venue TBA'}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Ticket className="size-3.5 text-primary shrink-0" />
+                                        <span className="font-medium text-foreground">
+                                            {confirmEvent.fee && Number(confirmEvent.fee) > 0 ? (
+                                                confirmEvent.is_fee_exempt ? (
+                                                    <span className="text-emerald-500 font-semibold">
+                                                        Free (Exempted)
+                                                    </span>
+                                                ) : (
+                                                    `₱${Number(confirmEvent.effective_fee ?? confirmEvent.fee).toFixed(2)}`
+                                                )
+                                            ) : (
+                                                <span className="text-emerald-500 font-semibold">
+                                                    Free Registration
+                                                </span>
+                                            )}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Student info prompt */}
+                            <div className="rounded-lg bg-primary/5 border border-primary/15 p-3 text-xs text-muted-foreground">
+                                Registering as: <strong className="text-foreground">{auth.user.name}</strong> ({auth.user.department || 'CSPC Student'})
+                            </div>
+                        </div>
+                    )}
+
+                    <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                        <Button
+                            variant="outline"
+                            onClick={() => setConfirmEvent(null)}
+                            disabled={isJoining}
+                        >
+                            Cancel
+                        </Button>
+                        {confirmEvent?.has_registration_questions ||
+                        (confirmEvent?.registration_questions?.length ?? 0) > 0 ? (
+                            <Button
+                                className="font-bold shadow-sm shadow-primary/20"
+                                onClick={handleConfirmJoin}
+                            >
+                                Proceed to Questions{' '}
+                                <ArrowUpRight className="ml-1.5 size-4" />
+                            </Button>
+                        ) : (
+                            <Button
+                                className="font-bold shadow-sm shadow-primary/20"
+                                onClick={handleConfirmJoin}
+                                disabled={isJoining}
+                            >
+                                {isJoining ? 'Joining...' : 'Confirm & Join Event'}
+                            </Button>
+                        )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }
