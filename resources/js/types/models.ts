@@ -299,6 +299,8 @@ export interface CulturalEntry {
     final_score?: number | null;
     rank?: number | null;
     notes?: string | null;
+    student_ids?: number[];
+    students?: Array<{ id: number; name: string }>;
     scores?: CulturalScore[];
 }
 

@@ -14,6 +14,46 @@ class CspcIntramuralsRules
     public const FORMAT_ROUND_ROBIN = 'round_robin';
 
     /**
+     * Official athletics events. Relay names include "Relay" so championship sub-points use the relay table.
+     *
+     * @var array<string, 'time'|'distance'>
+     */
+    public const ATHLETICS_DISCIPLINES = [
+        '100m' => 'time',
+        '200m' => 'time',
+        '400m' => 'time',
+        '800m' => 'time',
+        '1500m' => 'time',
+        '3000m' => 'time',
+        '4x100m Relay' => 'time',
+        '4x400m Relay' => 'time',
+        'Shot Put' => 'distance',
+        'Discus' => 'distance',
+        'Long Jump' => 'distance',
+        'Triple Jump' => 'distance',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const TAEKWONDO_WEIGHTS_MEN = ['63kg', '68kg', '73kg', '79kg', '85kg', '86kg & above'];
+
+    /**
+     * @var list<string>
+     */
+    public const TAEKWONDO_WEIGHTS_WOMEN = ['53kg', '57kg', '62kg', '67kg', '73kg', '74kg & above'];
+
+    /**
+     * @var list<string>
+     */
+    public const ARNIS_WEIGHTS_MEN = ['65kg', '72kg', '80kg', '89kg', '99kg', '100kg & above'];
+
+    /**
+     * @var list<string>
+     */
+    public const ARNIS_WEIGHTS_WOMEN = ['56kg', '62kg', '69kg', '77kg', '86kg', '87kg & above'];
+
+    /**
      * Default bracket format mapped to each official sport.
      *
      * @var array<string, string>
@@ -368,7 +408,7 @@ class CspcIntramuralsRules
                 'allow_draws' => false,
                 'match_duration_minutes' => 45,
                 'min_players' => 3,
-                'max_players' => 6,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Takraw Court',
@@ -462,7 +502,7 @@ class CspcIntramuralsRules
                 'has_third_place_match' => false,
                 'allow_draws' => true,
                 'match_duration_minutes' => 60,
-                'min_players' => 1,
+                'min_players' => 4,
                 'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
@@ -475,7 +515,7 @@ class CspcIntramuralsRules
                 'has_third_place_match' => false,
                 'allow_draws' => true,
                 'match_duration_minutes' => 60,
-                'min_players' => 1,
+                'min_players' => 4,
                 'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
@@ -646,7 +686,9 @@ class CspcIntramuralsRules
             ['cultural_type' => 'Philippine Folk Dance', 'default_venue' => 'CSPC Gymnasium'],
             ['cultural_type' => 'Hip Hop Dance', 'default_venue' => 'CSPC Gymnasium'],
             ['cultural_type' => 'Contemporary Dance', 'default_venue' => 'CSPC Gymnasium'],
-            ['cultural_type' => 'Dance Sports', 'default_venue' => 'CSPC Gymnasium'],
+            ['cultural_type' => 'Dance Sports (Latin)', 'default_venue' => 'CSPC Gymnasium'],
+            ['cultural_type' => 'Dance Sports (Standard)', 'default_venue' => 'CSPC Gymnasium'],
+            ['cultural_type' => 'Dance Sports (Third Kind)', 'default_venue' => 'CSPC Gymnasium'],
             ['cultural_type' => 'Cheer Dance Competition', 'default_venue' => 'CSPC Gymnasium'],
             ['cultural_type' => 'Charcoal Rendering', 'default_venue' => 'CEA Drafting Room'],
             ['cultural_type' => 'Pencil Drawing', 'default_venue' => 'CEA Drafting Room'],
@@ -987,6 +1029,16 @@ class CspcIntramuralsRules
         ];
         $specs['Cheerdance'] = $specs['Cheer Dance Competition'];
         foreach ([
+            'Dance Sports (Latin)' => 'Latin (Cha cha cha, Rumba, Jive)',
+            'Dance Sports (Standard)' => 'Standard (Waltz, Tango, Quickstep)',
+            'Dance Sports (Third Kind)' => 'Third Kind',
+        ] as $danceType => $disciplines) {
+            $specs[$danceType] = [
+                ...$specs['Dance Sports'],
+                'disciplines' => $disciplines,
+            ];
+        }
+        foreach ([
             'Instrumental Solo (Bandurria)',
             'Instrumental Solo (Piano/Keyboard)',
             'Instrumental Solo (Classical Guitar)',
@@ -1007,6 +1059,43 @@ class CspcIntramuralsRules
         ];
 
         return $specs;
+    }
+
+    /**
+     * Official weight classes for a combat sport, limited to the template gender when the name includes one.
+     *
+     * @return list<string>
+     */
+    public static function weightDivisions(string $sportType): array
+    {
+        $lower = strtolower($sportType);
+        $women = str_contains($lower, 'women');
+
+        if (str_contains($lower, 'taekwondo')) {
+            if ($women) {
+                return self::TAEKWONDO_WEIGHTS_WOMEN;
+            }
+
+            if (str_contains($lower, 'men')) {
+                return self::TAEKWONDO_WEIGHTS_MEN;
+            }
+
+            return [...self::TAEKWONDO_WEIGHTS_MEN, ...self::TAEKWONDO_WEIGHTS_WOMEN];
+        }
+
+        if (str_contains($lower, 'arnis')) {
+            if ($women) {
+                return self::ARNIS_WEIGHTS_WOMEN;
+            }
+
+            if (str_contains($lower, 'men')) {
+                return self::ARNIS_WEIGHTS_MEN;
+            }
+
+            return [...self::ARNIS_WEIGHTS_MEN, ...self::ARNIS_WEIGHTS_WOMEN];
+        }
+
+        return [];
     }
 
     /**
@@ -1137,22 +1226,21 @@ class CspcIntramuralsRules
         if (str_contains($lower, 'mobile legends') || str_contains($lower, 'mlbb')) {
             return [
                 'title' => 'E-Games: Mobile Legends: Bang Bang (Moonton & CSPC House Rules)',
-                'format' => 'Single Elimination (Bo3 Matches)',
-                'roster_limit' => '5 main players + up to 2 substitutes (maximum 7 players). 1 student coach, 1 faculty coach.',
-                'game_mode' => 'Custom 5v5 Tournament Mode (Draft Pick). All official heroes permitted unless banned by event marshals.',
-                'devices' => 'Mobile smartphones only. Tablets, iPads, emulators, and physical trigger buttons are strictly prohibited.',
-                'pause_rule' => 'Each team is allotted up to 5 minutes of technical pause per game for verifiable hardware or connection failure.',
+                'format' => 'Phase-based series with losers bracket',
+                'series' => 'BO1 qualifiers; BO3 early rounds and quarterfinals; BO5 later rounds and semifinals; BO7 finals.',
+                'roster_limit' => 'Five active players plus one reserve. Registered players cannot be replaced. 1 student coach, 1 faculty coach.',
+                'game_mode' => 'Custom Draft Pick.',
+                'playoff_points' => 'Playoff best-of-three points: 2–0 win = 3, 2–1 win = 2, 1–2 loss = 1, 0–2 loss = 0.',
+                'defaulting_rule' => 'A team more than 10 minutes late is disqualified.',
+                'confirmation_required' => 'The seven-team playoff grouping text is contradictory. Record each match as BO1, BO3, BO5, or BO7. The generated bracket stays single elimination.',
             ];
         }
 
         if (str_contains($lower, 'call of duty') || str_contains($lower, 'codm')) {
             return [
-                'title' => 'E-Games: Call of Duty: Mobile (Activision / Garena & CSPC House Rules)',
-                'format' => 'Single Elimination (Search & Destroy / Hardpoint)',
-                'roster_limit' => '5 main players + up to 2 substitutes (maximum 7 players). 1 student coach, 1 faculty coach.',
-                'game_mode' => 'Multiplayer Competitive 5v5. Standard tournament loadout, perk, and weapon restriction lists apply.',
-                'devices' => 'Mobile smartphones only. Emulators, iPads, tablets, and external triggers/controllers are strictly prohibited.',
-                'pause_rule' => 'Technical pause allowed upon marshal approval in case of disconnects or client crashes.',
+                'title' => 'E-Games: Call of Duty: Mobile (Activision & CSPC House Rules)',
+                'format' => 'Organizer configured',
+                'confirmation_required' => 'The approved proposal lists Call of Duty but provides no event-specific format or scoring rules.',
             ];
         }
 

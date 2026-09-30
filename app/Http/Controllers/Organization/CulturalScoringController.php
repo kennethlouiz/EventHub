@@ -9,8 +9,10 @@ use App\Models\CulturalEvent;
 use App\Models\CulturalScore;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\Student;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
+use App\Support\IntramuralsParticipation;
 use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +33,7 @@ class CulturalScoringController extends Controller
         Gate::forUser($organization)->authorize('update', $event);
         abort_unless($culturalEvent->event_id === $event->id, 404);
 
-        $culturalEvent->load(['entries.scores']);
+        $culturalEvent->load(['entries.scores', 'entries.students']);
 
         $allSpecs = CspcIntramuralsRules::culturalEventSpecs();
         $spec = $allSpecs[$culturalEvent->cultural_type] ?? [
@@ -73,6 +75,11 @@ class CulturalScoringController extends Controller
                     'final_score' => $entry->final_score !== null ? (float) $entry->final_score : null,
                     'rank' => $entry->rank,
                     'notes' => $entry->notes,
+                    'student_ids' => $entry->students->pluck('id')->values(),
+                    'students' => $entry->students->map(fn (Student $student) => [
+                        'id' => $student->id,
+                        'name' => $student->name,
+                    ])->values(),
                     'scores' => $entry->scores->map(fn (CulturalScore $score) => [
                         'id' => $score->id,
                         'judge_name' => $score->judge_name,
@@ -86,6 +93,19 @@ class CulturalScoringController extends Controller
             ],
             'spec' => $spec,
             'departments' => $departments,
+            'registeredStudents' => $event->registrations()
+                ->active()
+                ->with('student:id,name,department,student_number')
+                ->get()
+                ->map(fn ($registration) => $registration->student)
+                ->filter()
+                ->map(fn (Student $student) => [
+                    'id' => $student->id,
+                    'name' => $student->name,
+                    'department' => $student->department,
+                    'student_number' => $student->student_number,
+                ])
+                ->values(),
         ]);
     }
 
@@ -108,7 +128,66 @@ class CulturalScoringController extends Controller
             'deductions' => ['nullable', 'numeric', 'min:0'],
             'deduction_details' => ['nullable', 'array'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'student_ids' => ['nullable', 'array'],
+            'student_ids.*' => ['integer', 'distinct', 'exists:students,id'],
         ]);
+
+        $studentIds = array_values(array_map('intval', $validated['student_ids'] ?? []));
+        $entry = CulturalEntry::query()
+            ->where('cultural_event_id', $culturalEvent->id)
+            ->where('department', $validated['department'])
+            ->first();
+
+        if ($studentIds !== []) {
+            $registeredIds = $event->registrations()
+                ->active()
+                ->whereIn('student_id', $studentIds)
+                ->pluck('student_id')
+                ->all();
+
+            foreach (array_diff($studentIds, $registeredIds) as $studentId) {
+                throw ValidationException::withMessages([
+                    'student_ids' => "Student {$studentId} is not registered for this event.",
+                ]);
+            }
+
+            $mismatched = Student::query()
+                ->whereKey($studentIds)
+                ->where('department', '!=', $validated['department'])
+                ->pluck('id');
+
+            if ($mismatched->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'student_ids' => 'Selected students must belong to the entry department.',
+                ]);
+            }
+
+            $alreadyEntered = CulturalEntry::query()
+                ->where('cultural_event_id', $culturalEvent->id)
+                ->when($entry !== null, fn ($query) => $query->whereKeyNot($entry->id))
+                ->whereHas('students', fn ($query) => $query->whereKey($studentIds))
+                ->exists();
+
+            if ($alreadyEntered) {
+                throw ValidationException::withMessages([
+                    'student_ids' => 'One or more selected students are already entered in this cultural event.',
+                ]);
+            }
+
+            $existingIds = $entry?->students()->pluck('students.id')->all() ?? [];
+            $validator = validator($validated, []);
+            IntramuralsParticipation::validate(
+                $validator,
+                $event,
+                array_values(array_diff($studentIds, $existingIds)),
+                'student_ids',
+                $entry?->id,
+            );
+
+            if ($validator->errors()->isNotEmpty()) {
+                throw new ValidationException($validator);
+            }
+        }
 
         $entry = CulturalEntry::updateOrCreate(
             [
@@ -124,6 +203,10 @@ class CulturalScoringController extends Controller
                 'notes' => $validated['notes'] ?? null,
             ]
         );
+
+        if (array_key_exists('student_ids', $validated)) {
+            $entry->students()->sync($studentIds);
+        }
 
         $entry->calculateFinalScore();
 

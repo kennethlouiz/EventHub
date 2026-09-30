@@ -5,6 +5,7 @@ namespace App\Http\Requests\Organization;
 use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
+use App\Support\CspcIntramuralsRules;
 use App\Support\SportScheduleConflictValidator;
 use App\Support\SportScoring\SportScoringEngine;
 use Carbon\CarbonImmutable;
@@ -296,7 +297,14 @@ class UpdateSportMatchRequest extends FormRequest
 
         if ($profile === SportScoringEngine::PROFILE_COMBAT) {
             $rounds = $details['rounds'] ?? [];
-            if (empty($details['division']) || ! is_array($rounds) || count($rounds) > 3) {
+            $division = trim((string) ($details['division'] ?? ''));
+            $allowedDivisions = CspcIntramuralsRules::weightDivisions($sportEvent->sport_type);
+            if (
+                $division === ''
+                || ($allowedDivisions !== [] && ! in_array($division, $allowedDivisions, true))
+                || ! is_array($rounds)
+                || count($rounds) > 3
+            ) {
                 $validator->errors()->add('score_details', 'Combat results require an official weight division and no more than three rounds.');
 
                 return;
@@ -315,10 +323,11 @@ class UpdateSportMatchRequest extends FormRequest
         if ($profile === SportScoringEngine::PROFILE_METRICS) {
             $mode = $details['mode'] ?? null;
             $discipline = trim((string) ($details['discipline'] ?? ''));
+            $expectedMode = CspcIntramuralsRules::ATHLETICS_DISCIPLINES[$discipline] ?? null;
             $home = (float) ($details['marks']['home'] ?? 0);
             $away = (float) ($details['marks']['away'] ?? 0);
-            if ($discipline === '' || ! in_array($mode, ['time', 'distance'], true) || $home <= 0 || $away <= 0 || $home === $away) {
-                $validator->errors()->add('score_details', 'Athletics results require a discipline, two positive non-tied marks, and a measurement mode.');
+            if ($expectedMode === null || $mode !== $expectedMode || $home <= 0 || $away <= 0 || $home === $away) {
+                $validator->errors()->add('score_details', 'Athletics results require an official event, two positive non-tied marks, and the matching measurement mode.');
             }
         }
     }

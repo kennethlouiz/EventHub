@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CulturalEntry extends Model
@@ -50,6 +51,11 @@ class CulturalEntry extends Model
     public function scores(): HasMany
     {
         return $this->hasMany(CulturalScore::class);
+    }
+
+    public function students(): BelongsToMany
+    {
+        return $this->belongsToMany(Student::class, 'cultural_entry_student')->withTimestamps();
     }
 
     /**

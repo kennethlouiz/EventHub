@@ -4,7 +4,11 @@ use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
 use App\Models\CulturalScore;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Models\SportEvent;
+use App\Models\SportTeam;
+use App\Models\Student;
 
 test('organization can view cultural scoring workspace with official rubric', function () {
     $organization = Organization::factory()->create(['status' => 'approved']);
@@ -151,4 +155,72 @@ test('cultural scoring enforces criterion maxima and applies approved time deduc
             'criteria_scores' => $scores,
         ])
         ->assertSessionHasErrors();
+});
+
+test('siklab limit counts sport memberships and cultural contestants together', function () {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports_and_cultural',
+        'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        'status' => 'published',
+    ]);
+    $student = Student::factory()->create(['department' => 'CCS']);
+    $buhi = Student::factory()->create(['department' => 'BUHI']);
+
+    foreach ([$student, $buhi] as $participant) {
+        EventRegistration::factory()->create([
+            'event_id' => $event->id,
+            'student_id' => $participant->id,
+            'status' => 'registered',
+        ]);
+    }
+
+    foreach (['Basketball', 'Volleyball'] as $sport) {
+        $sportEvent = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'sport_type' => $sport,
+        ]);
+        $team = SportTeam::factory()->create([
+            'sport_event_id' => $sportEvent->id,
+            'department' => 'CCS',
+        ]);
+        $team->memberships()->create([
+            'student_id' => $student->id,
+            'name' => $student->name,
+        ]);
+        $team->memberships()->create([
+            'student_id' => $buhi->id,
+            'name' => $buhi->name,
+        ]);
+    }
+
+    $cultural = CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Pop Solo',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.entries.store', [$event, $cultural]), [
+            'department' => 'CCS',
+            'contestant_name' => $student->name,
+            'student_ids' => [$student->id],
+        ])
+        ->assertSessionHasErrors('student_ids');
+
+    expect(CulturalEntry::query()->count())->toBe(0);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.entries.store', [$event, $cultural]), [
+            'department' => 'BUHI',
+            'contestant_name' => $buhi->name,
+            'student_ids' => [$buhi->id],
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $entry = CulturalEntry::query()->where('department', 'BUHI')->first();
+    expect($entry)->not->toBeNull()
+        ->and($entry->students()->pluck('students.id')->all())->toBe([$buhi->id]);
 });

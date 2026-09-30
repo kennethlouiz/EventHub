@@ -8,6 +8,21 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 
+export const ATHLETICS_DISCIPLINES: Record<string, 'time' | 'distance'> = {
+    '100m': 'time',
+    '200m': 'time',
+    '400m': 'time',
+    '800m': 'time',
+    '1500m': 'time',
+    '3000m': 'time',
+    '4x100m Relay': 'time',
+    '4x400m Relay': 'time',
+    'Shot Put': 'distance',
+    Discus: 'distance',
+    'Long Jump': 'distance',
+    'Triple Jump': 'distance',
+};
+
 export interface AthleticsScoreDetails {
     discipline: string;
     mode: 'time' | 'distance';
@@ -58,13 +73,29 @@ export function AthleticsScorer({
             <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-2">
                     <Label>Discipline</Label>
-                    <Input
-                        placeholder="e.g. 100m Dash or 4x100m Relay"
-                        value={details.discipline}
-                        onChange={(event) =>
-                            emit({ ...details, discipline: event.target.value })
-                        }
-                    />
+                    <Select
+                        value={details.discipline || undefined}
+                        onValueChange={(discipline) => {
+                            const mode = ATHLETICS_DISCIPLINES[discipline] ?? 'time';
+                            emit({
+                                ...details,
+                                discipline,
+                                mode,
+                                unit: mode === 'time' ? 'seconds' : 'meters',
+                            });
+                        }}
+                    >
+                        <SelectTrigger>
+                            <SelectValue placeholder="Select official event" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {Object.keys(ATHLETICS_DISCIPLINES).map((discipline) => (
+                                <SelectItem key={discipline} value={discipline}>
+                                    {discipline}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </div>
                 <div className="space-y-2">
                     <Label>Discipline measurement</Label>

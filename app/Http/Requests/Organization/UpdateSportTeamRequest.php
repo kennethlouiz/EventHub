@@ -7,9 +7,9 @@ use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportTeam;
 use App\Models\SportTeamMember;
-use App\Models\Student;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
+use App\Support\IntramuralsParticipation;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -177,29 +177,6 @@ class UpdateSportTeamRequest extends FormRequest
         Event $event,
         array $studentIds,
     ): void {
-        if ($event->competition_ruleset !== Event::RULESET_CSPC_INTRAMURALS_2025 || $studentIds === []) {
-            return;
-        }
-
-        $departments = Student::query()->whereKey($studentIds)->pluck('department', 'id');
-        $counts = SportTeamMember::query()
-            ->whereIn('student_id', $studentIds)
-            ->whereHas(
-                'team.sportEvent',
-                fn ($query) => $query->where('event_id', $event->id),
-            )
-            ->selectRaw('student_id, count(*) as event_count')
-            ->groupBy('student_id')
-            ->pluck('event_count', 'student_id');
-
-        foreach ($studentIds as $studentId) {
-            $limit = strtoupper((string) $departments->get($studentId)) === 'BUHI' ? 3 : 2;
-            if ((int) $counts->get($studentId, 0) >= $limit) {
-                $validator->errors()->add(
-                    'student_ids',
-                    "Student {$studentId} has reached the SIKLAB limit of {$limit} events.",
-                );
-            }
-        }
+        IntramuralsParticipation::validate($validator, $event, $studentIds);
     }
 }

@@ -83,6 +83,9 @@ test('cultural event rubrics preserve confirmed weights and flag proposal gaps',
     expect(array_sum(array_column($specs['Essay Writing']['criteria'], 'weight')))->toBe(95)
         ->and($specs['Essay Writing'])->toHaveKey('confirmation_required')
         ->and($specs['Dance Sports'])->toHaveKey('confirmation_required')
+        ->and($specs['Dance Sports (Latin)'])->toHaveKey('confirmation_required')
+        ->and($specs['Dance Sports (Standard)']['disciplines'])->toBe('Standard (Waltz, Tango, Quickstep)')
+        ->and($specs['Dance Sports (Third Kind)']['general_tier'])->toBe('TIER_8')
         ->and($specs['Cheer Dance Competition']['general_tier'])->toBeNull()
         ->and($specs['Mr. and Ms. Intramurals']['criteria'])->toBeEmpty();
 });
@@ -91,13 +94,22 @@ test('official templates match approved divisions and roster limits', function (
     $templates = collect(CspcIntramuralsRules::getOfficialSportsTemplates())->keyBy('sport_type');
 
     expect($templates)->not->toHaveKey("Sepak Takraw (Women's)")
-        ->and($templates["Sepak Takraw (Men's)"]['max_players'])->toBe(6)
+        ->and($templates["Sepak Takraw (Men's)"]['max_players'])->toBe(4)
+        ->and($templates["Chess (Men's)"]['min_players'])->toBe(4)
+        ->and($templates["Chess (Women's)"]['min_players'])->toBe(4)
         ->and($templates["Badminton (Men's)"]['max_players'])->toBe(4)
         ->and($templates["Table Tennis (Women's)"]['max_players'])->toBe(4)
         ->and($templates["Lawn Tennis (Men's)"]['max_players'])->toBe(4)
         ->and($templates["Athletics (Women's)"]['max_players'])->toBe(10)
         ->and($templates["Arnis (Men's)"]['max_players'])->toBe(6)
-        ->and(CspcIntramuralsRules::getGeneralPoints('Cheer Dance Competition', 1))->toBe(0);
+        ->and(CspcIntramuralsRules::getGeneralPoints('Cheer Dance Competition', 1))->toBe(0)
+        ->and(CspcIntramuralsRules::getGeneralPoints('Dance Sports (Latin)', 1))->toBe(8);
+
+    $cultural = collect(CspcIntramuralsRules::getOfficialCulturalTemplates())->pluck('cultural_type');
+    expect($cultural)->toContain('Dance Sports (Latin)')
+        ->and($cultural)->toContain('Dance Sports (Standard)')
+        ->and($cultural)->toContain('Dance Sports (Third Kind)')
+        ->and($cultural)->not->toContain('Dance Sports');
 });
 
 test('sport mechanics text accurately reflects house rules', function () {
@@ -114,4 +126,13 @@ test('sport mechanics text accurately reflects house rules', function () {
     $tkd = CspcIntramuralsRules::getSportMechanics('Taekwondo');
     expect($tkd['round_victory'])->toContain('12-point difference');
     expect($tkd['round_victory'])->toContain('Gam-jeom');
+
+    $mlbb = CspcIntramuralsRules::getSportMechanics('Mobile Legends');
+    expect($mlbb['series'])->toContain('BO1');
+    expect($mlbb['series'])->toContain('BO7');
+    expect($mlbb['roster_limit'])->toContain('one reserve');
+    expect($mlbb)->toHaveKey('confirmation_required');
+
+    $codm = CspcIntramuralsRules::getSportMechanics('Call of Duty');
+    expect($codm['confirmation_required'])->toContain('no event-specific format');
 });

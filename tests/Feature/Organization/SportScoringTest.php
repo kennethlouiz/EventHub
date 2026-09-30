@@ -221,3 +221,34 @@ test('backward compatibility allows direct numerical score updates', function ()
         ->and($fresh->winnerTeamId())->toBe($home->id)
         ->and($fresh->score_details)->toBeNull();
 });
+
+test('athletics results must use an official event and matching measurement', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match] = createScoringTournament($organization, "Athletics (Men's)");
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'discipline' => '100m Dash',
+                'mode' => 'time',
+                'unit' => 'seconds',
+                'marks' => ['home' => 11.2, 'away' => 11.8],
+            ],
+        ])
+        ->assertSessionHasErrors('score_details');
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'discipline' => '4x100m Relay',
+                'mode' => 'time',
+                'unit' => 'seconds',
+                'marks' => ['home' => 44.2, 'away' => 45.1],
+            ],
+        ])
+        ->assertRedirect();
+
+    expect($match->fresh()->score_details['discipline'])->toBe('4x100m Relay');
+});

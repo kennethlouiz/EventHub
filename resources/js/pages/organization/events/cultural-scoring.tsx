@@ -83,6 +83,12 @@ interface CulturalScoringPageProps {
         };
     };
     departments: Array<{ code: string; label: string }>;
+    registeredStudents: Array<{
+        id: number;
+        name: string;
+        department: string | null;
+        student_number: string | null;
+    }>;
 }
 
 export default function CulturalScoringPage({
@@ -90,6 +96,7 @@ export default function CulturalScoringPage({
     culturalEvent,
     spec,
     departments,
+    registeredStudents = [],
 }: CulturalScoringPageProps) {
     const currentEvent = event.data;
     const entries = culturalEvent.entries ?? [];
@@ -109,6 +116,7 @@ export default function CulturalScoringPage({
         materials_submitted: true,
         deductions: '0',
         notes: '',
+        student_ids: [] as number[],
     });
 
     // Judge score form
@@ -134,6 +142,7 @@ export default function CulturalScoringPage({
             materials_submitted: true,
             deductions: '0',
             notes: '',
+            student_ids: [],
         });
         setIsEntryModalOpen(true);
     };
@@ -147,6 +156,7 @@ export default function CulturalScoringPage({
             materials_submitted: entry.materials_submitted,
             deductions: String(entry.deductions ?? 0),
             notes: entry.notes ?? '',
+            student_ids: entry.student_ids ?? [],
         });
         setIsEntryModalOpen(true);
     };
@@ -470,6 +480,13 @@ export default function CulturalScoringPage({
                                             <CardTitle className="mt-1 text-base font-bold">
                                                 {entry.contestant_name}
                                             </CardTitle>
+                                            {entry.students && entry.students.length > 0 && (
+                                                <p className="text-xs text-muted-foreground">
+                                                    {entry.students
+                                                        .map((student) => student.name)
+                                                        .join(', ')}
+                                                </p>
+                                            )}
                                         </CardHeader>
 
                                         <CardContent className="space-y-3 text-xs">
@@ -610,12 +627,23 @@ export default function CulturalScoringPage({
                                 id="department"
                                 className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                                 value={entryForm.data.department}
-                                onChange={(e) =>
-                                    entryForm.setData(
-                                        'department',
-                                        e.target.value,
-                                    )
-                                }
+                                onChange={(e) => {
+                                    const department = e.target.value;
+                                    entryForm.setData({
+                                        ...entryForm.data,
+                                        department,
+                                        student_ids:
+                                            entryForm.data.student_ids.filter(
+                                                (id) =>
+                                                    registeredStudents.some(
+                                                        (student) =>
+                                                            student.id === id &&
+                                                            student.department ===
+                                                                department,
+                                                    ),
+                                            ),
+                                    });
+                                }}
                             >
                                 {departments.map((dept) => (
                                     <option key={dept.code} value={dept.code}>
@@ -642,6 +670,74 @@ export default function CulturalScoringPage({
                                 }
                                 required
                             />
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label>Registered students in this event</Label>
+                            <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-input p-2">
+                                {registeredStudents.filter(
+                                    (student) =>
+                                        student.department ===
+                                        entryForm.data.department,
+                                ).length === 0 ? (
+                                    <p className="text-muted-foreground">
+                                        No registered students in this department.
+                                        The entry can still be saved by contestant name.
+                                    </p>
+                                ) : (
+                                    registeredStudents
+                                        .filter(
+                                            (student) =>
+                                                student.department ===
+                                                entryForm.data.department,
+                                        )
+                                        .map((student) => {
+                                            const selected =
+                                                entryForm.data.student_ids.includes(
+                                                    student.id,
+                                                );
+
+                                            return (
+                                                <label
+                                                    key={student.id}
+                                                    className="flex items-center gap-2"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selected}
+                                                        onChange={() => {
+                                                            entryForm.setData(
+                                                                'student_ids',
+                                                                selected
+                                                                    ? entryForm.data.student_ids.filter(
+                                                                          (id) =>
+                                                                              id !==
+                                                                              student.id,
+                                                                      )
+                                                                    : [
+                                                                          ...entryForm.data
+                                                                              .student_ids,
+                                                                          student.id,
+                                                                      ],
+                                                            );
+                                                        }}
+                                                    />
+                                                    <span>
+                                                        {student.name}
+                                                        {student.student_number
+                                                            ? ` (${student.student_number})`
+                                                            : ''}
+                                                    </span>
+                                                </label>
+                                            );
+                                        })
+                                )}
+                            </div>
+                            {entryForm.errors.student_ids && (
+                                <p className="text-destructive">
+                                    {entryForm.errors.student_ids}
+                                </p>
+                            )}
                         </div>
 
                         {(spec.deductions?.min_seconds != null ||
