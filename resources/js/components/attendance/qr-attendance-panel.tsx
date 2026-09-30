@@ -72,17 +72,39 @@ import type { AttendanceSessionResource, EventResource } from '@/types';
 
 const PRESET_SESSIONS = ['Morning', 'Noon', 'Afternoon'] as const;
 const SCANNER_ELEMENT_ID = 'attendance-qr-reader';
-const SCANNER_CONFIG: Html5QrcodeCameraScanConfig = {
-    fps: 15,
-    disableFlip: true,
-};
+
+function isIosDevice(): boolean {
+    if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        return true;
+    }
+
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+
+function scannerConfig(): Html5QrcodeCameraScanConfig {
+    const ios = isIosDevice();
+
+    return {
+        fps: ios ? 10 : 15,
+        disableFlip: !ios,
+        qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const shorter = Math.min(viewfinderWidth, viewfinderHeight);
+            const edge = Math.min(
+                shorter,
+                Math.max(50, Math.floor(shorter * 0.7)),
+            );
+
+            return { width: edge, height: edge };
+        },
+    };
+}
 
 const ScannerSurface = memo(function ScannerSurface() {
     return <div id={SCANNER_ELEMENT_ID} className="scanner-surface size-full" />;
 });
 
 function isMobileDevice(): boolean {
-    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    return isIosDevice() || /Android/i.test(navigator.userAgent);
 }
 
 function wait(ms: number): Promise<void> {
@@ -135,6 +157,26 @@ async function buildCameraAttempts(): Promise<
     return attempts;
 }
 
+function ensureIosVideoPlaysInline(): void {
+    if (!isIosDevice()) {
+        return;
+    }
+
+    const video = document.querySelector(`#${SCANNER_ELEMENT_ID} video`);
+
+    if (!(video instanceof HTMLVideoElement)) {
+        return;
+    }
+
+    video.setAttribute('playsinline', 'true');
+    video.setAttribute('webkit-playsinline', 'true');
+    video.muted = true;
+
+    if (video.paused) {
+        void video.play();
+    }
+}
+
 async function startScannerWithFallback(
     scanner: Html5Qrcode,
     onScan: (decodedText: string) => void,
@@ -144,7 +186,8 @@ async function startScannerWithFallback(
 
     for (const camera of attempts) {
         try {
-            await scanner.start(camera, SCANNER_CONFIG, onScan, () => undefined);
+            await scanner.start(camera, scannerConfig(), onScan, () => undefined);
+            ensureIosVideoPlaysInline();
 
             return;
         } catch (error) {
@@ -524,6 +567,7 @@ export default function QrAttendancePanel({
             const scanner = new Html5Qrcode(SCANNER_ELEMENT_ID, {
                 formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
                 verbose: false,
+                useBarCodeDetectorIfSupported: !isIosDevice(),
             });
             scannerRef.current = scanner;
 
