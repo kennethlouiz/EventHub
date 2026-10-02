@@ -719,7 +719,7 @@ export default function StudentDashboard({
                                         className="flex items-center gap-4"
                                     >
                                         <div
-                                            className={`rounded-xl border bg-white p-2 shadow-sm ${ach.color}`}
+                                            className={`rounded-xl border bg-card p-2 shadow-sm ${ach.color}`}
                                         >
                                             <ach.icon className="size-5" />
                                         </div>
@@ -731,7 +731,7 @@ export default function StudentDashboard({
                                     </div>
                                 ))}
                                 <div className="flex items-center gap-4">
-                                    <div className="rounded-xl border bg-white p-2 text-blue-500 shadow-sm">
+                                    <div className="rounded-xl border bg-card p-2 text-blue-500 shadow-sm">
                                         <Bell className="size-5" />
                                     </div>
                                     <div className="flex-1">

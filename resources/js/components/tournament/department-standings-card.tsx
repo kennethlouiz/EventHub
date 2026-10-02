@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { OverallDepartmentStandings, DepartmentStandingRow } from '@/types/models';
 import { Trophy, Flame, ChevronUp, Minus, Medal, Info, Shield, List } from 'lucide-react';
+import { useState } from 'react';
+
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { DepartmentStandingRow, OverallDepartmentStandings } from '@/types/models';
 
 interface Props {
     standings: OverallDepartmentStandings;
@@ -203,7 +204,9 @@ export function DepartmentStandingsCard({ standings, titleOverride }: Props) {
                                             )}
                                     </div>
                                     <p className="text-xs text-slate-300/80 font-medium">
-                                        {dept.wins} Wins · {dept.losses} Losses · {dept.draws} Draws ({dept.played} games)
+                                        {standings.is_intramurals
+                                            ? `${dept.sports_breakdown?.length ?? 0} competition entries · Placement-based scoring`
+                                            : `${dept.wins} Wins · ${dept.losses} Losses · ${dept.draws} Draws (${dept.played} games)`}
                                     </p>
                                 </div>
                             </div>

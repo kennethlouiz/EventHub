@@ -105,7 +105,7 @@ function ReceiptPreview({
                     </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+                <div className="rounded-lg border border-slate-200 bg-card p-4 space-y-3 dark:bg-white">
                     <div className="flex items-start justify-between gap-4">
                         <div>
                             <p className="text-xs uppercase font-bold text-slate-500">Event</p>

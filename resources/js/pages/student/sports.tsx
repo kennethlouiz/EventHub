@@ -154,10 +154,9 @@ export default function Sports({
 
     const [filter, setFilter] = useState<string>('all');
     const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
-    const [matchTournamentId, setMatchTournamentId] = useState('all');
+    const [selectedSportTournamentId, setSelectedSportTournamentId] =
+        useState<string>('');
     const [matchStatus, setMatchStatus] = useState('all');
-    const [bracketTournamentId, setBracketTournamentId] = useState<string>('');
-    const [standingsTournamentId, setStandingsTournamentId] = useState<string>('');
 
     const filterOptions = useMemo(() => {
         const types = new Set<string>();
@@ -201,39 +200,65 @@ export default function Sports({
 
     const openCompetition = (eventId: number) => {
         setSelectedEventId(eventId);
-        setMatchTournamentId('all');
+        const firstTournament = tournaments.find(
+            (tournament) => tournament.event_id === eventId,
+        );
+        setSelectedSportTournamentId(
+            firstTournament ? String(firstTournament.id) : '',
+        );
         setMatchStatus('all');
-        setBracketTournamentId('');
-        setStandingsTournamentId('');
     };
 
+    const selectedSportTournament = useMemo(
+        () =>
+            tournaments.find(
+                (tournament) =>
+                    tournament.event_id === selectedEventId &&
+                    String(tournament.id) === selectedSportTournamentId,
+            ) ??
+            tournaments.find(
+                (tournament) => tournament.event_id === selectedEventId,
+            ) ??
+            null,
+        [tournaments, selectedEventId, selectedSportTournamentId],
+    );
+    const activeSportTournamentId = selectedSportTournament?.id ?? null;
+
     const filteredLiveMatches = useMemo(() => {
-        if (selectedEventId === null) {
+        if (selectedEventId === null || activeSportTournamentId === null) {
             return [];
         }
 
-        return liveMatches.filter((match) => match.event_id === selectedEventId);
-    }, [liveMatches, selectedEventId]);
+        return liveMatches.filter(
+            (match) =>
+                match.event_id === selectedEventId &&
+                match.tournament_id === activeSportTournamentId,
+        );
+    }, [liveMatches, selectedEventId, activeSportTournamentId]);
 
     const filteredUpcomingMatches = useMemo(() => {
-        if (selectedEventId === null) {
+        if (selectedEventId === null || activeSportTournamentId === null) {
             return [];
         }
 
         return upcomingMatches.filter(
-            (match) => match.event_id === selectedEventId,
+            (match) =>
+                match.event_id === selectedEventId &&
+                match.tournament_id === activeSportTournamentId,
         );
-    }, [upcomingMatches, selectedEventId]);
+    }, [upcomingMatches, selectedEventId, activeSportTournamentId]);
 
     const filteredRecentMatches = useMemo(() => {
-        if (selectedEventId === null) {
+        if (selectedEventId === null || activeSportTournamentId === null) {
             return [];
         }
 
         return recentMatches.filter(
-            (match) => match.event_id === selectedEventId,
+            (match) =>
+                match.event_id === selectedEventId &&
+                match.tournament_id === activeSportTournamentId,
         );
-    }, [recentMatches, selectedEventId]);
+    }, [recentMatches, selectedEventId, activeSportTournamentId]);
 
     const filteredTournaments = useMemo(() => {
         if (selectedEventId === null) {
@@ -245,10 +270,15 @@ export default function Sports({
         );
     }, [tournaments, selectedEventId]);
 
+    const displayedTournaments = useMemo(
+        () => (selectedSportTournament ? [selectedSportTournament] : []),
+        [selectedSportTournament],
+    );
+
     const selectedCompetitionTeams = useMemo(() => {
         const uniqueTeams = new Map<number, SportTeamResource>();
 
-        filteredTournaments.forEach((tournament) => {
+        displayedTournaments.forEach((tournament) => {
             tournament.teams.forEach((team) => {
                 uniqueTeams.set(team.id, team);
             });
@@ -259,31 +289,31 @@ export default function Sports({
                 Number(second.is_my_team) - Number(first.is_my_team) ||
                 first.name.localeCompare(second.name),
         );
-    }, [filteredTournaments]);
+    }, [displayedTournaments]);
 
     const eliminationTournaments = useMemo(
         () =>
-            filteredTournaments.filter(
+            displayedTournaments.filter(
                 (tournament) =>
                     tournament.bracket_format === 'single_elimination' ||
                     tournament.bracket_format === 'double_elimination' ||
                     (tournament.bracket_format === 'round_robin' &&
                         tournament.playoff_format !== 'none'),
             ),
-        [filteredTournaments],
+        [displayedTournaments],
     );
 
     const roundRobinTournaments = useMemo(
         () =>
-            filteredTournaments.filter(
+            displayedTournaments.filter(
                 (tournament) => tournament.bracket_format === 'round_robin',
             ),
-        [filteredTournaments],
+        [displayedTournaments],
     );
 
     const allTournamentMatches = useMemo(
         () =>
-            filteredTournaments.flatMap((tournament) =>
+            displayedTournaments.flatMap((tournament) =>
                 tournament.matches.map((match): TournamentDisplayMatch => {
                     const homeTeam =
                         match.home_team ??
@@ -311,26 +341,23 @@ export default function Sports({
                     };
                 }),
             ),
-        [filteredTournaments],
+        [displayedTournaments],
     );
 
     const filteredMatches = useMemo(
         () =>
             allTournamentMatches.filter((match) => {
-                const tournamentMatches =
-                    matchTournamentId === 'all' ||
-                    String(match.tournament_id) === matchTournamentId;
                 const statusMatches =
                     matchStatus === 'all' || match.status === matchStatus;
 
-                return tournamentMatches && statusMatches;
+                return statusMatches;
             }),
-        [allTournamentMatches, matchTournamentId, matchStatus],
+        [allTournamentMatches, matchStatus],
     );
 
     const matchGroups = useMemo(
         () =>
-            filteredTournaments
+            displayedTournaments
                 .map((tournament) => {
                     const tournamentMatches = filteredMatches.filter(
                         (match) => match.tournament_id === tournament.id,
@@ -351,27 +378,17 @@ export default function Sports({
                     };
                 })
                 .filter((group) => group.sections.length > 0),
-        [filteredTournaments, filteredMatches],
+        [displayedTournaments, filteredMatches],
     );
 
     const bracketTournament = useMemo(
-        () =>
-            eliminationTournaments.find(
-                (tournament) => String(tournament.id) === bracketTournamentId,
-            ) ??
-            eliminationTournaments[0] ??
-            null,
-        [eliminationTournaments, bracketTournamentId],
+        () => eliminationTournaments[0] ?? null,
+        [eliminationTournaments],
     );
 
     const standingsTournament = useMemo(
-        () =>
-            roundRobinTournaments.find(
-                (tournament) => String(tournament.id) === standingsTournamentId,
-            ) ??
-            roundRobinTournaments[0] ??
-            null,
-        [roundRobinTournaments, standingsTournamentId],
+        () => roundRobinTournaments[0] ?? null,
+        [roundRobinTournaments],
     );
 
 
@@ -554,7 +571,10 @@ export default function Sports({
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => setSelectedEventId(null)}
+                        onClick={() => {
+                            setSelectedEventId(null);
+                            setSelectedSportTournamentId('');
+                        }}
                     >
                         <ChevronLeft className="mr-1 size-4" />
                         All competitions
@@ -568,6 +588,66 @@ export default function Sports({
                         </p>
                     </div>
                 </div>
+
+                {selectedSportTournament && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-center gap-3">
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                <Trophy className="size-5" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                                    Sport category
+                                </p>
+                                <h3 className="truncate text-lg font-bold">
+                                    {selectedSportTournament.sport_type}
+                                </h3>
+                                <div className="mt-1 flex flex-wrap gap-1.5">
+                                    <Badge
+                                        variant="secondary"
+                                        className="capitalize"
+                                    >
+                                        {selectedSportTournament.format}
+                                    </Badge>
+                                    <Badge variant="outline">
+                                        {selectedSportTournament.teams.length}{' '}
+                                        {selectedSportTournament.format ===
+                                        'individual'
+                                            ? 'participants'
+                                            : 'teams'}
+                                    </Badge>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="w-full sm:w-80">
+                            <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+                                Switch sport category
+                            </p>
+                            <Select
+                                value={String(selectedSportTournament.id)}
+                                onValueChange={(value) => {
+                                    setSelectedSportTournamentId(value);
+                                    setMatchStatus('all');
+                                }}
+                            >
+                                <SelectTrigger className="w-full bg-background">
+                                    <SelectValue placeholder="Select a sport" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {filteredTournaments.map((tournament) => (
+                                        <SelectItem
+                                            key={tournament.id}
+                                            value={String(tournament.id)}
+                                        >
+                                            {tournament.sport_type}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                )}
 
                 <Tabs defaultValue="overview" className="w-full space-y-4">
                     {/* Dark Pill Top Tabs Bar matching visual design */}
@@ -743,36 +823,10 @@ export default function Sports({
                                     <CardTitle>All Matches</CardTitle>
                                     <CardDescription>
                                         Every scheduled, live, and completed
-                                        matchup across tournaments.
+                                        matchup for the selected sport category.
                                     </CardDescription>
                                 </div>
                                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                                    <Select
-                                        value={matchTournamentId}
-                                        onValueChange={setMatchTournamentId}
-                                    >
-                                        <SelectTrigger className="w-full sm:w-64">
-                                            <SelectValue placeholder="All tournaments" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="all">
-                                                All tournaments
-                                            </SelectItem>
-                                            {filteredTournaments.map((tournament) => (
-                                                <SelectItem
-                                                    key={tournament.id}
-                                                    value={String(
-                                                        tournament.id,
-                                                    )}
-                                                >
-                                                    {tournament.sport_type}
-                                                    {tournament.event.title
-                                                        ? ` · ${tournament.event.title}`
-                                                        : ''}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
                                     <Select
                                         value={matchStatus}
                                         onValueChange={setMatchStatus}
@@ -892,37 +946,6 @@ export default function Sports({
                                         opening round to the final.
                                     </CardDescription>
                                 </div>
-                                {eliminationTournaments.length > 0 && (
-                                    <Select
-                                        value={
-                                            bracketTournament
-                                                ? String(bracketTournament.id)
-                                                : undefined
-                                        }
-                                        onValueChange={setBracketTournamentId}
-                                    >
-                                        <SelectTrigger className="w-full sm:w-[280px]">
-                                            <SelectValue placeholder="Select tournament" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {eliminationTournaments.map(
-                                                (tournament) => (
-                                                    <SelectItem
-                                                        key={tournament.id}
-                                                        value={String(
-                                                            tournament.id,
-                                                        )}
-                                                    >
-                                                        {tournament.sport_type}
-                                                        {tournament.event.title
-                                                            ? ` · ${tournament.event.title}`
-                                                            : ''}
-                                                    </SelectItem>
-                                                ),
-                                            )}
-                                        </SelectContent>
-                                    </Select>
-                                )}
                             </CardHeader>
                             <CardContent className="space-y-6">
                                 {!bracketTournament ? (
@@ -1013,37 +1036,6 @@ export default function Sports({
                                         )}
                                     </CardDescription>
                                 </div>
-                                {roundRobinTournaments.length > 0 && (
-                                    <Select
-                                        value={
-                                            standingsTournament
-                                                ? String(standingsTournament.id)
-                                                : undefined
-                                        }
-                                        onValueChange={setStandingsTournamentId}
-                                    >
-                                        <SelectTrigger className="w-full sm:w-[280px]">
-                                            <SelectValue placeholder="Select tournament" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {roundRobinTournaments.map(
-                                                (tournament) => (
-                                                    <SelectItem
-                                                        key={tournament.id}
-                                                        value={String(
-                                                            tournament.id,
-                                                        )}
-                                                    >
-                                                        {tournament.sport_type}
-                                                        {tournament.event.title
-                                                            ? ` · ${tournament.event.title}`
-                                                            : ''}
-                                                    </SelectItem>
-                                                ),
-                                            )}
-                                        </SelectContent>
-                                    </Select>
-                                )}
                             </CardHeader>
                             <CardContent>
                                 {!standingsTournament ? (

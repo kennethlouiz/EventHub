@@ -159,6 +159,12 @@ class SportFixtureGeneratorTest extends TestCase
         $this->assertCount(2, $rounds[2]);
         $this->assertCount(1, $rounds[3]);
         $this->assertCount(3, $rounds[1]->where('status', SportMatch::STATUS_COMPLETED));
+        $this->assertCount(0, $rounds[2]->where('status', SportMatch::STATUS_COMPLETED));
+        $this->assertTrue($rounds[2]->every(
+            fn (SportMatch $match): bool => $match->result_type === SportMatch::RESULT_NORMAL,
+        ));
+        $this->assertNull($rounds[3]->first()->home_team_id);
+        $this->assertNull($rounds[3]->first()->away_team_id);
         $this->assertEqualsCanonicalizing(
             $participants->pluck('id')->all(),
             $rounds[1]
@@ -167,6 +173,35 @@ class SportFixtureGeneratorTest extends TestCase
                 ->values()
                 ->all(),
         );
+    }
+
+    #[Test]
+    public function elimination_generation_does_not_complete_later_rounds_when_nine_participants_create_paired_byes(): void
+    {
+        $sport = $this->sport('single_elimination');
+        SportTeam::factory()->count(9)->create(['sport_event_id' => $sport->id]);
+
+        app(SportFixtureGenerator::class)->generate($sport);
+
+        $roundTwoMatches = $sport->matches()
+            ->where('round', 2)
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(4, $roundTwoMatches);
+        $this->assertTrue($roundTwoMatches->every(
+            fn (SportMatch $match): bool => $match->status === SportMatch::STATUS_SCHEDULED
+                && $match->result_type === SportMatch::RESULT_NORMAL,
+        ));
+        $this->assertFalse($sport->matches()
+            ->where('result_type', SportMatch::RESULT_BYE)
+            ->whereNotNull('home_team_id')
+            ->whereNotNull('away_team_id')
+            ->exists());
+
+        $final = $sport->matches()->where('round', 4)->sole();
+        $this->assertNull($final->home_team_id);
+        $this->assertNull($final->away_team_id);
     }
 
     #[Test]

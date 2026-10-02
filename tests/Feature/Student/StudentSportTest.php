@@ -49,6 +49,47 @@ test('student sports page lists published sport events', function () {
         );
 });
 
+test('student sports payload identifies matches for each sport category', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->competition('sports')->create();
+    $basketball = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Basketball',
+    ]);
+    $volleyball = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Volleyball',
+    ]);
+
+    foreach ([$basketball, $volleyball] as $index => $sportEvent) {
+        $teams = SportTeam::factory()->count(2)->create([
+            'sport_event_id' => $sportEvent->id,
+        ]);
+        SportMatch::factory()->create([
+            'sport_event_id' => $sportEvent->id,
+            'home_team_id' => $teams[0]->id,
+            'away_team_id' => $teams[1]->id,
+            'status' => SportMatch::STATUS_SCHEDULED,
+            'scheduled_at' => now()->addDays($index + 1),
+        ]);
+    }
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.sports'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('tournaments', 2)
+            ->where('upcomingMatches', fn ($matches) => collect($matches)
+                ->pluck('tournament_id')
+                ->sort()
+                ->values()
+                ->all() === collect([$basketball->id, $volleyball->id])
+                ->sort()
+                ->values()
+                ->all())
+        );
+});
+
 test('student sports page lists cultural-only published competitions', function () {
     $student = Student::factory()->create();
     $organization = Organization::factory()->create();
@@ -172,6 +213,7 @@ test('student sports page includes live matches and standings from real tourname
             ->has('liveMatches', 1)
             ->where('liveMatches.0.home_team.name', 'CCS Giallo')
             ->where('liveMatches.0.away_team.name', 'CEA Argento')
+            ->where('liveMatches.0.tournament_id', $sportEvent->id)
             ->where('liveMatches.0.sport_type', 'Basketball')
             ->where('liveMatches.0.event_id', $event->id)
             ->where('liveMatches.0.event_title', 'Intramurals')

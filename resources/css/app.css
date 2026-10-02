@@ -62,24 +62,24 @@
 }
 
 :root {
-    --background: oklch(0.985 0.002 262.7);
+    --background: oklch(0.96 0.008 262.7);
     --foreground: oklch(0.185 0.06 262.7);
-    --card: oklch(1 0 0);
+    --card: oklch(0.985 0.005 262.7);
     --card-foreground: oklch(0.185 0.06 262.7);
-    --popover: oklch(1 0 0);
+    --popover: oklch(0.99 0.004 262.7);
     --popover-foreground: oklch(0.185 0.06 262.7);
     --primary: oklch(0.28 0.1 262.7);
     --primary-foreground: oklch(1 0 0);
-    --secondary: oklch(0.955 0.018 262.7);
+    --secondary: oklch(0.93 0.018 262.7);
     --secondary-foreground: oklch(0.28 0.1 262.7);
-    --muted: oklch(0.955 0.018 262.7);
+    --muted: oklch(0.925 0.016 262.7);
     --muted-foreground: oklch(0.48 0.03 262.7);
-    --accent: oklch(0.94 0.028 262.7);
+    --accent: oklch(0.91 0.024 262.7);
     --accent-foreground: oklch(0.28 0.1 262.7);
     --destructive: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.985 0.005 27.325);
-    --border: oklch(0.91 0.015 262.7);
-    --input: oklch(0.91 0.015 262.7);
+    --border: oklch(0.87 0.018 262.7);
+    --input: oklch(0.885 0.018 262.7);
     --ring: oklch(0.45 0.085 262.7);
     --chart-1: oklch(0.28 0.1 262.7);
     --chart-2: oklch(0.45 0.12 262.7);

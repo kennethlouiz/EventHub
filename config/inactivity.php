@@ -10,7 +10,7 @@ return [
     | is displayed to the user.
     |
     */
-    'timeout_minutes' => (float) env('INACTIVITY_TIMEOUT_MINUTES', 1),
+    'timeout_minutes' => (float) env('INACTIVITY_TIMEOUT_MINUTES', 30),
     'timeout_minutes_organization' => (float) env('INACTIVITY_TIMEOUT_MINUTES_ORGANIZATION', 30),
     'timeout_minutes_admin' => (float) env('INACTIVITY_TIMEOUT_MINUTES_ADMIN', 30),
 

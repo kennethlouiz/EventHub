@@ -169,6 +169,7 @@ class SportController extends Controller
                 ? (new SportTeamResource($match->awayTeam))->resolve()
                 : null,
             'winner_team_id' => $match->winnerTeamId(),
+            'tournament_id' => $sportEvent?->id,
             'sport_type' => $sportEvent?->sport_type,
             'event_id' => $event?->id,
             'event_title' => $event?->title,

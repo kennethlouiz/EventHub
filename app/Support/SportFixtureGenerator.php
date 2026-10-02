@@ -228,13 +228,22 @@ class SportFixtureGenerator
             throw new InvalidArgumentException('Fixtures already exist. Confirm replacement to regenerate.');
         }
 
-        $hasResultsOrProgress = $existingMatches->contains(
-            fn (SportMatch $match): bool => $match->status !== SportMatch::STATUS_SCHEDULED
+        $hasResultsOrProgress = $existingMatches->contains(function (SportMatch $match) use ($sportEvent): bool {
+            $isGeneratedBye = $match->status === SportMatch::STATUS_COMPLETED
+                && $match->result_type === SportMatch::RESULT_BYE
+                && $match->home_score === null
+                && $match->away_score === null;
+
+            if ($isGeneratedBye) {
+                return false;
+            }
+
+            return $match->status !== SportMatch::STATUS_SCHEDULED
                 || $match->home_score !== null
                 || $match->away_score !== null
                 || $match->result_type !== SportMatch::RESULT_NORMAL
-                || $match->isPlayoff() && $sportEvent->bracket_format === 'round_robin',
-        );
+                || $match->isPlayoff() && $sportEvent->bracket_format === 'round_robin';
+        });
 
         if (
             $hasResultsOrProgress
@@ -584,6 +593,23 @@ class SportFixtureGenerator
             $match->status !== SportMatch::STATUS_SCHEDULED
             || ($match->home_team_id === null) === ($match->away_team_id === null)
         ) {
+            return;
+        }
+
+        $emptySlot = $match->home_team_id === null ? 'home' : 'away';
+        $emptySlotHasInboundParticipant = SportMatch::query()
+            ->where(function ($query) use ($match, $emptySlot): void {
+                $query->where(function ($query) use ($match, $emptySlot): void {
+                    $query->where('winner_to_match_id', $match->id)
+                        ->where('winner_to_slot', $emptySlot);
+                })->orWhere(function ($query) use ($match, $emptySlot): void {
+                    $query->where('loser_to_match_id', $match->id)
+                        ->where('loser_to_slot', $emptySlot);
+                });
+            })
+            ->exists();
+
+        if ($emptySlotHasInboundParticipant) {
             return;
         }
 

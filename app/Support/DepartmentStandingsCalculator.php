@@ -208,7 +208,7 @@ class DepartmentStandingsCalculator
                 $departmentCode = $this->resolveDepartmentKey($team);
                 $departmentRows[$departmentCode] ??= $this->createOfficialDepartmentRow(
                     $departmentCode,
-                    $team->name,
+                    Departments::label($departmentCode),
                     $team->logo_path,
                     count($departmentRows),
                 );

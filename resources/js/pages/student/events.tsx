@@ -8,7 +8,9 @@ import {
     Clock,
     Filter,
     CheckCircle2,
+    History,
     ShieldAlert,
+    Timer,
 } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
 
@@ -153,6 +155,9 @@ function EventCard({ event }: { event: EventResource }) {
 export default function Events({ events, studentDepartment }: EventsProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
+    const [activeTab, setActiveTab] = useState<'upcoming' | 'history'>(
+        'upcoming',
+    );
 
     const categories = useMemo(() => {
         const unique = new Set<string>();
@@ -172,6 +177,16 @@ export default function Events({ events, studentDepartment }: EventsProps) {
             return matchesSearch && matchesCategory;
         });
     }, [events.data, searchQuery, selectedCategory]);
+
+    const visibleEvents = useMemo(
+        () =>
+            filteredEvents.filter((event) =>
+                activeTab === 'upcoming'
+                    ? !isEventCompleted(event)
+                    : isEventCompleted(event),
+            ),
+        [activeTab, filteredEvents],
+    );
 
     const eventSections = useMemo(
         () =>
@@ -198,12 +213,12 @@ export default function Events({ events, studentDepartment }: EventsProps) {
             ]
                 .map((section) => ({
                     ...section,
-                    events: filteredEvents.filter(
+                    events: visibleEvents.filter(
                         (event) => event.browse_group === section.group,
                     ),
                 }))
                 .filter((section) => section.events.length > 0),
-        [filteredEvents, studentDepartment],
+        [studentDepartment, visibleEvents],
     );
 
     useEffect(() => {
@@ -289,7 +304,34 @@ export default function Events({ events, studentDepartment }: EventsProps) {
                     </div>
                 </div>
 
-                {filteredEvents.length > 0 ? (
+                <div className="flex gap-4 border-b pb-1">
+                    <Button
+                        type="button"
+                        variant={activeTab === 'upcoming' ? 'default' : 'ghost'}
+                        className="relative"
+                        onClick={() => setActiveTab('upcoming')}
+                    >
+                        <Timer className="mr-2 h-4 w-4" />
+                        Upcoming
+                        {activeTab === 'upcoming' && (
+                            <div className="absolute right-0 -bottom-1 left-0 h-0.5 bg-primary" />
+                        )}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant={activeTab === 'history' ? 'default' : 'ghost'}
+                        className="relative"
+                        onClick={() => setActiveTab('history')}
+                    >
+                        <History className="mr-2 h-4 w-4" />
+                        History
+                        {activeTab === 'history' && (
+                            <div className="absolute right-0 -bottom-1 left-0 h-0.5 bg-primary" />
+                        )}
+                    </Button>
+                </div>
+
+                {visibleEvents.length > 0 ? (
                     <div className="space-y-10">
                         {eventSections.map((section) => (
                             <section
@@ -330,11 +372,14 @@ export default function Events({ events, studentDepartment }: EventsProps) {
                             <Search className="h-10 w-10 text-muted-foreground" />
                         </div>
                         <h3 className="text-xl font-semibold">
-                            No events found
+                            {activeTab === 'upcoming'
+                                ? 'No upcoming events found'
+                                : 'No past events found'}
                         </h3>
                         <p className="max-w-xs text-muted-foreground">
-                            We couldn't find any events matching your search or
-                            filters. Try checking other categories.
+                            {activeTab === 'upcoming'
+                                ? "We couldn't find any upcoming events matching your search or filters."
+                                : "We couldn't find any past events matching your search or filters."}
                         </p>
                         <Button
                             variant="outline"

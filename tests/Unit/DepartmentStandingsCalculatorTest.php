@@ -156,6 +156,45 @@ class DepartmentStandingsCalculatorTest extends TestCase
         $this->assertSame(1, $rows['CHS']['silver_medals']);
     }
 
+    public function test_official_tally_uses_department_names_while_preserving_individual_breakdown_names(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2026',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+        $badminton = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'sport_type' => "Badminton Singles (Men's)",
+            'format' => 'individual',
+        ]);
+        SportTeam::factory()->create([
+            'sport_event_id' => $badminton->id,
+            'name' => 'Kenneth Louis Bermido',
+            'department' => 'CCS',
+        ]);
+        SportTeam::factory()->create([
+            'sport_event_id' => $badminton->id,
+            'name' => 'Juan Dela Cruz',
+            'department' => 'CCS',
+        ]);
+        SportTeam::factory()->create([
+            'sport_event_id' => $badminton->id,
+            'name' => 'Maria Santos',
+            'department' => 'CHS',
+        ]);
+
+        $result = (new DepartmentStandingsCalculator)->calculateForEvent($event);
+        $rows = collect($result['departments'])->keyBy('department_code');
+
+        $this->assertCount(2, $rows);
+        $this->assertSame('College of Computer Studies', $rows['CCS']['team_name']);
+        $this->assertEqualsCanonicalizing(
+            ['Kenneth Louis Bermido', 'Juan Dela Cruz'],
+            collect($rows['CCS']['sports_breakdown'])->pluck('team_name')->all(),
+        );
+        $this->assertSame('College of Health Sciences', $rows['CHS']['team_name']);
+    }
+
     public function test_scheduled_chess_matchups_do_not_award_placement_points(): void
     {
         $event = Event::factory()->create([
