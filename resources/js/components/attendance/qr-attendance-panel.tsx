@@ -2,10 +2,9 @@ import { router, useForm } from '@inertiajs/react';
 import {
     Html5Qrcode,
     Html5QrcodeSupportedFormats,
-    type Html5QrcodeCameraScanConfig,
 } from 'html5-qrcode';
+import type { Html5QrcodeCameraScanConfig } from 'html5-qrcode';
 import {
-    AlertCircle,
     AlertTriangle,
     CheckCircle2,
     Clock,
@@ -916,6 +915,11 @@ export default function QrAttendancePanel({
                                                     {session.name}
                                                 </p>
                                                 {statusBadge(session.status)}
+                                                {session.is_system && (
+                                                    <Badge variant="outline">
+                                                        Automatic
+                                                    </Badge>
+                                                )}
                                             </div>
                                             <p className="text-xs text-muted-foreground">
                                                 {session.attendances_count ?? 0}{' '}
@@ -932,6 +936,7 @@ export default function QrAttendancePanel({
                                                 }
                                             />
                                         </div>
+                                        {!session.is_system && (
                                         <div className="flex flex-wrap gap-2">
                                             {session.status === 'open' ? (
                                                 <Button
@@ -985,6 +990,7 @@ export default function QrAttendancePanel({
                                                 </Button>
                                             )}
                                         </div>
+                                        )}
                                     </div>
                                 ))}
                             </div>

@@ -12,6 +12,7 @@ use App\Models\EvaluationResponse;
 use App\Models\Event;
 use App\Models\Student;
 use App\Notifications\CertificateIssuedNotification;
+use App\Support\PublicStoragePath;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,13 +44,17 @@ class EvaluationController extends Controller
             ->whereHas('evaluationForm', fn ($query) => $query
                 ->where('is_active', true)
                 ->whereNotIn('id', $submittedFormIds))
-            ->with(['organization:id,name', 'collaborators:id,name', 'evaluationForm.questions'])
+            ->with(['organization:id,name,department', 'collaborators:id,name', 'evaluationForm.questions'])
             ->orderByDesc('start_datetime')
             ->get()
             ->map(fn (Event $event) => [
                 'id' => $event->id,
                 'title' => $event->title,
                 'organization' => $event->organization?->name,
+                'department' => $event->organization?->department,
+                'banner_image' => PublicStoragePath::toUrl($event->banner_image),
+                'venue' => $event->venue,
+                'start_datetime' => optional($event->start_datetime)->toIso8601String(),
                 'end_datetime' => optional($event->end_datetime)->toIso8601String(),
                 'form' => (new EvaluationFormResource($event->evaluationForm))->resolve(),
             ])
@@ -58,7 +63,7 @@ class EvaluationController extends Controller
 
         $completed = $student->evaluationResponses()
             ->with([
-                'form.event.organization:id,name',
+                'form.event.organization:id,name,department',
                 'form.event.collaborators:id,name',
                 'form.questions',
                 'answers',
@@ -77,6 +82,9 @@ class EvaluationController extends Controller
                     'event_id' => $event?->id,
                     'title' => $event?->title,
                     'organization' => $event?->organization?->name,
+                    'department' => $event?->organization?->department,
+                    'banner_image' => PublicStoragePath::toUrl($event?->banner_image),
+                    'venue' => $event?->venue,
                     'submitted_at' => optional($response->submitted_at)->toIso8601String(),
                     'average_rating' => $avgRating !== null ? round((float) $avgRating, 1) : null,
                     'answers' => $response->answers->map(fn (EvaluationAnswer $answer) => [

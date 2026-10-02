@@ -7,6 +7,7 @@ use App\Http\Resources\EventResource;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Student;
+use App\Support\Departments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -24,6 +25,7 @@ class EventController extends Controller
         Event::syncLifecycleStatuses();
 
         $registrations = $this->registrationStatuses($student);
+        $studentDepartmentCode = Departments::resolveCode($student->department);
 
         $events = Event::query()
             ->whereIn('status', ['published', 'ongoing', 'completed'])
@@ -38,15 +40,43 @@ class EventController extends Controller
             ->withCount('registrations')
             ->orderBy('start_datetime')
             ->get()
-            ->each(function (Event $event) use ($registrations, $student) {
+            ->each(function (Event $event) use ($registrations, $student, $studentDepartmentCode) {
                 $event->is_registered = $registrations->has($event->id);
                 $event->registration_status = $registrations->get($event->id);
                 $event->applyStudentRegistrationContext($student);
-            });
+                $event->browse_group = $this->browseGroup($event, $studentDepartmentCode);
+            })
+            ->sortBy(fn (Event $event): int => match ($event->browse_group) {
+                'department' => 0,
+                'institutional' => 1,
+                default => 2,
+            })
+            ->values();
 
         return Inertia::render('student/events', [
             'events' => EventResource::collection($events),
+            'studentDepartment' => $studentDepartmentCode === null
+                ? null
+                : [
+                    'code' => $studentDepartmentCode,
+                    'label' => Departments::label($studentDepartmentCode),
+                ],
         ]);
+    }
+
+    private function browseGroup(Event $event, ?string $studentDepartmentCode): string
+    {
+        if ($event->organization?->isInstitutional()) {
+            return 'institutional';
+        }
+
+        $organizationDepartmentCode = Departments::resolveCode($event->organization?->department);
+
+        if ($studentDepartmentCode !== null && $organizationDepartmentCode === $studentDepartmentCode) {
+            return 'department';
+        }
+
+        return 'other';
     }
 
     /**
@@ -73,6 +103,7 @@ class EventController extends Controller
                 'evaluationForm',
                 'openAttendanceSession',
                 'attendanceSessions' => fn ($query) => $query
+                    ->where('is_system', false)
                     ->withExists(['attendances as has_checked_in' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)]),
                 'announcements',
             ])
@@ -141,6 +172,7 @@ class EventController extends Controller
             $event->load([
                 'evaluationForm',
                 'attendanceSessions' => fn ($query) => $query
+                    ->where('is_system', false)
                     ->withExists(['attendances as has_checked_in' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)]),
             ]);
         } elseif (auth('admin')->check() || auth('organization')->check()) {

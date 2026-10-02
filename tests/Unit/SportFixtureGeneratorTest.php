@@ -405,7 +405,7 @@ class SportFixtureGeneratorTest extends TestCase
     }
 
     #[Test]
-    public function siklab_fixture_generation_requires_verified_minimum_rosters(): void
+    public function siklab_fixture_generation_requires_minimum_rosters_without_document_verification(): void
     {
         $event = Event::factory()->create([
             'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
@@ -417,7 +417,6 @@ class SportFixtureGeneratorTest extends TestCase
         ]);
         $teams = SportTeam::factory()->count(2)->create([
             'sport_event_id' => $sport->id,
-            'eligibility_verified' => false,
         ]);
         foreach ($teams as $team) {
             foreach (range(1, 4) as $player) {
@@ -425,10 +424,9 @@ class SportFixtureGeneratorTest extends TestCase
             }
         }
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Verify eligibility documents');
+        $matches = app(SportFixtureGenerator::class)->generate($sport);
 
-        app(SportFixtureGenerator::class)->generate($sport);
+        $this->assertNotEmpty($matches);
     }
 
     private function sport(string $bracketFormat): SportEvent

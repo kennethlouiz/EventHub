@@ -26,6 +26,7 @@ class AttendanceSessionResource extends JsonResource
             'opened_at' => optional($this->opened_at)->toIso8601String(),
             'closed_at' => optional($this->closed_at)->toIso8601String(),
             'sort_order' => $this->sort_order,
+            'is_system' => (bool) $this->is_system,
             'attendances_count' => $this->whenCounted('attendances'),
             'has_checked_in' => $this->when(isset($this->has_checked_in), fn () => (bool) $this->has_checked_in),
             'created_at' => optional($this->created_at)->toIso8601String(),

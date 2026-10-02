@@ -4,9 +4,9 @@ import {
     AtSign,
     ChevronDown,
     ChevronUp,
+    MoreHorizontal,
     Pencil,
     Plus,
-    Shield,
     Trash2,
     Upload,
     User,
@@ -27,6 +27,7 @@ import {
     withdraw,
 } from '@/actions/App/Http/Controllers/Organization/SportTeamController';
 import InputError from '@/components/input-error';
+import { TeamRosterCard } from '@/components/tournament/team-roster-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -39,6 +40,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -54,6 +62,7 @@ import type { SportEventFormat, SportTeamResource } from '@/types';
 export interface RegisteredTournamentStudent {
     id: number;
     name: string;
+    avatar?: string | null;
     student_number: string | null;
     department: string | null;
     is_assigned: boolean;
@@ -126,8 +135,6 @@ export function ParticipantManager({
         player_names: [] as string[],
         logo: null as File | null,
         remove_logo: false,
-        eligibility_verified: false,
-        eligibility_verification_notes: '',
     });
     const route = { event: eventId, sportEvent: sportEventId };
 
@@ -275,7 +282,7 @@ export function ParticipantManager({
     const submit = (event: FormEvent) => {
         event.preventDefault();
 
-        let currentCustomPlayers = [...form.data.player_names];
+        const currentCustomPlayers = [...form.data.player_names];
         if (!isIndividual && teamPlayerInput.trim()) {
             const pendingName = teamPlayerInput.trim();
             if (
@@ -302,11 +309,6 @@ export function ParticipantManager({
                   department: form.data.department || null,
                   logo: form.data.logo,
                   remove_logo: form.data.remove_logo ? (1 as any) : (0 as any),
-                  eligibility_verified: form.data.eligibility_verified
-                      ? (1 as any)
-                      : (0 as any),
-                  eligibility_verification_notes:
-                      form.data.eligibility_verification_notes,
               }
             : {
                   name: form.data.name,
@@ -316,11 +318,6 @@ export function ParticipantManager({
                   player_names: currentCustomPlayers,
                   logo: form.data.logo,
                   remove_logo: form.data.remove_logo ? (1 as any) : (0 as any),
-                  eligibility_verified: form.data.eligibility_verified
-                      ? (1 as any)
-                      : (0 as any),
-                  eligibility_verification_notes:
-                      form.data.eligibility_verification_notes,
               };
 
         if (editingId) {
@@ -374,9 +371,6 @@ export function ParticipantManager({
             player_names: customNames,
             logo: null,
             remove_logo: false,
-            eligibility_verified: participant.eligibility_verified ?? false,
-            eligibility_verification_notes:
-                participant.eligibility_verification_notes ?? '',
         });
         form.clearErrors();
     };
@@ -1163,27 +1157,50 @@ export function ParticipantManager({
                                             )}
                                         </div>
 
-                                        {/* Added Players List Chips */}
+                                        {templateLimits && (
+                                            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                                                <div
+                                                    className={cn(
+                                                        'h-full rounded-full transition-all',
+                                                        rosterPlayers.length >=
+                                                            templateLimits.min_players
+                                                            ? 'bg-primary'
+                                                            : 'bg-amber-500',
+                                                    )}
+                                                    style={{
+                                                        width: `${Math.min(
+                                                            100,
+                                                            (rosterPlayers.length /
+                                                                templateLimits.max_players) *
+                                                                100,
+                                                        )}%`,
+                                                    }}
+                                                />
+                                            </div>
+                                        )}
+
                                         {rosterPlayers.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 rounded-lg border bg-muted/20 p-2">
-                                                {rosterPlayers.map((player) => (
-                                                    <Badge
+                                            <div className="divide-y overflow-hidden rounded-xl border border-border/70 bg-muted/20">
+                                                {rosterPlayers.map((player, index) => (
+                                                    <div
                                                         key={player.key}
-                                                        variant="secondary"
-                                                        className="gap-1.5 border bg-background py-1 pr-1 pl-2.5 text-xs font-medium shadow-xs"
+                                                        className="flex items-center gap-2 px-3 py-2"
                                                     >
+                                                        <span className="w-5 text-center text-xs font-bold text-muted-foreground">
+                                                            {index + 1}
+                                                        </span>
                                                         {player.isAccount ? (
                                                             <UserCheck className="size-3 shrink-0 text-primary" />
                                                         ) : (
                                                             <User className="size-3 shrink-0 text-muted-foreground" />
                                                         )}
-                                                        <span className="max-w-[160px] truncate">
+                                                        <span className="min-w-0 flex-1 truncate text-sm font-medium">
                                                             {player.name}
                                                         </span>
                                                         {player.isAccount && (
-                                                            <span className="text-[10px] font-normal text-primary/80">
-                                                                (Account)
-                                                            </span>
+                                                            <Badge variant="secondary" className="text-[10px]">
+                                                                Student account
+                                                            </Badge>
                                                         )}
                                                         <button
                                                             type="button"
@@ -1200,7 +1217,7 @@ export function ParticipantManager({
                                                         >
                                                             <X className="size-3" />
                                                         </button>
-                                                    </Badge>
+                                                    </div>
                                                 ))}
                                             </div>
                                         )}
@@ -1492,44 +1509,6 @@ export function ParticipantManager({
                                 </>
                             )}
 
-                            <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3">
-                                <label className="flex items-start gap-3 text-sm">
-                                    <Checkbox
-                                        checked={form.data.eligibility_verified}
-                                        onCheckedChange={(checked) =>
-                                            form.setData(
-                                                'eligibility_verified',
-                                                checked === true,
-                                            )
-                                        }
-                                    />
-                                    <span>
-                                        <strong className="block">
-                                            Eligibility documents verified
-                                        </strong>
-                                        <span className="text-xs text-muted-foreground">
-                                            Confirms school ID, medical
-                                            certificate, parental consent,
-                                            enrollment, uniform/parade, and
-                                            varsity restrictions were checked by
-                                            the organizer.
-                                        </span>
-                                    </span>
-                                </label>
-                                <Input
-                                    value={
-                                        form.data.eligibility_verification_notes
-                                    }
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'eligibility_verification_notes',
-                                            event.target.value,
-                                        )
-                                    }
-                                    placeholder="Optional verification notes"
-                                />
-                            </div>
-
                             <div className="flex gap-2">
                                 <Button
                                     type="submit"
@@ -1601,150 +1580,62 @@ export function ParticipantManager({
                 ) : (
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                         {participants.map((participant) => (
-                            <Card key={participant.id}>
-                                <CardContent className="flex items-start justify-between gap-3 pt-6">
-                                    <div className="flex min-w-0 items-start gap-3">
-                                        {participant.logo_url && (
-                                            <div className="relative mt-0.5 size-10 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-background p-0.5 shadow-sm">
-                                                <img
-                                                    src={participant.logo_url}
-                                                    alt={participant.name}
-                                                    className="size-full rounded-lg object-contain"
-                                                />
-                                            </div>
-                                        )}
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <p className="truncate font-semibold">
-                                                    {participant.name}
-                                                </p>
-                                                {participant.qualification_status ===
-                                                    'disqualified' && (
-                                                    <Badge
-                                                        variant="destructive"
-                                                        className="h-4 shrink-0 py-0 text-[10px] font-bold uppercase"
-                                                    >
-                                                        Withdrawn
-                                                    </Badge>
-                                                )}
-                                            </div>
-                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                {isIndividual &&
-                                                    (() => {
-                                                        const team =
-                                                            participant.competition_team ||
-                                                            declaredTeams.find(
-                                                                (t) =>
-                                                                    t.id ===
-                                                                    participant.competition_team_id,
-                                                            );
-                                                        if (!team) return null;
-                                                        return (
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="h-4 gap-1 rounded border-primary/30 bg-primary/10 py-0 text-[10px] font-medium text-primary"
-                                                            >
-                                                                <Shield className="size-2.5 shrink-0" />
-                                                                <span>
-                                                                    {team.name}
-                                                                </span>
-                                                                {team.code && (
-                                                                    <span className="opacity-75">
-                                                                        (
-                                                                        {
-                                                                            team.code
-                                                                        }
-                                                                        )
-                                                                    </span>
-                                                                )}
-                                                            </Badge>
-                                                        );
-                                                    })()}
-                                                {participant.department && (
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {participant.department}
-                                                    </p>
-                                                )}
-                                                {isIndividual &&
-                                                    (participant.member_ids &&
-                                                    participant.member_ids
-                                                        .length > 0 ? (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="h-4 gap-1 border-primary/30 bg-primary/5 py-0 text-[10px] font-normal text-primary"
-                                                        >
-                                                            <UserCheck className="size-2.5" />
-                                                            Account Linked
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge
-                                                            variant="secondary"
-                                                            className="h-4 gap-1 py-0 text-[10px] font-normal text-muted-foreground"
-                                                        >
-                                                            <User className="size-2.5" />
-                                                            Direct Name
-                                                        </Badge>
-                                                    ))}
-                                            </div>
-                                            {!isIndividual &&
-                                                participant.member_names &&
-                                                participant.member_names
-                                                    .length > 0 && (
-                                                    <p className="mt-2 text-sm text-muted-foreground">
-                                                        {participant.member_names.join(
-                                                            ', ',
-                                                        )}
-                                                    </p>
-                                                )}
-                                        </div>
-                                    </div>
-                                    {!readOnly && (
-                                        <div className="flex shrink-0 gap-1">
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() =>
-                                                    edit(participant)
-                                                }
-                                                aria-label={`Edit ${participant.name}`}
-                                            >
-                                                <Pencil className="size-4" />
-                                            </Button>
-                                            {participant.qualification_status !==
-                                                'disqualified' && (
+                            <TeamRosterCard
+                                key={participant.id}
+                                team={participant}
+                                actions={
+                                    !readOnly ? (
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
                                                 <Button
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon"
+                                                    className="shrink-0"
+                                                    aria-label={`Actions for ${participant.name}`}
+                                                >
+                                                    <MoreHorizontal className="size-4" />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuItem
                                                     onClick={() =>
-                                                        setConfirmWithdrawTeam(
+                                                        edit(participant)
+                                                    }
+                                                >
+                                                    <Pencil className="size-4" />
+                                                    Edit team
+                                                </DropdownMenuItem>
+                                                {participant.qualification_status !==
+                                                    'disqualified' && (
+                                                    <DropdownMenuItem
+                                                        onClick={() =>
+                                                            setConfirmWithdrawTeam(
+                                                                participant,
+                                                            )
+                                                        }
+                                                    >
+                                                        <UserX className="size-4 text-orange-500" />
+                                                        Withdraw / disqualify
+                                                    </DropdownMenuItem>
+                                                )}
+                                                <DropdownMenuSeparator />
+                                                <DropdownMenuItem
+                                                    variant="destructive"
+                                                    onClick={() =>
+                                                        setConfirmRemoveTeam(
                                                             participant,
                                                         )
                                                     }
-                                                    title="Withdraw / Disqualify participant"
-                                                    aria-label={`Withdraw ${participant.name}`}
                                                 >
-                                                    <UserX className="size-4 text-orange-500" />
-                                                </Button>
-                                            )}
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() =>
-                                                    setConfirmRemoveTeam(
-                                                        participant,
-                                                    )
-                                                }
-                                                aria-label={`Remove ${participant.name}`}
-                                            >
-                                                <Trash2 className="size-4 text-destructive" />
-                                            </Button>
-                                        </div>
-                                    )}
-                                </CardContent>
-                            </Card>
+                                                    <Trash2 className="size-4" />
+                                                    Remove team
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    ) : null
+                                }
+                            />
                         ))}
                     </div>
                 )}

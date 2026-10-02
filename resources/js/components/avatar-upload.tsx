@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
 import { useForm } from '@inertiajs/react';
 import { Camera, Loader2, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 
@@ -84,7 +84,10 @@ export default function AvatarUpload({
     return (
         <div className={`relative ${className ?? ''}`}>
             <Avatar className="h-full w-full">
-                <AvatarImage src={displayAvatar ?? undefined} />
+                <AvatarImage
+                    src={displayAvatar ?? undefined}
+                    referrerPolicy="no-referrer"
+                />
                 <AvatarFallback className="text-3xl font-bold">
                     {fallback}
                 </AvatarFallback>

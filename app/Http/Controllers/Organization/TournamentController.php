@@ -108,6 +108,7 @@ class TournamentController extends Controller
                 return [
                     'id' => $student->id,
                     'name' => $student->name,
+                    'avatar' => $student->avatar,
                     'student_number' => $student->student_number,
                     'department' => Departments::resolveCode($student->department),
                     'is_assigned' => in_array($student->id, $assignedStudentIds, true),

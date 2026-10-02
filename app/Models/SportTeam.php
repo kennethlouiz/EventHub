@@ -21,10 +21,13 @@ class SportTeam extends Model
 
     public const QUALIFICATION_ELIMINATED = 'eliminated';
 
+    public const QUALIFICATION_DISQUALIFIED = 'disqualified';
+
     public const QUALIFICATION_STATUSES = [
-        'pending',
-        'qualified',
-        'eliminated',
+        self::QUALIFICATION_PENDING,
+        self::QUALIFICATION_QUALIFIED,
+        self::QUALIFICATION_ELIMINATED,
+        self::QUALIFICATION_DISQUALIFIED,
     ];
 
     protected $attributes = [
@@ -42,8 +45,6 @@ class SportTeam extends Model
         'department',
         'seed',
         'qualification_status',
-        'eligibility_verified',
-        'eligibility_verification_notes',
     ];
 
     /**
@@ -53,7 +54,6 @@ class SportTeam extends Model
     {
         return [
             'seed' => 'integer',
-            'eligibility_verified' => 'boolean',
         ];
     }
 

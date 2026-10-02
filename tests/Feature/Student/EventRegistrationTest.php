@@ -18,6 +18,68 @@ test('student can browse published events', function () {
         ->assertOk();
 });
 
+test('browse events prioritizes the authenticated students department then institutional events', function () {
+    $ccsStudent = Student::factory()->create([
+        'department' => 'College of Computer Studies (CCS)',
+    ]);
+    $chsStudent = Student::factory()->create(['department' => 'CHS']);
+
+    $ccsOrganization = Organization::factory()->create(['department' => 'CCS']);
+    $chsOrganization = Organization::factory()->create(['department' => 'CHS']);
+    $institutionalOrganization = Organization::factory()->institutional()->create();
+
+    $baseDate = now()->addWeeks(2);
+    $chsEvent = Event::factory()->published()->create([
+        'organization_id' => $chsOrganization->id,
+        'start_datetime' => $baseDate,
+        'end_datetime' => $baseDate->copy()->addHours(2),
+    ]);
+    $institutionalEvent = Event::factory()->published()->create([
+        'organization_id' => $institutionalOrganization->id,
+        'start_datetime' => $baseDate->copy()->addDay(),
+        'end_datetime' => $baseDate->copy()->addDay()->addHours(2),
+    ]);
+    $ccsEvent = Event::factory()->published()->create([
+        'organization_id' => $ccsOrganization->id,
+        'start_datetime' => $baseDate->copy()->addDays(2),
+        'end_datetime' => $baseDate->copy()->addDays(2)->addHours(2),
+    ]);
+
+    $this->actingAs($ccsStudent, 'student')
+        ->get(route('student.events'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('studentDepartment.code', 'CCS')
+            ->where('events.data', fn ($events) => collect($events)->pluck('id')->all() === [
+                $ccsEvent->id,
+                $institutionalEvent->id,
+                $chsEvent->id,
+            ])
+            ->where('events.data', fn ($events) => collect($events)->pluck('browse_group')->all() === [
+                'department',
+                'institutional',
+                'other',
+            ])
+        );
+
+    $this->actingAs($chsStudent, 'student')
+        ->get(route('student.events'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('studentDepartment.code', 'CHS')
+            ->where('events.data', fn ($events) => collect($events)->pluck('id')->all() === [
+                $chsEvent->id,
+                $institutionalEvent->id,
+                $ccsEvent->id,
+            ])
+            ->where('events.data', fn ($events) => collect($events)->pluck('browse_group')->all() === [
+                'department',
+                'institutional',
+                'other',
+            ])
+        );
+});
+
 test('student browse payload includes complete event details', function () {
     $student = Student::factory()->create();
     $organization = Organization::factory()->create();

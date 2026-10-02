@@ -52,7 +52,7 @@ class SetSecurityHeaders
             'script-src '.implode(' ', $scriptSources),
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
             "font-src 'self' https://fonts.bunny.net data:",
-            "img-src 'self' data: blob:",
+            "img-src 'self' data: blob: https://*.googleusercontent.com",
             'connect-src '.implode(' ', $connectSources),
             "frame-src 'self' https://challenges.cloudflare.com",
             "object-src 'none'",

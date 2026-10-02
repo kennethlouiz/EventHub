@@ -35,8 +35,6 @@ class UpdateSportTeamRequest extends FormRequest
             'player_names.*' => ['string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'remove_logo' => ['nullable', 'boolean'],
-            'eligibility_verified' => ['boolean'],
-            'eligibility_verification_notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
 

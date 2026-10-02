@@ -145,6 +145,39 @@ test('organization cannot delete an open attendance session', function () {
     $this->assertDatabaseHas('attendance_sessions', ['id' => $session->id]);
 });
 
+test('organization cannot modify the system competition roster session', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+    ]);
+    $session = AttendanceSession::factory()->create([
+        'event_id' => $event->id,
+        'name' => AttendanceSession::SYSTEM_COMPETITION_ROSTER,
+        'status' => AttendanceSession::STATUS_CLOSED,
+        'is_system' => true,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.attendance-sessions.update', [$event, $session]), [
+            'name' => 'Changed',
+        ])
+        ->assertForbidden();
+
+    $this->post(route('organization.events.attendance-sessions.open', [$event, $session]))
+        ->assertForbidden();
+
+    $this->post(route('organization.events.attendance-sessions.close', [$event, $session]))
+        ->assertForbidden();
+
+    $this->delete(route('organization.events.attendance-sessions.destroy', [$event, $session]))
+        ->assertForbidden();
+
+    expect($session->fresh())
+        ->name->toBe(AttendanceSession::SYSTEM_COMPETITION_ROSTER)
+        ->status->toBe(AttendanceSession::STATUS_CLOSED);
+});
+
 test('attendance page lists events that require attendance', function () {
     $organization = Organization::factory()->create();
     $withAttendance = Event::factory()->published()->create([

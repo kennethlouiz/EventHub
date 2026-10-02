@@ -82,6 +82,7 @@ class AttendanceQrController extends Controller
     private function sessionSummaries(Event $event, int $studentId): array
     {
         $sessions = $event->attendanceSessions()
+            ->where('is_system', false)
             ->withExists(['attendances as has_checked_in' => fn ($query) => $query->where('student_id', $studentId)])
             ->get();
 

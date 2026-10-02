@@ -78,7 +78,9 @@ class SportController extends Controller
                 'event.organization',
                 'event.collaborators',
                 'champion',
-                'teams' => fn ($query) => $query->orderBy('name'),
+                'teams' => fn ($query) => $query
+                    ->with('memberships.student')
+                    ->orderBy('name'),
                 'matches' => fn ($query) => $query
                     ->with(['homeTeam', 'awayTeam'])
                     ->orderBy('round')
@@ -168,6 +170,7 @@ class SportController extends Controller
                 : null,
             'winner_team_id' => $match->winnerTeamId(),
             'sport_type' => $sportEvent?->sport_type,
+            'event_id' => $event?->id,
             'event_title' => $event?->title,
             'organization_name' => $event?->organization?->name,
             'display_venue' => $match->venue ?: ($sportEvent?->sport_venue ?: $event?->venue),

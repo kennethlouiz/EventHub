@@ -72,13 +72,18 @@ export interface SportTeamResource {
     department: string | null;
     seed: number | null;
     qualification_status: QualificationStatus;
-    eligibility_verified?: boolean;
-    eligibility_verification_notes?: string | null;
     members_count?: number | null;
     member_ids?: number[];
     member_names?: string[];
     custom_member_names?: string[];
-    players?: Array<{ id: number | null; name: string; is_account: boolean }>;
+    players?: Array<{
+        id: number | null;
+        name: string;
+        avatar?: string | null;
+        student_number?: string | null;
+        is_account: boolean;
+    }>;
+    is_my_team?: boolean;
     last_actor?: LastActor;
 }
 
@@ -364,6 +369,7 @@ export interface EventResource {
     attendances_count?: number;
     is_registered?: boolean;
     registration_status?: RegistrationStatus | null;
+    browse_group?: 'department' | 'institutional' | 'other';
     has_attended?: boolean;
     is_evaluated?: boolean;
     has_pending_evaluation?: boolean;
@@ -393,6 +399,7 @@ export interface AttendanceSessionResource {
     opened_at: string | null;
     closed_at: string | null;
     sort_order: number;
+    is_system?: boolean;
     attendances_count?: number;
     has_checked_in?: boolean;
     created_at?: string;

@@ -8,12 +8,13 @@ import {
     CardFooter,
     CardHeader,
 } from '@/components/ui/card';
-import type { SportMatchResource } from '@/types';
 import { cn } from '@/lib/utils';
+import type { SportMatchResource } from '@/types';
 
 export interface TournamentDisplayMatch extends SportMatchResource {
     tournament_id?: number;
     sport_type?: string | null;
+    event_id?: number | null;
     event_title?: string | null;
     organization_name?: string | null;
     display_venue?: string | null;

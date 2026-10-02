@@ -43,6 +43,9 @@ test('student sees pending evaluation for registered completed event with active
             ->component('student/evaluations')
             ->has('pending', 1)
             ->where('pending.0.title', 'Summit 2026')
+            ->where('pending.0.organization', 'JPCS')
+            ->has('pending.0.banner_image')
+            ->has('pending.0.venue')
             ->where('pending.0.form.title', 'Summit Feedback')
             ->has('completed', 0)
         );

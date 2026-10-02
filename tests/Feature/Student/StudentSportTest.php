@@ -132,6 +132,10 @@ test('student sports page includes live matches and standings from real tourname
         'name' => 'CEA Argento',
         'department' => 'CEA',
     ]);
+    $home->memberships()->create([
+        'student_id' => $student->id,
+        'name' => null,
+    ]);
     $home->update([
         'seed' => 1,
         'qualification_status' => SportTeam::QUALIFICATION_QUALIFIED,
@@ -169,6 +173,7 @@ test('student sports page includes live matches and standings from real tourname
             ->where('liveMatches.0.home_team.name', 'CCS Giallo')
             ->where('liveMatches.0.away_team.name', 'CEA Argento')
             ->where('liveMatches.0.sport_type', 'Basketball')
+            ->where('liveMatches.0.event_id', $event->id)
             ->where('liveMatches.0.event_title', 'Intramurals')
             ->has('recentMatches', 1)
             ->has('tournaments', 1)
@@ -178,6 +183,8 @@ test('student sports page includes live matches and standings from real tourname
             ->where('tournaments.0.qualification_finalized_at', fn ($value) => is_string($value))
             ->where('tournaments.0.champion.name', 'CCS Giallo')
             ->where('tournaments.0.teams.0.qualification_status', 'qualified')
+            ->where('tournaments.0.teams.0.is_my_team', true)
+            ->where('tournaments.0.teams.0.players.0.id', $student->id)
             ->has('tournaments.0.matches', 2)
             ->where('tournaments.0.matches.0.home_team.name', 'CCS Giallo')
             ->where('tournaments.0.matches.0.away_team.name', 'CEA Argento')

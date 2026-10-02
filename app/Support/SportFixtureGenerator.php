@@ -45,16 +45,7 @@ class SportFixtureGenerator
             );
             if ($incompleteTeam !== null) {
                 throw new InvalidArgumentException(
-                    "{$incompleteTeam->name} requires at least {$limits['min_players']} verified players.",
-                );
-            }
-
-            $unverifiedTeam = $teams->first(
-                fn (SportTeam $team): bool => ! $team->eligibility_verified,
-            );
-            if ($unverifiedTeam !== null) {
-                throw new InvalidArgumentException(
-                    "Verify eligibility documents for {$unverifiedTeam->name} before generating fixtures.",
+                    "{$incompleteTeam->name} requires at least {$limits['min_players']} players.",
                 );
             }
         }

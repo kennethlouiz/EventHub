@@ -10,6 +10,7 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportTeam;
 use App\Models\Student;
+use App\Services\CompetitionRosterAttendanceService;
 use App\Support\Departments;
 use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
@@ -43,8 +44,6 @@ class SportTeamController extends Controller
             'competition_team_id' => $competitionTeamId,
             'logo_path' => $logoPath,
             'seed' => null,
-            'eligibility_verified' => (bool) ($validated['eligibility_verified'] ?? false),
-            'eligibility_verification_notes' => $validated['eligibility_verification_notes'] ?? null,
         ]);
 
         $this->syncTeamMembers($team, $sportEvent, $validated, $attributes);
@@ -84,8 +83,6 @@ class SportTeamController extends Controller
             ...$attributes,
             'competition_team_id' => $competitionTeamId,
             'logo_path' => $logoPath,
-            'eligibility_verified' => (bool) ($validated['eligibility_verified'] ?? $team->eligibility_verified),
-            'eligibility_verification_notes' => $validated['eligibility_verification_notes'] ?? $team->eligibility_verification_notes,
         ]);
 
         $this->syncTeamMembers($team, $sportEvent, $validated, $attributes);
@@ -114,7 +111,15 @@ class SportTeamController extends Controller
             return back()->with('toast_error', 'Cannot delete '.($sportEvent->format === 'individual' ? 'an individual' : 'a team').' with active or completed tournament matches. Use Withdraw / Disqualify instead.');
         }
 
+        $studentIds = $team->memberships()
+            ->whereNotNull('student_id')
+            ->pluck('student_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
         $team->delete();
+        app(CompetitionRosterAttendanceService::class)
+            ->revokeIfNoLongerRostered($event, $studentIds);
 
         return back()->with('toast_success', $sportEvent->format === 'individual'
             ? 'Individual removed.'
@@ -127,7 +132,7 @@ class SportTeamController extends Controller
         $this->ensureTeamBelongsToSport($sportEvent, $team);
 
         $team->update([
-            'qualification_state' => 'disqualified',
+            'qualification_status' => SportTeam::QUALIFICATION_DISQUALIFIED,
         ]);
 
         $pendingMatches = $sportEvent->matches()
@@ -217,6 +222,12 @@ class SportTeamController extends Controller
      */
     private function syncTeamMembers(SportTeam $team, SportEvent $sportEvent, array $validated, array $attributes): void
     {
+        $previousStudentIds = $team->memberships()
+            ->whereNotNull('student_id')
+            ->pluck('student_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
         $team->memberships()->delete();
 
         if ($sportEvent->format === 'individual') {
@@ -255,5 +266,22 @@ class SportTeamController extends Controller
                 }
             }
         }
+
+        $currentStudentIds = $team->memberships()
+            ->whereNotNull('student_id')
+            ->pluck('student_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+        $attendance = app(CompetitionRosterAttendanceService::class);
+        $event = $sportEvent->event()->firstOrFail();
+
+        $attendance->markPresent(
+            $event,
+            array_values(array_diff($currentStudentIds, $previousStudentIds)),
+        );
+        $attendance->revokeIfNoLongerRostered(
+            $event,
+            array_values(array_diff($previousStudentIds, $currentStudentIds)),
+        );
     }
 }

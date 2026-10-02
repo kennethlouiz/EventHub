@@ -1,8 +1,18 @@
 import { Head, useForm } from '@inertiajs/react';
-import { CheckCircle2, ChevronDown, ClipboardCheck, History, Search, Star } from 'lucide-react';
+import {
+    Calendar,
+    CheckCircle2,
+    ChevronDown,
+    ClipboardCheck,
+    History,
+    MapPin,
+    Search,
+    Star,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { store as storeEvaluation } from '@/actions/App/Http/Controllers/Student/EvaluationController';
+import { EventBanner } from '@/components/events/event-banner';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,6 +49,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
+import { formatEventDateRange } from '@/lib/event-datetime';
 import { cn } from '@/lib/utils';
 import type { BreadcrumbItem, EvaluationFormResource, EvaluationQuestionResource } from '@/types';
 
@@ -51,6 +62,10 @@ interface PendingEvaluation {
     id: number;
     title: string;
     organization: string | null;
+    department: string | null;
+    banner_image: string | null;
+    venue: string | null;
+    start_datetime: string | null;
     end_datetime: string | null;
     form: EvaluationFormResource;
 }
@@ -60,6 +75,9 @@ interface CompletedEvaluation {
     event_id: number | null;
     title: string | null;
     organization: string | null;
+    department: string | null;
+    banner_image: string | null;
+    venue: string | null;
     submitted_at: string | null;
     average_rating: number | null;
     answers: Array<{
@@ -74,6 +92,30 @@ interface CompletedEvaluation {
 interface EvaluationsPageProps {
     pending: PendingEvaluation[];
     completed: CompletedEvaluation[];
+}
+
+function StarRow({
+    value,
+    size = 'size-4',
+}: {
+    value: number;
+    size?: string;
+}) {
+    return (
+        <span className="inline-flex items-center gap-0.5" aria-hidden>
+            {[1, 2, 3, 4, 5].map((rating) => (
+                <Star
+                    key={rating}
+                    className={cn(
+                        size,
+                        value >= rating
+                            ? 'fill-amber-400 text-amber-400'
+                            : 'text-muted-foreground/40',
+                    )}
+                />
+            ))}
+        </span>
+    );
 }
 
 function formatDate(value: string | null): string {
@@ -218,126 +260,274 @@ export default function Evaluations({ pending, completed }: EvaluationsPageProps
         );
     };
 
+    const answeredCount = selected
+        ? (selected.form.questions ?? []).filter((question) => {
+              const value = data.answers[String(question.id)];
+
+              return value !== '' && value !== undefined;
+          }).length
+        : 0;
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Evaluations" />
-            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col space-y-6 p-4 md:p-8">
-                <div>
-                    <h2 className="text-2xl font-bold tracking-tight">Evaluations</h2>
-                    <p className="text-muted-foreground">
-                        Share feedback for events you registered for after the organization enables evaluation.
-                    </p>
-                </div>
-
-                <div className="relative w-full md:w-96">
-                    <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        placeholder="Search events or organizations..."
-                        className="pl-10"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                    />
+            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col space-y-4 p-3 md:p-6">
+                <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm md:flex-row md:items-center md:justify-between md:p-4">
+                    <div className="flex items-center gap-3">
+                        <div className="rounded-xl bg-primary/10 p-2 text-primary">
+                            <ClipboardCheck className="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h2 className="text-xl leading-none font-bold tracking-tight">
+                                Evaluations
+                            </h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                Feedback for events you registered for
+                            </p>
+                        </div>
+                    </div>
+                    <div className="relative w-full md:w-80">
+                        <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            placeholder="Search events or organizations..."
+                            className="h-9 rounded-xl bg-background pl-10 text-xs"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                    </div>
                 </div>
 
                 <Tabs
                     value={activeTab}
-                    onValueChange={(value) => setActiveTab(value as 'pending' | 'completed')}
+                    onValueChange={(value) =>
+                        setActiveTab(value as 'pending' | 'completed')
+                    }
                     className="gap-4"
                 >
-                    <TabsList className="grid h-auto w-full max-w-md grid-cols-2">
-                        <TabsTrigger value="pending" className="gap-2">
-                            <ClipboardCheck className="size-4" />
+                    <TabsList className="inline-flex h-11 w-full items-center justify-start rounded-xl border border-border/60 bg-muted/80 p-1 text-muted-foreground sm:w-auto">
+                        <TabsTrigger
+                            value="pending"
+                            className="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+                        >
+                            <ClipboardCheck className="size-3.5" />
                             Pending
                             <Badge variant="secondary">{pending.length}</Badge>
                         </TabsTrigger>
-                        <TabsTrigger value="completed" className="gap-2">
-                            <History className="size-4" />
+                        <TabsTrigger
+                            value="completed"
+                            className="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+                        >
+                            <History className="size-3.5" />
                             Completed
                             <Badge variant="secondary">{completed.length}</Badge>
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="pending" className="space-y-4">
+                    <TabsContent value="pending">
                         {filteredPending.length === 0 ? (
                             <Card>
-                                <CardContent className="pt-6 text-sm text-muted-foreground">
-                                    {pending.length === 0
-                                        ? 'No pending evaluations right now.'
-                                        : 'No pending evaluations match your search.'}
+                                <CardContent className="flex flex-col items-center py-16 text-center">
+                                    <ClipboardCheck className="mb-3 size-10 text-muted-foreground/40" />
+                                    <p className="font-semibold">
+                                        {pending.length === 0
+                                            ? 'No pending evaluations'
+                                            : 'No matching evaluations'}
+                                    </p>
+                                    <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                                        {pending.length === 0
+                                            ? 'Forms appear here after you register and the organization opens evaluation.'
+                                            : 'Try another event or organization name.'}
+                                    </p>
                                 </CardContent>
                             </Card>
                         ) : (
-                            filteredPending.map((item) => (
-                                <Card key={item.id}>
-                                    <CardHeader>
-                                        <CardTitle>{item.title}</CardTitle>
-                                        <CardDescription>
-                                            {item.organization ?? 'Organization'} · Ended{' '}
-                                            {formatDate(item.end_datetime)}
-                                        </CardDescription>
-                                    </CardHeader>
-                                    <CardFooter>
-                                        <Button onClick={() => openForm(item)}>Evaluate event</Button>
-                                    </CardFooter>
-                                </Card>
-                            ))
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                {filteredPending.map((item) => {
+                                    const questionCount =
+                                        item.form.questions?.length ?? 0;
+
+                                    return (
+                                        <Card
+                                            key={item.id}
+                                            className="flex h-full flex-col overflow-hidden border-border transition-all hover:shadow-md"
+                                        >
+                                            <EventBanner
+                                                src={item.banner_image}
+                                                alt={item.title}
+                                                department={item.department}
+                                                className="h-36 w-full"
+                                            />
+                                            <CardHeader className="pb-2">
+                                                <CardTitle className="line-clamp-2">
+                                                    {item.title}
+                                                </CardTitle>
+                                                <CardDescription className="font-medium text-primary">
+                                                    {item.organization ??
+                                                        'Organization'}
+                                                </CardDescription>
+                                            </CardHeader>
+                                            <CardContent className="flex-1 space-y-2 text-sm text-muted-foreground">
+                                                <p className="flex items-center gap-2">
+                                                    <Calendar className="size-4 shrink-0" />
+                                                    {formatEventDateRange(
+                                                        item.start_datetime,
+                                                        item.end_datetime,
+                                                    )}
+                                                </p>
+                                                <p className="flex items-center gap-2">
+                                                    <MapPin className="size-4 shrink-0" />
+                                                    <span className="line-clamp-1">
+                                                        {item.venue ??
+                                                            'Venue TBA'}
+                                                    </span>
+                                                </p>
+                                                <Badge variant="secondary">
+                                                    {questionCount}{' '}
+                                                    {questionCount === 1
+                                                        ? 'question'
+                                                        : 'questions'}
+                                                </Badge>
+                                            </CardContent>
+                                            <CardFooter>
+                                                <Button
+                                                    className="w-full"
+                                                    onClick={() =>
+                                                        openForm(item)
+                                                    }
+                                                >
+                                                    Evaluate event
+                                                </Button>
+                                            </CardFooter>
+                                        </Card>
+                                    );
+                                })}
+                            </div>
                         )}
                     </TabsContent>
 
                     <TabsContent value="completed" className="space-y-3">
                         {filteredCompleted.length === 0 ? (
                             <Card>
-                                <CardContent className="pt-6 text-sm text-muted-foreground">
-                                    {completed.length === 0
-                                        ? 'You have not submitted any evaluations yet.'
-                                        : 'No completed evaluations match your search.'}
+                                <CardContent className="flex flex-col items-center py-16 text-center">
+                                    <History className="mb-3 size-10 text-muted-foreground/40" />
+                                    <p className="font-semibold">
+                                        {completed.length === 0
+                                            ? 'No submitted evaluations'
+                                            : 'No matching evaluations'}
+                                    </p>
+                                    <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                                        {completed.length === 0
+                                            ? 'Your answers will stay here after you submit a form.'
+                                            : 'Try another event or organization name.'}
+                                    </p>
                                 </CardContent>
                             </Card>
                         ) : (
                             filteredCompleted.map((item) => (
-                                <Card key={item.id}>
+                                <Card key={item.id} className="overflow-hidden">
                                     <Collapsible>
-                                        <CardHeader className="pb-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <div>
-                                                    <CardTitle>{item.title}</CardTitle>
-                                                    <CardDescription>
-                                                        {item.organization ?? 'Organization'} · Submitted{' '}
-                                                        {formatDate(item.submitted_at)}
-                                                    </CardDescription>
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    {item.average_rating != null && (
-                                                        <Badge variant="secondary" className="gap-1">
-                                                            <Star className="size-3 fill-current" />
-                                                            {item.average_rating}
-                                                        </Badge>
-                                                    )}
-                                                    <CollapsibleTrigger asChild>
-                                                        <Button variant="ghost" size="sm">
-                                                            View answers
-                                                            <ChevronDown className="ml-1 size-4" />
-                                                        </Button>
-                                                    </CollapsibleTrigger>
-                                                </div>
-                                            </div>
-                                        </CardHeader>
-                                        <CollapsibleContent>
-                                            <CardContent className="space-y-2 pt-0 text-sm">
-                                                {item.answers.map((answer) => (
-                                                    <div key={answer.question_id}>
-                                                        <p className="text-muted-foreground">
-                                                            {answer.question_text}
-                                                        </p>
-                                                        <p className="font-medium">
-                                                            {answer.answer_rating != null
-                                                                ? `${answer.answer_rating}/5`
-                                                                : (answer.answer_text ?? '—')}
-                                                        </p>
+                                        <div className="flex flex-col sm:flex-row">
+                                            <EventBanner
+                                                src={item.banner_image}
+                                                alt={item.title ?? 'Event'}
+                                                department={item.department}
+                                                className="h-28 w-full sm:h-auto sm:w-40"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <CardHeader className="pb-3">
+                                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                                        <div className="min-w-0 space-y-1">
+                                                            <CardTitle className="line-clamp-2">
+                                                                {item.title}
+                                                            </CardTitle>
+                                                            <CardDescription>
+                                                                {item.organization ??
+                                                                    'Organization'}{' '}
+                                                                · Submitted{' '}
+                                                                {formatDate(
+                                                                    item.submitted_at,
+                                                                )}
+                                                            </CardDescription>
+                                                            {item.venue && (
+                                                                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                                                                    <MapPin className="size-3" />
+                                                                    {item.venue}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-2">
+                                                            {item.average_rating !=
+                                                                null && (
+                                                                <div className="flex items-center gap-2 rounded-full border border-border bg-muted/40 px-2.5 py-1">
+                                                                    <StarRow
+                                                                        value={
+                                                                            item.average_rating
+                                                                        }
+                                                                    />
+                                                                    <span className="text-xs font-semibold">
+                                                                        {
+                                                                            item.average_rating
+                                                                        }
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                            <CollapsibleTrigger
+                                                                asChild
+                                                            >
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                >
+                                                                    Answers
+                                                                    <ChevronDown className="ml-1 size-4" />
+                                                                </Button>
+                                                            </CollapsibleTrigger>
+                                                        </div>
                                                     </div>
-                                                ))}
-                                            </CardContent>
-                                        </CollapsibleContent>
+                                                </CardHeader>
+                                                <CollapsibleContent>
+                                                    <CardContent className="space-y-3 pt-0">
+                                                        {item.answers.map(
+                                                            (answer) => (
+                                                                <div
+                                                                    key={
+                                                                        answer.question_id
+                                                                    }
+                                                                    className="rounded-xl border border-border/70 bg-muted/20 p-3"
+                                                                >
+                                                                    <p className="text-sm text-muted-foreground">
+                                                                        {
+                                                                            answer.question_text
+                                                                        }
+                                                                    </p>
+                                                                    {answer.answer_rating !=
+                                                                    null ? (
+                                                                        <div className="mt-2 flex items-center gap-2">
+                                                                            <StarRow
+                                                                                value={
+                                                                                    answer.answer_rating
+                                                                                }
+                                                                            />
+                                                                            <span className="text-sm font-medium">
+                                                                                {
+                                                                                    answer.answer_rating
+                                                                                }
+                                                                                /5
+                                                                            </span>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <p className="mt-1 text-sm font-medium">
+                                                                            {answer.answer_text ??
+                                                                                '—'}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            ),
+                                                        )}
+                                                    </CardContent>
+                                                </CollapsibleContent>
+                                            </div>
+                                        </div>
                                     </Collapsible>
                                 </Card>
                             ))
@@ -346,42 +536,65 @@ export default function Evaluations({ pending, completed }: EvaluationsPageProps
                 </Tabs>
             </div>
 
-            <Dialog open={selected !== null} onOpenChange={(open) => !open && closeForm()}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+            <Dialog
+                open={selected !== null}
+                onOpenChange={(open) => !open && closeForm()}
+            >
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
                     <DialogHeader>
-                        <DialogTitle>{selected?.form.title ?? 'Evaluation'}</DialogTitle>
+                        <DialogTitle>
+                            {selected?.form.title ?? 'Evaluation'}
+                        </DialogTitle>
                         <DialogDescription>
-                            {selected?.form.description ||
-                                'Answer the questions below to submit your evaluation.'}
+                            {selected?.title}
+                            {selected?.organization
+                                ? ` · ${selected.organization}`
+                                : ''}
+                            . {answeredCount} of{' '}
+                            {selected?.form.questions?.length ?? 0} answered.
                         </DialogDescription>
                     </DialogHeader>
 
                     {selected && (
-                        <form onSubmit={submit} className="space-y-5">
-                            {(selected.form.questions ?? []).map((question) => (
-                                <div key={question.id} className="space-y-2">
-                                    <Label>
-                                        {question.question_text}
-                                        {question.is_required ? ' *' : ''}
-                                    </Label>
-                                    {renderQuestionInput(question)}
-                                    <InputError
-                                        message={
-                                            errors[
-                                                `answers.${question.id}` as keyof typeof errors
-                                            ] as string | undefined
-                                        }
-                                    />
-                                </div>
-                            ))}
+                        <form onSubmit={submit} className="space-y-4">
+                            {(selected.form.questions ?? []).map(
+                                (question, index) => (
+                                    <div
+                                        key={question.id}
+                                        className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3"
+                                    >
+                                        <Label>
+                                            <span className="mr-2 text-muted-foreground">
+                                                {index + 1}.
+                                            </span>
+                                            {question.question_text}
+                                            {question.is_required ? ' *' : ''}
+                                        </Label>
+                                        {renderQuestionInput(question)}
+                                        <InputError
+                                            message={
+                                                errors[
+                                                    `answers.${question.id}` as keyof typeof errors
+                                                ] as string | undefined
+                                            }
+                                        />
+                                    </div>
+                                ),
+                            )}
 
                             <DialogFooter>
-                                <Button type="button" variant="outline" onClick={closeForm}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={closeForm}
+                                >
                                     Cancel
                                 </Button>
                                 <Button type="submit" disabled={processing}>
                                     <CheckCircle2 className="mr-2 size-4" />
-                                    {processing ? 'Submitting...' : 'Submit evaluation'}
+                                    {processing
+                                        ? 'Submitting...'
+                                        : 'Submit evaluation'}
                                 </Button>
                             </DialogFooter>
                         </form>

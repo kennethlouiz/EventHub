@@ -33,8 +33,6 @@ class StoreSportTeamRequest extends FormRequest
             'player_names' => ['nullable', 'array'],
             'player_names.*' => ['string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
-            'eligibility_verified' => ['boolean'],
-            'eligibility_verification_notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
 

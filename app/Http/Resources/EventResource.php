@@ -112,6 +112,7 @@ class EventResource extends JsonResource
             'attendances_count' => $this->whenCounted('attendances'),
             'is_registered' => $this->when(isset($this->is_registered), fn () => (bool) $this->is_registered),
             'registration_status' => $this->when(isset($this->registration_status), fn () => $this->registration_status),
+            'browse_group' => $this->when(isset($this->browse_group), fn () => $this->browse_group),
             'has_attended' => $this->when(isset($this->has_attended), fn () => (bool) $this->has_attended),
             'is_evaluated' => $this->when(isset($this->is_evaluated), fn () => (bool) $this->is_evaluated),
             'has_pending_evaluation' => $this->when(isset($this->has_pending_evaluation), fn () => (bool) $this->has_pending_evaluation),

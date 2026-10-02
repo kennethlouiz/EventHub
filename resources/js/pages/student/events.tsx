@@ -31,7 +31,6 @@ import {
     formatEventTimeRange,
 } from '@/lib/event-datetime';
 import {
-    getAllowedDepartmentCodes,
     getExclusivityBadgeText,
     isEventCompleted,
     isEventExclusive,
@@ -44,6 +43,10 @@ import type {
 
 interface EventsProps {
     events: { data: EventResource[] };
+    studentDepartment: {
+        code: string;
+        label: string;
+    } | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -74,7 +77,80 @@ function organizationNames(event: EventResource): string {
         .join(', ');
 }
 
-export default function Events({ events }: EventsProps) {
+function EventCard({ event }: { event: EventResource }) {
+    return (
+        <Card className="flex h-full flex-col overflow-hidden border-border transition-shadow hover:shadow-lg">
+            <div className="relative aspect-video">
+                <EventBanner
+                    src={event.banner_image}
+                    alt={event.title}
+                    department={event.organization?.department}
+                    className="h-full w-full"
+                />
+                <Badge className="absolute top-2 right-2 capitalize shadow-sm">
+                    {event.category_label ?? event.category}
+                </Badge>
+                {isEventCompleted(event) && (
+                    <Badge className="absolute right-2 bottom-2 border-none bg-slate-600/95 text-white shadow-sm">
+                        Completed
+                    </Badge>
+                )}
+                {isEventExclusive(event) && (
+                    <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-1">
+                        <Badge className="flex items-center gap-1 border border-amber-500/40 bg-background/95 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-amber-600 shadow-sm backdrop-blur-xs dark:text-amber-400">
+                            <ShieldAlert className="size-3 shrink-0" />
+                            <span className="truncate">
+                                Exclusive: {getExclusivityBadgeText(event)}
+                            </span>
+                        </Badge>
+                    </div>
+                )}
+                {event.is_registered && (
+                    <Badge className="absolute top-2 left-2 border-none bg-green-500/90 text-white shadow-sm">
+                        <CheckCircle2 className="mr-1 size-3" /> Registered
+                    </Badge>
+                )}
+            </div>
+            <CardHeader className="flex-1">
+                <CardTitle className="line-clamp-2">{event.title}</CardTitle>
+                <CardDescription className="font-medium text-primary">
+                    {organizationNames(event) || organizationName(event)}
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 font-medium">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Calendar className="h-4 w-4" />
+                    <span>
+                        {formatEventDateRange(
+                            event.start_datetime,
+                            event.end_datetime,
+                        )}
+                    </span>
+                </div>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Clock className="h-4 w-4" />
+                    <span>
+                        {formatEventTimeRange(
+                            event.start_datetime,
+                            event.end_datetime,
+                        )}
+                    </span>
+                </div>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <MapPin className="h-4 w-4" />
+                    <span>{event.venue ?? 'Venue TBA'}</span>
+                </div>
+            </CardContent>
+            <CardFooter className="pt-0 pr-6 pb-6 pl-6">
+                <Button className="w-full" variant="secondary" asChild>
+                    <Link href={eventShow.url(event.id)}>View Details</Link>
+                </Button>
+            </CardFooter>
+        </Card>
+    );
+}
+
+export default function Events({ events, studentDepartment }: EventsProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
 
@@ -96,6 +172,39 @@ export default function Events({ events }: EventsProps) {
             return matchesSearch && matchesCategory;
         });
     }, [events.data, searchQuery, selectedCategory]);
+
+    const eventSections = useMemo(
+        () =>
+            [
+                {
+                    group: 'department',
+                    title: `${studentDepartment?.code ?? 'Your Department'} Events`,
+                    description: studentDepartment
+                        ? `Events organized by ${studentDepartment.label} organizations.`
+                        : 'Events organized by organizations in your department.',
+                },
+                {
+                    group: 'institutional',
+                    title: 'Institutional Events',
+                    description:
+                        'Campus-wide events organized by institutional organizations.',
+                },
+                {
+                    group: 'other',
+                    title: 'Other Department Events',
+                    description:
+                        'Events organized by other colleges and departments.',
+                },
+            ]
+                .map((section) => ({
+                    ...section,
+                    events: filteredEvents.filter(
+                        (event) => event.browse_group === section.group,
+                    ),
+                }))
+                .filter((section) => section.events.length > 0),
+        [filteredEvents, studentDepartment],
+    );
 
     useEffect(() => {
         const interval = setInterval(() => {
@@ -181,94 +290,38 @@ export default function Events({ events }: EventsProps) {
                 </div>
 
                 {filteredEvents.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                        {filteredEvents.map((event) => (
-                            <Card
-                                key={event.id}
-                                className="flex h-full flex-col overflow-hidden border-border transition-shadow hover:shadow-lg"
+                    <div className="space-y-10">
+                        {eventSections.map((section) => (
+                            <section
+                                key={section.group}
+                                className="space-y-4"
                             >
-                                <div className="relative aspect-video">
-                                    <EventBanner
-                                        src={event.banner_image}
-                                        alt={event.title}
-                                        department={event.organization?.department}
-                                        className="h-full w-full"
-                                    />
-                                    <Badge className="absolute top-2 right-2 capitalize shadow-sm">
-                                        {event.category_label ?? event.category}
+                                <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
+                                    <div>
+                                        <h2 className="text-xl font-bold tracking-tight">
+                                            {section.title}
+                                        </h2>
+                                        <p className="mt-1 text-sm text-muted-foreground">
+                                            {section.description}
+                                        </p>
+                                    </div>
+                                    <Badge variant="secondary">
+                                        {section.events.length}{' '}
+                                        {section.events.length === 1
+                                            ? 'event'
+                                            : 'events'}
                                     </Badge>
-                                    {isEventCompleted(event) && (
-                                        <Badge className="absolute right-2 bottom-2 border-none bg-slate-600/95 text-white shadow-sm">
-                                            Completed
-                                        </Badge>
-                                    )}
-                                    {isEventExclusive(event) && (
-                                        <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-1">
-                                            <Badge className="flex items-center gap-1 border border-amber-500/40 bg-background/95 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-amber-600 shadow-sm backdrop-blur-xs dark:text-amber-400">
-                                                <ShieldAlert className="size-3 shrink-0" />
-                                                <span className="truncate">
-                                                    Exclusive:{' '}
-                                                    {getExclusivityBadgeText(
-                                                        event,
-                                                    )}
-                                                </span>
-                                            </Badge>
-                                        </div>
-                                    )}
-                                    {event.is_registered && (
-                                        <Badge className="absolute top-2 left-2 border-none bg-green-500/90 text-white shadow-sm">
-                                            <CheckCircle2 className="mr-1 size-3" />{' '}
-                                            Registered
-                                        </Badge>
-                                    )}
                                 </div>
-                                <CardHeader className="flex-1">
-                                    <CardTitle className="line-clamp-2">
-                                        {event.title}
-                                    </CardTitle>
-                                    <CardDescription className="font-medium text-primary">
-                                        {organizationNames(event) ||
-                                            organizationName(event)}
-                                    </CardDescription>
-                                </CardHeader>
-                                <CardContent className="space-y-3 font-medium">
-                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                        <Calendar className="h-4 w-4" />
-                                        <span>
-                                            {formatEventDateRange(
-                                                event.start_datetime,
-                                                event.end_datetime,
-                                            )}
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                        <Clock className="h-4 w-4" />
-                                        <span>
-                                            {formatEventTimeRange(
-                                                event.start_datetime,
-                                                event.end_datetime,
-                                            )}
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                        <MapPin className="h-4 w-4" />
-                                        <span>
-                                            {event.venue ?? 'Venue TBA'}
-                                        </span>
-                                    </div>
-                                </CardContent>
-                                <CardFooter className="pt-0 pr-6 pb-6 pl-6">
-                                    <Button
-                                        className="w-full"
-                                        variant="secondary"
-                                        asChild
-                                    >
-                                        <Link href={eventShow.url(event.id)}>
-                                            View Details
-                                        </Link>
-                                    </Button>
-                                </CardFooter>
-                            </Card>
+
+                                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                                    {section.events.map((event) => (
+                                        <EventCard
+                                            key={event.id}
+                                            event={event}
+                                        />
+                                    ))}
+                                </div>
+                            </section>
                         ))}
                     </div>
                 ) : (

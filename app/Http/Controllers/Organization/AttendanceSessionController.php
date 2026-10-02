@@ -48,6 +48,7 @@ class AttendanceSessionController extends Controller
     ): RedirectResponse {
         $this->authorizeSession($request, $event, $session);
         $event->abortIfConcluded();
+        $this->abortIfSystemSession($session);
 
         $validated = $request->validated();
 
@@ -67,6 +68,7 @@ class AttendanceSessionController extends Controller
     {
         $this->authorizeSession($request, $event, $session);
         $event->abortIfConcluded();
+        $this->abortIfSystemSession($session);
 
         if ($session->isOpen()) {
             return back()->with('toast_error', 'Close the session before deleting it.');
@@ -84,6 +86,7 @@ class AttendanceSessionController extends Controller
     {
         $this->authorizeSession($request, $event, $session);
         $event->abortIfConcluded();
+        $this->abortIfSystemSession($session);
 
         if ($session->isOpen()) {
             return back()->with('toast_info', 'This session is already open.');
@@ -119,6 +122,7 @@ class AttendanceSessionController extends Controller
     public function close(Request $request, Event $event, AttendanceSession $session): RedirectResponse
     {
         $this->authorizeSession($request, $event, $session);
+        $this->abortIfSystemSession($session);
 
         if (! $session->isOpen()) {
             return back()->with('toast_info', 'This session is not open.');
@@ -148,5 +152,14 @@ class AttendanceSessionController extends Controller
         $this->authorizeAttendanceEvent($request, $event);
 
         abort_unless($session->event_id === $event->id, 404);
+    }
+
+    private function abortIfSystemSession(AttendanceSession $session): void
+    {
+        abort_if(
+            $session->is_system,
+            403,
+            'System attendance sessions cannot be changed.',
+        );
     }
 }

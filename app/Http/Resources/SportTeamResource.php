@@ -41,8 +41,6 @@ class SportTeamResource extends JsonResource
             'department' => $this->department,
             'seed' => $this->seed,
             'qualification_status' => $this->qualification_status,
-            'eligibility_verified' => (bool) $this->eligibility_verified,
-            'eligibility_verification_notes' => $this->eligibility_verification_notes,
             'members_count' => $this->when(
                 isset($this->memberships_count) || $this->relationLoaded('memberships') || isset($this->students_count) || $this->relationLoaded('students'),
                 function () {
@@ -81,8 +79,17 @@ class SportTeamResource extends JsonResource
                 fn () => $this->memberships->map(fn ($m) => [
                     'id' => $m->student_id,
                     'name' => $m->name ?: $m->student?->name,
+                    'avatar' => $m->student?->avatar,
+                    'student_number' => $m->student?->student_number,
                     'is_account' => $m->student_id !== null,
                 ])->filter(fn ($p) => ! empty($p['name']))->values()->all(),
+            ),
+            'is_my_team' => $this->when(
+                $this->relationLoaded('memberships') && auth('student')->check(),
+                fn () => $this->memberships->contains(
+                    'student_id',
+                    auth('student')->id(),
+                ),
             ),
             'custom_member_names' => $this->when(
                 $this->relationLoaded('memberships'),

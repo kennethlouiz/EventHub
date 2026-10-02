@@ -20,6 +20,8 @@ class AttendanceSession extends Model
 
     public const STATUS_CLOSED = 'closed';
 
+    public const SYSTEM_COMPETITION_ROSTER = 'Competition roster';
+
     /**
      * @var list<string>
      */
@@ -30,6 +32,7 @@ class AttendanceSession extends Model
         'opened_at',
         'closed_at',
         'sort_order',
+        'is_system',
     ];
 
     /**
@@ -41,6 +44,7 @@ class AttendanceSession extends Model
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
             'sort_order' => 'integer',
+            'is_system' => 'boolean',
         ];
     }
 
