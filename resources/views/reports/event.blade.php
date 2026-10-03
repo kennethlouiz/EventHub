@@ -341,20 +341,66 @@
     @endforeach
 
     @if ($cultural['disciplines'] !== [])
-        <h2>Cultural Competition Metadata</h2>
+        <h2>Cultural Competition Results</h2>
         <p class="notice">{{ $cultural['message'] }}</p>
-        <table class="styled-table">
-            <thead><tr><th>Discipline Type</th><th>Venue</th><th>Schedule</th></tr></thead>
-            <tbody>
-                @foreach ($cultural['disciplines'] as $discipline)
-                    <tr>
-                        <td><strong>{{ $discipline['cultural_type'] }}</strong></td>
-                        <td>{{ $discipline['venue'] ?? 'Not set' }}</td>
-                        <td>{{ $discipline['schedule'] ?? 'Not set' }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
+        @foreach ($cultural['disciplines'] as $discipline)
+            <div style="margin-top: 14px; margin-bottom: 6px;">
+                <span style="font-size: 13px; font-weight: bold; color: #1e293b;">
+                    {{ $discipline['cultural_type_label'] ?? $discipline['cultural_type'] }}
+                </span>
+                <span style="font-size: 11px; color: #64748b; margin-left: 8px;">
+                    Venue: {{ $discipline['venue'] ?? 'Not set' }} · Schedule: {{ $discipline['schedule'] ?? 'Not set' }}
+                </span>
+            </div>
+
+            @if (!empty($discipline['entries']))
+                <table class="styled-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 45px;">Rank</th>
+                            <th style="width: 75px;">Department</th>
+                            <th>Contestant / Performer</th>
+                            <th style="width: 70px; text-align: right;">Deductions</th>
+                            <th style="width: 75px; text-align: right;">Final Score</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($discipline['entries'] as $entry)
+                            <tr>
+                                <td><strong>{{ $entry['rank'] !== null ? '#' . $entry['rank'] : '—' }}</strong></td>
+                                <td>{{ $entry['department'] }}</td>
+                                <td>
+                                    <strong>{{ $entry['contestant_name'] }}</strong>
+                                    @if (!empty($entry['students']))
+                                        <br><span style="font-size: 9.5px; color: #64748b;">
+                                            {{ implode(', ', array_column($entry['students'], 'name')) }}
+                                        </span>
+                                    @endif
+                                </td>
+                                <td style="text-align: right;">
+                                    {{ $entry['deductions'] > 0 ? number_format($entry['deductions'], 2) : '0.00' }}
+                                </td>
+                                <td style="text-align: right;">
+                                    <strong>{{ $entry['final_score'] !== null ? number_format($entry['final_score'], 2) : 'Pending' }}</strong>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @else
+                <table class="styled-table">
+                    <thead><tr><th>Discipline Type</th><th>Venue</th><th>Schedule</th><th>Status</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>{{ $discipline['cultural_type_label'] ?? $discipline['cultural_type'] }}</strong></td>
+                            <td>{{ $discipline['venue'] ?? 'Not set' }}</td>
+                            <td>{{ $discipline['schedule'] ?? 'Not set' }}</td>
+                            <td style="color: #94a3b8; font-style: italic;">No entries recorded</td>
+                        </tr>
+                    </tbody>
+                </table>
+            @endif
+        @endforeach
     @endif
 
     <div class="footer">

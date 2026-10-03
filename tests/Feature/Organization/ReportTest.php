@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\Attendance;
+use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
+use App\Models\CulturalScore;
 use App\Models\EvaluationAnswer;
 use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
@@ -366,6 +368,86 @@ test('organization can download overall pdf and event pdf reports with all parti
         ->assertSuccessful()
         ->assertHeader('content-type', 'application/pdf');
 
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.export.pdf', ['event' => $event->id]))
+        ->assertSuccessful()
+        ->assertHeader('content-type', 'application/pdf');
+});
+
+test('event report includes scored cultural results and exports them to csv and pdf', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+    $event = Event::factory()->cultural()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Intramurals Cultural Show',
+    ]);
+
+    $cultural = CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Pop Solo',
+        'venue' => 'CSPC Gymnasium',
+        'schedule' => now()->addDays(2),
+    ]);
+
+    $entry1 = CulturalEntry::create([
+        'cultural_event_id' => $cultural->id,
+        'department' => 'CCS',
+        'contestant_name' => 'Maria Santos',
+        'entry_number' => 1,
+        'final_score' => 95.0,
+        'rank' => 1,
+    ]);
+
+    CulturalScore::create([
+        'cultural_entry_id' => $entry1->id,
+        'judge_name' => 'Judge 1',
+        'criteria_scores' => ['Tone Quality' => 40, 'Musicianship' => 38, 'Deportment' => 17],
+        'subtotal' => 95.0,
+        'deductions' => 0,
+        'total_score' => 95.0,
+    ]);
+
+    $entry2 = CulturalEntry::create([
+        'cultural_event_id' => $cultural->id,
+        'department' => 'CEA',
+        'contestant_name' => 'John Doe',
+        'entry_number' => 2,
+        'final_score' => 88.5,
+        'rank' => 2,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.show', ['event' => $event->id]))
+        ->assertSuccessful()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/reports/event')
+            ->where('report.event.id', $event->id)
+            ->where('report.cultural.scored_results_available', true)
+            ->where('report.cultural.disciplines.0.has_scored_results', true)
+            ->where('report.cultural.disciplines.0.entries.0.rank', 1)
+            ->where('report.cultural.disciplines.0.entries.0.contestant_name', 'Maria Santos')
+            ->where('report.cultural.disciplines.0.entries.0.final_score', 95)
+            ->where('report.cultural.disciplines.0.entries.0.scores.0.judge_name', 'Judge 1')
+            ->where('report.cultural.disciplines.0.entries.1.rank', 2)
+            ->where('report.cultural.disciplines.0.entries.1.contestant_name', 'John Doe')
+        );
+
+    // CSV export includes scored cultural results
+    $csvResponse = $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.export.csv', ['event' => $event->id]))
+        ->assertSuccessful()
+        ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+
+    $csvContent = $csvResponse->streamedContent();
+    expect($csvContent)->toContain('CULTURAL COMPETITION & SCORED RESULTS')
+        ->and($csvContent)->toContain('Pop Solo')
+        ->and($csvContent)->toContain('Maria Santos')
+        ->and($csvContent)->toContain('#1')
+        ->and($csvContent)->toContain('95.00')
+        ->and($csvContent)->toContain('John Doe')
+        ->and($csvContent)->toContain('#2')
+        ->and($csvContent)->toContain('88.50');
+
+    // PDF export renders cleanly
     $this->actingAs($organization, 'organization')
         ->get(route('organization.reports.events.export.pdf', ['event' => $event->id]))
         ->assertSuccessful()

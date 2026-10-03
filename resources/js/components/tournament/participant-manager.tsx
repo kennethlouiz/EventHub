@@ -1746,7 +1746,7 @@ export function ParticipantManager({
                                 id="declare-team-name"
                                 value={newTeamName}
                                 onChange={(e) => setNewTeamName(e.target.value)}
-                                placeholder="e.g. Zephyr, CCS Phoenix, Blue Knights"
+                                placeholder="e.g. CCS Phoenix, Blue Knights, Red Warriors"
                                 autoFocus
                             />
                         </div>

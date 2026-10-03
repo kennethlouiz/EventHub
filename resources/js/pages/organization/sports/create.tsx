@@ -224,15 +224,6 @@ export default function CreateCompetition({
         ]);
     };
 
-    const applyHousePreset = () => {
-        setDeclaredTeams([
-            { name: 'Zephyr', code: 'ZPH', color: '#0284c7' },
-            { name: 'Wind', code: 'WND', color: '#10b981' },
-            { name: 'Fire', code: 'FIR', color: '#ef4444' },
-            { name: 'Water', code: 'WTR', color: '#3b82f6' },
-        ]);
-    };
-
     const { data, setData, post, processing, errors, transform } =
         useForm<EventFormData>({
             title: '',
@@ -597,15 +588,6 @@ export default function CreateCompetition({
                                         type="button"
                                         variant="outline"
                                         size="sm"
-                                        onClick={applyHousePreset}
-                                        className="h-7 rounded-lg text-xs"
-                                    >
-                                        Preset: Houses (Zephyr, Wind...)
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
                                         onClick={applyCollegePreset}
                                         className="h-7 rounded-lg text-xs"
                                     >
@@ -615,7 +597,7 @@ export default function CreateCompetition({
                             </div>
                             <CardDescription>
                                 Declare the participating teams for this
-                                competition (e.g. Zephyr, Wind, Fire, Water).
+                                competition (e.g. College of Computer Studies, CEA, etc.).
                                 Later, each sport can only pick from these
                                 declared teams.
                             </CardDescription>
@@ -688,7 +670,7 @@ export default function CreateCompetition({
                                                 handleAddTeam();
                                             }
                                         }}
-                                        placeholder="e.g. Zephyr, CCS, Wind..."
+                                        placeholder="e.g. CCS, CEA, CAS..."
                                     />
                                 </div>
                                 <div className="grid gap-1.5 sm:col-span-3">
@@ -704,7 +686,7 @@ export default function CreateCompetition({
                                         onChange={(e) =>
                                             setNewTeamCode(e.target.value)
                                         }
-                                        placeholder="e.g. ZPH, WND"
+                                        placeholder="e.g. CCS, CEA"
                                         maxLength={10}
                                     />
                                 </div>

@@ -9,7 +9,9 @@ import {
     MapPin,
     Medal,
     MessageSquare,
+    Music2,
     Star,
+    Trophy,
     Users,
 } from 'lucide-react';
 import {
@@ -627,40 +629,30 @@ export default function EventReport({ report }: PageProps) {
                 {cultural.disciplines.length > 0 && (
                     <Card className="border-border shadow-sm">
                         <CardHeader>
-                            <CardTitle>Cultural Competition</CardTitle>
-                            <CardDescription>
-                                {cultural.message}
-                            </CardDescription>
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <CardTitle>Cultural Competition Results</CardTitle>
+                                    <CardDescription>
+                                        {cultural.message}
+                                    </CardDescription>
+                                </div>
+                                {cultural.scored_results_available && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="w-fit border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                    >
+                                        Results Finalized
+                                    </Badge>
+                                )}
+                            </div>
                         </CardHeader>
-                        <CardContent>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Discipline</TableHead>
-                                        <TableHead>Venue</TableHead>
-                                        <TableHead>Schedule</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {cultural.disciplines.map((discipline) => (
-                                        <TableRow key={discipline.id}>
-                                            <TableCell className="font-medium capitalize">
-                                                {discipline.cultural_type.replace(
-                                                    /_/g,
-                                                    ' ',
-                                                )}
-                                            </TableCell>
-                                            <TableCell>
-                                                {discipline.venue ?? 'Not set'}
-                                            </TableCell>
-                                            <TableCell>
-                                                {discipline.schedule ??
-                                                    'Not set'}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                        <CardContent className="space-y-6">
+                            {cultural.disciplines.map((discipline) => (
+                                <CulturalDisciplineSection
+                                    key={discipline.id}
+                                    discipline={discipline}
+                                />
+                            ))}
                         </CardContent>
                     </Card>
                 )}
@@ -949,6 +941,178 @@ function SportSection({
                 />
             )}
         </section>
+    );
+}
+
+function CulturalDisciplineSection({
+    discipline,
+}: {
+    discipline: EventReportProps['cultural']['disciplines'][number];
+}) {
+    return (
+        <div className="space-y-4 rounded-xl border border-border/70 bg-card p-5 shadow-xs">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <div className="flex items-center gap-2">
+                        <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                            <Music2 className="size-4" />
+                        </span>
+                        <h4 className="text-base font-bold capitalize">
+                            {discipline.cultural_type_label ??
+                                discipline.cultural_type.replace(/_/g, ' ')}
+                        </h4>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                            <MapPin className="size-3" />
+                            {discipline.venue ?? 'Venue not set'}
+                        </span>
+                        <span>·</span>
+                        <span className="flex items-center gap-1">
+                            <CalendarDays className="size-3" />
+                            {discipline.schedule
+                                ? fmtDateTime(discipline.schedule)
+                                : 'Schedule not set'}
+                        </span>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="text-xs">
+                        {discipline.entries.length}{' '}
+                        {discipline.entries.length === 1 ? 'entry' : 'entries'}
+                    </Badge>
+                    {discipline.has_scored_results && (
+                        <Badge
+                            variant="secondary"
+                            className="border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-600 dark:text-emerald-400"
+                        >
+                            Scored &amp; Ranked
+                        </Badge>
+                    )}
+                </div>
+            </div>
+
+            {discipline.entries.length > 0 ? (
+                <div className="overflow-x-auto">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="w-16">Rank</TableHead>
+                                <TableHead className="w-28">Department</TableHead>
+                                <TableHead>Contestant / Performer</TableHead>
+                                <TableHead className="text-right">Deductions</TableHead>
+                                <TableHead className="text-right">Scorecards</TableHead>
+                                <TableHead className="w-28 text-right font-bold">
+                                    Final Score
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {discipline.entries.map((entry) => {
+                                const isTop1 = entry.rank === 1;
+                                const isTop2 = entry.rank === 2;
+                                const isTop3 = entry.rank === 3;
+
+                                return (
+                                    <TableRow
+                                        key={entry.id}
+                                        className={isTop1 ? 'bg-amber-500/5' : undefined}
+                                    >
+                                        <TableCell>
+                                            {entry.rank !== null ? (
+                                                <div className="flex items-center gap-1 font-bold">
+                                                    {isTop1 && (
+                                                        <Trophy className="size-4 text-amber-500" />
+                                                    )}
+                                                    {isTop2 && (
+                                                        <Medal className="size-4 text-slate-400" />
+                                                    )}
+                                                    {isTop3 && (
+                                                        <Award className="size-4 text-amber-700 dark:text-amber-600" />
+                                                    )}
+                                                    <span
+                                                        className={
+                                                            isTop1
+                                                                ? 'font-extrabold text-amber-500'
+                                                                : ''
+                                                        }
+                                                    >
+                                                        #{entry.rank}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <span className="text-muted-foreground">—</span>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge
+                                                variant="secondary"
+                                                className="text-xs font-semibold"
+                                            >
+                                                {entry.department}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>
+                                            <p className="text-sm font-semibold leading-tight">
+                                                {entry.contestant_name}
+                                            </p>
+                                            {entry.students.length > 0 && (
+                                                <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+                                                    {entry.students
+                                                        .map((s) => s.name)
+                                                        .join(', ')}
+                                                </p>
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            {entry.deductions > 0 ? (
+                                                <span className="font-medium text-red-500">
+                                                    -{entry.deductions.toFixed(2)}
+                                                </span>
+                                            ) : (
+                                                <span className="text-muted-foreground">0.00</span>
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-right text-xs text-muted-foreground">
+                                            {entry.scores.length > 0 ? (
+                                                <span>
+                                                    {entry.scores.length}{' '}
+                                                    {entry.scores.length === 1
+                                                        ? 'judge score'
+                                                        : 'judges scored'}
+                                                </span>
+                                            ) : (
+                                                <span>No scorecards yet</span>
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            {entry.final_score !== null ? (
+                                                <span
+                                                    className={`text-base font-black ${isTop1 ? 'text-amber-500' : ''}`}
+                                                >
+                                                    {entry.final_score.toFixed(2)}
+                                                </span>
+                                            ) : (
+                                                <Badge
+                                                    variant="outline"
+                                                    className="text-[11px] text-muted-foreground"
+                                                >
+                                                    Pending
+                                                </Badge>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                </div>
+            ) : (
+                <div className="rounded-lg bg-muted/20 py-6 text-center text-xs text-muted-foreground">
+                    No department entries registered yet for this discipline.
+                </div>
+            )}
+        </div>
     );
 }
 

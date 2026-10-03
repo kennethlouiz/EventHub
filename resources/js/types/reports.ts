@@ -213,14 +213,52 @@ export interface EventReportProps {
     evaluation: EvaluationReport;
     sports: SportReport[];
     overall_department_standings?: import('./models').OverallDepartmentStandings | null;
-    cultural: {
-        scored_results_available: boolean;
-        message: string;
-        disciplines: {
-            id: number;
-            cultural_type: string;
-            venue: string | null;
-            schedule: string | null;
-        }[];
-    };
+    cultural: CulturalReport;
 }
+
+export interface CulturalEntryReport {
+    id: number;
+    department: string;
+    department_label: string;
+    contestant_name: string;
+    entry_number: number | null;
+    materials_submitted: boolean;
+    deductions: number;
+    deduction_details?: Record<string, unknown> | null;
+    final_score: number | null;
+    rank: number | null;
+    notes: string | null;
+    students: {
+        id: number;
+        name: string;
+        student_number: string;
+        department: string;
+    }[];
+    scores: {
+        id: number;
+        judge_name: string;
+        criteria_scores: Record<string, number>;
+        subtotal: number;
+        deductions: number;
+        total_score: number;
+        remarks: string | null;
+    }[];
+}
+
+export interface CulturalDisciplineReport {
+    id: number;
+    cultural_type: string;
+    cultural_type_label: string;
+    venue: string | null;
+    schedule: string | null;
+    entries_count: number;
+    has_scored_results: boolean;
+    entries: CulturalEntryReport[];
+}
+
+export interface CulturalReport {
+    scored_results_available: boolean;
+    message: string;
+    disciplines: CulturalDisciplineReport[];
+}
+

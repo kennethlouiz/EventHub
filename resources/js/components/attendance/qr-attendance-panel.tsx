@@ -708,7 +708,7 @@ export default function QrAttendancePanel({
 
             <div className="grid gap-6 lg:grid-cols-12">
                 <div className="flex flex-col gap-4 lg:col-span-7">
-                    <div className="relative aspect-[4/3] sm:aspect-square max-h-[380px] sm:max-h-[480px] w-full overflow-hidden rounded-2xl border bg-black shadow-xl">
+                    <div className="relative aspect-[4/3] max-h-[420px] sm:max-h-[480px] w-full overflow-hidden rounded-2xl border bg-black shadow-xl">
                         <ScannerSurface />
                         {eventConcluded ? (
                             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-white/80">

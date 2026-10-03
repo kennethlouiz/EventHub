@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Organization;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\ReportFilterRequest;
 use App\Models\Attendance;
+use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\EventRegistration;
@@ -190,7 +191,8 @@ class ReportController extends Controller
             'sportEvents.matches.awayTeam',
             'sportEvents.matches.awardedWinnerTeam',
             'sportEvents.champion',
-            'culturalEvents',
+            'culturalEvents.entries.scores',
+            'culturalEvents.entries.students',
         ];
     }
 
@@ -395,17 +397,57 @@ class ReportController extends Controller
             return;
         }
 
-        $this->putCsvRow($handle, ['CULTURAL COMPETITION']);
-        $this->putCsvRow($handle, ['Event', 'Discipline', 'Venue', 'Schedule']);
+        $this->putCsvRow($handle, ['========================================================================================']);
+        $this->putCsvRow($handle, ['CULTURAL COMPETITION & SCORED RESULTS']);
+        $this->putCsvRow($handle, ['========================================================================================']);
+        $this->putCsvRow($handle, [
+            'Event Title',
+            'Discipline',
+            'Venue',
+            'Schedule',
+            'Rank',
+            'Department',
+            'Contestant / Performer',
+            'Final Score',
+            'Deductions',
+            'Materials Submitted',
+        ]);
 
         foreach ($disciplines as $discipline) {
             /** @var CulturalEvent $discipline */
-            $this->putCsvRow($handle, [
-                $discipline->event?->title,
-                $discipline->cultural_type,
-                $discipline->venue,
-                $discipline->schedule,
-            ]);
+            $discipline->loadMissing(['entries.scores']);
+            if ($discipline->entries->isEmpty()) {
+                $this->putCsvRow($handle, [
+                    $discipline->event?->title,
+                    $discipline->cultural_type,
+                    $discipline->venue ?? 'Not set',
+                    $discipline->schedule ?? 'Not set',
+                    '—',
+                    '—',
+                    'No entries registered',
+                    '—',
+                    '—',
+                    '—',
+                ]);
+            } else {
+                $sortedEntries = $discipline->entries->sortBy(
+                    fn (CulturalEntry $e): mixed => $e->rank ?? ($e->final_score !== null ? 1000 - (float) $e->final_score : 9999)
+                );
+                foreach ($sortedEntries as $entry) {
+                    $this->putCsvRow($handle, [
+                        $discipline->event?->title,
+                        $discipline->cultural_type,
+                        $discipline->venue ?? 'Not set',
+                        $discipline->schedule ?? 'Not set',
+                        $entry->rank !== null ? "#{$entry->rank}" : 'Unranked',
+                        $entry->department,
+                        $entry->contestant_name,
+                        $entry->final_score !== null ? number_format((float) $entry->final_score, 2) : 'Pending',
+                        number_format((float) ($entry->deductions ?? 0), 2),
+                        $entry->materials_submitted ? 'Yes' : 'No',
+                    ]);
+                }
+            }
         }
 
         $this->putCsvRow($handle, []);
