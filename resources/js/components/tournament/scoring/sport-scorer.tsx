@@ -189,8 +189,8 @@ export function SportScorer({
 
     const renderManualInputs = () => (
         <div className="grid grid-cols-2 gap-6 rounded-2xl border border-border/60 bg-muted/20 p-4">
-            <div className="space-y-2 text-center">
-                <label className="block truncate text-sm font-semibold">
+            <div className="space-y-2 text-center min-w-0">
+                <label className="block truncate text-sm font-semibold" title={homeName}>
                     {homeName}
                 </label>
                 <Input
@@ -207,8 +207,8 @@ export function SportScorer({
                     className="h-16 rounded-xl text-center text-3xl font-black"
                 />
             </div>
-            <div className="space-y-2 text-center">
-                <label className="block truncate text-sm font-semibold">
+            <div className="space-y-2 text-center min-w-0">
+                <label className="block truncate text-sm font-semibold" title={awayName}>
                     {awayName}
                 </label>
                 <Input

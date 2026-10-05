@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Attendance;
 use App\Models\EvaluationAnswer;
 use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
@@ -130,6 +131,10 @@ test('organization can stop accepting responses from results page', function () 
         'event_id' => $event->id,
         'student_id' => $student->id,
         'status' => 'registered',
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
     ]);
 
     $this->actingAs($student, 'student')

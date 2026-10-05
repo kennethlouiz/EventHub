@@ -1,10 +1,24 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Calendar, Clock, ExternalLink, MapPin, ShieldAlert, Trash2 } from 'lucide-react';
-import { useState  } from 'react';
-import type {ReactNode} from 'react';
+import {
+    Archive,
+    ArchiveRestore,
+    Calendar,
+    Clock,
+    ExternalLink,
+    MapPin,
+    ShieldAlert,
+} from 'lucide-react';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { destroy, index, show } from '@/actions/App/Http/Controllers/Organization/EventController';
+import {
+    archive,
+    index,
+    show,
+    unarchive,
+} from '@/actions/App/Http/Controllers/Organization/EventController';
 import { EventBanner } from '@/components/events/event-banner';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -17,7 +31,10 @@ import {
 } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
-import { formatEventDateWithWeekday, formatEventTimeRange } from '@/lib/event-datetime';
+import {
+    formatEventDateWithWeekday,
+    formatEventTimeRange,
+} from '@/lib/event-datetime';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
 const BRACKET_LABELS: Record<string, string> = {
@@ -38,7 +55,9 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
 
     return (
         <div className="grid gap-1 border-b border-border/60 py-3 last:border-0 sm:grid-cols-[10rem_1fr] sm:gap-4">
-            <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
+            <dt className="text-sm font-medium text-muted-foreground">
+                {label}
+            </dt>
             <dd className="text-sm whitespace-pre-wrap">{value}</dd>
         </div>
     );
@@ -47,7 +66,10 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
 export default function ShowEvent({ event: eventProp }: ShowEventProps) {
     const event = eventProp.data;
     const { auth } = usePage().props;
-    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [confirmArchive, setConfirmArchive] = useState(false);
+    const [confirmUnarchive, setConfirmUnarchive] = useState(false);
+
+    const isArchived = Boolean(event.is_archived || event.archived_at);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
@@ -63,13 +85,29 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
             ? `₱${event.fee.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
             : 'Free';
 
-    const capacityLabel = capacity ? `${registered} / ${capacity} registered` : `${registered} registered`;
+    const capacityLabel = capacity
+        ? `${registered} / ${capacity} registered`
+        : `${registered} registered`;
     const summary = `${capacityLabel} · ${attendance} attended · ${feeLabel}`;
 
-    const handleDelete = () => {
-        router.delete(destroy.url(event.id), {
-            onFinish: () => setConfirmDelete(false),
-        });
+    const handleArchive = () => {
+        router.post(
+            archive.url(event.id),
+            {},
+            {
+                onFinish: () => setConfirmArchive(false),
+            },
+        );
+    };
+
+    const handleUnarchive = () => {
+        router.post(
+            unarchive.url(event.id),
+            {},
+            {
+                onFinish: () => setConfirmUnarchive(false),
+            },
+        );
     };
 
     return (
@@ -78,11 +116,40 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
             <EventWorkspaceLayout event={event}>
                 <div className="space-y-6">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-sm text-muted-foreground">{summary}</p>
-                        <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete Event
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm text-muted-foreground">
+                                {summary}
+                            </p>
+                            {isArchived && (
+                                <Badge
+                                    variant="outline"
+                                    className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                >
+                                    <Archive className="mr-1 h-3 w-3" />
+                                    Archived
+                                </Badge>
+                            )}
+                        </div>
+                        {isArchived ? (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setConfirmUnarchive(true)}
+                            >
+                                <ArchiveRestore className="mr-2 h-4 w-4 text-emerald-600" />
+                                Restore to Active
+                            </Button>
+                        ) : (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40"
+                                onClick={() => setConfirmArchive(true)}
+                            >
+                                <Archive className="mr-2 h-4 w-4" />
+                                Archive Event
+                            </Button>
+                        )}
                     </div>
 
                     <div className="overflow-hidden rounded-xl border border-border">
@@ -107,7 +174,9 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                         value={
                                             <span className="inline-flex items-center gap-2">
                                                 <Calendar className="h-4 w-4 text-primary" />
-                                                {formatEventDateWithWeekday(event.start_datetime)}
+                                                {formatEventDateWithWeekday(
+                                                    event.start_datetime,
+                                                )}
                                             </span>
                                         }
                                     />
@@ -116,7 +185,9 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                         value={
                                             <span className="inline-flex items-center gap-2">
                                                 <Calendar className="h-4 w-4 text-primary" />
-                                                {formatEventDateWithWeekday(event.end_datetime)}
+                                                {formatEventDateWithWeekday(
+                                                    event.end_datetime,
+                                                )}
                                             </span>
                                         }
                                     />
@@ -125,7 +196,10 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                         value={
                                             <span className="inline-flex items-center gap-2">
                                                 <Clock className="h-4 w-4 text-primary" />
-                                                {formatEventTimeRange(event.start_datetime, event.end_datetime)}
+                                                {formatEventTimeRange(
+                                                    event.start_datetime,
+                                                    event.end_datetime,
+                                                )}
                                             </span>
                                         }
                                     />
@@ -134,7 +208,9 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                             label="Registration deadline"
                                             value={
                                                 event.registration_deadline
-                                                    ? formatEventDateWithWeekday(event.registration_deadline)
+                                                    ? formatEventDateWithWeekday(
+                                                          event.registration_deadline,
+                                                      )
                                                     : 'None'
                                             }
                                         />
@@ -170,44 +246,67 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
 
                         <Card className="border-border">
                             <CardHeader>
-                                <CardTitle>Description &amp; Settings</CardTitle>
+                                <CardTitle>
+                                    Description &amp; Settings
+                                </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                                    {event.description || 'No description provided.'}
+                                    {event.description ||
+                                        'No description provided.'}
                                 </p>
                                 <dl>
                                     <DetailRow
                                         label="Departments"
                                         value={
-                                            event.is_open_to_all_departments
-                                                ? 'Open to all departments'
-                                                : (
-                                                    <div>
-                                                        <p>{(event.allowed_department_labels ?? []).join(', ') || 'Restricted'}</p>
-                                                        {event.allowed_programs && event.allowed_programs.length > 0 && (
-                                                            <p className="text-xs text-muted-foreground mt-0.5">
-                                                                Programs: {event.allowed_programs.join(', ')}
+                                            event.is_open_to_all_departments ? (
+                                                'Open to all departments'
+                                            ) : (
+                                                <div>
+                                                    <p>
+                                                        {(
+                                                            event.allowed_department_labels ??
+                                                            []
+                                                        ).join(', ') ||
+                                                            'Restricted'}
+                                                    </p>
+                                                    {event.allowed_programs &&
+                                                        event.allowed_programs
+                                                            .length > 0 && (
+                                                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                                                Programs:{' '}
+                                                                {event.allowed_programs.join(
+                                                                    ', ',
+                                                                )}
                                                             </p>
                                                         )}
-                                                    </div>
-                                                )
+                                                </div>
+                                            )
                                         }
                                     />
                                     <DetailRow
                                         label="Attendance"
-                                        value={event.attendance_required ? 'Required' : 'Optional'}
+                                        value={
+                                            event.attendance_required
+                                                ? 'Required'
+                                                : 'Optional'
+                                        }
                                     />
                                     <DetailRow
                                         label="Featured"
-                                        value={event.is_featured ? 'Yes on dashboard' : 'No'}
+                                        value={
+                                            event.is_featured
+                                                ? 'Yes on dashboard'
+                                                : 'No'
+                                        }
                                     />
                                 </dl>
                             </CardContent>
                         </Card>
                     </div>
 
-                    {(event.sport_events?.length ?? 0) > 0 || event.sport_event ? (
+                    {(event.sport_events?.length ?? 0) > 0 ||
+                    event.sport_event ? (
                         <Card className="border-border">
                             <CardHeader>
                                 <CardTitle>Sports</CardTitle>
@@ -219,24 +318,42 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                       ? [event.sport_event]
                                       : []
                                 ).map((sport) => (
-                                    <div key={sport.id ?? sport.sport_type} className="space-y-2 border-b border-border/50 pb-4 last:border-0 last:pb-0">
-                                        <p className="font-medium">{sport.sport_type}</p>
+                                    <div
+                                        key={sport.id ?? sport.sport_type}
+                                        className="space-y-2 border-b border-border/50 pb-4 last:border-0 last:pb-0"
+                                    >
+                                        <p className="font-medium">
+                                            {sport.sport_type}
+                                        </p>
                                         <dl>
                                             <DetailRow
                                                 label="Format"
-                                                value={<span className="capitalize">{sport.format}</span>}
+                                                value={
+                                                    <span className="capitalize">
+                                                        {sport.format}
+                                                    </span>
+                                                }
                                             />
-                                            <DetailRow label="Sports venue" value={sport.sport_venue} />
+                                            <DetailRow
+                                                label="Sports venue"
+                                                value={sport.sport_venue}
+                                            />
                                             <DetailRow
                                                 label="Bracket"
                                                 value={
                                                     sport.bracket_format
-                                                        ? (BRACKET_LABELS[sport.bracket_format] ??
+                                                        ? (BRACKET_LABELS[
+                                                              sport
+                                                                  .bracket_format
+                                                          ] ??
                                                           sport.bracket_format)
                                                         : null
                                                 }
                                             />
-                                            <DetailRow label="Schedule" value={sport.schedule} />
+                                            <DetailRow
+                                                label="Schedule"
+                                                value={sport.schedule}
+                                            />
                                         </dl>
                                     </div>
                                 ))}
@@ -244,7 +361,8 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                         </Card>
                     ) : null}
 
-                    {(event.cultural_events?.length ?? 0) > 0 || event.cultural_event ? (
+                    {(event.cultural_events?.length ?? 0) > 0 ||
+                    event.cultural_event ? (
                         <Card className="border-border">
                             <CardHeader>
                                 <CardTitle>Cultural Contests</CardTitle>
@@ -257,13 +375,24 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                       : []
                                 ).map((cultural) => (
                                     <div
-                                        key={cultural.id ?? cultural.cultural_type}
+                                        key={
+                                            cultural.id ??
+                                            cultural.cultural_type
+                                        }
                                         className="space-y-2 border-b border-border/50 pb-4 last:border-0 last:pb-0"
                                     >
-                                        <p className="font-medium">{cultural.cultural_type}</p>
+                                        <p className="font-medium">
+                                            {cultural.cultural_type}
+                                        </p>
                                         <dl>
-                                            <DetailRow label="Venue" value={cultural.venue} />
-                                            <DetailRow label="Schedule" value={cultural.schedule} />
+                                            <DetailRow
+                                                label="Venue"
+                                                value={cultural.venue}
+                                            />
+                                            <DetailRow
+                                                label="Schedule"
+                                                value={cultural.schedule}
+                                            />
                                         </dl>
                                     </div>
                                 ))}
@@ -273,27 +402,49 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                 </div>
             </EventWorkspaceLayout>
 
-            <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-                <DialogContent className="sm:max-w-md rounded-2xl">
+            {/* Archive Dialog */}
+            <Dialog open={confirmArchive} onOpenChange={setConfirmArchive}>
+                <DialogContent className="rounded-2xl sm:max-w-md">
                     {(() => {
-                        const currentOrgId = (auth as any).workspace?.id ?? (auth as any).organization?.id ?? auth.user?.id;
-                        const creatorOrgName = event.organization?.name || 'the primary organization';
-                        const isOwner = !event.organization_id || event.organization_id === currentOrgId;
+                        const currentOrgId =
+                            (auth as any).workspace?.id ??
+                            (auth as any).organization?.id ??
+                            auth.user?.id;
+                        const creatorOrgName =
+                            event.organization?.name ||
+                            'the primary organization';
+                        const isOwner =
+                            !event.organization_id ||
+                            event.organization_id === currentOrgId;
 
                         if (!isOwner) {
                             return (
                                 <>
                                     <DialogHeader>
-                                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-500 mb-2">
+                                        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-500">
                                             <ShieldAlert className="h-6 w-6" />
                                         </div>
-                                        <DialogTitle className="text-center text-lg">Cannot Delete Event</DialogTitle>
-                                        <DialogDescription className="text-center text-sm pt-2">
-                                            This event was created by <span className="font-semibold text-foreground">{creatorOrgName}</span>. As a collaborator, your organization cannot delete this event. Only the primary organizer can delete it.
+                                        <DialogTitle className="text-center text-lg">
+                                            Cannot Archive Event
+                                        </DialogTitle>
+                                        <DialogDescription className="pt-2 text-center text-sm">
+                                            This event was created by{' '}
+                                            <span className="font-semibold text-foreground">
+                                                {creatorOrgName}
+                                            </span>
+                                            . As a collaborator, your
+                                            organization cannot archive this
+                                            event. Only the primary organizer
+                                            can archive it.
                                         </DialogDescription>
                                     </DialogHeader>
-                                    <DialogFooter className="sm:justify-center mt-4">
-                                        <Button className="rounded-xl w-full sm:w-auto px-6" onClick={() => setConfirmDelete(false)}>
+                                    <DialogFooter className="mt-4 sm:justify-center">
+                                        <Button
+                                            className="w-full rounded-xl px-6 sm:w-auto"
+                                            onClick={() =>
+                                                setConfirmArchive(false)
+                                            }
+                                        >
                                             Got it
                                         </Button>
                                     </DialogFooter>
@@ -304,18 +455,113 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                         return (
                             <>
                                 <DialogHeader>
-                                    <DialogTitle>Delete event</DialogTitle>
+                                    <DialogTitle>Archive event</DialogTitle>
                                     <DialogDescription>
-                                        Are you sure you want to delete &quot;{event.title}&quot;? This action cannot be
-                                        undone and will remove all related registrations.
+                                        Are you sure you want to archive &quot;
+                                        {event.title}&quot;? It will be moved to
+                                        your archived events section. It will
+                                        still remain visible to students, and
+                                        existing registrations and certificates
+                                        remain intact.
                                     </DialogDescription>
                                 </DialogHeader>
                                 <DialogFooter>
-                                    <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => setConfirmArchive(false)}
+                                    >
                                         Cancel
                                     </Button>
-                                    <Button variant="destructive" onClick={handleDelete}>
-                                        Delete Event
+                                    <Button
+                                        className="bg-amber-600 text-white hover:bg-amber-700"
+                                        onClick={handleArchive}
+                                    >
+                                        Archive Event
+                                    </Button>
+                                </DialogFooter>
+                            </>
+                        );
+                    })()}
+                </DialogContent>
+            </Dialog>
+
+            {/* Unarchive / Restore Dialog */}
+            <Dialog open={confirmUnarchive} onOpenChange={setConfirmUnarchive}>
+                <DialogContent className="rounded-2xl sm:max-w-md">
+                    {(() => {
+                        const currentOrgId =
+                            (auth as any).workspace?.id ??
+                            (auth as any).organization?.id ??
+                            auth.user?.id;
+                        const creatorOrgName =
+                            event.organization?.name ||
+                            'the primary organization';
+                        const isOwner =
+                            !event.organization_id ||
+                            event.organization_id === currentOrgId;
+
+                        if (!isOwner) {
+                            return (
+                                <>
+                                    <DialogHeader>
+                                        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-500">
+                                            <ShieldAlert className="h-6 w-6" />
+                                        </div>
+                                        <DialogTitle className="text-center text-lg">
+                                            Cannot Restore Event
+                                        </DialogTitle>
+                                        <DialogDescription className="pt-2 text-center text-sm">
+                                            This event was created by{' '}
+                                            <span className="font-semibold text-foreground">
+                                                {creatorOrgName}
+                                            </span>
+                                            . As a collaborator, your
+                                            organization cannot restore this
+                                            event. Only the primary organizer
+                                            can restore it.
+                                        </DialogDescription>
+                                    </DialogHeader>
+                                    <DialogFooter className="mt-4 sm:justify-center">
+                                        <Button
+                                            className="w-full rounded-xl px-6 sm:w-auto"
+                                            onClick={() =>
+                                                setConfirmUnarchive(false)
+                                            }
+                                        >
+                                            Got it
+                                        </Button>
+                                    </DialogFooter>
+                                </>
+                            );
+                        }
+
+                        return (
+                            <>
+                                <DialogHeader>
+                                    <DialogTitle>
+                                        Restore event to active
+                                    </DialogTitle>
+                                    <DialogDescription>
+                                        Are you sure you want to restore &quot;
+                                        {event.title}&quot;? It will reappear in
+                                        your active events list and organization
+                                        dashboard.
+                                    </DialogDescription>
+                                </DialogHeader>
+                                <DialogFooter>
+                                    <Button
+                                        variant="outline"
+                                        onClick={() =>
+                                            setConfirmUnarchive(false)
+                                        }
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        className="bg-emerald-600 text-white hover:bg-emerald-700"
+                                        onClick={handleUnarchive}
+                                    >
+                                        Restore Event
                                     </Button>
                                 </DialogFooter>
                             </>

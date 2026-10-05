@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { AlertTriangle, CheckCircle2, Flame, Layers, Play, Radio, RotateCcw, Trophy } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Flame, Layers, MapPin, Play, Radio, RotateCcw, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { update } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
@@ -384,13 +384,14 @@ export function LiveScorePanel({
                 </div>
 
                 <Card className="border-red-500/50 bg-red-500/5 shadow-md">
-                    <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
-                        <div>
-                            <CardTitle className="text-lg">
-                                {getRoundTitle(editingMatch.phase, editingMatch.round)} · {editingMatch.home_team?.name} vs {editingMatch.away_team?.name}
+                    <CardHeader className="flex flex-row items-start justify-between gap-3 pb-2">
+                        <div className="min-w-0 flex-1">
+                            <CardTitle className="text-lg leading-snug break-words">
+                                {getRoundTitle(editingMatch.phase, editingMatch.round)} · {editingMatch.home_team?.name} <span className="font-normal text-muted-foreground">vs</span> {editingMatch.away_team?.name}
                             </CardTitle>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {editingMatch.venue ?? 'Venue TBA'}
+                            <p className="mt-1 text-sm text-muted-foreground flex items-center gap-1.5">
+                                <MapPin className="size-3.5 shrink-0" />
+                                <span className="truncate">{editingMatch.venue ?? 'Venue TBA'}</span>
                             </p>
                         </div>
                     </CardHeader>
@@ -546,46 +547,51 @@ export function LiveScorePanel({
                                                 : 'transition-all hover:border-border/80'
                                         }
                                     >
-                                        <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
-                                            <div>
-                                                <CardTitle className="text-base font-bold">
-                                                    {match.home_team?.name} vs {match.away_team?.name}
+                                        <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
+                                            <div className="min-w-0 flex-1">
+                                                <CardTitle className="text-base font-bold leading-snug line-clamp-2" title={`${match.home_team?.name} vs ${match.away_team?.name}`}>
+                                                    {match.home_team?.name} <span className="font-normal text-muted-foreground">vs</span> {match.away_team?.name}
                                                 </CardTitle>
-                                                <p className="mt-1 text-xs text-muted-foreground">
-                                                    {match.venue ?? 'Venue TBA'}
+                                                <p className="mt-1 text-xs text-muted-foreground flex items-center gap-1.5">
+                                                    <MapPin className="size-3 shrink-0" />
+                                                    <span className="truncate">{match.venue ?? 'Venue TBA'}</span>
                                                 </p>
                                             </div>
-                                            {isLive ? (
-                                                <Badge
-                                                    variant="destructive"
-                                                    className="animate-pulse"
-                                                >
-                                                    <Radio className="size-3" /> Live
-                                                </Badge>
-                                            ) : isCompleted ? (
-                                                <div className="flex flex-wrap gap-2">
-                                                    <Badge className="bg-green-600 text-white">
-                                                        <CheckCircle2 className="size-3" /> Final
+                                            <div className="shrink-0 flex flex-wrap items-center justify-end gap-1.5">
+                                                {isLive ? (
+                                                    <Badge
+                                                        variant="destructive"
+                                                        className="animate-pulse"
+                                                    >
+                                                        <Radio className="size-3" /> Live
                                                     </Badge>
-                                                    {match.result_type === 'forfeit' && (
-                                                        <Badge variant="secondary">
-                                                            Won by forfeit
+                                                ) : isCompleted ? (
+                                                    <>
+                                                        <Badge className="bg-green-600 text-white">
+                                                            <CheckCircle2 className="size-3" /> Final
                                                         </Badge>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <Badge variant="outline">Scheduled</Badge>
-                                            )}
+                                                        {match.result_type === 'forfeit' && (
+                                                            <Badge variant="secondary">
+                                                                Won by forfeit
+                                                            </Badge>
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <Badge variant="outline">Scheduled</Badge>
+                                                )}
+                                            </div>
                                         </CardHeader>
                                         <CardContent className="space-y-4">
-                                            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-2 bg-muted/20 rounded-xl px-4">
-                                                <div className="text-center">
-                                                    <p className={`truncate text-sm font-semibold ${
-                                                        isCompleted && match.winner_team_id === match.home_team_id ? 'text-primary font-bold' : ''
-                                                    }`}>
-                                                        {match.home_team?.name}
-                                                    </p>
-                                                    <p className="text-3xl md:text-4xl font-black mt-1">
+                                            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 py-3 px-3 sm:px-4 bg-muted/20 border border-border/40 rounded-xl">
+                                                <div className="flex flex-col items-center text-center min-w-0 w-full px-1">
+                                                    <div className="h-10 flex items-center justify-center w-full">
+                                                        <p className={`line-clamp-2 text-xs sm:text-sm font-semibold leading-tight text-center ${
+                                                            isCompleted && match.winner_team_id === match.home_team_id ? 'text-primary font-bold' : 'text-foreground/90'
+                                                        }`} title={match.home_team?.name}>
+                                                            {match.home_team?.name}
+                                                        </p>
+                                                    </div>
+                                                    <p className="text-3xl md:text-4xl font-black mt-1 tracking-tight tabular-nums">
                                                         {match.result_type === 'forfeit'
                                                             ? match.winner_team_id === match.home_team_id
                                                                 ? 'W'
@@ -593,16 +599,20 @@ export function LiveScorePanel({
                                                             : (match.home_score ?? 0)}
                                                     </p>
                                                 </div>
-                                                <span className="text-muted-foreground font-bold text-lg">
-                                                    –
-                                                </span>
-                                                <div className="text-center">
-                                                    <p className={`truncate text-sm font-semibold ${
-                                                        isCompleted && match.winner_team_id === match.away_team_id ? 'text-primary font-bold' : ''
-                                                    }`}>
-                                                        {match.away_team?.name}
-                                                    </p>
-                                                    <p className="text-3xl md:text-4xl font-black mt-1">
+                                                <div className="flex flex-col items-center justify-center shrink-0 px-1 sm:px-2">
+                                                    <span className="text-muted-foreground/50 font-bold text-lg select-none">
+                                                        –
+                                                    </span>
+                                                </div>
+                                                <div className="flex flex-col items-center text-center min-w-0 w-full px-1">
+                                                    <div className="h-10 flex items-center justify-center w-full">
+                                                        <p className={`line-clamp-2 text-xs sm:text-sm font-semibold leading-tight text-center ${
+                                                            isCompleted && match.winner_team_id === match.away_team_id ? 'text-primary font-bold' : 'text-foreground/90'
+                                                        }`} title={match.away_team?.name}>
+                                                            {match.away_team?.name}
+                                                        </p>
+                                                    </div>
+                                                    <p className="text-3xl md:text-4xl font-black mt-1 tracking-tight tabular-nums">
                                                         {match.result_type === 'forfeit'
                                                             ? match.winner_team_id === match.away_team_id
                                                                 ? 'W'
@@ -613,8 +623,8 @@ export function LiveScorePanel({
                                             </div>
 
                                             {match.score_display && match.result_type !== 'forfeit' && (
-                                                <div className="text-center pt-0.5">
-                                                    <Badge variant="outline" className="text-[11px] font-mono border-primary/20 bg-primary/5 text-primary">
+                                                <div className="flex justify-center pt-0.5">
+                                                    <Badge variant="outline" className="text-[11px] font-mono border-primary/20 bg-primary/5 text-primary max-w-full truncate">
                                                         {match.score_display}
                                                     </Badge>
                                                 </div>
@@ -665,29 +675,31 @@ export function LiveScorePanel({
                                                                         type="button"
                                                                         size="sm"
                                                                         variant="outline"
-                                                                        className="rounded-lg text-xs"
+                                                                        className="rounded-lg text-xs max-w-full"
                                                                         onClick={() =>
                                                                             setConfirmForfeit({
                                                                                 match,
                                                                                 winnerId: match.home_team_id!,
                                                                             })
                                                                         }
+                                                                        title={`Award forfeit win to ${match.home_team?.name}`}
                                                                     >
-                                                                        Award {match.home_team?.name}
+                                                                        <span className="truncate">Award {match.home_team?.name}</span>
                                                                     </Button>
                                                                     <Button
                                                                         type="button"
                                                                         size="sm"
                                                                         variant="outline"
-                                                                        className="rounded-lg text-xs"
+                                                                        className="rounded-lg text-xs max-w-full"
                                                                         onClick={() =>
                                                                             setConfirmForfeit({
                                                                                 match,
                                                                                 winnerId: match.away_team_id!,
                                                                             })
                                                                         }
+                                                                        title={`Award forfeit win to ${match.away_team?.name}`}
                                                                     >
-                                                                        Award {match.away_team?.name}
+                                                                        <span className="truncate">Award {match.away_team?.name}</span>
                                                                     </Button>
                                                                 </div>
                                                             </div>
@@ -712,7 +724,7 @@ export function LiveScorePanel({
                             <RotateCcw className="h-6 w-6" />
                         </div>
                         <DialogTitle className="text-center text-lg">Re-open Live Scoring?</DialogTitle>
-                        <DialogDescription className="text-center text-sm">
+                        <DialogDescription className="text-center text-sm break-words">
                             Re-opening live scoring for{' '}
                             <span className="font-semibold text-foreground">
                                 {confirmReopenMatch?.home_team?.name} vs {confirmReopenMatch?.away_team?.name}
@@ -739,7 +751,7 @@ export function LiveScorePanel({
                             <AlertTriangle className="h-6 w-6" />
                         </div>
                         <DialogTitle className="text-center text-lg">Award Forfeit Win?</DialogTitle>
-                        <DialogDescription className="text-center text-sm">
+                        <DialogDescription className="text-center text-sm break-words">
                             Award win to{' '}
                             <span className="font-semibold text-foreground">
                                 {confirmForfeit?.winnerId === confirmForfeit?.match.home_team_id

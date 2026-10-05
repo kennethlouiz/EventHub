@@ -63,7 +63,7 @@ test('student sees pending evaluation for registered completed event with active
         );
 });
 
-test('student sees pending evaluation when registered without attendance', function () {
+test('student does not see pending evaluation without recorded attendance', function () {
     $event = Event::factory()->completed()->create();
     EvaluationForm::factory()->create([
         'event_id' => $event->id,
@@ -80,7 +80,7 @@ test('student sees pending evaluation when registered without attendance', funct
     $this->actingAs($student, 'student')
         ->get(route('student.evaluations'))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->has('pending', 1));
+        ->assertInertia(fn ($page) => $page->has('pending', 0));
 
     $this->actingAs($student, 'student')
         ->get(route('student.my-events'))
@@ -89,7 +89,7 @@ test('student sees pending evaluation when registered without attendance', funct
             ->where('events.data', fn ($events) => collect($events)->contains(
                 fn ($item) => $item['id'] === $event->id
                     && $item['my_status'] === 'missed'
-                    && $item['has_pending_evaluation'] === true
+                    && $item['has_pending_evaluation'] === false
             ))
         );
 });
@@ -263,7 +263,7 @@ test('student can submit evaluation when eligible', function () {
         ->and($student->notifications()->first()->data['type'])->toBe('certificate_issued');
 });
 
-test('student can submit evaluation without attendance when registered', function () {
+test('student cannot submit evaluation without recorded attendance', function () {
     $event = Event::factory()->completed()->create();
     $form = EvaluationForm::factory()->create([
         'event_id' => $event->id,
@@ -286,15 +286,14 @@ test('student can submit evaluation without attendance when registered', functio
                 (string) $rating->id => 4,
             ],
         ])
-        ->assertRedirect(route('student.evaluations'))
-        ->assertSessionHas('toast_success');
+        ->assertForbidden();
 
-    $this->assertDatabaseHas('evaluation_responses', [
+    $this->assertDatabaseMissing('evaluation_responses', [
         'evaluation_form_id' => $form->id,
         'student_id' => $student->id,
     ]);
 
-    $this->assertDatabaseHas('certificates', [
+    $this->assertDatabaseMissing('certificates', [
         'event_id' => $event->id,
         'student_id' => $student->id,
     ]);
@@ -319,6 +318,10 @@ test('student can submit evaluation during an ongoing event', function () {
         'event_id' => $event->id,
         'student_id' => $student->id,
         'status' => 'registered',
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
     ]);
 
     $this->actingAs($student, 'student')

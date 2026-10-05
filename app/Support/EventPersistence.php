@@ -288,5 +288,7 @@ class EventPersistence
         if ($event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025) {
             $event->provisionOfficialTemplates($validated['competition_kind'] ?? $event->competition_kind);
         }
+
+        app(DeclaredTeamRosterService::class)->provisionForEvent($event);
     }
 }

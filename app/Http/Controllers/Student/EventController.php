@@ -122,7 +122,8 @@ class EventController extends Controller
                 $event->is_registered = true;
                 $event->has_attended = $attended;
                 $event->is_evaluated = $alreadyEvaluated;
-                $event->has_pending_evaluation = $event->isOpenForStudentEvaluation()
+                $event->has_pending_evaluation = $attended
+                    && $event->isOpenForStudentEvaluation()
                     && ! $alreadyEvaluated;
                 $event->my_status = match (true) {
                     ! $hasEnded => 'upcoming',
@@ -204,7 +205,8 @@ class EventController extends Controller
 
             $event->has_attended = $attended;
             $event->is_evaluated = $alreadyEvaluated;
-            $event->has_pending_evaluation = $event->isOpenForStudentEvaluation()
+            $event->has_pending_evaluation = $attended
+                && $event->isOpenForStudentEvaluation()
                 && ! $alreadyEvaluated;
             $event->my_status = match (true) {
                 ! $hasEnded => 'upcoming',

@@ -25,10 +25,21 @@ export function TeamRosterCard({
     const [open, setOpen] = useState(defaultOpen);
     const players = team.players ?? [];
 
+    const tbdCount = players.filter(
+        (p) => p.is_tbd || p.name.toUpperCase() === 'TBD',
+    ).length;
+    const confirmedCount = players.length - tbdCount;
+    const playerSummary =
+        tbdCount > 0
+            ? confirmedCount > 0
+                ? `${confirmedCount} confirmed · ${tbdCount} TBD`
+                : `Roster TBD (${tbdCount} slots)`
+            : `${players.length} players`;
+
     return (
         <Card
             className={cn(
-                'overflow-hidden border-border/80 py-0 shadow-sm',
+                'overflow-hidden border-border/80 py-0 shadow-sm transition-all',
                 highlighted && 'border-primary/50 ring-1 ring-primary/20',
             )}
         >
@@ -50,11 +61,19 @@ export function TeamRosterCard({
                     </h4>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         {highlighted && <Badge>My Team</Badge>}
+                        {team.competition_team_id && (
+                            <Badge
+                                variant="outline"
+                                className="border-primary/30 bg-primary/5 text-[10px] font-semibold text-primary"
+                            >
+                                Declared
+                            </Badge>
+                        )}
                         {team.qualification_status === 'disqualified' && (
                             <Badge variant="destructive">Withdrawn</Badge>
                         )}
                         <p className="text-xs text-muted-foreground">
-                            {[team.department, `${players.length} players`]
+                            {[team.department, playerSummary]
                                 .filter(Boolean)
                                 .join(' · ')}
                         </p>
@@ -83,42 +102,92 @@ export function TeamRosterCard({
                 <CardContent className="p-0">
                     {players.length > 0 ? (
                         <div className="divide-y divide-border/60">
-                            {players.map((player, index) => (
-                                <div
-                                    key={`${player.id ?? 'custom'}-${index}-${player.name}`}
-                                    className="flex items-center gap-3 px-4 py-2.5"
-                                >
-                                    <span className="w-5 shrink-0 text-center text-xs font-bold text-muted-foreground">
-                                        {index + 1}
-                                    </span>
-                                    <Avatar className="size-7 border border-border">
-                                        <AvatarImage
-                                            src={player.avatar ?? undefined}
-                                            alt={player.name}
-                                            referrerPolicy="no-referrer"
-                                        />
-                                        <AvatarFallback className="text-[10px] font-bold">
-                                            {player.name.slice(0, 1).toUpperCase()}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                                        {player.name}
-                                    </span>
-                                    <Badge
-                                        variant="secondary"
-                                        className="gap-1 text-[10px]"
-                                    >
-                                        {player.is_account ? (
-                                            <UserCheck className="size-3" />
-                                        ) : (
-                                            <User className="size-3" />
+                            {players.map((player, index) => {
+                                const isTbd =
+                                    player.is_tbd ||
+                                    player.name.toUpperCase() === 'TBD';
+
+                                return (
+                                    <div
+                                        key={`${player.id ?? 'custom'}-${index}-${player.name}`}
+                                        className={cn(
+                                            'flex items-center gap-3 px-4 py-2.5 transition-colors',
+                                            isTbd
+                                                ? 'bg-muted/5 opacity-80'
+                                                : 'hover:bg-muted/15',
                                         )}
-                                        {player.is_account
-                                            ? 'Student'
-                                            : 'Named player'}
-                                    </Badge>
-                                </div>
-                            ))}
+                                    >
+                                        <Avatar
+                                            className={cn(
+                                                'size-7 shrink-0 border',
+                                                isTbd
+                                                    ? 'border-dashed border-border/80 bg-muted/30'
+                                                    : 'border-border',
+                                            )}
+                                        >
+                                            {isTbd ? (
+                                                <AvatarFallback className="bg-transparent text-xs font-black text-muted-foreground">
+                                                    ?
+                                                </AvatarFallback>
+                                            ) : (
+                                                <>
+                                                    <AvatarImage
+                                                        src={
+                                                            player.avatar ??
+                                                            undefined
+                                                        }
+                                                        alt={player.name}
+                                                        referrerPolicy="no-referrer"
+                                                    />
+                                                    <AvatarFallback className="text-[10px] font-bold">
+                                                        {player.name
+                                                            .slice(0, 1)
+                                                            .toUpperCase()}
+                                                    </AvatarFallback>
+                                                </>
+                                            )}
+                                        </Avatar>
+
+                                        <span
+                                            className={cn(
+                                                'min-w-0 flex-1 truncate text-sm',
+                                                isTbd
+                                                    ? 'font-mono text-xs font-semibold tracking-wider text-muted-foreground uppercase'
+                                                    : 'font-medium text-foreground',
+                                            )}
+                                        >
+                                            {isTbd ? 'TBD' : player.name}
+                                        </span>
+
+                                        {isTbd ? (
+                                            <Badge
+                                                variant="outline"
+                                                className="border-dashed border-border text-[10px] text-muted-foreground/80"
+                                            >
+                                                Pending
+                                            </Badge>
+                                        ) : (
+                                            <Badge
+                                                variant="secondary"
+                                                className="gap-1 text-[10px]"
+                                            >
+                                                {player.is_account ? (
+                                                    <UserCheck className="size-3" />
+                                                ) : (
+                                                    <User className="size-3" />
+                                                )}
+                                                {player.is_account
+                                                    ? 'Student'
+                                                    : 'Named'}
+                                            </Badge>
+                                        )}
+
+                                        <span className="w-5 shrink-0 text-right font-mono text-xs font-bold text-muted-foreground/70">
+                                            {index + 1}
+                                        </span>
+                                    </div>
+                                );
+                            })}
                         </div>
                     ) : (
                         <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">

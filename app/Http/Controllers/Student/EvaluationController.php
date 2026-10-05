@@ -41,6 +41,7 @@ class EvaluationController extends Controller
             ->whereIn('status', ['published', 'ongoing', 'completed'])
             ->where('start_datetime', '<=', now())
             ->whereIn('id', $registeredEventIds)
+            ->whereHas('attendances', fn ($query) => $query->where('student_id', $student->id))
             ->whereHas('evaluationForm', fn ($query) => $query
                 ->where('is_active', true)
                 ->whereNotIn('id', $submittedFormIds))
@@ -138,6 +139,16 @@ class EvaluationController extends Controller
             ->exists();
 
         abort_unless($isRegistered, 403, 'You must be registered for this event.');
+
+        $hasAttendance = $student->attendances()
+            ->where('event_id', $event->id)
+            ->exists();
+
+        abort_unless(
+            $hasAttendance,
+            403,
+            'You cannot evaluate this event because you have no recorded attendance.'
+        );
 
         $alreadySubmitted = EvaluationResponse::query()
             ->where('evaluation_form_id', $form->id)

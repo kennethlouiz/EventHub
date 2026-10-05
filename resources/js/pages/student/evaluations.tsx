@@ -51,7 +51,11 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { formatEventDateRange } from '@/lib/event-datetime';
 import { cn } from '@/lib/utils';
-import type { BreadcrumbItem, EvaluationFormResource, EvaluationQuestionResource } from '@/types';
+import type {
+    BreadcrumbItem,
+    EvaluationFormResource,
+    EvaluationQuestionResource,
+} from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student', href: '/student/dashboard' },
@@ -94,13 +98,7 @@ interface EvaluationsPageProps {
     completed: CompletedEvaluation[];
 }
 
-function StarRow({
-    value,
-    size = 'size-4',
-}: {
-    value: number;
-    size?: string;
-}) {
+function StarRow({ value, size = 'size-4' }: { value: number; size?: string }) {
     return (
         <span className="inline-flex items-center gap-0.5" aria-hidden>
             {[1, 2, 3, 4, 5].map((rating) => (
@@ -130,7 +128,11 @@ function formatDate(value: string | null): string {
     });
 }
 
-function matchesQuery(title: string | null, organization: string | null, query: string): boolean {
+function matchesQuery(
+    title: string | null,
+    organization: string | null,
+    query: string,
+): boolean {
     if (query === '') {
         return true;
     }
@@ -140,28 +142,38 @@ function matchesQuery(title: string | null, organization: string | null, query: 
     return haystack.includes(query);
 }
 
-export default function Evaluations({ pending, completed }: EvaluationsPageProps) {
+export default function Evaluations({
+    pending,
+    completed,
+}: EvaluationsPageProps) {
     const [selected, setSelected] = useState<PendingEvaluation | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeTab, setActiveTab] = useState<'pending' | 'completed'>(
         pending.length > 0 ? 'pending' : 'completed',
     );
 
-    const { data, setData, post, processing, errors, reset, clearErrors } = useForm<{
-        answers: Record<string, string | number>;
-    }>({
-        answers: {},
-    });
+    const { data, setData, post, processing, errors, reset, clearErrors } =
+        useForm<{
+            answers: Record<string, string | number>;
+        }>({
+            answers: {},
+        });
 
     const query = searchQuery.trim().toLowerCase();
 
     const filteredPending = useMemo(
-        () => pending.filter((item) => matchesQuery(item.title, item.organization, query)),
+        () =>
+            pending.filter((item) =>
+                matchesQuery(item.title, item.organization, query),
+            ),
         [pending, query],
     );
 
     const filteredCompleted = useMemo(
-        () => completed.filter((item) => matchesQuery(item.title, item.organization, query)),
+        () =>
+            completed.filter((item) =>
+                matchesQuery(item.title, item.organization, query),
+            ),
         [completed, query],
     );
 
@@ -233,7 +245,11 @@ export default function Evaluations({ pending, completed }: EvaluationsPageProps
         if (question.type === 'multiple_choice') {
             return (
                 <Select
-                    value={typeof value === 'string' && value !== '' ? value : undefined}
+                    value={
+                        typeof value === 'string' && value !== ''
+                            ? value
+                            : undefined
+                    }
                     onValueChange={(next) => setAnswer(question.id, next)}
                 >
                     <SelectTrigger>
@@ -282,7 +298,7 @@ export default function Evaluations({ pending, completed }: EvaluationsPageProps
                                 Evaluations
                             </h2>
                             <p className="mt-0.5 text-xs text-muted-foreground">
-                                Feedback for events you registered for
+                                Feedback for events you attended
                             </p>
                         </div>
                     </div>
@@ -319,7 +335,9 @@ export default function Evaluations({ pending, completed }: EvaluationsPageProps
                         >
                             <History className="size-3.5" />
                             Completed
-                            <Badge variant="secondary">{completed.length}</Badge>
+                            <Badge variant="secondary">
+                                {completed.length}
+                            </Badge>
                         </TabsTrigger>
                     </TabsList>
 
@@ -335,7 +353,7 @@ export default function Evaluations({ pending, completed }: EvaluationsPageProps
                                     </p>
                                     <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                                         {pending.length === 0
-                                            ? 'Forms appear here after you register and the organization opens evaluation.'
+                                            ? 'Forms appear here after your attendance is recorded and the organization opens evaluation.'
                                             : 'Try another event or organization name.'}
                                     </p>
                                 </CardContent>

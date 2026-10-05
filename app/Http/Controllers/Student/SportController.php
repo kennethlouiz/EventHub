@@ -84,6 +84,18 @@ class SportController extends Controller
                 'matches' => fn ($query) => $query
                     ->with(['homeTeam', 'awayTeam'])
                     ->orderBy('round')
+                    ->orderByRaw("
+                        CASE phase
+                            WHEN 'round_robin' THEN 1
+                            WHEN 'main' THEN 1
+                            WHEN 'winners_bracket' THEN 2
+                            WHEN 'losers_bracket' THEN 3
+                            WHEN 'third_place' THEN 4
+                            WHEN 'grand_final' THEN 5
+                            WHEN 'grand_final_reset' THEN 6
+                            ELSE 99
+                        END ASC
+                    ")
                     ->orderBy('scheduled_at')
                     ->orderBy('id'),
             ])

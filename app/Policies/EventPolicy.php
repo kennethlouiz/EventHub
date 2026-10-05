@@ -41,8 +41,25 @@ class EventPolicy
 
     /**
      * Determine whether the organization can delete the event.
+     * Organizations do not have permission to delete events; they may only archive them.
      */
     public function delete(Organization $organization, Event $event): bool
+    {
+        return false;
+    }
+
+    /**
+     * Determine whether the organization can archive the event.
+     */
+    public function archive(Organization $organization, Event $event): bool
+    {
+        return $event->organization_id === $organization->id;
+    }
+
+    /**
+     * Determine whether the organization can unarchive the event.
+     */
+    public function unarchive(Organization $organization, Event $event): bool
     {
         return $event->organization_id === $organization->id;
     }

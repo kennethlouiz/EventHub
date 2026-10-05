@@ -42,14 +42,30 @@ class AppServiceProvider extends ServiceProvider
 
         if (! $this->app->runningInConsole()) {
             try {
+                $isHttps = request()->server('HTTP_X_FORWARDED_PROTO') === 'https'
+                    || request()->header('x-forwarded-proto') === 'https'
+                    || request()->header('x-forwarded-ssl') === 'on'
+                    || request()->server('HTTPS') === 'on'
+                    || request()->secure()
+                    || str_starts_with((string) config('app.url'), 'https://')
+                    || str_contains((string) request()->getHost(), 'ngrok');
+
+                if ($isHttps) {
+                    URL::forceScheme('https');
+                }
+
                 $rootUrl = request()->root();
                 if ($rootUrl && ! str_contains($rootUrl, 'localhost') && ! str_contains($rootUrl, '127.0.0.1')) {
-                    URL::forceRootUrl($rootUrl);
-                    if (request()->secure() || str_starts_with($rootUrl, 'https://')) {
-                        URL::forceScheme('https');
+                    if ($isHttps && str_starts_with($rootUrl, 'http://')) {
+                        $rootUrl = 'https://'.substr($rootUrl, 7);
                     }
+                    URL::forceRootUrl($rootUrl);
                 } elseif (config('app.url') && ! str_contains((string) config('app.url'), 'localhost')) {
-                    URL::forceRootUrl((string) config('app.url'));
+                    $appUrl = (string) config('app.url');
+                    if ($isHttps && str_starts_with($appUrl, 'http://')) {
+                        $appUrl = 'https://'.substr($appUrl, 7);
+                    }
+                    URL::forceRootUrl($appUrl);
                 }
             } catch (\Throwable $e) {
                 // Fallback if request is not available during boot

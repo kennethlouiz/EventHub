@@ -76,4 +76,14 @@ class SportTeam extends Model
     {
         return $this->belongsToMany(Student::class, 'sport_team_members');
     }
+
+    public function matchesAsHome(): HasMany
+    {
+        return $this->hasMany(SportMatch::class, 'home_team_id');
+    }
+
+    public function matchesAsAway(): HasMany
+    {
+        return $this->hasMany(SportMatch::class, 'away_team_id');
+    }
 }

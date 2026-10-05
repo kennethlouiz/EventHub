@@ -23,11 +23,31 @@ class SetSecurityHeaders
         $response->headers->set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
 
         $isLocal = app()->environment('local');
+        $host = $request->getHost();
 
         $scriptSources = [
             "'self'",
             "'unsafe-inline'",
             'https://challenges.cloudflare.com',
+        ];
+
+        $styleSources = [
+            "'self'",
+            "'unsafe-inline'",
+            'https://fonts.bunny.net',
+        ];
+
+        $fontSources = [
+            "'self'",
+            'https://fonts.bunny.net',
+            'data:',
+        ];
+
+        $imgSources = [
+            "'self'",
+            'data:',
+            'blob:',
+            'https://*.googleusercontent.com',
         ];
 
         $connectSources = [
@@ -41,19 +61,36 @@ class SetSecurityHeaders
             $scriptSources[] = "'unsafe-eval'";
             $scriptSources[] = 'http://localhost:5173';
             $scriptSources[] = 'http://127.0.0.1:5173';
+            $styleSources[] = 'http://localhost:5173';
+            $styleSources[] = 'http://127.0.0.1:5173';
             $connectSources[] = 'http://localhost:5173';
             $connectSources[] = 'http://127.0.0.1:5173';
             $connectSources[] = 'ws://localhost:5173';
             $connectSources[] = 'ws://127.0.0.1:5173';
+
+            if ($host && $host !== 'localhost' && $host !== '127.0.0.1') {
+                $scriptSources[] = "https://{$host}";
+                $scriptSources[] = "http://{$host}";
+                $styleSources[] = "https://{$host}";
+                $styleSources[] = "http://{$host}";
+                $fontSources[] = "https://{$host}";
+                $fontSources[] = "http://{$host}";
+                $imgSources[] = "https://{$host}";
+                $imgSources[] = "http://{$host}";
+                $connectSources[] = "https://{$host}";
+                $connectSources[] = "http://{$host}";
+                $connectSources[] = "wss://{$host}";
+                $connectSources[] = "ws://{$host}";
+            }
         }
 
         $cspDirectives = [
             "default-src 'self'",
-            'script-src '.implode(' ', $scriptSources),
-            "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
-            "font-src 'self' https://fonts.bunny.net data:",
-            "img-src 'self' data: blob: https://*.googleusercontent.com",
-            'connect-src '.implode(' ', $connectSources),
+            'script-src '.implode(' ', array_unique($scriptSources)),
+            'style-src '.implode(' ', array_unique($styleSources)),
+            'font-src '.implode(' ', array_unique($fontSources)),
+            'img-src '.implode(' ', array_unique($imgSources)),
+            'connect-src '.implode(' ', array_unique($connectSources)),
             "frame-src 'self' https://challenges.cloudflare.com",
             "object-src 'none'",
             "frame-ancestors 'self'",
@@ -61,9 +98,19 @@ class SetSecurityHeaders
             "form-action 'self'",
         ];
 
+        $isSecure = $request->isSecure()
+            || $request->server('HTTP_X_FORWARDED_PROTO') === 'https'
+            || $request->header('x-forwarded-proto') === 'https'
+            || $request->header('x-forwarded-ssl') === 'on'
+            || str_contains((string) $host, 'ngrok');
+
+        if ($isSecure) {
+            $cspDirectives[] = 'upgrade-insecure-requests';
+        }
+
         $response->headers->set('Content-Security-Policy', implode('; ', $cspDirectives));
 
-        if ($request->isSecure()) {
+        if ($isSecure) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
 

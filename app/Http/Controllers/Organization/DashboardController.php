@@ -25,11 +25,13 @@ class DashboardController extends Controller
 
         $activeEvents = Event::query()
             ->accessibleTo($organization)
+            ->notArchived()
             ->whereIn('status', ['published', 'ongoing'])
             ->count();
 
         $concludedEvents = Event::query()
             ->accessibleTo($organization)
+            ->notArchived()
             ->where('status', 'completed')
             ->count();
 
@@ -43,6 +45,7 @@ class DashboardController extends Controller
 
         $upcomingEvents = Event::query()
             ->accessibleTo($organization)
+            ->notArchived()
             ->where('start_datetime', '>=', now())
             ->whereIn('status', ['published', 'ongoing'])
             ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])

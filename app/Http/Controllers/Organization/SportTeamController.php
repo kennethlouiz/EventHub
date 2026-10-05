@@ -11,6 +11,7 @@ use App\Models\SportEvent;
 use App\Models\SportTeam;
 use App\Models\Student;
 use App\Services\CompetitionRosterAttendanceService;
+use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
@@ -258,11 +259,28 @@ class SportTeamController extends Controller
 
             foreach ($playerNames as $playerName) {
                 $trimmed = trim((string) $playerName);
-                if ($trimmed !== '') {
+                if ($trimmed !== '' && strtoupper($trimmed) !== 'TBD') {
                     $team->memberships()->create([
                         'student_id' => null,
                         'name' => $trimmed,
                     ]);
+                }
+            }
+
+            // In team competitions, ensure the roster maintains minimum slots using TBD placeholders
+            $event = $sportEvent->event ?? Event::find($sportEvent->event_id);
+            if ($event && ($event->competitionTeams()->exists() || $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025)) {
+                $limits = CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type);
+                $minPlayers = max(1, (int) ($limits['min_players'] ?? 5));
+                $currentCount = $team->memberships()->count();
+                if ($currentCount < $minPlayers) {
+                    $needed = $minPlayers - $currentCount;
+                    for ($i = 0; $i < $needed; $i++) {
+                        $team->memberships()->create([
+                            'student_id' => null,
+                            'name' => 'TBD',
+                        ]);
+                    }
                 }
             }
         }

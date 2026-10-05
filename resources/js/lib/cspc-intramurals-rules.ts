@@ -125,7 +125,7 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         format: 'double_elimination',
         formatLabel: 'Double Elimination',
         orderOfPlay:
-            'Singles – Doubles – Singles (SDS). 2 singles entries + 1 doubles entry per department.',
+            'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules.',
         scoringRules:
             '21-point best-of-3 rally point system. At 20-all, must lead by 2. At 29-all, first to 30 points wins.',
         substitutions:
@@ -139,7 +139,7 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         format: 'double_elimination',
         formatLabel: 'Double Elimination',
         orderOfPlay:
-            'Singles – Doubles – Singles (SDS). Each win merits 1 point.',
+            'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules. Each win merits 1 point.',
         scoringRules:
             'First to 11 points wins set. First team to score 2 sets wins match (best of 3).',
         materialsOrRepertoire: 'Players must bring their own racquet/paddle.',
@@ -164,7 +164,8 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         title: 'Lawn Tennis (CSPC House Rules)',
         format: 'double_elimination',
         formatLabel: 'Double Elimination',
-        orderOfPlay: 'Singles – Doubles – Singles (SDS).',
+        orderOfPlay:
+            'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules.',
         scoringRules:
             'Straight Eight (8) games format, No Advantage, No Tie-Break Set. First to score 8 games wins.',
         timeouts:
@@ -258,8 +259,21 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
 };
 
 export function getSportRules(sportType: string): SportRuleDetails {
+    const lower = sportType.toLowerCase();
+    const isSingles = lower.includes('singles');
+    const isDoubles = lower.includes('doubles');
+
     for (const [key, details] of Object.entries(OFFICIAL_SPORTS)) {
-        if (sportType.toLowerCase().includes(key.toLowerCase())) {
+        if (lower.includes(key.toLowerCase())) {
+            if (isSingles || isDoubles) {
+                const subType = isSingles ? 'Singles' : 'Doubles';
+                return {
+                    ...details,
+                    title: `${key} (${subType})`,
+                    orderOfPlay: `${subType} tournament bracket (Double Elimination - SDS Format).`,
+                };
+            }
+
             return details;
         }
     }

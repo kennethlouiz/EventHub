@@ -137,14 +137,38 @@ function formatWhen(value: string | null): string {
     });
 }
 
+const PHASE_ORDER: Record<string, number> = {
+    round_robin: 1,
+    main: 1,
+    winners_bracket: 2,
+    losers_bracket: 3,
+    third_place: 4,
+    grand_final: 5,
+    grand_final_reset: 6,
+};
+
 function roundLabel(match: SportMatchResource): string {
-    const phase = match.phase.replaceAll('_', ' ');
+    if (match.phase === 'grand_final') {
+        return 'Grand Final';
+    }
+    if (match.phase === 'grand_final_reset') {
+        return 'Grand Final (Reset)';
+    }
+    if (match.phase === 'third_place') {
+        return '3rd Place Playoff';
+    }
 
     if (match.phase === 'main' || match.phase === 'round_robin') {
         return `Round ${match.round}`;
     }
 
-    return `${phase} · Round ${match.round}`;
+    const formattedPhase = match.phase
+        .replaceAll('_', ' ')
+        .split(' ')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+
+    return `${formattedPhase} · Round ${match.round}`;
 }
 
 export function FixtureSchedule({
@@ -198,18 +222,29 @@ export function FixtureSchedule({
                 return true;
             })
             .sort((a, b) => {
-                if (!a.scheduled_at) {
+                if (a.scheduled_at && b.scheduled_at) {
+                    const diff =
+                        new Date(a.scheduled_at).getTime() -
+                        new Date(b.scheduled_at).getTime();
+                    if (diff !== 0) return diff;
+                } else if (a.scheduled_at) {
+                    return -1;
+                } else if (b.scheduled_at) {
                     return 1;
                 }
 
-                if (!b.scheduled_at) {
-                    return -1;
+                // If unscheduled (or identical scheduled time): sort chronologically by round, then phase progression, then id
+                if (a.round !== b.round) {
+                    return a.round - b.round;
                 }
 
-                return (
-                    new Date(a.scheduled_at).getTime() -
-                    new Date(b.scheduled_at).getTime()
-                );
+                const phaseDiff =
+                    (PHASE_ORDER[a.phase] ?? 99) - (PHASE_ORDER[b.phase] ?? 99);
+                if (phaseDiff !== 0) {
+                    return phaseDiff;
+                }
+
+                return a.id - b.id;
             });
 
         filtered.forEach((match) => {
@@ -429,7 +464,7 @@ export function FixtureSchedule({
                                         <div key={match.id} className="flex items-center justify-between text-sm py-4 px-4 hover:bg-muted/10 transition-colors">
                                             {/* Home Team (Left) */}
                                             <div className={cn(
-                                                "flex-1 flex items-center justify-end gap-3 px-3 py-2 rounded-lg transition-all",
+                                                "flex-1 min-w-0 flex items-center justify-end gap-3 px-3 py-2 rounded-lg transition-all",
                                                 isHomeWinner && "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold"
                                             )}>
                                                 <span className="truncate text-right">{homeName}</span>
@@ -468,7 +503,7 @@ export function FixtureSchedule({
 
                                             {/* Away Team (Right) */}
                                             <div className={cn(
-                                                "flex-1 flex items-center justify-start gap-3 px-3 py-2 rounded-lg transition-all",
+                                                "flex-1 min-w-0 flex items-center justify-start gap-3 px-3 py-2 rounded-lg transition-all",
                                                 isAwayWinner && "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold"
                                             )}>
                                                 <TeamAvatar name={awayName} logoUrl={match.away_team?.logo_url} />
@@ -492,8 +527,8 @@ export function FixtureSchedule({
                                 <Card key={match.id}>
                                     <CardContent className="space-y-4 pt-6">
                                         <div className="flex items-start justify-between gap-3">
-                                            <div>
-                                                <p className="font-semibold">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-semibold line-clamp-2" title={matchName(match)}>
                                                     {matchName(match)}
                                                 </p>
                                                 <p className="text-sm text-muted-foreground">

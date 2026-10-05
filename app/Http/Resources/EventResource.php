@@ -131,6 +131,8 @@ class EventResource extends JsonResource
             'certificate_name_offset_y' => (int) ($this->certificate_name_offset_y ?? 48),
             'certificate_name_offset_x' => (int) ($this->certificate_name_offset_x ?? 50),
             'certificate_name_font_size' => (int) ($this->certificate_name_font_size ?? 48),
+            'archived_at' => AppDateTime::toAppString($this->archived_at),
+            'is_archived' => $this->isArchived(),
             'created_at' => optional($this->created_at)->toIso8601String(),
             'updated_at' => optional($this->updated_at)->toIso8601String(),
             'last_actor' => $this->lastActorPayload(),

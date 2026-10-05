@@ -197,7 +197,7 @@ export function TournamentMatchCard({
             <CardContent className="p-5">
                 <div className="grid grid-cols-7 items-center gap-2">
                     {/* Home Team */}
-                    <div className="col-span-3 flex flex-col items-center gap-2 text-center">
+                    <div className="col-span-3 flex flex-col items-center gap-2 text-center min-w-0">
                         <TeamAvatar name={home} logoUrl={match.home_team?.logo_url} />
                         <span
                             className={cn(
@@ -212,7 +212,7 @@ export function TournamentMatchCard({
                         </span>
                         {match.home_team?.competition_team &&
                             match.home_team.name !== match.home_team.competition_team.name && (
-                                <span className="text-[10px] text-muted-foreground font-medium -mt-1 block truncate">
+                                <span className="text-[10px] text-muted-foreground font-medium -mt-1 block truncate max-w-full">
                                     ({match.home_team.competition_team.code || match.home_team.competition_team.name})
                                 </span>
                             )}
@@ -254,7 +254,7 @@ export function TournamentMatchCard({
                     </div>
 
                     {/* Away Team */}
-                    <div className="col-span-3 flex flex-col items-center gap-2 text-center">
+                    <div className="col-span-3 flex flex-col items-center gap-2 text-center min-w-0">
                         <TeamAvatar name={away} logoUrl={match.away_team?.logo_url} />
                         <span
                             className={cn(
@@ -269,7 +269,7 @@ export function TournamentMatchCard({
                         </span>
                         {match.away_team?.competition_team &&
                             match.away_team.name !== match.away_team.competition_team.name && (
-                                <span className="text-[10px] text-muted-foreground font-medium -mt-1 block truncate">
+                                <span className="text-[10px] text-muted-foreground font-medium -mt-1 block truncate max-w-full">
                                     ({match.away_team.competition_team.code || match.away_team.competition_team.name})
                                 </span>
                             )}

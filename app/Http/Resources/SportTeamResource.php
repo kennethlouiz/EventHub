@@ -82,6 +82,7 @@ class SportTeamResource extends JsonResource
                     'avatar' => $m->student?->avatar,
                     'student_number' => $m->student?->student_number,
                     'is_account' => $m->student_id !== null,
+                    'is_tbd' => $m->student_id === null && strtoupper((string) ($m->name ?? '')) === 'TBD',
                 ])->filter(fn ($p) => ! empty($p['name']))->values()->all(),
             ),
             'is_my_team' => $this->when(
@@ -93,7 +94,12 @@ class SportTeamResource extends JsonResource
             ),
             'custom_member_names' => $this->when(
                 $this->relationLoaded('memberships'),
-                fn () => $this->memberships->whereNull('student_id')->pluck('name')->filter()->values()->all(),
+                fn () => $this->memberships
+                    ->whereNull('student_id')
+                    ->filter(fn ($m) => ! empty($m->name) && strtoupper((string) $m->name) !== 'TBD')
+                    ->pluck('name')
+                    ->values()
+                    ->all(),
             ),
             'last_actor' => $this->lastActorPayload(),
         ];

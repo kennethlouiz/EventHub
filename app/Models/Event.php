@@ -7,6 +7,7 @@ use App\Notifications\EvaluationOpenedNotification;
 use App\Notifications\EventCancelledNotification;
 use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
+use App\Support\DeclaredTeamRosterService;
 use App\Support\Departments;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -52,6 +53,7 @@ class Event extends Model
         'status',
         'is_featured',
         'attendance_required',
+        'archived_at',
         'fee',
         'fee_exempted_departments',
         'fee_exempted_programs',
@@ -72,6 +74,7 @@ class Event extends Model
             'start_datetime' => 'datetime',
             'end_datetime' => 'datetime',
             'registration_deadline' => 'datetime',
+            'archived_at' => 'datetime',
             'is_featured' => 'boolean',
             'attendance_required' => 'boolean',
             'fee' => 'decimal:2',
@@ -106,6 +109,31 @@ class Event extends Model
                     fn (Builder $query) => $query->whereKey($organization->id),
                 );
         });
+    }
+
+    public function scopeArchived(Builder $query): Builder
+    {
+        return $query->whereNotNull('archived_at');
+    }
+
+    public function scopeNotArchived(Builder $query): Builder
+    {
+        return $query->whereNull('archived_at');
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    public function archive(): bool
+    {
+        return $this->forceFill(['archived_at' => now()])->save();
+    }
+
+    public function unarchive(): bool
+    {
+        return $this->forceFill(['archived_at' => null])->save();
     }
 
     public function isManagedBy(Organization $organization): bool
@@ -258,6 +286,10 @@ class Event extends Model
                     ]
                 );
             }
+        }
+
+        if ($includesSports && $this->competitionTeams()->exists()) {
+            app(DeclaredTeamRosterService::class)->provisionForEvent($this);
         }
     }
 

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\CompetitionTeam;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\SportTeam;
+use App\Support\DeclaredTeamRosterService;
 use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +35,8 @@ class CompetitionTeamController extends Controller
             'department' => ['nullable', 'string', 'max:50'],
         ]);
 
-        $event->competitionTeams()->create($validated);
+        $declaredTeam = $event->competitionTeams()->create($validated);
+        app(DeclaredTeamRosterService::class)->provisionDeclaredTeam($declaredTeam);
 
         return back()->with('toast_success', "Declared team '{$validated['name']}' added to competition.");
     }
@@ -49,15 +52,28 @@ class CompetitionTeamController extends Controller
             abort(404);
         }
 
-        $hasRosters = $competitionTeam->sportTeams()->whereHas('memberships')->exists()
+        $hasRosters = $competitionTeam->sportTeams()
+            ->where(function ($query) {
+                $query->whereHas('memberships', function ($mQuery) {
+                    $mQuery->whereNotNull('student_id')
+                        ->orWhere(function ($cQuery) {
+                            $cQuery->whereNotNull('name')->whereRaw('UPPER(name) != ?', ['TBD']);
+                        });
+                })->orWhereHas('matchesAsHome')
+                    ->orWhereHas('matchesAsAway');
+            })
+            ->exists()
             || $competitionTeam->culturalEntries()->exists();
 
         if ($hasRosters) {
-            return back()->with('toast_error', 'Cannot remove team because it already has registered rosters or entries.');
+            return back()->with('toast_error', 'Cannot remove team because it already has registered rosters or active matches.');
         }
 
-        // Delete any unpopulated sport team shells
-        $competitionTeam->sportTeams()->delete();
+        // Delete any unpopulated sport team shells and their TBD memberships
+        $competitionTeam->sportTeams()->each(function (SportTeam $team) {
+            $team->memberships()->delete();
+            $team->delete();
+        });
         $competitionTeam->delete();
 
         return back()->with('toast_success', 'Declared team removed.');

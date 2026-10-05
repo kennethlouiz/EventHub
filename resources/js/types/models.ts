@@ -82,6 +82,7 @@ export interface SportTeamResource {
         avatar?: string | null;
         student_number?: string | null;
         is_account: boolean;
+        is_tbd?: boolean;
     }>;
     is_my_team?: boolean;
     last_actor?: LastActor;
@@ -342,6 +343,8 @@ export interface EventResource {
     status: EventStatus;
     is_featured: boolean;
     attendance_required?: boolean;
+    archived_at?: string | null;
+    is_archived?: boolean;
     fee?: number | null;
     fee_exempted_departments?: string[];
     fee_exempted_department_labels?: string[];

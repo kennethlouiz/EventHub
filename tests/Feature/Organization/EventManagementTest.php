@@ -634,27 +634,111 @@ test('organization cannot update another organization event', function () {
     expect($event->fresh()->title)->not->toBe('Hijacked');
 });
 
-test('organization can delete its own event', function () {
+test('organization cannot delete an event as deletion is disabled for organizations', function () {
     $organization = Organization::factory()->create();
     $event = Event::factory()->create(['organization_id' => $organization->id]);
-
-    $this->actingAs($organization, 'organization')
-        ->delete(route('organization.events.destroy', $event))
-        ->assertRedirect(route('organization.events.index'));
-
-    $this->assertDatabaseMissing('events', ['id' => $event->id]);
-});
-
-test('organization cannot delete another organization event', function () {
-    $organization = Organization::factory()->create();
-    $other = Organization::factory()->create();
-    $event = Event::factory()->create(['organization_id' => $other->id]);
 
     $this->actingAs($organization, 'organization')
         ->delete(route('organization.events.destroy', $event))
         ->assertForbidden();
 
     $this->assertDatabaseHas('events', ['id' => $event->id]);
+});
+
+test('organization can archive its own event', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.archive', $event))
+        ->assertRedirect(route('organization.events.index'));
+
+    expect($event->fresh()->isArchived())->toBeTrue();
+});
+
+test('organization can unarchive an archived event', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'archived_at' => now(),
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.unarchive', $event))
+        ->assertRedirect(route('organization.events.index'));
+
+    expect($event->fresh()->isArchived())->toBeFalse();
+});
+
+test('collaborator cannot archive an event owned by primary organization', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+    $event->collaborators()->attach($collaborator);
+
+    $this->actingAs($collaborator, 'organization')
+        ->post(route('organization.events.archive', $event))
+        ->assertForbidden();
+
+    expect($event->fresh()->isArchived())->toBeFalse();
+});
+
+test('archived events remain visible to students', function () {
+    $organization = Organization::factory()->create();
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Archived But Student Visible Event',
+        'archived_at' => now(),
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.events'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('events.data', fn ($events) => collect($events)->contains('id', $event->id))
+        );
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.events.show', $event))
+        ->assertOk();
+});
+
+test('organization events index displays active events and archived events in separate tabs', function () {
+    $organization = Organization::factory()->create();
+    $activeEvent = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Active Event',
+    ]);
+    $archivedEvent = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Archived Event',
+        'archived_at' => now(),
+    ]);
+
+    // Active tab (default)
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('tab', 'active')
+            ->where('activeCount', 1)
+            ->where('archivedCount', 1)
+            ->has('events.data', 1)
+            ->where('events.data.0.id', $activeEvent->id)
+        );
+
+    // Archived tab
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.index', ['tab' => 'archived']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('tab', 'archived')
+            ->where('activeCount', 1)
+            ->where('archivedCount', 1)
+            ->has('events.data', 1)
+            ->where('events.data.0.id', $archivedEvent->id)
+        );
 });
 
 test('organization cancelling an ongoing event notifies active registrants', function () {

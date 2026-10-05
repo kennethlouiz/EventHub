@@ -779,12 +779,12 @@ export default function Sports({
                                                             .join(' · ')}
                                                     </p>
                                                     <div className="flex items-center justify-between gap-2 text-sm font-bold">
-                                                        <span className="truncate">
+                                                        <span className="truncate flex-1 min-w-0" title={teamName(match.home_team)}>
                                                             {teamName(
                                                                 match.home_team,
                                                             )}
                                                         </span>
-                                                        <span className="shrink-0 font-mono">
+                                                        <span className="shrink-0 font-mono px-1">
                                                             {resultScore(
                                                                 match,
                                                                 'home',
@@ -795,7 +795,7 @@ export default function Sports({
                                                                 'away',
                                                             )}
                                                         </span>
-                                                        <span className="truncate text-right">
+                                                        <span className="truncate text-right flex-1 min-w-0" title={teamName(match.away_team)}>
                                                             {teamName(
                                                                 match.away_team,
                                                             )}

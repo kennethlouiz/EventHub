@@ -148,16 +148,25 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        overflow: hidden;
+        background-color: #000;
     }
 
     #attendance-qr-reader video {
         display: block !important;
-        width: 100% !important;
-        height: 100% !important;
+        max-width: 100% !important;
+        max-height: 100% !important;
+        width: auto !important;
+        height: auto !important;
         object-fit: contain !important;
+        margin: auto !important;
     }
 
     #attendance-qr-reader img {
+        display: none !important;
+    }
+
+    #attendance-qr-reader canvas {
         display: none !important;
     }
 }

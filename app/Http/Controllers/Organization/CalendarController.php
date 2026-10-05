@@ -30,6 +30,7 @@ class CalendarController extends Controller
                     // Or published/ongoing campus events to check schedules
                     ->orWhereIn('status', ['published', 'ongoing', 'completed']);
             })
+            ->notArchived()
             ->orderBy('start_datetime')
             ->get()
             ->each(function (Event $event) use ($organization) {

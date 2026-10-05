@@ -352,14 +352,21 @@ export function ParticipantManager({
         let customNames: string[] = participant.custom_member_names ?? [];
         if (participant.players && participant.players.length > 0) {
             customNames = participant.players
-                .filter((p) => !p.is_account)
+                .filter(
+                    (p) =>
+                        !p.is_account &&
+                        !p.is_tbd &&
+                        p.name.toUpperCase() !== 'TBD',
+                )
                 .map((p) => p.name);
         } else if (
             customNames.length === 0 &&
             participant.member_names &&
             participant.member_names.length > memberIds.length
         ) {
-            customNames = participant.member_names.slice(memberIds.length);
+            customNames = participant.member_names
+                .slice(memberIds.length)
+                .filter((n) => n.toUpperCase() !== 'TBD');
         }
 
         form.setData({
@@ -1148,11 +1155,12 @@ export function ParticipantManager({
                                                             : 'text-primary',
                                                     )}
                                                 >
-                                                    {rosterPlayers.length} /{' '}
-                                                    {templateLimits.max_players}{' '}
-                                                    players (min:{' '}
-                                                    {templateLimits.min_players}
-                                                    )
+                                                    {rosterPlayers.length} confirmed / {templateLimits.max_players} max
+                                                    {templateLimits.min_players > rosterPlayers.length && (
+                                                        <span className="font-normal text-muted-foreground ml-1">
+                                                            ({templateLimits.min_players - rosterPlayers.length} TBD slots active)
+                                                        </span>
+                                                    )}
                                                 </span>
                                             )}
                                         </div>
@@ -1179,48 +1187,84 @@ export function ParticipantManager({
                                             </div>
                                         )}
 
-                                        {rosterPlayers.length > 0 && (
-                                            <div className="divide-y overflow-hidden rounded-xl border border-border/70 bg-muted/20">
-                                                {rosterPlayers.map((player, index) => (
-                                                    <div
-                                                        key={player.key}
-                                                        className="flex items-center gap-2 px-3 py-2"
+                                        {/* Roster Players and TBD Slots preview */}
+                                        <div className="divide-y overflow-hidden rounded-xl border border-border/70 bg-muted/20">
+                                            {rosterPlayers.map((player, index) => (
+                                                <div
+                                                    key={player.key}
+                                                    className="flex items-center gap-2 px-3 py-2"
+                                                >
+                                                    <span className="w-5 text-center text-xs font-bold text-muted-foreground">
+                                                        {index + 1}
+                                                    </span>
+                                                    {player.isAccount ? (
+                                                        <UserCheck className="size-3 shrink-0 text-primary" />
+                                                    ) : (
+                                                        <User className="size-3 shrink-0 text-muted-foreground" />
+                                                    )}
+                                                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                                                        {player.name}
+                                                    </span>
+                                                    {player.isAccount && (
+                                                        <Badge variant="secondary" className="text-[10px]">
+                                                            Student account
+                                                        </Badge>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleRemovePlayer(
+                                                                player,
+                                                            )
+                                                        }
+                                                        disabled={
+                                                            form.processing
+                                                        }
+                                                        className="ml-0.5 cursor-pointer rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                        aria-label={`Remove ${player.name}`}
                                                     >
-                                                        <span className="w-5 text-center text-xs font-bold text-muted-foreground">
-                                                            {index + 1}
-                                                        </span>
-                                                        {player.isAccount ? (
-                                                            <UserCheck className="size-3 shrink-0 text-primary" />
-                                                        ) : (
-                                                            <User className="size-3 shrink-0 text-muted-foreground" />
-                                                        )}
-                                                        <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                                                            {player.name}
-                                                        </span>
-                                                        {player.isAccount && (
-                                                            <Badge variant="secondary" className="text-[10px]">
-                                                                Student account
-                                                            </Badge>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                handleRemovePlayer(
-                                                                    player,
-                                                                )
-                                                            }
-                                                            disabled={
-                                                                form.processing
-                                                            }
-                                                            className="ml-0.5 cursor-pointer rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                                            aria-label={`Remove ${player.name}`}
+                                                        <X className="size-3" />
+                                                    </button>
+                                                </div>
+                                            ))}
+
+                                            {/* Render remaining TBD slots if below min_players */}
+                                            {templateLimits &&
+                                                Array.from({
+                                                    length: Math.max(
+                                                        0,
+                                                        templateLimits.min_players -
+                                                            rosterPlayers.length,
+                                                    ),
+                                                }).map((_, i) => {
+                                                    const slotNum =
+                                                        rosterPlayers.length +
+                                                        i +
+                                                        1;
+                                                    return (
+                                                        <div
+                                                            key={`tbd-slot-${slotNum}`}
+                                                            className="flex items-center gap-2 px-3 py-2 bg-muted/5 opacity-70"
                                                         >
-                                                            <X className="size-3" />
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
+                                                            <span className="w-5 text-center text-xs font-mono font-bold text-muted-foreground/60">
+                                                                {slotNum}
+                                                            </span>
+                                                            <span className="text-xs font-black text-muted-foreground/50 w-3 text-center">
+                                                                ?
+                                                            </span>
+                                                            <span className="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-muted-foreground tracking-wide">
+                                                                TBD
+                                                            </span>
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="border-dashed border-border/80 text-[9px] text-muted-foreground/70"
+                                                            >
+                                                                Replaces on add
+                                                            </Badge>
+                                                        </div>
+                                                    );
+                                                })}
+                                        </div>
 
                                         {/* Type Name Directly Input */}
                                         <div className="space-y-1.5">

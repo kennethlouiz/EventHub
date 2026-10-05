@@ -6,6 +6,7 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportTeam;
 use App\Models\Student;
+use App\Support\CspcIntramuralsRules;
 
 test('competition event creation auto-provisions official sports templates when sports omitted', function () {
     $organization = Organization::factory()->create();
@@ -14,7 +15,8 @@ test('competition event creation auto-provisions official sports templates when 
         'title' => 'CCS Sportsfest 2026',
         'description' => 'Annual CCS intramural sports fest.',
         'category' => 'competition',
-        'competition_kind' => 'sports',
+        'competition_kind' => 'sports_and_cultural',
+        'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
         'venue' => 'Main Gymnasium',
         'start_datetime' => now()->addDays(2)->format('Y-m-d H:i:s'),
         'end_datetime' => now()->addDays(4)->format('Y-m-d H:i:s'),
@@ -40,8 +42,8 @@ test('competition event creation auto-provisions official sports templates when 
     expect($event->competitionTeams()->pluck('name')->all())
         ->toContain('Zephyr', 'Wind', 'Fire', 'Water');
 
-    // Check that official sport templates were automatically provisioned (10 sports x 2 divisions + 2 E-Games = 22)
-    expect($event->sportEvents()->count())->toBe(22);
+    // Check that official sport templates were automatically provisioned
+    expect($event->sportEvents()->count())->toBe(count(CspcIntramuralsRules::getOfficialSportsTemplates()));
     $sportTypes = $event->sportEvents()->pluck('sport_type')->all();
     expect($sportTypes)->toContain(
         "Basketball (Men's)",
@@ -49,11 +51,14 @@ test('competition event creation auto-provisions official sports templates when 
         "Volleyball (Men's)",
         "Volleyball (Women's)",
         "Sepak Takraw (Men's)",
-        "Sepak Takraw (Women's)",
         "Chess (Men's)",
         "Chess (Women's)",
-        "Badminton (Men's)",
-        "Badminton (Women's)",
+        "Badminton (Men's Singles)",
+        "Badminton (Men's Doubles)",
+        "Badminton (Women's Singles)",
+        "Badminton (Women's Doubles)",
+        "Table Tennis (Men's Singles)",
+        "Table Tennis (Men's Doubles)",
         'E-Games (Mobile Legends: Bang Bang)',
         'E-Games (Call of Duty: Mobile)',
     );
@@ -265,13 +270,16 @@ test('organization can add team players by typing names directly without mention
 
     $team = $sportEvent->teams()->where('name', 'Fire')->first();
     expect($team)->not->toBeNull();
-    expect($team->memberships()->count())->toBe(3);
+    // 3 real players + 2 TBD slots padded to meet min_players (5 for Basketball)
+    expect($team->memberships()->where('name', '!=', 'TBD')->count())->toBe(3);
+    expect($team->memberships()->where('name', 'TBD')->count())->toBe(2);
+    expect($team->memberships()->count())->toBe(5);
 
     $memberNames = $team->memberships()->pluck('name')->all();
     expect($memberNames)->toContain('Juan Dela Cruz', 'Pedro Penduko', 'Jose Rizal');
 
-    // All student_ids are null because no accounts were mentioned
-    expect($team->memberships()->whereNull('student_id')->count())->toBe(3);
+    // All student_ids are null because no accounts were mentioned (or TBD)
+    expect($team->memberships()->whereNull('student_id')->count())->toBe(5);
 
     // Now update the team: add another custom player name
     $this->actingAs($organization, 'organization')
@@ -286,7 +294,9 @@ test('organization can add team players by typing names directly without mention
         ])
         ->assertRedirect();
 
-    expect($team->refresh()->memberships()->count())->toBe(4);
+    expect($team->refresh()->memberships()->where('name', '!=', 'TBD')->count())->toBe(4);
+    expect($team->memberships()->where('name', 'TBD')->count())->toBe(1);
+    expect($team->memberships()->count())->toBe(5);
     expect($team->memberships()->pluck('name')->all())->toContain('Andres Bonifacio');
 });
 

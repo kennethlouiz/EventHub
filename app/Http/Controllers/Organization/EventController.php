@@ -31,8 +31,15 @@ class EventController extends Controller
 
         Event::syncLifecycleStatuses();
 
-        $events = Event::query()
-            ->accessibleTo($organization)
+        $tab = $request->query('tab') === 'archived' ? 'archived' : 'active';
+
+        $baseQuery = Event::query()->accessibleTo($organization);
+
+        $activeCount = (clone $baseQuery)->notArchived()->count();
+        $archivedCount = (clone $baseQuery)->archived()->count();
+
+        $events = (clone $baseQuery)
+            ->when($tab === 'archived', fn ($query) => $query->archived(), fn ($query) => $query->notArchived())
             ->with(['organization', 'collaborators'])
             ->withCount(['registrations', 'attendances'])
             ->latest('start_datetime')
@@ -43,6 +50,9 @@ class EventController extends Controller
             'events' => EventResource::collection($events),
             'categories' => StoreEventRequest::CATEGORIES,
             'statuses' => StoreEventRequest::STATUSES,
+            'tab' => $tab,
+            'activeCount' => $activeCount,
+            'archivedCount' => $archivedCount,
         ]);
     }
 
@@ -196,7 +206,40 @@ class EventController extends Controller
     }
 
     /**
+     * Archive the given event.
+     */
+    public function archive(Request $request, Event $event): RedirectResponse
+    {
+        $organization = $this->organization($request);
+
+        Gate::forUser($organization)->authorize('archive', $event);
+
+        $event->archive();
+        app(OrganizationContext::class)->stamp($event);
+
+        return back(fallback: route('organization.events.index'))
+            ->with('toast_success', 'Event archived successfully. It remains visible to students in their records.');
+    }
+
+    /**
+     * Restore the given event from the archive.
+     */
+    public function unarchive(Request $request, Event $event): RedirectResponse
+    {
+        $organization = $this->organization($request);
+
+        Gate::forUser($organization)->authorize('unarchive', $event);
+
+        $event->unarchive();
+        app(OrganizationContext::class)->stamp($event);
+
+        return back(fallback: route('organization.events.index'))
+            ->with('toast_success', 'Event restored from archive.');
+    }
+
+    /**
      * Remove the given event.
+     * Note: Organizations cannot delete events; they can only archive them.
      */
     public function destroy(Request $request, Event $event): RedirectResponse
     {

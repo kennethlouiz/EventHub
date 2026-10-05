@@ -66,11 +66,15 @@ class SportFixtureGenerator
                 'qualification_status' => SportTeam::QUALIFICATION_PENDING,
             ]);
 
+            $teamsToSeed = $teams->shuffle()->values();
+
             if (in_array($format, ['single_elimination', 'double_elimination'], true)) {
-                $teams->values()->each(
+                $teamsToSeed->each(
                     fn (SportTeam $team, int $index) => $team->update(['seed' => $index + 1]),
                 );
                 $teams = $sportEvent->teams()->orderBy('seed')->get();
+            } else {
+                $teams = $teamsToSeed;
             }
 
             $matches = match ($format) {
@@ -407,9 +411,10 @@ class SportFixtureGenerator
     private function createDoubleElimination(SportEvent $sportEvent, Collection $seededTeams): Collection
     {
         $count = $seededTeams->count();
+        $bracketSize = $this->nextPowerOfTwo($count);
 
-        if ($count !== $this->nextPowerOfTwo($count)) {
-            throw new InvalidArgumentException('Double-elimination playoffs require 2, 4, 8, 16, 32, or 64 qualifiers.');
+        if ($count < 2) {
+            throw new InvalidArgumentException('Double-elimination requires at least 2 teams.');
         }
 
         $winners = $this->createSingleElimination(
@@ -426,7 +431,7 @@ class SportFixtureGenerator
             $exponent = $round % 2 === 1
                 ? intdiv($round + 3, 2)
                 : intdiv($round + 2, 2);
-            $matchCount = intdiv($count, 2 ** $exponent);
+            $matchCount = intdiv($bracketSize, 2 ** $exponent);
             $matchCount = max(1, $matchCount);
             $loserRounds[$round] = collect();
 
@@ -479,14 +484,16 @@ class SportFixtureGenerator
             }
         }
 
+        $finalRound = count($loserRounds) > 0 ? count($loserRounds) + 1 : $roundCount + 1;
+
         $grandFinal = $sportEvent->matches()->create([
-            'round' => 1,
+            'round' => $finalRound,
             'phase' => SportMatch::PHASE_GRAND_FINAL,
             'bracket_key' => 'GF-1',
             'status' => SportMatch::STATUS_SCHEDULED,
         ]);
         $resetFinal = $sportEvent->matches()->create([
-            'round' => 2,
+            'round' => $finalRound + 1,
             'phase' => SportMatch::PHASE_GRAND_FINAL_RESET,
             'bracket_key' => 'GF-RESET',
             'status' => SportMatch::STATUS_CANCELLED,
@@ -604,7 +611,8 @@ class SportFixtureGenerator
                         ->where('winner_to_slot', $emptySlot);
                 })->orWhere(function ($query) use ($match, $emptySlot): void {
                     $query->where('loser_to_match_id', $match->id)
-                        ->where('loser_to_slot', $emptySlot);
+                        ->where('loser_to_slot', $emptySlot)
+                        ->where('result_type', '!=', SportMatch::RESULT_BYE);
                 });
             })
             ->exists();

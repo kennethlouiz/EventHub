@@ -13,6 +13,7 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Support\CspcIntramuralsRules;
+use App\Support\DeclaredTeamRosterService;
 use App\Support\Departments;
 use App\Support\DepartmentStandingsCalculator;
 use App\Support\OrganizationContext;
@@ -80,6 +81,10 @@ class TournamentController extends Controller
         $event->load(['sportEvents', 'culturalEvents'])
             ->loadCount(['registrations', 'attendances']);
 
+        if ($sportEvent->format === 'team' && $event->competitionTeams()->exists()) {
+            app(DeclaredTeamRosterService::class)->provisionTeamsForSport($sportEvent);
+        }
+
         $teams = $sportEvent->teams()
             ->withCount('memberships')
             ->with(['memberships.student', 'students', 'competitionTeam'])
@@ -88,8 +93,19 @@ class TournamentController extends Controller
 
         $matches = $sportEvent->matches()
             ->with(['homeTeam.competitionTeam', 'awayTeam.competitionTeam'])
-            ->orderBy('phase')
             ->orderBy('round')
+            ->orderByRaw("
+                CASE phase
+                    WHEN 'round_robin' THEN 1
+                    WHEN 'main' THEN 1
+                    WHEN 'winners_bracket' THEN 2
+                    WHEN 'losers_bracket' THEN 3
+                    WHEN 'third_place' THEN 4
+                    WHEN 'grand_final' THEN 5
+                    WHEN 'grand_final_reset' THEN 6
+                    ELSE 99
+                END ASC
+            ")
             ->orderBy('id')
             ->get();
         $sportEvent->load(['champion.competitionTeam']);

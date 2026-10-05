@@ -252,6 +252,8 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('reports/events/{event}/export.pdf', [OrganizationReportController::class, 'exportEventPdf'])->name('reports.events.export.pdf');
         Route::get('calendar', [OrganizationCalendarController::class, 'index'])->name('calendar');
         Route::get('events/check-venue', [OrganizationEventController::class, 'checkVenueConflict'])->name('events.check-venue');
+        Route::post('events/{event}/archive', [OrganizationEventController::class, 'archive'])->name('events.archive');
+        Route::post('events/{event}/unarchive', [OrganizationEventController::class, 'unarchive'])->name('events.unarchive');
         Route::resource('events', OrganizationEventController::class);
         Route::get('events/{event}/participants', [OrganizationParticipantController::class, 'showForEvent'])->name('events.participants');
         Route::get('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'edit'])->name('events.registration-form.edit');
