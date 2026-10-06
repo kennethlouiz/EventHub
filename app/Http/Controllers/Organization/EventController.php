@@ -172,8 +172,11 @@ class EventController extends Controller
 
         $this->ensureCollaboratorsAreManagedByOwner($event, $organization, $validated);
 
+        $previousSchedule = $event->scheduleSnapshot();
+
         if ($event->hasConcluded()) {
             $event->reschedule($validated);
+            $event->notifyRegistrantsIfRescheduled($previousSchedule);
             app(OrganizationContext::class)->stamp($event);
 
             return to_route('organization.events.show', $event)
@@ -199,6 +202,7 @@ class EventController extends Controller
         $event->collaborators()->sync($validated['collaborator_ids'] ?? []);
         EventPersistence::syncRegistrationFeeWaivers($event);
         $event->notifyRegistrantsIfCancelled();
+        $event->notifyRegistrantsIfRescheduled($previousSchedule);
         app(OrganizationContext::class)->stamp($event);
 
         return to_route('organization.events.show', $event)

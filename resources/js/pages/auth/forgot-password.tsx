@@ -34,6 +34,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
                                     id="email"
                                     type="email"
                                     name="email"
+                                    maxLength={255}
                                     autoComplete="off"
                                     autoFocus
                                     placeholder="email@example.com"

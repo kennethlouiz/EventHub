@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { Award, Ban, Banknote, Bell, Check, CheckCircle2, ClipboardList, Megaphone, ScanLine, Shield } from 'lucide-react';
+import { Award, Ban, Banknote, Bell, CalendarClock, Check, CheckCircle2, ClipboardList, Lock, Megaphone, PlayCircle, ScanLine, Shield } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import {
@@ -21,6 +21,12 @@ function notificationIcon(type: StudentNotification['type']): ReactNode {
     switch (type) {
         case 'attendance_opened':
             return <ScanLine className="size-4" />;
+        case 'attendance_closed':
+            return <Lock className="size-4" />;
+        case 'event_started':
+            return <PlayCircle className="size-4" />;
+        case 'event_rescheduled':
+            return <CalendarClock className="size-4" />;
         case 'registration_status':
             return <CheckCircle2 className="size-4" />;
         case 'evaluation_opened':

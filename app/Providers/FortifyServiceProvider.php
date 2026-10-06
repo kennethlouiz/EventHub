@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Support\TurnstileVerifier;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -20,7 +22,11 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(StatefulGuard::class, function () {
+            $guard = session('login.guard') ?? config('fortify.guard');
+
+            return Auth::guard($guard);
+        });
     }
 
     /**

@@ -17,7 +17,7 @@ class StoreAttendanceScanRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'token' => ['required', 'string'],
+            'token' => ['required', 'string', 'max:255'],
             'event_id' => ['required', 'integer', 'exists:events,id'],
         ];
     }

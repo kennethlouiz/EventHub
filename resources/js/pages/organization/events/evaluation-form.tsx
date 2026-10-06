@@ -251,6 +251,7 @@ export default function EvaluationFormPage({ event: eventProp, form: formProp }:
                             <Input
                                 id="evaluation-title"
                                 value={data.title}
+                                maxLength={255}
                                 onChange={(e) => setData('title', e.target.value)}
                             />
                             <InputError message={errors.title} />
@@ -260,6 +261,7 @@ export default function EvaluationFormPage({ event: eventProp, form: formProp }:
                             <Textarea
                                 id="evaluation-description"
                                 value={data.description}
+                                maxLength={5000}
                                 onChange={(e) => setData('description', e.target.value)}
                                 rows={2}
                                 placeholder="Optional instructions for students"
@@ -341,6 +343,7 @@ export default function EvaluationFormPage({ event: eventProp, form: formProp }:
                                     <Textarea
                                         id={`question-text-${index}`}
                                         value={question.question_text}
+                                        maxLength={1000}
                                         onChange={(e) =>
                                             updateQuestion(index, { question_text: e.target.value })
                                         }
@@ -403,6 +406,7 @@ export default function EvaluationFormPage({ event: eventProp, form: formProp }:
                                             <div key={optionIndex} className="flex items-center gap-2">
                                                 <Input
                                                     value={option}
+                                                    maxLength={255}
                                                     onChange={(e) =>
                                                         updateOption(index, optionIndex, e.target.value)
                                                     }

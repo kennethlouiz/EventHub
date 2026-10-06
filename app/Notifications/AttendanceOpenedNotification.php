@@ -3,21 +3,14 @@
 namespace App\Notifications;
 
 use App\Models\AttendanceSession;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Notification;
 
-class AttendanceOpenedNotification extends Notification
+class AttendanceOpenedNotification extends StudentEventNotification
 {
-    use Queueable;
-
     public function __construct(public AttendanceSession $session) {}
 
-    /**
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    protected function mailActionText(): string
     {
-        return ['database'];
+        return 'Check in now';
     }
 
     /** @return array<string, mixed> */

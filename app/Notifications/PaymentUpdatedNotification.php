@@ -3,37 +3,66 @@
 namespace App\Notifications;
 
 use App\Models\EventRegistration;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Notification;
 
-class PaymentUpdatedNotification extends Notification
+class PaymentUpdatedNotification extends StudentEventNotification
 {
-    use Queueable;
-
     public function __construct(public EventRegistration $registration) {}
 
-    /**
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    protected function mailActionText(): string
     {
-        return ['database'];
+        return $this->isWaived() ? 'View event' : 'View receipt';
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function mailActionUrl(array $payload): string
+    {
+        return $this->isWaived() ? (string) $payload['event_url'] : route('student.receipts');
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    protected function mailDetails(): array
+    {
+        if ($this->isWaived()) {
+            return [];
+        }
+
+        $event = $this->registration->event;
+
+        return [
+            'Receipt No.' => $this->receiptNumber(),
+            'Amount' => $event->fee !== null ? 'PHP '.number_format((float) $event->fee, 2) : null,
+            'Paid on' => $this->formatDateTime($this->registration->fee_paid_at),
+        ];
+    }
+
+    private function isWaived(): bool
+    {
+        return $this->registration->payment_status === 'waived';
+    }
+
+    private function receiptNumber(): string
+    {
+        return sprintf('EH-%06d', $this->registration->id);
     }
 
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
         $event = $this->registration->event;
-        $status = $this->registration->payment_status === 'waived' ? 'waived' : 'paid';
+        $status = $this->isWaived() ? 'waived' : 'paid';
 
         return [
             'type' => 'payment_updated',
             'event_id' => $event->id,
             'event_title' => $event->title,
-            'title' => $status === 'waived' ? 'Fee waived' : 'Payment confirmed',
+            'title' => $status === 'waived' ? 'Fee waived' : 'Acknowledgement receipt issued',
             'body' => $status === 'waived'
                 ? "Your registration fee for {$event->title} was waived."
-                : "Your payment for {$event->title} was confirmed.",
+                : "Your payment for {$event->title} was confirmed. Your acknowledgement receipt {$this->receiptNumber()} is now available.",
             'event_url' => route('student.events.show', $event->id),
         ];
     }

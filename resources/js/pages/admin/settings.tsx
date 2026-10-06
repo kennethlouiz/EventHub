@@ -117,6 +117,7 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
                                                 <Input
                                                     id="site_name"
                                                     value={data.site_name}
+                                                    maxLength={255}
                                                     onChange={(e) => setData('site_name', e.target.value)}
                                                     className="h-11 bg-muted/30 rounded-xl"
                                                 />
@@ -130,6 +131,7 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
                                                     id="support_email"
                                                     type="email"
                                                     value={data.support_email}
+                                                    maxLength={255}
                                                     onChange={(e) => setData('support_email', e.target.value)}
                                                     className="h-11 bg-muted/30 rounded-xl"
                                                 />
@@ -151,6 +153,7 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
                                                 <Input
                                                     id="academic_year"
                                                     value={data.academic_year}
+                                                    maxLength={20}
                                                     onChange={(e) => setData('academic_year', e.target.value)}
                                                     className="h-11 bg-muted/30 rounded-xl"
                                                     placeholder="e.g. 2025-2026"
@@ -189,6 +192,7 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
                                                 <Input
                                                     id="fb_page"
                                                     value={data.facebook_page_url}
+                                                    maxLength={255}
                                                     onChange={(e) => setData('facebook_page_url', e.target.value)}
                                                     className="h-11 bg-muted/30 rounded-xl"
                                                 />
@@ -203,6 +207,7 @@ export default function AdminSettings({ settings }: AdminSettingsProps) {
                                                 <Input
                                                     id="timezone"
                                                     value={data.timezone}
+                                                    maxLength={64}
                                                     onChange={(e) => setData('timezone', e.target.value)}
                                                     className="h-11 bg-muted/30 rounded-xl"
                                                 />

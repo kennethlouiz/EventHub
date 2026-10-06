@@ -1,5 +1,4 @@
 import { Head, useForm } from '@inertiajs/react';
-import { useState } from 'react';
 import { Turnstile, useTurnstile } from 'react-turnstile';
 import { toast } from 'sonner';
 import InputError from '@/components/input-error';
@@ -16,12 +15,6 @@ type Props = {
         google?: string;
     };
 };
-
-const roles = [
-    { value: 'student', label: 'Student' },
-    { value: 'organization', label: 'Organization' },
-    { value: 'admin', label: 'Admin' },
-] as const;
 
 function GoogleIcon({ className }: { className?: string }) {
     return (
@@ -47,14 +40,12 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey, errors: pageErrors }: Props) {
-    const [selectedRole, setSelectedRole] = useState<string>('student');
     const turnstile = useTurnstile();
 
     const { data, setData, errors, post, processing } = useForm({
         email: '',
         password: '',
         remember: false,
-        role: 'student',
         turnstile_token: '',
     });
 
@@ -74,115 +65,26 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
         });
     };
 
-    const roleLabel = selectedRole === 'student' ? 'Student' : selectedRole === 'organization' ? 'Organization' : 'Admin';
     const requiresCaptcha = turnstileEnabled && turnstileSiteKey !== null;
     const canSubmit = !requiresCaptcha || Boolean(data.turnstile_token);
-
-    const handleRoleChange = (role: string) => {
-        setSelectedRole(role);
-        setData('role', role);
-        setData('turnstile_token', '');
-        turnstile?.reset();
-    };
 
     return (
         <AuthLayout
             title="Log in to your account"
-            description={
-                selectedRole === 'student'
-                    ? 'Sign in with your institutional CSPC account'
-                    : 'Select your role and sign in'
-            }
+            description="Sign in with your email and password, or use your CSPC Google account"
         >
             <Head title="Log in" />
 
-            {/* Role Selector Tabs */}
-            <div className="mb-4 flex rounded-lg border bg-muted/50 p-1">
-                {roles.map((role) => (
-                    <button
-                        key={role.value}
-                        type="button"
-                        onClick={() => handleRoleChange(role.value)}
-                        className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-all ${
-                            selectedRole === role.value
-                                ? 'bg-background text-foreground shadow-sm'
-                                : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                        {role.label}
-                    </button>
-                ))}
-            </div>
-
             <div className="flex flex-col gap-6 w-full min-w-0">
-                {selectedRole === 'student' ? (
-                    /* Student Sign-in: Institutional Google account only (no input fields) */
-                    <div className="flex flex-col gap-4 w-full min-w-0">
-                        <div className="rounded-xl border border-border/70 bg-muted/30 p-4 text-center space-y-2">
-                            <p className="text-xs text-muted-foreground leading-relaxed">
-                                Students must sign in using their institutional CSPC Google account (<strong>@my.cspc.edu.ph</strong>).
-                            </p>
-                        </div>
-
-                        {requiresCaptcha && (
-                            <div className="flex flex-col gap-2 w-full min-w-0">
-                                <Label>Verification</Label>
-                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
-                                    <Turnstile
-                                        sitekey={turnstileSiteKey!}
-                                        size="flexible"
-                                        onVerify={(token) => setData('turnstile_token', token)}
-                                        onExpire={() => setData('turnstile_token', '')}
-                                    />
-                                </div>
-                                <InputError message={errors.turnstile_token} />
-                            </div>
-                        )}
-
-                        <div>
-                            <a
-                                href={canSubmit ? `/auth/google/student/redirect` : '#'}
-                                onClick={(e) => !canSubmit && e.preventDefault()}
-                                className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
-                                    canSubmit
-                                        ? 'hover:bg-accent'
-                                        : 'cursor-not-allowed opacity-50'
-                                }`}
-                            >
-                                <GoogleIcon className="h-5 w-5" />
-                                Sign in with CSPC Email
-                            </a>
-                            {requiresCaptcha && !data.turnstile_token && (
-                                <p className="mt-2 text-center text-xs text-muted-foreground">
-                                    Complete the verification above to enable Google sign-in.
-                                </p>
-                            )}
-                        </div>
-                    </div>
-                ) : (
-                    /* Email / Password Sign-in (organization & admin) */
-                    <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4 w-full min-w-0">
-                        {requiresCaptcha && (
-                            <div className="flex flex-col gap-2 w-full min-w-0">
-                                <Label>Verification</Label>
-                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
-                                    <Turnstile
-                                        sitekey={turnstileSiteKey!}
-                                        size="flexible"
-                                        onVerify={(token) => setData('turnstile_token', token)}
-                                        onExpire={() => setData('turnstile_token', '')}
-                                    />
-                                </div>
-                                <InputError message={errors.turnstile_token} />
-                            </div>
-                        )}
-
+                {/* Email / Password Sign-in (organization & admin) */}
+                <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4 w-full min-w-0">
                         <div className="flex flex-col gap-2 w-full min-w-0">
                             <Label htmlFor="email">Email Address</Label>
                             <input
                                 id="email"
                                 type="email"
                                 required
+                                maxLength={255}
                                 value={data.email}
                                 onChange={(e) => setData('email', e.target.value)}
                                 autoComplete="off"
@@ -198,6 +100,7 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                                 id="password"
                                 type="password"
                                 required
+                                maxLength={128}
                                 value={data.password}
                                 onChange={(e) => setData('password', e.target.value)}
                                 autoComplete="new-password"
@@ -207,15 +110,57 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                             <InputError message={errors.password} />
                         </div>
 
+                        {requiresCaptcha && (
+                            <div className="flex flex-col gap-2 w-full min-w-0">
+                                <Label>Verification</Label>
+                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
+                                    <Turnstile
+                                        sitekey={turnstileSiteKey!}
+                                        size="flexible"
+                                        onVerify={(token) => setData('turnstile_token', token)}
+                                        onExpire={() => setData('turnstile_token', '')}
+                                    />
+                                </div>
+                                <InputError message={errors.turnstile_token} />
+                            </div>
+                        )}
+
                         <button
                             type="submit"
                             disabled={processing || !canSubmit}
                             className="w-full rounded-md bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            {processing ? 'Signing in...' : `Sign in as ${roleLabel}`}
+                            {processing ? 'Signing in...' : 'Sign in'}
                         </button>
-                    </form>
-                )}
+                </form>
+
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                    <div className="h-px flex-1 bg-border" />
+                    <span>or</span>
+                    <div className="h-px flex-1 bg-border" />
+                </div>
+
+                {/* Student Sign-in: Institutional Google account only */}
+                <div className="flex flex-col gap-2 w-full min-w-0">
+                    <a
+                        href={canSubmit ? '/auth/google/student/redirect' : '#'}
+                        onClick={(e) => !canSubmit && e.preventDefault()}
+                        className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
+                            canSubmit ? 'hover:bg-accent' : 'cursor-not-allowed opacity-50'
+                        }`}
+                    >
+                        <GoogleIcon className="h-5 w-5" />
+                        Sign in with CSPC Email
+                    </a>
+                    <p className="text-center text-xs text-muted-foreground leading-relaxed">
+                        Students must sign in with their institutional CSPC Google account (<strong>@my.cspc.edu.ph</strong>).
+                    </p>
+                    {requiresCaptcha && !data.turnstile_token && (
+                        <p className="text-center text-xs text-muted-foreground">
+                            Complete the verification above to enable sign-in.
+                        </p>
+                    )}
+                </div>
 
                 {/* Google auth error */}
                 {pageErrors?.google && (

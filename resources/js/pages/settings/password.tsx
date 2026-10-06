@@ -71,6 +71,7 @@ export default function Password() {
                                         ref={currentPasswordInput}
                                         name="current_password"
                                         type="password"
+                                        maxLength={128}
                                         className="mt-1 block w-full"
                                         autoComplete="current-password"
                                         placeholder="Current password"
@@ -91,6 +92,7 @@ export default function Password() {
                                         ref={passwordInput}
                                         name="password"
                                         type="password"
+                                        maxLength={128}
                                         className="mt-1 block w-full"
                                         autoComplete="new-password"
                                         placeholder="New password"
@@ -108,6 +110,7 @@ export default function Password() {
                                         id="password_confirmation"
                                         name="password_confirmation"
                                         type="password"
+                                        maxLength={128}
                                         className="mt-1 block w-full"
                                         autoComplete="new-password"
                                         placeholder="Confirm password"

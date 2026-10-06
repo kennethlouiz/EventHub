@@ -3,26 +3,22 @@
 namespace App\Notifications;
 
 use App\Models\Announcement;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Notification;
 
-class EventAnnouncementNotification extends Notification
+class EventAnnouncementNotification extends StudentEventNotification
 {
-    use Queueable;
-
     /**
      * Create a new notification instance.
      */
     public function __construct(public Announcement $announcement) {}
 
     /**
-     * Get the notification's delivery channels.
-     *
-     * @return array<int, string>
+     * @return array<string, string|null>
      */
-    public function via(object $notifiable): array
+    protected function mailDetails(): array
     {
-        return ['database'];
+        return [
+            'Posted by' => $this->announcement->event->organization?->name,
+        ];
     }
 
     /** @return array<string, mixed> */

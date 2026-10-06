@@ -179,6 +179,7 @@ export default function EditEvent({
                                 organizations={organizations}
                                 rescheduleOnly={concluded}
                                 eventId={current.id}
+                                initialBannerUrl={current.banner_image}
                             />
                             <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>

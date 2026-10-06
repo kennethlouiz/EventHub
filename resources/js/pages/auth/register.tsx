@@ -343,6 +343,7 @@ export default function Register({
                                 id="name"
                                 type="text"
                                 required
+                                maxLength={255}
                                 value={data.name}
                                 onChange={(event) =>
                                     setData('name', event.target.value)
@@ -362,6 +363,7 @@ export default function Register({
                                 id="acronym"
                                 type="text"
                                 required
+                                maxLength={50}
                                 value={data.acronym}
                                 onChange={(event) =>
                                     setData('acronym', event.target.value)
@@ -441,6 +443,7 @@ export default function Register({
                                 value={data.description}
                                 onChange={(event) => setData('description', event.target.value)}
                                 rows={3}
+                                maxLength={2000}
                                 className="w-full min-w-0"
                                 placeholder="Tell students what your organization is about..."
                             />
@@ -453,6 +456,7 @@ export default function Register({
                                 id="email"
                                 type="email"
                                 required
+                                maxLength={255}
                                 value={data.email}
                                 onChange={(event) =>
                                     setData('email', event.target.value)
@@ -474,6 +478,7 @@ export default function Register({
                                     id="password"
                                     type={showPassword ? 'text' : 'password'}
                                     required
+                                    maxLength={128}
                                     value={data.password}
                                     onChange={(event) =>
                                         setData('password', event.target.value)
@@ -566,6 +571,7 @@ export default function Register({
                                     id="password_confirmation"
                                     type={showConfirmPassword ? 'text' : 'password'}
                                     required
+                                    maxLength={128}
                                     value={data.password_confirmation}
                                     onChange={(event) =>
                                         setData('password_confirmation', event.target.value)

@@ -269,6 +269,7 @@ export default function Evaluations({
         return (
             <Textarea
                 value={typeof value === 'string' ? value : ''}
+                maxLength={5000}
                 onChange={(e) => setAnswer(question.id, e.target.value)}
                 rows={3}
                 placeholder="Write your answer"

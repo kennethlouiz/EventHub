@@ -440,8 +440,8 @@ export default function Evaluations({ events, selectedEventId, selected }: Evalu
                                         </div>
                                         <CardDescription>
                                             {selected.status === 'completed'
-                                                ? `Ended ${formatDate(selected.end_datetime)}`
-                                                : `Scheduled until ${formatDate(selected.end_datetime)}`}
+                                                ? `Ended ${formatDate(selected.end_datetime ?? null)}`
+                                                : `Scheduled until ${formatDate(selected.end_datetime ?? null)}`}
                                         </CardDescription>
                                     </div>
                                     <div className="flex flex-wrap gap-2">

@@ -73,6 +73,7 @@ export default function ResetPassword({ token, email }: Props) {
                                     id="password"
                                     type={showPassword ? 'text' : 'password'}
                                     name="password"
+                                    maxLength={128}
                                     autoComplete="new-password"
                                     className="mt-1 block w-full pr-10"
                                     autoFocus
@@ -173,6 +174,7 @@ export default function ResetPassword({ token, email }: Props) {
                                     id="password_confirmation"
                                     type={showConfirmPassword ? 'text' : 'password'}
                                     name="password_confirmation"
+                                    maxLength={128}
                                     autoComplete="new-password"
                                     className="mt-1 block w-full pr-10"
                                     placeholder="Re-enter new password"

@@ -208,6 +208,7 @@ export default function Profile({
                                                             defaultValue={auth.user.name}
                                                             name="name"
                                                             required
+                                                            maxLength={255}
                                                             readOnly={isStudent}
                                                             disabled={isStudent}
                                                             autoComplete="name"
@@ -228,6 +229,7 @@ export default function Profile({
                                                             defaultValue={auth.user.email}
                                                             name="email"
                                                             required
+                                                            maxLength={255}
                                                             readOnly
                                                             disabled={isStudent}
                                                             autoComplete="username"

@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Building2, LogOut } from 'lucide-react';
 
 import { store } from '@/actions/App/Http/Controllers/Organization/ProfileCompletionController';
@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { OrganizationAffiliationFields } from '@/components/organization-affiliation-fields';
+import { OrganizationAffiliationFields, type OrganizationAffiliationType } from '@/components/organization-affiliation-fields';
 import { logout } from '@/routes';
 
 interface OrganizationData {
@@ -31,8 +31,17 @@ interface CompleteProfileProps {
     departments: string[];
 }
 
+interface CompleteProfileForm {
+    name: string;
+    acronym: string;
+    affiliation_type: OrganizationAffiliationType;
+    department: string;
+    description: string;
+    office_location: string;
+}
+
 export default function CompleteOrganizationProfile({ organization, departments }: CompleteProfileProps) {
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors } = useForm<CompleteProfileForm>({
         name: organization.name ?? '',
         acronym: organization.acronym ?? '',
         affiliation_type: organization.affiliation_type === 'institutional' ? 'institutional' : 'college',
@@ -44,6 +53,16 @@ export default function CompleteOrganizationProfile({ organization, departments 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         post(store.url());
+    };
+
+    const handleLogout = () => {
+        try {
+            sessionStorage.clear();
+            localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
+            router.clearHistory();
+        } catch {
+            // Ignore storage errors
+        }
     };
 
     return (
@@ -93,6 +112,7 @@ export default function CompleteOrganizationProfile({ organization, departments 
                                 <Input
                                     id="name"
                                     value={data.name}
+                                    maxLength={255}
                                     onChange={(e) => setData('name', e.target.value)}
                                     placeholder="e.g. Computer Science Society"
                                 />
@@ -104,6 +124,7 @@ export default function CompleteOrganizationProfile({ organization, departments 
                                 <Input
                                     id="acronym"
                                     value={data.acronym}
+                                    maxLength={50}
                                     onChange={(e) => setData('acronym', e.target.value)}
                                     placeholder="e.g. CSS"
                                 />
@@ -133,6 +154,7 @@ export default function CompleteOrganizationProfile({ organization, departments 
                             <Input
                                 id="office_location"
                                 value={data.office_location}
+                                maxLength={255}
                                 onChange={(e) => setData('office_location', e.target.value)}
                                 placeholder="e.g. Student Center Rm 204, OSAS Hub Desk 3, or Beside CCS Lab 2"
                             />
@@ -147,6 +169,7 @@ export default function CompleteOrganizationProfile({ organization, departments 
                             <Textarea
                                 id="description"
                                 value={data.description}
+                                maxLength={2000}
                                 onChange={(e) => setData('description', e.target.value)}
                                 placeholder="Tell students what your organization is about..."
                                 rows={4}
@@ -156,7 +179,13 @@ export default function CompleteOrganizationProfile({ organization, departments 
 
                         <div className="mt-2 flex items-center justify-between gap-3">
                             <Button type="button" variant="ghost" size="sm" asChild>
-                                <Link href={logout()} as="button" className="text-muted-foreground">
+                                <Link
+                                    href={logout()}
+                                    as="button"
+                                    replace
+                                    onClick={handleLogout}
+                                    className="text-muted-foreground"
+                                >
                                     <LogOut className="mr-1.5 h-4 w-4" />
                                     Log out
                                 </Link>

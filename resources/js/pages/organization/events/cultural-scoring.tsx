@@ -662,6 +662,7 @@ export default function CulturalScoringPage({
                                 placeholder="e.g. Juan Dela Cruz (or CCS Dance Troupe)"
                                 className="h-8 text-xs"
                                 value={entryForm.data.contestant_name}
+                                maxLength={255}
                                 onChange={(e) =>
                                     entryForm.setData(
                                         'contestant_name',
@@ -860,6 +861,7 @@ export default function CulturalScoringPage({
                                 className="text-xs"
                                 placeholder="Any submission notes or pieces selected..."
                                 value={entryForm.data.notes}
+                                maxLength={1000}
                                 onChange={(e) =>
                                     entryForm.setData('notes', e.target.value)
                                 }
@@ -908,6 +910,7 @@ export default function CulturalScoringPage({
                                 id="judge_name"
                                 className="h-8 text-xs"
                                 value={scoreForm.data.judge_name}
+                                maxLength={255}
                                 onChange={(e) =>
                                     scoreForm.setData(
                                         'judge_name',
@@ -1034,6 +1037,7 @@ export default function CulturalScoringPage({
                                 className="text-xs"
                                 placeholder="Constructive feedback or technical observations..."
                                 value={scoreForm.data.remarks}
+                                maxLength={1000}
                                 onChange={(e) =>
                                     scoreForm.setData('remarks', e.target.value)
                                 }

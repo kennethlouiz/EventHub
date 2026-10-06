@@ -915,6 +915,7 @@ export default function QrAttendancePanel({
                                             : 'Custom session name'
                                     }
                                     value={sessionForm.data.name}
+                                    maxLength={100}
                                     onChange={(e) =>
                                         sessionForm.setData(
                                             'name',
@@ -1083,6 +1084,7 @@ export default function QrAttendancePanel({
                                     type="search"
                                     placeholder="Search attendees..."
                                     value={attendeeSearch}
+                                    maxLength={100}
                                     onChange={(e) =>
                                         setAttendeeSearch(e.target.value)
                                     }
@@ -1381,6 +1383,7 @@ export default function QrAttendancePanel({
                                 </Label>
                                 <Input
                                     value={deleteConfirmName}
+                                    maxLength={100}
                                     onChange={(e) =>
                                         setDeleteConfirmName(e.target.value)
                                     }

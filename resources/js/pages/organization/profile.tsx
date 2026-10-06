@@ -469,6 +469,7 @@ export default function OrganizationProfile({
                                                 id="org_name"
                                                 className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
                                                 value={data.name}
+                                                maxLength={255}
                                                 onChange={(e) => setData('name', e.target.value)}
                                                 placeholder="Enter full organization name"
                                             />
@@ -481,6 +482,7 @@ export default function OrganizationProfile({
                                                 id="acronym"
                                                 className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
                                                 value={data.acronym}
+                                                maxLength={50}
                                                 onChange={(e) => setData('acronym', e.target.value)}
                                                 placeholder="e.g. CCSC"
                                             />
@@ -510,6 +512,7 @@ export default function OrganizationProfile({
                                             id="description"
                                             className="min-h-[120px] bg-muted/30 focus-visible:ring-primary shadow-xs resize-none"
                                             value={data.description}
+                                            maxLength={2000}
                                             onChange={(e) => setData('description', e.target.value)}
                                             placeholder="Tell students about your organization..."
                                         />
@@ -527,6 +530,7 @@ export default function OrganizationProfile({
                                             id="office_location"
                                             className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
                                             value={data.office_location}
+                                            maxLength={255}
                                             onChange={(e) => setData('office_location', e.target.value)}
                                             placeholder="e.g. Student Center Rm 204, OSAS Hub Desk 3, or Beside CCS Lab 2"
                                         />
@@ -687,6 +691,7 @@ export default function OrganizationProfile({
                                                     <Input
                                                         id="student-search"
                                                         value={searchQuery}
+                                                        maxLength={100}
                                                         onChange={(e) => {
                                                             setSearchQuery(e.target.value);
                                                             setSelectedStudent(null);
@@ -768,6 +773,7 @@ export default function OrganizationProfile({
                                                 <Input
                                                     id="position"
                                                     value={newPosition}
+                                                    maxLength={255}
                                                     onChange={(e) => setNewPosition(e.target.value)}
                                                     placeholder="e.g. President"
                                                     className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
@@ -895,6 +901,7 @@ export default function OrganizationProfile({
                                     <Input
                                         id="edit-position"
                                         value={editPosition}
+                                        maxLength={255}
                                         onChange={(e) => setEditPosition(e.target.value)}
                                         className="h-11 bg-muted/30 focus-visible:ring-primary shadow-xs"
                                         required

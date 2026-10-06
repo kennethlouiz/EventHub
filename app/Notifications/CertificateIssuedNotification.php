@@ -3,21 +3,14 @@
 namespace App\Notifications;
 
 use App\Models\Certificate;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Notification;
 
-class CertificateIssuedNotification extends Notification
+class CertificateIssuedNotification extends StudentEventNotification
 {
-    use Queueable;
-
     public function __construct(public Certificate $certificate) {}
 
-    /**
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    protected function mailActionText(): string
     {
-        return ['database'];
+        return 'View certificate';
     }
 
     /** @return array<string, mixed> */

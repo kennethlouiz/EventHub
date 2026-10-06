@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\Organization;
-use App\Models\Student;
 use App\Support\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,12 +18,12 @@ use Laravel\Fortify\Features;
 class LoginController extends Controller
 {
     /**
-     * The model classes for each role/guard.
+     * The model classes for each role/guard that may sign in with email and password.
+     * Students are intentionally excluded: they sign in with Google only.
      */
     private const GUARD_MODELS = [
-        'student' => Student::class,
-        'organization' => Organization::class,
         'admin' => Admin::class,
+        'organization' => Organization::class,
     ];
 
     /**
@@ -46,27 +45,35 @@ class LoginController extends Controller
      */
     public function login(Request $request): RedirectResponse
     {
-        $role = $request->input('role', 'student');
-
         $request->validate([
-            'email' => ['required', 'string', 'email'],
-            'password' => ['required', 'string'],
-            'role' => ['sometimes', 'string', 'in:student,organization,admin'],
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'password' => ['required', 'string', 'max:128'],
         ]);
 
         TurnstileVerifier::validateRequest($request);
 
-        $guard = $role;
-
         // Resolve user manually so we can check 2FA before logging in
-        $modelClass = self::GUARD_MODELS[$role];
-        $user = $modelClass::where('email', $request->input('email'))->first();
+        $user = null;
+        $role = null;
 
-        if (! $user || ! Hash::check($request->input('password'), $user->password)) {
+        foreach (self::GUARD_MODELS as $candidateRole => $modelClass) {
+            $candidate = $modelClass::where('email', $request->input('email'))->first();
+
+            if ($candidate && Hash::check($request->input('password'), (string) $candidate->password)) {
+                $user = $candidate;
+                $role = $candidateRole;
+
+                break;
+            }
+        }
+
+        if (! $user) {
             throw ValidationException::withMessages([
                 'email' => __('auth.failed'),
             ]);
         }
+
+        $guard = $role;
 
         // Block suspended accounts from logging in
         if (method_exists($user, 'isSuspended') && $user->isSuspended()) {
@@ -102,6 +109,8 @@ class LoginController extends Controller
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        Inertia::clearHistory();
 
         return redirect('/');
     }

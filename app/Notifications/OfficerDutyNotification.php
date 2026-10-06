@@ -4,24 +4,28 @@ namespace App\Notifications;
 
 use App\Models\OrganizationOfficer;
 use App\Support\OfficerDuties;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Notification;
 
-class OfficerDutyNotification extends Notification
+class OfficerDutyNotification extends StudentEventNotification
 {
-    use Queueable;
-
     public function __construct(
         public OrganizationOfficer $officer,
         public string $type,
     ) {}
 
-    /**
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    protected function mailActionText(): string
     {
-        return ['database'];
+        return 'View organization';
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    protected function mailDetails(): array
+    {
+        return [
+            'Organization' => $this->officer->organization->name,
+            'Position' => $this->officer->position,
+        ];
     }
 
     /** @return array<string, mixed> */

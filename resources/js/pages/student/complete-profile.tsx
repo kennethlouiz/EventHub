@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { GraduationCap, LogOut } from 'lucide-react';
 import { useEffect } from 'react';
 import { store } from '@/actions/App/Http/Controllers/Student/ProfileCompletionController';
@@ -109,6 +109,16 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
         post(store.url());
     };
 
+    const handleLogout = () => {
+        try {
+            sessionStorage.clear();
+            localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
+            router.clearHistory();
+        } catch {
+            // Ignore storage errors
+        }
+    };
+
     return (
         <div className="relative flex min-h-svh flex-col items-center justify-center gap-6 overflow-hidden bg-background p-6 md:p-10">
             <Head title="Complete your profile" />
@@ -161,6 +171,7 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
                                 <Input
                                     id="student_number"
                                     value={data.student_number}
+                                    maxLength={50}
                                     onChange={(e) => setData('student_number', e.target.value)}
                                     placeholder="2########"
                                 />
@@ -272,7 +283,13 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
 
                         <div className="mt-2 flex items-center justify-between gap-3">
                             <Button type="button" variant="ghost" size="sm" asChild>
-                                <Link href={logout()} as="button" className="text-muted-foreground">
+                                <Link
+                                    href={logout()}
+                                    as="button"
+                                    replace
+                                    onClick={handleLogout}
+                                    className="text-muted-foreground"
+                                >
                                     <LogOut className="mr-1.5 h-4 w-4" />
                                     Log out
                                 </Link>

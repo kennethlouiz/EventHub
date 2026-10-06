@@ -338,3 +338,27 @@ test('registration enforces strict password rules', function () {
 
     expect($strongValidator->passes())->toBeTrue();
 });
+
+test('student registration rejects password exceeding 128 characters', function () {
+    $this->post('/register', [
+        'name' => 'Valid Name',
+        'email' => 'valid@example.com',
+        'password' => str_repeat('A1!', 43).'x',
+        'password_confirmation' => str_repeat('A1!', 43).'x',
+        'role' => 'student',
+    ])->assertSessionHasErrors('password');
+});
+
+test('organization registration rejects inputs exceeding character limits', function () {
+    $this->post('/register', [
+        'name' => str_repeat('a', 256),
+        'acronym' => str_repeat('b', 51),
+        'affiliation_type' => 'college',
+        'department' => 'CCS',
+        'description' => str_repeat('c', 2001),
+        'email' => 'org@cspc.edu.ph',
+        'password' => str_repeat('A1!', 43).'x',
+        'password_confirmation' => str_repeat('A1!', 43).'x',
+        'role' => 'organization',
+    ])->assertSessionHasErrors(['name', 'acronym', 'description', 'password']);
+});

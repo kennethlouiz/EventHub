@@ -8,6 +8,7 @@ use App\Http\Requests\Organization\UpdateAttendanceSessionRequest;
 use App\Models\AttendanceSession;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Notifications\AttendanceClosedNotification;
 use App\Notifications\AttendanceOpenedNotification;
 use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
@@ -133,6 +134,8 @@ class AttendanceSessionController extends Controller
             'closed_at' => now(),
         ]);
         app(OrganizationContext::class)->stamp($session);
+
+        $event->notifyActiveRegistrants(new AttendanceClosedNotification($session->fresh('event')));
 
         return back()->with('toast_success', "{$session->name} has been closed.");
     }

@@ -295,6 +295,7 @@ export default function RegistrationFormPage({
                                     <Textarea
                                         id={`question-text-${index}`}
                                         value={question.question_text}
+                                        maxLength={1000}
                                         onChange={(e) =>
                                             updateQuestion(index, { question_text: e.target.value })
                                         }
@@ -359,6 +360,7 @@ export default function RegistrationFormPage({
                                             <div key={optionIndex} className="flex items-center gap-2">
                                                 <Input
                                                     value={option}
+                                                    maxLength={255}
                                                     onChange={(e) =>
                                                         updateOption(index, optionIndex, e.target.value)
                                                     }

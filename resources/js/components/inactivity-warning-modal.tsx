@@ -33,10 +33,18 @@ export default function InactivityWarningModal({
         }
         isLoggingOutRef.current = true;
 
+        try {
+            localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
+            sessionStorage.clear();
+            router.clearHistory();
+        } catch {
+            // Ignore storage errors
+        }
+
         if (onLogout) {
             onLogout();
         } else {
-            router.post('/logout');
+            router.post('/logout', {}, { replace: true });
         }
     };
 

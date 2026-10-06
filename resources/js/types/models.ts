@@ -425,6 +425,9 @@ export interface StudentNotification {
     type:
         | 'event_announcement'
         | 'attendance_opened'
+        | 'attendance_closed'
+        | 'event_started'
+        | 'event_rescheduled'
         | 'registration_status'
         | 'evaluation_opened'
         | 'certificate_issued'

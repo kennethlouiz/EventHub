@@ -1213,6 +1213,7 @@ export default function EventParticipants({
                                                 : 'e.g. Cash, GCash Ref #12345, Receipt #...'
                                         }
                                         value={paymentRemarksInput}
+                                        maxLength={255}
                                         onChange={(e) => setPaymentRemarksInput(e.target.value)}
                                         className="text-xs h-9"
                                     />

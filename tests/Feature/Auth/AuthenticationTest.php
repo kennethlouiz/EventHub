@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Admin;
+use App\Models\Organization;
 use App\Models\Student;
 
 test('login screen can be rendered', function () {
@@ -8,29 +10,50 @@ test('login screen can be rendered', function () {
     $response->assertOk();
 });
 
-test('students can authenticate using the login screen', function () {
-    $user = Student::factory()->create();
+test('organizations can authenticate without selecting a role', function () {
+    $user = Organization::factory()->create();
 
     $response = $this->post('/login', [
         'email' => $user->email,
         'password' => 'password',
-        'role' => 'student',
     ]);
 
-    $this->assertAuthenticatedAs($user, 'student');
-    $response->assertRedirect('/student/dashboard');
+    $this->assertAuthenticatedAs($user, 'organization');
+    $response->assertRedirect('/organization/dashboard');
 });
 
-test('users can not authenticate with invalid password', function () {
+test('admins can authenticate without selecting a role', function () {
+    $user = Admin::factory()->create();
+
+    $response = $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticatedAs($user, 'admin');
+    $response->assertRedirect('/admin/dashboard');
+});
+
+test('students can not authenticate with email and password', function () {
     $user = Student::factory()->create();
 
     $this->post('/login', [
         'email' => $user->email,
-        'password' => 'wrong-password',
-        'role' => 'student',
-    ]);
+        'password' => 'password',
+    ])->assertSessionHasErrors('email');
 
     $this->assertGuest('student');
+});
+
+test('users can not authenticate with invalid password', function () {
+    $user = Organization::factory()->create();
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'wrong-password',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest('organization');
 });
 
 test('users can logout', function () {
@@ -40,4 +63,15 @@ test('users can logout', function () {
 
     $this->assertGuest('student');
     $response->assertRedirect('/');
+    $response->assertSessionHas('inertia.clear_history', true);
+});
+
+test('login rejects email exceeding 255 characters or password exceeding 128 characters', function () {
+    $longEmail = str_repeat('a', 250).'@example.com';
+    $longPassword = str_repeat('a', 129);
+
+    $this->post('/login', [
+        'email' => $longEmail,
+        'password' => $longPassword,
+    ])->assertSessionHasErrors(['email', 'password']);
 });

@@ -779,6 +779,7 @@ export function ParticipantManager({
                                                 <Input
                                                     id="participant-display-name"
                                                     value={form.data.name}
+                                                    maxLength={255}
                                                     onChange={(event) =>
                                                         form.setData(
                                                             'name',
@@ -804,6 +805,7 @@ export function ParticipantManager({
                                                 <Input
                                                     id="participant-name"
                                                     value={form.data.name}
+                                                    maxLength={255}
                                                     onChange={(event) =>
                                                         form.setData(
                                                             'name',
@@ -998,6 +1000,7 @@ export function ParticipantManager({
                                             <Input
                                                 id="participant-name"
                                                 value={form.data.name}
+                                                maxLength={255}
                                                 onChange={(event) =>
                                                     form.setData(
                                                         'name',
@@ -1271,6 +1274,7 @@ export function ParticipantManager({
                                             <div className="flex gap-2">
                                                 <Input
                                                     value={teamPlayerInput}
+                                                    maxLength={255}
                                                     onChange={(event) =>
                                                         setTeamPlayerInput(
                                                             event.target.value,
@@ -1789,6 +1793,7 @@ export function ParticipantManager({
                             <Input
                                 id="declare-team-name"
                                 value={newTeamName}
+                                maxLength={255}
                                 onChange={(e) => setNewTeamName(e.target.value)}
                                 placeholder="e.g. CCS Phoenix, Blue Knights, Red Warriors"
                                 autoFocus
@@ -1825,6 +1830,7 @@ export function ParticipantManager({
                                     />
                                     <Input
                                         value={newTeamColor}
+                                        maxLength={50}
                                         onChange={(e) =>
                                             setNewTeamColor(e.target.value)
                                         }

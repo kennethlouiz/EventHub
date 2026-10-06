@@ -3,21 +3,14 @@
 namespace App\Notifications;
 
 use App\Models\Event;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Notification;
 
-class EvaluationOpenedNotification extends Notification
+class EvaluationOpenedNotification extends StudentEventNotification
 {
-    use Queueable;
-
     public function __construct(public Event $event) {}
 
-    /**
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    protected function mailActionText(): string
     {
-        return ['database'];
+        return 'Answer evaluation';
     }
 
     /** @return array<string, mixed> */

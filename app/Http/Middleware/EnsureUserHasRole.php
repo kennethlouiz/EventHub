@@ -29,7 +29,13 @@ class EnsureUserHasRole
     {
         foreach ($roles as $role) {
             if (Auth::guard($role)->check()) {
-                return $next($request);
+                $response = $next($request);
+
+                $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+                $response->headers->set('Pragma', 'no-cache');
+                $response->headers->set('Expires', '0');
+
+                return $response;
             }
         }
 

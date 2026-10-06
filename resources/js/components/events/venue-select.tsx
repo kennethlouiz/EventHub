@@ -76,6 +76,7 @@ export function VenueSelect({
                 <Input
                     id={`${id}_custom`}
                     value={value}
+                    maxLength={255}
                     onChange={(e) => onChange(e.target.value)}
                     placeholder={customPlaceholder}
                 />

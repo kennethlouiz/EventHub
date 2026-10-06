@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class SetSecurityHeaders
@@ -112,6 +113,16 @@ class SetSecurityHeaders
 
         if ($isSecure) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
+
+        $isAuthenticated = Auth::guard('admin')->check()
+            || Auth::guard('organization')->check()
+            || Auth::guard('student')->check();
+
+        if ($isAuthenticated) {
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+            $response->headers->set('Pragma', 'no-cache');
+            $response->headers->set('Expires', '0');
         }
 
         return $response;

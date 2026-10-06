@@ -31,7 +31,14 @@ export default function PendingApproval({ organization }: PendingApprovalProps) 
     };
 
     const handleLogout = () => {
-        router.post('/logout');
+        try {
+            sessionStorage.clear();
+            localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
+            router.clearHistory();
+        } catch {
+            // Ignore storage errors
+        }
+        router.post('/logout', {}, { replace: true });
     };
 
     return (

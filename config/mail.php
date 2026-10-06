@@ -18,6 +18,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Student Notification Queue Connection
+    |--------------------------------------------------------------------------
+    |
+    | Queue connection used to deliver the email copy of student notifications.
+    | "deferred" sends after the HTTP response without needing a queue worker;
+    | use "database" or "redis" with a running worker for retries in production.
+    |
+    */
+
+    'notification_queue' => env('MAIL_NOTIFICATION_QUEUE', 'deferred'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Mailer Configurations
     |--------------------------------------------------------------------------
     |

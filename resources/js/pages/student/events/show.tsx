@@ -750,6 +750,7 @@ export default function EventDashboard({
                                                                         )
                                                                     ] ?? ''
                                                                 }
+                                                                maxLength={5000}
                                                                 onChange={(e) =>
                                                                     setAnswer(
                                                                         question.id,

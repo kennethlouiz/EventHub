@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { BannerImageUploader } from '@/components/events/banner-image-uploader';
 import { EventFormFeeExemptionSection } from '@/components/events/event-form-fee-exemption-section';
 import { VenueSelect } from '@/components/events/venue-select';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -35,6 +36,7 @@ interface EventFormSharedFieldsProps {
     isCreate?: boolean;
     hideCompetitionType?: boolean;
     eventId?: number;
+    initialBannerUrl?: string | null;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -62,6 +64,7 @@ export function EventFormSharedFields({
     isCreate = false,
     hideCompetitionType = false,
     eventId,
+    initialBannerUrl,
 }: EventFormSharedFieldsProps) {
     const context = resolveFormContext(data.category, data.competition_kind);
 
@@ -164,6 +167,7 @@ export function EventFormSharedFields({
                 <Input
                     id="title"
                     value={data.title}
+                    maxLength={255}
                     onChange={(e) => setData('title', e.target.value)}
                     placeholder="Input Event Title Here"
                     disabled={rescheduleOnly}
@@ -249,6 +253,7 @@ export function EventFormSharedFields({
                 <Textarea
                     id="description"
                     value={data.description}
+                    maxLength={5000}
                     onChange={(e) => setData('description', e.target.value)}
                     placeholder="Describe what this event is about..."
                     rows={5}
@@ -275,6 +280,7 @@ export function EventFormSharedFields({
                     <Input
                         id="location_url"
                         value={data.location_url}
+                        maxLength={2048}
                         onChange={(e) => setData('location_url', e.target.value)}
                         placeholder="https://maps.google.com/..."
                     />
@@ -324,32 +330,33 @@ export function EventFormSharedFields({
                 )}
             </div>
 
-            <div className="grid gap-2 md:grid-cols-2 md:gap-4">
-                <div className="grid gap-2">
-                    <Label htmlFor="max_participants">Max Participants (optional)</Label>
-                    <Input
-                        id="max_participants"
-                        type="number"
-                        min={1}
-                        value={data.max_participants}
-                        onChange={(e) => setData('max_participants', e.target.value)}
-                        placeholder="Leave blank for unlimited"
-                        disabled={rescheduleOnly}
-                    />
-                    <FieldError message={errors.max_participants} />
-                </div>
+            <div className="grid gap-2">
+                <Label htmlFor="max_participants">Max Participants (optional)</Label>
+                <Input
+                    id="max_participants"
+                    type="number"
+                    min={1}
+                    value={data.max_participants}
+                    onChange={(e) => setData('max_participants', e.target.value)}
+                    placeholder="Leave blank for unlimited"
+                    disabled={rescheduleOnly}
+                />
+                <FieldError message={errors.max_participants} />
+            </div>
 
-                <div className="grid gap-2">
+            <div className="grid gap-2">
+                <div className="flex items-center justify-between">
                     <Label htmlFor="banner_image">Banner Image (optional)</Label>
-                    <Input
-                        id="banner_image"
-                        type="file"
-                        accept="image/*"
-                        disabled={rescheduleOnly}
-                        onChange={(e) => setData('banner_image', e.target.files?.[0] ?? null)}
-                    />
-                    <FieldError message={errors.banner_image} />
+                    <span className="text-xs text-muted-foreground">16:9 widescreen recommended</span>
                 </div>
+                <BannerImageUploader
+                    value={data.banner_image}
+                    onChange={(file) => setData('banner_image', file)}
+                    initialUrl={initialBannerUrl}
+                    disabled={rescheduleOnly}
+                    error={errors.banner_image}
+                />
+                <FieldError message={errors.banner_image} />
             </div>
 
             <label className="flex items-start gap-3 rounded-lg border border-border p-4">

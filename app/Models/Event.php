@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Concerns\HasLastActor;
 use App\Notifications\EvaluationOpenedNotification;
 use App\Notifications\EventCancelledNotification;
+use App\Notifications\EventRescheduledNotification;
+use App\Notifications\EventStartedNotification;
 use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
 use App\Support\DeclaredTeamRosterService;
@@ -387,7 +389,7 @@ class Event extends Model
 
     /**
      * Advance published/ongoing events whose end time has passed to completed,
-     * and published events that have started to ongoing.
+     * and published events that have started to ongoing (notifying registrants once).
      */
     public static function syncLifecycleStatuses(): void
     {
@@ -397,14 +399,26 @@ class Event extends Model
             ->where('end_datetime', '<', now())
             ->update(['status' => 'completed']);
 
-        static::query()
+        $starting = static::query()
             ->where('status', 'published')
             ->where('start_datetime', '<=', now())
             ->where(function ($query): void {
                 $query->whereNull('end_datetime')
                     ->orWhere('end_datetime', '>=', now());
             })
-            ->update(['status' => 'ongoing']);
+            ->get();
+
+        foreach ($starting as $event) {
+            $transitioned = static::query()
+                ->whereKey($event->id)
+                ->where('status', 'published')
+                ->update(['status' => 'ongoing']);
+
+            if ($transitioned === 1) {
+                $event->status = 'ongoing';
+                $event->notifyRegistrantsOfStart();
+            }
+        }
     }
 
     public function isOpenToAllDepartments(): bool
@@ -635,5 +649,46 @@ class Event extends Model
         }
 
         $this->notifyActiveRegistrants(new EventCancelledNotification($this));
+    }
+
+    public function notifyRegistrantsOfStart(): void
+    {
+        if ($this->archived_at !== null) {
+            return;
+        }
+
+        $this->notifyActiveRegistrants(new EventStartedNotification($this));
+    }
+
+    /**
+     * Capture the schedule fields students care about so a later change can be detected.
+     *
+     * @return array{start: ?string, end: ?string, venue: ?string}
+     */
+    public function scheduleSnapshot(): array
+    {
+        return [
+            'start' => $this->start_datetime?->toIso8601String(),
+            'end' => $this->end_datetime?->toIso8601String(),
+            'venue' => $this->venue,
+        ];
+    }
+
+    /**
+     * Tell active registrants when the dates or venue differ from an earlier snapshot.
+     *
+     * @param  array{start: ?string, end: ?string, venue: ?string}  $previousSchedule
+     */
+    public function notifyRegistrantsIfRescheduled(array $previousSchedule): void
+    {
+        if (in_array($this->status, ['draft', 'cancelled'], true)) {
+            return;
+        }
+
+        if ($this->scheduleSnapshot() === $previousSchedule) {
+            return;
+        }
+
+        $this->notifyActiveRegistrants(new EventRescheduledNotification($this, $previousSchedule));
     }
 }

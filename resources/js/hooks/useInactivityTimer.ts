@@ -57,6 +57,8 @@ export const useInactivityTimer = ({
 
         try {
             localStorage.setItem(STORAGE_KEY_LOGGED_OUT, String(Date.now()));
+            sessionStorage.clear();
+            router.clearHistory();
         } catch {
             // Ignore storage errors
         }
@@ -64,7 +66,7 @@ export const useInactivityTimer = ({
         if (onLogoutRef.current) {
             onLogoutRef.current();
         } else {
-            router.post('/logout');
+            router.post('/logout', {}, { replace: true });
         }
     }, []);
 

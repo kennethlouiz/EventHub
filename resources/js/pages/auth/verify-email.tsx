@@ -1,5 +1,5 @@
 // Components
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, router } from '@inertiajs/react';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -8,6 +8,16 @@ import { logout } from '@/routes';
 import { send } from '@/routes/verification';
 
 export default function VerifyEmail({ status }: { status?: string }) {
+    const handleLogout = () => {
+        try {
+            sessionStorage.clear();
+            localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
+            router.clearHistory();
+        } catch {
+            // Ignore storage errors
+        }
+    };
+
     return (
         <AuthLayout
             title="Verify email"
@@ -32,6 +42,9 @@ export default function VerifyEmail({ status }: { status?: string }) {
 
                         <TextLink
                             href={logout()}
+                            as="button"
+                            replace
+                            onClick={handleLogout}
                             className="mx-auto block text-sm"
                         >
                             Log out

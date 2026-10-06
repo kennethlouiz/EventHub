@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Student;
+use App\Models\Organization;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 
@@ -24,7 +24,7 @@ test('two factor challenge can be rendered', function () {
         'confirmPassword' => true,
     ]);
 
-    $user = Student::factory()->create();
+    $user = Organization::factory()->create();
 
     $user->forceFill([
         'two_factor_secret' => encrypt('test-secret'),

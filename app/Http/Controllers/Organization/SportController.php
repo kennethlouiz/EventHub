@@ -246,8 +246,11 @@ class SportController extends Controller
 
         $validated = $request->validated();
 
+        $previousSchedule = $event->scheduleSnapshot();
+
         if ($event->hasConcluded()) {
             $event->reschedule($validated);
+            $event->notifyRegistrantsIfRescheduled($previousSchedule);
             app(OrganizationContext::class)->stamp($event);
 
             return to_route('organization.events.show', $event)
@@ -277,6 +280,7 @@ class SportController extends Controller
         }
         EventPersistence::syncCompetitionSections($event, $validated);
         $event->notifyRegistrantsIfCancelled();
+        $event->notifyRegistrantsIfRescheduled($previousSchedule);
         app(OrganizationContext::class)->stamp($event);
 
         return to_route('organization.events.show', $event)

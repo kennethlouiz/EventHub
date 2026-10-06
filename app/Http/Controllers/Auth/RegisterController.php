@@ -78,7 +78,7 @@ class RegisterController extends Controller
                     'max:255',
                     new InstitutionalEmail('organization'),
                 ],
-                'password' => ['required', 'string', Password::default(), 'confirmed'],
+                'password' => ['required', 'string', Password::default(), 'max:128', 'confirmed'],
                 'role' => ['required', 'string', 'in:student,organization'],
             ], [
                 'password.confirmed' => 'The password confirmation does not match.',
@@ -100,7 +100,7 @@ class RegisterController extends Controller
                 Rule::unique('students'),
                 Rule::unique('organizations'),
             ],
-            'password' => ['required', 'string', Password::default(), 'confirmed'],
+            'password' => ['required', 'string', Password::default(), 'max:128', 'confirmed'],
             'role' => ['required', 'string', 'in:student,organization'],
         ], [
             'password.confirmed' => 'The password confirmation does not match.',
@@ -174,7 +174,7 @@ class RegisterController extends Controller
     public function verifyOrganizationOtp(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required', 'email', 'max:255'],
             'code' => ['required', 'string', 'size:6'],
         ]);
 
@@ -229,7 +229,7 @@ class RegisterController extends Controller
     public function resendOrganizationOtp(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required', 'email', 'max:255'],
         ]);
 
         $pending = $request->session()->get('pending_org_registration');

@@ -19,6 +19,13 @@ export function UserMenuContent({ user }: Props) {
 
     const handleLogout = () => {
         cleanup();
+        try {
+            sessionStorage.clear();
+            localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
+            router.clearHistory();
+        } catch {
+            // Ignore storage errors
+        }
         router.flushAll();
     };
 
@@ -35,6 +42,7 @@ export function UserMenuContent({ user }: Props) {
                     className="block w-full cursor-pointer text-destructive focus:text-destructive"
                     href={logout()}
                     as="button"
+                    replace
                     onClick={handleLogout}
                     data-test="logout-button"
                 >

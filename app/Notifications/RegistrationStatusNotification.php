@@ -3,21 +3,23 @@
 namespace App\Notifications;
 
 use App\Models\EventRegistration;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Notification;
 
-class RegistrationStatusNotification extends Notification
+class RegistrationStatusNotification extends StudentEventNotification
 {
-    use Queueable;
-
     public function __construct(public EventRegistration $registration) {}
 
     /**
-     * @return array<int, string>
+     * @return array<string, string|null>
      */
-    public function via(object $notifiable): array
+    protected function mailDetails(): array
     {
-        return ['database'];
+        $event = $this->registration->event;
+
+        return [
+            'Status' => ucfirst((string) $this->registration->status),
+            'Starts' => $this->formatDateTime($event->start_datetime),
+            'Venue' => $event->venue,
+        ];
     }
 
     /** @return array<string, mixed> */
