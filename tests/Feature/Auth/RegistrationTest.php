@@ -16,30 +16,31 @@ test('registration screen can be rendered', function () {
     $response->assertOk();
 });
 
-test('a student can register with user-provided credentials', function () {
+test('student registration is disallowed via credentials and directs to google login', function () {
     $response = $this->post('/register', [
         'name' => 'Test Student',
-        'email' => 'student@example.com',
+        'email' => 'student@my.cspc.edu.ph',
         'password' => 'password',
         'password_confirmation' => 'password',
         'role' => 'student',
     ]);
 
-    $response->assertRedirect('/student/dashboard');
-    $this->assertDatabaseHas('students', [
-        'name' => 'Test Student',
-        'email' => 'student@example.com',
+    $response->assertRedirect('/login');
+    $response->assertSessionHasErrors('email');
+    $this->assertDatabaseMissing('students', [
+        'email' => 'student@my.cspc.edu.ph',
     ]);
-    $this->assertAuthenticatedAs(Student::where('email', 'student@example.com')->first(), 'student');
 });
 
-test('registration requires matching passwords', function () {
+test('organization registration requires matching passwords', function () {
     $this->from('/register')->post('/register', [
-        'name' => 'Test Student',
-        'email' => 'student@example.com',
+        'name' => 'Tech Club',
+        'affiliation_type' => 'college',
+        'department' => 'CCS',
+        'email' => 'techclub@cspc.edu.ph',
         'password' => 'password',
         'password_confirmation' => 'different-password',
-        'role' => 'student',
+        'role' => 'organization',
     ])->assertRedirect('/register')
         ->assertSessionHasErrors('password');
 });
@@ -337,16 +338,6 @@ test('registration enforces strict password rules', function () {
     ]);
 
     expect($strongValidator->passes())->toBeTrue();
-});
-
-test('student registration rejects password exceeding 128 characters', function () {
-    $this->post('/register', [
-        'name' => 'Valid Name',
-        'email' => 'valid@example.com',
-        'password' => str_repeat('A1!', 43).'x',
-        'password_confirmation' => str_repeat('A1!', 43).'x',
-        'role' => 'student',
-    ])->assertSessionHasErrors('password');
 });
 
 test('organization registration rejects inputs exceeding character limits', function () {

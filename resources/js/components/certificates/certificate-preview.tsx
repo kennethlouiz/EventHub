@@ -3,17 +3,101 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/utils';
 
+export const CERTIFICATE_SIZES = [
+    {
+        id: 'a4_landscape',
+        label: 'A4 Landscape (297 × 210 mm)',
+        short: 'A4 Landscape',
+        aspect: 'aspect-[297/210]',
+        ratio: 297 / 210,
+        description: 'Standard academic & international university print size',
+    },
+    {
+        id: 'letter_landscape',
+        label: 'US Letter Landscape (11 × 8.5 in)',
+        short: 'US Letter',
+        aspect: 'aspect-[11/8.5]',
+        ratio: 11 / 8.5,
+        description: 'Standard institutional letter paper (279 × 216 mm)',
+    },
+    {
+        id: 'widescreen_16_9',
+        label: 'Digital Widescreen (16:9 · 1920×1080)',
+        short: '16:9 Widescreen',
+        aspect: 'aspect-video',
+        ratio: 16 / 9,
+        description: 'Optimized for digital sharing, LinkedIn & screen presentation',
+    },
+    {
+        id: 'a4_portrait',
+        label: 'A4 Portrait (210 × 297 mm)',
+        short: 'A4 Portrait',
+        aspect: 'aspect-[210/297]',
+        ratio: 210 / 297,
+        description: 'Vertical orientation for formal citations & diplomas',
+    },
+] as const;
+
+export type CertificateSizeId = (typeof CERTIFICATE_SIZES)[number]['id'];
+
+export function getCertificateAspectClass(size?: string | null): string {
+    switch (size) {
+        case 'letter_landscape':
+            return 'aspect-[11/8.5]';
+        case 'widescreen_16_9':
+            return 'aspect-video';
+        case 'a4_portrait':
+            return 'aspect-[210/297]';
+        case 'a4_landscape':
+        default:
+            return 'aspect-[297/210]';
+    }
+}
+
 export interface CertificatePreviewProps {
     templateUrl: string | null;
     studentName: string;
     offsetY: number;
     offsetX?: number;
     fontSize: number;
+    certificateSize?: string | null;
     eventTitle?: string | null;
     organization?: string | null;
     dateLabel?: string | null;
     credentialId?: string | null;
     className?: string;
+}
+
+function CornerOrnament({ position }: { position: 'tl' | 'tr' | 'bl' | 'br' }) {
+    const transforms = {
+        tl: '',
+        tr: 'rotate-90',
+        bl: '-rotate-90',
+        br: 'rotate-180',
+    };
+
+    return (
+        <svg
+            className={cn('w-6 h-6 sm:w-10 sm:h-10 text-amber-700/80 pointer-events-none select-none', transforms[position])}
+            viewBox="0 0 40 40"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+        >
+            <path
+                d="M3 3H18C18 3 18 10 10 18C3 18 3 3 3 3Z"
+                fill="currentColor"
+                fillOpacity="0.12"
+            />
+            <path
+                d="M2 2H22M2 2V22M2 2L15 15M5 5H16M5 5V16"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+            />
+            <circle cx="5" cy="5" r="1.5" fill="currentColor" />
+            <circle cx="14" cy="14" r="1.2" fill="currentColor" />
+        </svg>
+    );
 }
 
 export function CertificatePreview({
@@ -22,6 +106,7 @@ export function CertificatePreview({
     offsetY,
     offsetX = 50,
     fontSize,
+    certificateSize = 'a4_landscape',
     eventTitle,
     organization,
     dateLabel,
@@ -61,6 +146,7 @@ export function CertificatePreview({
         };
     }, []);
 
+    const aspectClass = getCertificateAspectClass(certificateSize);
     const maxAllowedRatio = Math.min(0.85, (2 * Math.min(offsetX, 100 - offsetX)) / 100 * 0.95);
 
     // Calculate auto-adjusted font size so the name always fits cleanly on a single line
@@ -76,8 +162,15 @@ export function CertificatePreview({
 
     if (templateUrl) {
         return (
-            <div ref={containerRef} className={cn('relative overflow-hidden bg-white select-none', className)}>
-                <img src={templateUrl} alt="Certificate template" className="block h-auto w-full" />
+            <div
+                ref={containerRef}
+                className={cn('relative overflow-hidden bg-white select-none w-full shadow-md rounded-lg', aspectClass, className)}
+            >
+                <img
+                    src={templateUrl}
+                    alt="Certificate template"
+                    className="w-full h-full object-contain block"
+                />
                 <p
                     className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-center font-serif font-bold text-slate-900"
                     style={{
@@ -93,46 +186,101 @@ export function CertificatePreview({
         );
     }
 
+    const isPortrait = certificateSize === 'a4_portrait';
+
     return (
         <div
             ref={containerRef}
             className={cn(
-                'relative overflow-hidden bg-stone-50 p-8 text-center font-serif text-slate-800 md:p-12',
+                'relative w-full overflow-hidden bg-[#fffdf9] select-none rounded-xl shadow-lg border border-amber-900/10',
+                aspectClass,
                 className,
             )}
         >
-            <div className="absolute inset-4 border-[12px] border-double border-slate-200" />
-            <div className="absolute inset-8 border border-slate-300" />
-            <div className="relative z-10 space-y-8">
-                <div className="mb-4 flex justify-center">
-                    <Award className="h-20 w-20 text-slate-400" />
+            {/* Multi-layered luxury institutional borders */}
+            <div className="absolute inset-2 sm:inset-3 border-2 sm:border-4 border-slate-900 rounded-lg pointer-events-none" />
+            <div className="absolute inset-3.5 sm:inset-5 border border-amber-600/70 rounded-md pointer-events-none" />
+            <div className="absolute inset-4.5 sm:inset-6.5 border border-dashed border-amber-500/25 rounded-xs pointer-events-none" />
+
+            {/* Corner Ornaments */}
+            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20">
+                <CornerOrnament position="tl" />
+            </div>
+            <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20">
+                <CornerOrnament position="tr" />
+            </div>
+            <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20">
+                <CornerOrnament position="bl" />
+            </div>
+            <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-20">
+                <CornerOrnament position="br" />
+            </div>
+
+            {/* Certificate Content Body */}
+            <div
+                className={cn(
+                    'relative z-10 flex h-full flex-col justify-around text-center font-serif text-slate-800',
+                    isPortrait
+                        ? 'p-6 sm:p-12 md:p-14'
+                        : 'p-4 sm:p-8 md:p-10',
+                )}
+            >
+                {/* 1. Institutional Header & Crest */}
+                <div className="space-y-1 pt-1 sm:pt-2">
+                    <div className="mx-auto mb-1 flex items-center justify-center gap-2">
+                        <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-full border-2 border-amber-600/80 bg-gradient-to-br from-amber-100 via-amber-200 to-amber-300 shadow-xs flex items-center justify-center text-amber-900 ring-2 ring-amber-500/20">
+                            <Award className="h-5 w-5 sm:h-7 sm:w-7 text-amber-800" />
+                        </div>
+                    </div>
+                    <p className="text-[9px] sm:text-[11px] font-bold tracking-[0.25em] text-amber-800 uppercase font-sans">
+                        Republic of the Philippines
+                    </p>
+                    <h3 className="text-xs sm:text-base md:text-lg font-bold tracking-[0.16em] text-slate-900 uppercase font-serif">
+                        Camarines Sur Polytechnic Colleges
+                    </h3>
+                    <p className="text-[8px] sm:text-[10px] text-slate-500 tracking-wider font-sans">
+                        Nabua, Camarines Sur
+                    </p>
                 </div>
-                <div className="space-y-2">
-                    <h4 className="text-lg font-bold tracking-[0.2em] text-slate-500 uppercase">
-                        Certificate of Participation
-                    </h4>
-                    <div className="mx-auto h-px w-32 bg-slate-300" />
+
+                {/* 2. Certificate Title */}
+                <div className="space-y-1">
+                    <div className="flex items-center justify-center gap-2 sm:gap-3">
+                        <div className="h-px w-8 sm:w-16 bg-gradient-to-r from-transparent via-amber-600 to-amber-700" />
+                        <span className="text-amber-700 text-[10px] sm:text-xs">✦</span>
+                        <h2 className="text-sm sm:text-xl md:text-2xl lg:text-3xl font-black tracking-[0.12em] text-slate-900 uppercase font-serif">
+                            Certificate of Participation
+                        </h2>
+                        <span className="text-amber-700 text-[10px] sm:text-xs">✦</span>
+                        <div className="h-px w-8 sm:w-16 bg-gradient-to-l from-transparent via-amber-600 to-amber-700" />
+                    </div>
+                    <p className="text-[10px] sm:text-xs md:text-sm text-slate-600 italic font-serif">
+                        This is proudly presented to
+                    </p>
                 </div>
-                <p className="text-lg text-slate-600">This is to certify that</p>
-                <div className="mx-auto flex max-w-[85%] justify-center border-b-2 border-slate-900 px-4 py-2">
-                    <h3
-                        className="whitespace-nowrap font-bold text-slate-900 transition-all"
+
+                {/* 3. Recipient Name */}
+                <div className="mx-auto flex w-full max-w-[85%] justify-center border-b-2 border-amber-700/80 px-4 pb-1">
+                    <h1
+                        className="whitespace-nowrap font-serif font-black tracking-wide text-slate-900 transition-all drop-shadow-xs"
                         style={{
-                            fontSize: `${dynamicFontSize || 36}px`,
+                            fontSize: `${dynamicFontSize || (isPortrait ? 28 : 34)}px`,
+                            lineHeight: 1.15,
                         }}
                     >
                         {studentName}
-                    </h3>
+                    </h1>
                 </div>
-                <p className="mx-auto max-w-md leading-relaxed text-slate-600 italic">
-                    has successfully completed the evaluation for{' '}
-                    <span className="font-bold not-italic">"{eventTitle ?? 'this event'}"</span>
+
+                {/* 4. Citation Statement */}
+                <p className="mx-auto max-w-xl text-[10px] sm:text-xs md:text-sm leading-relaxed text-slate-700 font-serif px-2">
+                    for actively participating and successfully completing the official evaluation and requirements for{' '}
+                    <strong className="font-bold text-slate-900 font-sans not-italic">
+                        "{eventTitle ?? 'Event Program'}"
+                    </strong>
                     {organization ? ` organized by ${organization}` : ''}
-                    {dateLabel ? ` issued on ${dateLabel}` : ''} via CSPC EventHub.
+                    {dateLabel ? ` on ${dateLabel}` : ''} via CSPC EventHub.
                 </p>
-                {credentialId && (
-                    <p className="text-xs tracking-wide text-slate-500 uppercase">Credential {credentialId}</p>
-                )}
             </div>
         </div>
     );
@@ -206,6 +354,7 @@ export function downloadCertificatePng(options: {
     offsetY: number;
     offsetX?: number;
     fontSize: number;
+    certificateSize?: string | null;
     eventTitle?: string | null;
     organization?: string | null;
     dateLabel?: string | null;
@@ -218,6 +367,7 @@ export function downloadCertificatePng(options: {
         offsetY,
         offsetX = 50,
         fontSize,
+        certificateSize = 'a4_landscape',
         eventTitle,
         organization,
         dateLabel,
@@ -254,10 +404,10 @@ export function downloadCertificatePng(options: {
                 context.font = `bold ${effectiveFont}px Georgia, 'Times New Roman', serif`;
             }
 
-            context.fillStyle = '#111827';
+            context.fillStyle = '#0f172a';
             context.textAlign = 'center';
             context.textBaseline = 'middle';
-            // Render cleanly on single line without squishing glyphs, centered at offsetX
+            // Render cleanly on single line centered at offsetX
             context.fillText(studentName, canvas.width * (offsetX / 100), canvas.height * (offsetY / 100));
             triggerDownload(canvas, fileName);
         };
@@ -266,61 +416,127 @@ export function downloadCertificatePng(options: {
         return;
     }
 
+    // Fallback Initial Certificate Canvas Generation matching selected dimensions
     const canvas = document.createElement('canvas');
-    canvas.width = 1200;
-    canvas.height = 850;
+    let width = 1414;
+    let height = 1000;
+
+    switch (certificateSize) {
+        case 'letter_landscape':
+            width = 1294;
+            height = 1000;
+            break;
+        case 'widescreen_16_9':
+            width = 1920;
+            height = 1080;
+            break;
+        case 'a4_portrait':
+            width = 1000;
+            height = 1414;
+            break;
+        case 'a4_landscape':
+        default:
+            width = 1414;
+            height = 1000;
+            break;
+    }
+
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext('2d');
 
     if (!context) {
         return;
     }
 
-    context.fillStyle = '#fafaf9';
+    // 1. Parchment background
+    context.fillStyle = '#fffdf9';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.strokeStyle = '#e7e5e4';
-    context.lineWidth = 16;
-    context.strokeRect(32, 32, canvas.width - 64, canvas.height - 64);
-    context.strokeStyle = '#d6d3d1';
-    context.lineWidth = 2;
-    context.strokeRect(64, 64, canvas.width - 128, canvas.height - 128);
 
-    context.fillStyle = '#78716c';
-    context.font = 'bold 28px Georgia, serif';
+    // 2. Luxury multi-tier borders
+    context.strokeStyle = '#0f172a';
+    context.lineWidth = 10;
+    context.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+
+    context.strokeStyle = '#d97706';
+    context.lineWidth = 3;
+    context.strokeRect(42, 42, canvas.width - 84, canvas.height - 84);
+
+    context.setLineDash([8, 6]);
+    context.strokeStyle = '#b45309';
+    context.lineWidth = 1.5;
+    context.strokeRect(54, 54, canvas.width - 108, canvas.height - 108);
+    context.setLineDash([]);
+
+    // 3. Header
+    const isPortrait = certificateSize === 'a4_portrait';
+    const centerY = isPortrait ? 220 : 160;
+
     context.textAlign = 'center';
-    context.fillText('CERTIFICATE OF PARTICIPATION', canvas.width / 2, 180);
+    context.textBaseline = 'middle';
 
-    context.fillStyle = '#57534e';
-    context.font = '24px Georgia, serif';
-    context.fillText('This is to certify that', canvas.width / 2, 280);
+    context.fillStyle = '#92400e';
+    context.font = 'bold 16px sans-serif';
+    context.fillText('REPUBLIC OF THE PHILIPPINES', canvas.width / 2, centerY - 50);
 
-    // Auto-adjust font size for fallback certificate template so name stays on 1 line
-    const baseFallbackFont = 56;
-    const maxFallbackWidth = canvas.width * 0.82;
+    context.fillStyle = '#0f172a';
+    context.font = 'bold 26px Georgia, serif';
+    context.fillText('CAMARINES SUR POLYTECHNIC COLLEGES', canvas.width / 2, centerY - 20);
+
+    context.fillStyle = '#64748b';
+    context.font = '14px sans-serif';
+    context.fillText('Nabua, Camarines Sur', canvas.width / 2, centerY + 8);
+
+    // 4. Certificate Title
+    const titleY = isPortrait ? 380 : 280;
+    context.fillStyle = '#b45309';
+    context.font = 'bold 18px Georgia, serif';
+    context.fillText('✦ ──────────────────────── ✦', canvas.width / 2, titleY - 35);
+
+    context.fillStyle = '#0f172a';
+    context.font = 'bold 36px Georgia, serif';
+    context.fillText('CERTIFICATE OF PARTICIPATION', canvas.width / 2, titleY);
+
+    context.fillStyle = '#475569';
+    context.font = 'italic 20px Georgia, serif';
+    context.fillText('This is proudly presented to', canvas.width / 2, titleY + 45);
+
+    // 5. Recipient Name
+    const nameY = isPortrait ? 580 : 430;
+    const baseFallbackFont = isPortrait ? 48 : 52;
+    const maxFallbackWidth = canvas.width * 0.78;
     let effectiveFallbackFont = baseFallbackFont;
+
     context.font = `bold ${effectiveFallbackFont}px Georgia, serif`;
     const fallbackTextWidth = context.measureText(studentName).width;
 
     if (fallbackTextWidth > maxFallbackWidth && fallbackTextWidth > 0) {
         const scale = maxFallbackWidth / fallbackTextWidth;
-        effectiveFallbackFont = Math.max(18, Math.floor(baseFallbackFont * scale));
+        effectiveFallbackFont = Math.max(20, Math.floor(baseFallbackFont * scale));
         context.font = `bold ${effectiveFallbackFont}px Georgia, serif`;
     }
 
     context.fillStyle = '#0f172a';
-    context.fillText(studentName, canvas.width / 2, 380);
+    context.fillText(studentName, canvas.width / 2, nameY);
 
-    const body = `has successfully completed the evaluation for "${eventTitle ?? 'this event'}"${
+    // Name underline
+    context.strokeStyle = '#b45309';
+    context.lineWidth = 2.5;
+    context.beginPath();
+    const underlineHalfWidth = Math.min(canvas.width * 0.4, Math.max(180, (fallbackTextWidth * (effectiveFallbackFont / baseFallbackFont)) / 2 + 30));
+    context.moveTo(canvas.width / 2 - underlineHalfWidth, nameY + 25);
+    context.lineTo(canvas.width / 2 + underlineHalfWidth, nameY + 25);
+    context.stroke();
+
+    // 6. Body citation
+    const bodyY = isPortrait ? 780 : 570;
+    const bodyText = `for actively participating and successfully completing the official evaluation and requirements for "${eventTitle ?? 'this event'}"${
         organization ? ` organized by ${organization}` : ''
-    }${dateLabel ? ` issued on ${dateLabel}` : ''} via CSPC EventHub.`;
+    }${dateLabel ? ` on ${dateLabel}` : ''} via CSPC EventHub.`;
 
-    context.fillStyle = '#57534e';
-    context.font = 'italic 22px Georgia, serif';
-    wrapCanvasText(context, body, canvas.width / 2, 480, 820, 32);
-
-    if (credentialId) {
-        context.font = '16px Georgia, serif';
-        context.fillText(`Credential ${credentialId}`, canvas.width / 2, 720);
-    }
+    context.fillStyle = '#334155';
+    context.font = '19px Georgia, serif';
+    wrapCanvasText(context, bodyText, canvas.width / 2, bodyY, canvas.width * 0.75, 32);
 
     triggerDownload(canvas, fileName);
 }

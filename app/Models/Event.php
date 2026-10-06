@@ -65,6 +65,7 @@ class Event extends Model
         'certificate_name_offset_y',
         'certificate_name_offset_x',
         'certificate_name_font_size',
+        'certificate_size',
     ];
 
     /**

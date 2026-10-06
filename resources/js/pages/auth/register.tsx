@@ -11,6 +11,7 @@ import {
     ShieldAlert,
     ShieldCheck,
     X,
+    GraduationCap,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { Turnstile, useTurnstile } from 'react-turnstile';
@@ -42,38 +43,6 @@ type RegisterProps = {
     };
 };
 
-const roleOptions = [
-    { value: 'student', label: 'Student' },
-    { value: 'organization', label: 'Organization' },
-] as const;
-
-function GoogleIcon({ className }: { className?: string }) {
-    return (
-        <svg
-            className={className}
-            viewBox="0 0 24 24"
-            xmlns="http://www.w3.org/2000/svg"
-        >
-            <path
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
-                fill="#4285F4"
-            />
-            <path
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                fill="#34A853"
-            />
-            <path
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18A10.96 10.96 0 0 0 1 12c0 1.77.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                fill="#FBBC05"
-            />
-            <path
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                fill="#EA4335"
-            />
-        </svg>
-    );
-}
-
 export default function Register({
     turnstileEnabled,
     turnstileSiteKey,
@@ -82,7 +51,6 @@ export default function Register({
     departments = [],
     errors: pageErrors,
 }: RegisterProps) {
-    const [selectedRole, setSelectedRole] = useState<string>('student');
     const [isOtpStep, setIsOtpStep] = useState<boolean>(Boolean(otpSent));
     const [resendCooldown, setResendCooldown] = useState<number>(0);
     const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -98,7 +66,7 @@ export default function Register({
         email: '',
         password: '',
         password_confirmation: '',
-        role: 'student',
+        role: 'organization',
         turnstile_token: '',
     });
 
@@ -127,24 +95,16 @@ export default function Register({
         }
     }, [resendCooldown]);
 
-    const handleRoleChange = (role: string) => {
-        setSelectedRole(role);
-        setData('role', role);
-        setIsOtpStep(false);
-    };
-
     const canContinue = !requiresCaptcha || Boolean(data.turnstile_token);
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         post('/register', {
             onSuccess: () => {
-                if (selectedRole === 'organization') {
-                    setIsOtpStep(true);
-                    otpForm.setData('email', data.email);
-                    resendForm.setData('email', data.email);
-                    setResendCooldown(60);
-                }
+                setIsOtpStep(true);
+                otpForm.setData('email', data.email);
+                resendForm.setData('email', data.email);
+                setResendCooldown(60);
             },
         });
     };
@@ -181,9 +141,8 @@ export default function Register({
     );
 
     const isOrgReady =
-        selectedRole !== 'organization' ||
-        (data.name.trim().length > 0 &&
-            (data.affiliation_type === 'institutional' || Boolean(data.department)));
+        data.name.trim().length > 0 &&
+        (data.affiliation_type === 'institutional' || Boolean(data.department));
     const canSubmit =
         !processing &&
         canContinue &&
@@ -194,33 +153,28 @@ export default function Register({
 
     return (
         <AuthLayout
-            title={isOtpStep ? 'Verify your email' : 'Create an account'}
+            title={isOtpStep ? 'Verify your email' : 'Register Organization'}
             description={
                 isOtpStep
                     ? `Enter the 6-digit code sent to ${otpForm.data.email || data.email}`
-                    : selectedRole === 'organization'
-                        ? 'Enter your organization details to create an account'
-                        : 'Sign up with your institutional CSPC account'
+                    : 'Create an account for your recognized student organization or campus club'
             }
         >
-            <Head title={isOtpStep ? 'Verify Email' : 'Register'} />
+            <Head title={isOtpStep ? 'Verify Email' : 'Register Organization'} />
 
             {!isOtpStep && (
-                <div className="mb-4 flex rounded-lg border bg-muted/50 p-1">
-                    {roleOptions.map((role) => (
-                        <button
-                            key={role.value}
-                            type="button"
-                            onClick={() => handleRoleChange(role.value)}
-                            className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-all ${
-                                selectedRole === role.value
-                                    ? 'bg-background text-foreground shadow-sm'
-                                    : 'text-muted-foreground hover:text-foreground'
-                            }`}
-                        >
-                            {role.label}
-                        </button>
-                    ))}
+                <div className="mb-2 flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs text-muted-foreground shadow-xs">
+                    <GraduationCap className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                        <p className="font-semibold text-foreground">Are you a CSPC student?</p>
+                        <p className="leading-relaxed">
+                            Students do not need to register! Just{' '}
+                            <TextLink href="/login" className="font-semibold text-primary underline underline-offset-4">
+                                sign in with your CSPC Email
+                            </TextLink>{' '}
+                            to automatically activate your student account.
+                        </p>
+                    </div>
                 </div>
             )}
 
@@ -290,50 +244,6 @@ export default function Register({
                             </div>
                         </div>
                     </form>
-                ) : selectedRole === 'student' ? (
-                    /* ─── Student Registration: Institutional Google account only (no input fields) ─── */
-                    <div className="flex flex-col gap-4 w-full min-w-0">
-                        <div className="rounded-xl border border-border/70 bg-muted/30 p-4 text-center space-y-2">
-                            <p className="text-xs text-muted-foreground leading-relaxed">
-                                Student registration is powered by your institutional CSPC Google account (<strong>@my.cspc.edu.ph</strong>). Sign in with your CSPC email to automatically create and activate your student account.
-                            </p>
-                        </div>
-
-                        {requiresCaptcha && (
-                            <div className="flex flex-col gap-2 w-full min-w-0">
-                                <Label>Verification</Label>
-                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
-                                    <Turnstile
-                                        sitekey={turnstileSiteKey!}
-                                        size="flexible"
-                                        onVerify={(token) => setData('turnstile_token', token)}
-                                        onExpire={() => setData('turnstile_token', '')}
-                                    />
-                                </div>
-                                <InputError message={errors.turnstile_token} />
-                            </div>
-                        )}
-
-                        <div>
-                            <a
-                                href={canContinue ? '/auth/google/student/redirect' : '#'}
-                                onClick={(e) => !canContinue && e.preventDefault()}
-                                className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
-                                    canContinue
-                                        ? 'hover:bg-accent'
-                                        : 'cursor-not-allowed opacity-50'
-                                }`}
-                            >
-                                <GoogleIcon className="h-5 w-5" />
-                                Sign up with CSPC Email
-                            </a>
-                            {requiresCaptcha && !data.turnstile_token && (
-                                <p className="mt-2 text-center text-xs text-muted-foreground">
-                                    Complete the verification above to enable Google registration.
-                                </p>
-                            )}
-                        </div>
-                    </div>
                 ) : (
                     /* ─── Organization Registration Form Step ─── */
                     <form onSubmit={handleSubmit} className="flex flex-col gap-4 w-full min-w-0">
@@ -655,10 +565,10 @@ export default function Register({
                 )}
 
                 {!isOtpStep && (
-                    <div className="text-center text-sm text-muted-foreground">
+                    <div className="text-center text-xs text-muted-foreground pt-1 border-t border-border/50">
                         Already have an account?{' '}
-                        <TextLink href="/login" tabIndex={9}>
-                            Log in
+                        <TextLink href="/login" tabIndex={9} className="font-semibold text-primary underline underline-offset-4">
+                            Sign in
                         </TextLink>
                     </div>
                 )}

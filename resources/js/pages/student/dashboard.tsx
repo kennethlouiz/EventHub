@@ -220,7 +220,7 @@ export default function StudentDashboard({
                                 >
                                     Student
                                 </Badge>
-                                <span className="text-sm font-medium text-zinc-500">
+                                <span className="text-sm font-medium text-zinc-400">
                                     {currentTime.toLocaleDateString('en-US', {
                                         weekday: 'long',
                                         month: 'long',
@@ -229,9 +229,9 @@ export default function StudentDashboard({
                                 </span>
                             </div>
                             <div className="space-y-1">
-                                <h1 className="text-4xl font-black tracking-tight md:text-5xl">
+                                <h1 className="text-3xl font-black tracking-tight sm:text-4xl md:text-5xl">
                                     {greeting()}, <br className="md:hidden" />
-                                    <span className="text-primary italic">
+                                    <span className="bg-gradient-to-r from-sky-400 via-blue-300 to-indigo-300 bg-clip-text text-transparent italic font-black">
                                         {auth.user.name}!
                                     </span>
                                 </h1>
@@ -248,7 +248,7 @@ export default function StudentDashboard({
                                 <Link href="/student/events">
                                     <Button
                                         size="lg"
-                                        className="rounded-full px-8 font-black tracking-wide shadow-lg shadow-primary/30"
+                                        className="rounded-full bg-blue-600 px-7 font-bold tracking-wide text-white shadow-lg shadow-blue-600/30 hover:bg-blue-500 transition-all"
                                     >
                                         Browse Events
                                     </Button>
@@ -266,10 +266,10 @@ export default function StudentDashboard({
                             </div>
                         </div>
 
-                        <div className="flex flex-col items-center gap-8 rounded-3xl border border-white/5 bg-black/20 p-6 shadow-inner backdrop-blur-sm sm:flex-row lg:flex-col xl:flex-row">
+                        <div className="flex flex-col items-center gap-5 rounded-2xl border border-white/10 bg-white/5 p-4 shadow-inner backdrop-blur-md sm:flex-row lg:flex-col xl:flex-row">
                             {/* Time Display */}
-                            <div className="border-b border-white/10 pb-6 text-center sm:border-r sm:border-b-0 sm:pr-8 sm:pb-0 sm:text-left lg:border-r-0 lg:border-b lg:pr-0 lg:pb-6 xl:border-r xl:border-b-0 xl:pr-8 xl:pb-0 xl:text-center">
-                                <p className="text-5xl font-black tracking-tighter text-white tabular-nums md:text-6xl">
+                            <div className="border-b border-white/10 pb-4 text-center sm:border-r sm:border-b-0 sm:pr-6 sm:pb-0 sm:text-left lg:border-r-0 lg:border-b lg:pr-0 lg:pb-4 xl:border-r xl:border-b-0 xl:pr-6 xl:pb-0 xl:text-center">
+                                <p className="text-2xl font-extrabold tracking-tight text-white tabular-nums sm:text-3xl">
                                     {currentTime
                                         .toLocaleTimeString([], {
                                             hour: '2-digit',
@@ -278,7 +278,7 @@ export default function StudentDashboard({
                                         })
                                         .replace(/(AM|PM)/i, '')
                                         .trim()}
-                                    <span className="ml-1 text-2xl text-zinc-500">
+                                    <span className="ml-1 text-xs font-semibold text-zinc-400 sm:text-sm">
                                         {currentTime
                                             .toLocaleTimeString([], {
                                                 hour12: true,
@@ -286,27 +286,27 @@ export default function StudentDashboard({
                                             .slice(-2)}
                                     </span>
                                 </p>
-                                <p className="mt-1 flex items-center justify-center gap-1 text-xs font-black tracking-widest text-primary uppercase sm:justify-start xl:justify-center">
-                                    <Clock className="size-3" /> Philippine
+                                <p className="mt-1 flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-widest text-sky-400 uppercase sm:justify-start xl:justify-center">
+                                    <Clock className="size-3 text-sky-400" /> Philippine
                                     Standard Time
                                 </p>
                             </div>
 
                             {/* Stats */}
-                            <div className="flex items-center gap-8 text-center">
-                                <div className="space-y-1">
-                                    <p className="text-4xl font-black text-white">
+                            <div className="flex items-center gap-6 text-center">
+                                <div className="space-y-0.5">
+                                    <p className="text-2xl font-extrabold text-white sm:text-3xl">
                                         {stats.registered}
                                     </p>
-                                    <p className="text-xs font-bold tracking-widest text-zinc-500 uppercase">
+                                    <p className="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">
                                         Registered
                                     </p>
                                 </div>
-                                <div className="space-y-1">
-                                    <p className="text-4xl font-black text-white">
+                                <div className="space-y-0.5">
+                                    <p className="text-2xl font-extrabold text-white sm:text-3xl">
                                         {stats.attended}
                                     </p>
-                                    <p className="text-xs font-bold tracking-widest text-zinc-500 uppercase">
+                                    <p className="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">
                                         Attended
                                     </p>
                                 </div>

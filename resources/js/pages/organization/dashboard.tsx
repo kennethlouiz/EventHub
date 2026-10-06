@@ -115,7 +115,7 @@ export default function OrganizationDashboard({
                                 >
                                     Organization
                                 </Badge>
-                                <span className="text-sm font-medium text-zinc-500">
+                                <span className="text-sm font-medium text-zinc-400">
                                     {currentTime.toLocaleDateString('en-US', {
                                         weekday: 'long',
                                         month: 'long',
@@ -126,7 +126,7 @@ export default function OrganizationDashboard({
                             <div className="space-y-1">
                                 <h1 className="text-3xl leading-tight font-black tracking-tight sm:text-4xl md:text-5xl">
                                     {greeting()},{' '}
-                                    <span className="text-primary italic">
+                                    <span className="bg-gradient-to-r from-sky-400 via-blue-300 to-indigo-300 bg-clip-text text-transparent italic font-black">
                                         {organizationName}!
                                     </span>
                                 </h1>
@@ -151,7 +151,7 @@ export default function OrganizationDashboard({
                                 <Link href="/organization/events/create">
                                     <Button
                                         size="lg"
-                                        className="rounded-full px-8 font-black tracking-wide shadow-lg shadow-primary/30"
+                                        className="rounded-full bg-blue-600 px-7 font-bold tracking-wide text-white shadow-lg shadow-blue-600/30 hover:bg-blue-500 transition-all"
                                     >
                                         Create Event
                                     </Button>
@@ -169,9 +169,9 @@ export default function OrganizationDashboard({
                             </div>
                         </div>
 
-                        <div className="flex w-full shrink-0 flex-col items-center gap-6 rounded-3xl border border-white/5 bg-black/20 p-6 shadow-inner backdrop-blur-sm sm:w-auto lg:min-w-[14rem]">
+                        <div className="flex w-full shrink-0 flex-col items-center gap-5 rounded-2xl border border-white/10 bg-white/5 p-4 shadow-inner backdrop-blur-md sm:w-auto lg:min-w-[12rem]">
                             <div className="w-full text-center">
-                                <p className="text-4xl font-black tracking-tighter text-white tabular-nums sm:text-5xl md:text-6xl">
+                                <p className="text-2xl font-extrabold tracking-tight text-white tabular-nums sm:text-3xl">
                                     {currentTime
                                         .toLocaleTimeString([], {
                                             hour: '2-digit',
@@ -180,7 +180,7 @@ export default function OrganizationDashboard({
                                         })
                                         .replace(/(AM|PM)/i, '')
                                         .trim()}
-                                    <span className="ml-1 text-xl text-zinc-500 sm:text-2xl">
+                                    <span className="ml-1 text-xs font-semibold text-zinc-400 sm:text-sm">
                                         {currentTime
                                             .toLocaleTimeString([], {
                                                 hour12: true,
@@ -188,26 +188,26 @@ export default function OrganizationDashboard({
                                             .slice(-2)}
                                     </span>
                                 </p>
-                                <p className="mt-1 flex items-center justify-center gap-1 text-xs font-black tracking-widest text-primary uppercase">
-                                    <Clock className="size-3" /> Philippine
+                                <p className="mt-1 flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-widest text-sky-400 uppercase">
+                                    <Clock className="size-3 text-sky-400" /> Philippine
                                     Standard Time
                                 </p>
                             </div>
 
-                            <div className="flex w-full items-center justify-center gap-8 border-t border-white/10 pt-6 text-center">
-                                <div className="space-y-1">
-                                    <p className="text-3xl font-black text-white sm:text-4xl">
+                            <div className="flex w-full items-center justify-center gap-6 border-t border-white/10 pt-4 text-center">
+                                <div className="space-y-0.5">
+                                    <p className="text-2xl font-extrabold text-white sm:text-3xl">
                                         {stats.active_events}
                                     </p>
-                                    <p className="text-xs font-bold tracking-widest text-zinc-500 uppercase">
+                                    <p className="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">
                                         Active
                                     </p>
                                 </div>
-                                <div className="space-y-1">
-                                    <p className="text-3xl font-black text-white sm:text-4xl">
+                                <div className="space-y-0.5">
+                                    <p className="text-2xl font-extrabold text-white sm:text-3xl">
                                         {stats.participants}
                                     </p>
-                                    <p className="text-xs font-bold tracking-widest text-zinc-500 uppercase">
+                                    <p className="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">
                                         Participants
                                     </p>
                                 </div>

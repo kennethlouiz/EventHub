@@ -51,7 +51,6 @@ const organizationNavItems: NavItem[] = [
 const studentNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/student/dashboard', icon: LayoutGrid },
     { title: 'Browse Events', href: '/student/events', icon: Search },
-    { title: 'Event Calendar', href: '/student/calendar', icon: CalendarDays },
     { title: 'My Events', href: '/student/my-events', icon: CalendarHeart },
     { title: 'Sports and Cultural', href: '/student/sports', icon: Trophy },
     { title: 'Receipts', href: '/student/receipts', icon: Receipt },

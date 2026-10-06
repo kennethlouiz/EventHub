@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { Award, Download, FileText, Trash2 } from 'lucide-react';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -8,13 +8,20 @@ import { edit as certificateEdit, exportBulkPdf, update as certificateUpdate } f
 import { index as eventsIndex, show } from '@/actions/App/Http/Controllers/Organization/EventController';
 
 
-import { CertificatePreview } from '@/components/certificates/certificate-preview';
+import { CERTIFICATE_SIZES, CertificatePreview } from '@/components/certificates/certificate-preview';
 import InputError from '@/components/input-error';
 import LastActorNote from '@/components/last-actor-note';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import type { BreadcrumbItem, EventResource } from '@/types';
@@ -29,11 +36,14 @@ interface CertificateFormData {
     certificate_name_offset_y: number;
     certificate_name_offset_x: number;
     certificate_name_font_size: number;
+    certificate_size: string;
     remove_template: boolean;
 }
 
 export default function CertificateTemplatePage({ event: eventProp, certificatesCount }: CertificatePageProps) {
+    const { auth } = usePage().props as { auth?: { user?: { name?: string } } };
     const event = eventProp.data;
+    const currentOrganizationName = event.organization?.name || auth?.user?.name || '';
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
@@ -47,6 +57,7 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
         certificate_name_offset_y: event.certificate_name_offset_y ?? 48,
         certificate_name_offset_x: event.certificate_name_offset_x ?? 50,
         certificate_name_font_size: event.certificate_name_font_size ?? 48,
+        certificate_size: event.certificate_size ?? 'a4_landscape',
         remove_template: false,
     });
 
@@ -96,16 +107,28 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
 
                     <div className="space-y-4 rounded-xl border border-border/70 bg-card p-4 md:p-5">
                         <div className="space-y-2">
-                            <Label htmlFor="certificate_template">Background image</Label>
+                            <div className="flex items-center justify-between">
+                                <Label htmlFor="certificate_template">Background image</Label>
+                                <span className="text-xs text-muted-foreground font-medium">Up to 25 MB (PNG, JPG)</span>
+                            </div>
                             <Input
                                 id="certificate_template"
                                 type="file"
                                 accept="image/png,image/jpeg"
                                 onChange={(e) => {
-                                    setData('certificate_template', e.target.files?.[0] ?? null);
+                                    const file = e.target.files?.[0] ?? null;
+                                    if (file && file.size > 25 * 1024 * 1024) {
+                                        alert('The selected image exceeds 25 MB. Please upload a file smaller than 25 MB.');
+                                        e.target.value = '';
+                                        return;
+                                    }
+                                    setData('certificate_template', file);
                                     setData('remove_template', false);
                                 }}
                             />
+                            <p className="text-[11px] text-muted-foreground">
+                                High-resolution templates supported up to 25 MB. Recommended: 1920×1080 or A4 at 300 DPI (3508×2480 px).
+                            </p>
                             <InputError message={errors.certificate_template} />
                         </div>
 
@@ -123,12 +146,43 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
                                     }}
                                     className="mt-0.5"
                                 />
-                                <span className="flex items-center gap-1">
+                                <span className="flex items-center gap-1 text-destructive hover:text-destructive/90">
                                     <Trash2 className="size-3.5" />
-                                    Remove the current template
+                                    Remove the current template (revert to default design)
                                 </span>
                             </label>
                         )}
+
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                                <Label htmlFor="certificate_size">Certificate Size & Format</Label>
+                                <span className="text-xs font-semibold text-primary">
+                                    {CERTIFICATE_SIZES.find((s) => s.id === data.certificate_size)?.short ?? 'A4 Landscape'}
+                                </span>
+                            </div>
+                            <Select
+                                value={data.certificate_size}
+                                onValueChange={(val) => setData('certificate_size', val)}
+                            >
+                                <SelectTrigger id="certificate_size" className="w-full h-10 text-xs sm:text-sm bg-background">
+                                    <SelectValue placeholder="Select certificate dimensions..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {CERTIFICATE_SIZES.map((size) => (
+                                        <SelectItem key={size.id} value={size.id}>
+                                            <div className="flex flex-col text-left py-1">
+                                                <span className="font-semibold text-xs text-foreground">{size.label}</span>
+                                                <span className="text-[10px] text-muted-foreground">{size.description}</span>
+                                            </div>
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <p className="text-[11px] text-muted-foreground">
+                                Sets printable paper dimensions for bulk PDF generation and preview aspect ratio.
+                            </p>
+                            <InputError message={errors.certificate_size} />
+                        </div>
 
                         <div className="grid gap-4 sm:grid-cols-3">
                             <div className="space-y-2">
@@ -174,7 +228,7 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
                             </div>
                             <div className="space-y-2">
                                 <div className="flex items-center justify-between">
-                                    <Label htmlFor="certificate_name_font_size">Base name size</Label>
+                                    <Label htmlFor="certificate_name_font_size">Base name font size</Label>
                                     <span className="text-xs text-muted-foreground">Auto single-line fit</span>
                                 </div>
                                 <Input
@@ -198,7 +252,7 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
                     <div className="space-y-3">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-2 text-sm font-medium">
-                                <Award className="size-4" />
+                                <Award className="size-4 text-primary" />
                                 Live preview (Auto single-line fit)
                             </div>
                             <div className="flex items-center gap-2">
@@ -225,15 +279,16 @@ export default function CertificateTemplatePage({ event: eventProp, certificates
                                 </Button>
                             </div>
                         </div>
-                        <div className="overflow-hidden rounded-xl border">
+                        <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
                             <CertificatePreview
                                 templateUrl={previewUrl}
                                 studentName={previewName || 'Student Name'}
                                 offsetY={data.certificate_name_offset_y}
                                 offsetX={data.certificate_name_offset_x}
                                 fontSize={data.certificate_name_font_size}
+                                certificateSize={data.certificate_size}
                                 eventTitle={event.title}
-                                organization={event.organization?.name ?? 'Your organization'}
+                                organization={currentOrganizationName}
                             />
                         </div>
                     </div>

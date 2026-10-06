@@ -1,4 +1,10 @@
 import { Head, useForm } from '@inertiajs/react';
+import {
+    Eye,
+    EyeOff,
+    Info,
+} from 'lucide-react';
+import { useState } from 'react';
 import { Turnstile, useTurnstile } from 'react-turnstile';
 import { toast } from 'sonner';
 import InputError from '@/components/input-error';
@@ -41,6 +47,7 @@ function GoogleIcon({ className }: { className?: string }) {
 
 export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey, errors: pageErrors }: Props) {
     const turnstile = useTurnstile();
+    const [showPassword, setShowPassword] = useState(false);
 
     const { data, setData, errors, post, processing } = useForm({
         email: '',
@@ -49,12 +56,14 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
         turnstile_token: '',
     });
 
+    const isStudentEmailEntered = data.email.trim().toLowerCase().includes('@my.cspc.edu.ph');
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
 
         post('/login', {
-            onError: (errors) => {
-                if (errors.email || errors.password || errors.turnstile_token) {
+            onError: (formErrors) => {
+                if (formErrors.email || formErrors.password || formErrors.turnstile_token) {
                     toast.error('Login failed. Please check your credentials.');
                 }
 
@@ -70,120 +79,138 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
 
     return (
         <AuthLayout
-            title="Log in to your account"
-            description="Sign in with your email and password, or use your CSPC Google account"
+            title="Sign In to EventHub"
+            description="Sign in using your valid credentials"
         >
             <Head title="Log in" />
 
-            <div className="flex flex-col gap-6 w-full min-w-0">
-                {/* Email / Password Sign-in (organization & admin) */}
-                <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4 w-full min-w-0">
-                        <div className="flex flex-col gap-2 w-full min-w-0">
-                            <Label htmlFor="email">Email Address</Label>
-                            <input
-                                id="email"
-                                type="email"
-                                required
-                                maxLength={255}
-                                value={data.email}
-                                onChange={(e) => setData('email', e.target.value)}
-                                autoComplete="off"
-                                className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                placeholder="you@example.com"
-                            />
-                            <InputError message={errors.email} />
-                        </div>
+            <div className="flex flex-col gap-4 w-full min-w-0">
+                {/* ─── 1. INPUT FIELDS ─── */}
+                <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-3 w-full min-w-0">
+                    <div className="flex flex-col gap-1.5 w-full min-w-0">
+                        <Label htmlFor="email" className="text-xs">Email Address</Label>
+                        <input
+                            id="email"
+                            type="email"
+                            required
+                            maxLength={255}
+                            value={data.email}
+                            onChange={(e) => setData('email', e.target.value)}
+                            autoComplete="username"
+                            className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            placeholder="organization@cspc.edu.ph"
+                        />
+                        <InputError message={errors.email} />
 
-                        <div className="flex flex-col gap-2 w-full min-w-0">
-                            <Label htmlFor="password">Password</Label>
+                        {/* Real-time Student Email Hint */}
+                        {isStudentEmailEntered && (
+                            <div className="flex items-center gap-1.5 p-2 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-300 text-xs">
+                                <Info className="h-3.5 w-3.5 shrink-0" />
+                                <span className="text-[11px]">
+                                    Student email detected — please use <strong>Continue with CSPC Email</strong> below.
+                                </span>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 w-full min-w-0">
+                        <Label htmlFor="password" className="text-xs">Password</Label>
+                        <div className="relative">
                             <input
                                 id="password"
-                                type="password"
+                                type={showPassword ? 'text' : 'password'}
                                 required
                                 maxLength={128}
                                 value={data.password}
                                 onChange={(e) => setData('password', e.target.value)}
-                                autoComplete="new-password"
-                                className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                autoComplete="current-password"
+                                className="w-full min-w-0 rounded-md border border-input bg-background pl-3 pr-10 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 placeholder="••••••••"
                             />
-                            <InputError message={errors.password} />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword(!showPassword)}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors p-1"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
                         </div>
+                        <InputError message={errors.password} />
+                    </div>
 
-                        {requiresCaptcha && (
-                            <div className="flex flex-col gap-2 w-full min-w-0">
-                                <Label>Verification</Label>
-                                <div className="w-full flex justify-center overflow-x-auto min-w-0 py-1">
-                                    <Turnstile
-                                        sitekey={turnstileSiteKey!}
-                                        size="flexible"
-                                        onVerify={(token) => setData('turnstile_token', token)}
-                                        onExpire={() => setData('turnstile_token', '')}
-                                    />
-                                </div>
-                                <InputError message={errors.turnstile_token} />
-                            </div>
-                        )}
-
-                        <button
-                            type="submit"
-                            disabled={processing || !canSubmit}
-                            className="w-full rounded-md bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {processing ? 'Signing in...' : 'Sign in'}
-                        </button>
+                    <button
+                        type="submit"
+                        disabled={processing || !canSubmit}
+                        className="w-full rounded-md bg-primary text-primary-foreground px-4 py-2 text-sm font-medium transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
+                    >
+                        {processing ? 'Signing in...' : 'Sign in'}
+                    </button>
                 </form>
 
-                <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                    <div className="h-px flex-1 bg-border" />
-                    <span>or</span>
-                    <div className="h-px flex-1 bg-border" />
+                {/* ─── DIVIDER ─── */}
+                <div className="relative flex items-center justify-center my-0.5">
+                    <div className="w-full border-t border-border" />
+                    <span className="absolute bg-background px-2 text-[11px] uppercase tracking-wider text-muted-foreground">
+                        or
+                    </span>
                 </div>
 
-                {/* Student Sign-in: Institutional Google account only */}
-                <div className="flex flex-col gap-2 w-full min-w-0">
+                {/* ─── 2. GOOGLE LOGIN ─── */}
+                <div className="flex flex-col gap-1.5 w-full min-w-0">
                     <a
                         href={canSubmit ? '/auth/google/student/redirect' : '#'}
                         onClick={(e) => !canSubmit && e.preventDefault()}
-                        className={`inline-flex w-full items-center justify-center gap-3 rounded-md border bg-background px-4 py-2.5 text-sm font-medium transition-colors ${
-                            canSubmit ? 'hover:bg-accent' : 'cursor-not-allowed opacity-50'
-                        }`}
+                        className={`inline-flex w-full items-center justify-center gap-2.5 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium transition-colors shadow-xs ${canSubmit
+                            ? 'hover:bg-accent hover:border-primary/40 active:scale-[0.99]'
+                            : 'cursor-not-allowed opacity-50'
+                            }`}
                     >
-                        <GoogleIcon className="h-5 w-5" />
-                        Sign in with CSPC Email
+                        <GoogleIcon className="h-4 w-4 shrink-0" />
+                        <span>Continue with CSPC Email</span>
                     </a>
-                    <p className="text-center text-xs text-muted-foreground leading-relaxed">
-                        Students must sign in with their institutional CSPC Google account (<strong>@my.cspc.edu.ph</strong>).
+                    <p className="text-center text-[11px] text-muted-foreground">
+                        For students with <strong>@my.cspc.edu.ph</strong> accounts
                     </p>
-                    {requiresCaptcha && !data.turnstile_token && (
-                        <p className="text-center text-xs text-muted-foreground">
-                            Complete the verification above to enable sign-in.
-                        </p>
-                    )}
                 </div>
+
+                {/* ─── 3. TURNSTILE ─── */}
+                {requiresCaptcha && (
+                    <div className="flex flex-col items-center justify-center gap-1.5 w-full min-w-0 pt-0.5">
+                        <div className="w-full flex justify-center overflow-x-auto min-w-0">
+                            <Turnstile
+                                sitekey={turnstileSiteKey!}
+                                size="flexible"
+                                onVerify={(token) => setData('turnstile_token', token)}
+                                onExpire={() => setData('turnstile_token', '')}
+                            />
+                        </div>
+                        {!canSubmit && (
+                            <p className="text-center text-[11px] text-muted-foreground">
+                                Complete security check to enable sign-in.
+                            </p>
+                        )}
+                        <InputError message={errors.turnstile_token} />
+                    </div>
+                )}
 
                 {/* Google auth error */}
                 {pageErrors?.google && (
-                    <div className="text-center text-sm text-destructive">
+                    <div className="rounded-md border border-destructive/20 bg-destructive/10 p-2 text-center text-xs text-destructive">
                         {pageErrors.google}
                     </div>
                 )}
 
+                {/* Registration link for campus organizations */}
                 {canRegister && (
-                    <div className="text-center text-sm text-muted-foreground">
-                        Don't have an account?{' '}
-                        <TextLink href="/register" tabIndex={5}>
-                            Sign up
+                    <div className="text-center text-xs text-muted-foreground pt-1 border-t border-border/50">
+                        Representing a student club or organization?{' '}
+                        <TextLink href="/register" tabIndex={5} className="font-semibold text-primary underline underline-offset-4">
+                            Register Organization →
                         </TextLink>
                     </div>
                 )}
             </div>
-
-            {/* {status && (
-                <div className="mt-4 text-center text-sm font-medium text-green-600">
-                    {status}
-                </div>
-            )} */}
         </AuthLayout>
     );
 }

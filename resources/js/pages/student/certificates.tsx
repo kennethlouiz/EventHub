@@ -71,6 +71,7 @@ export default function Certificates({ certificates, studentName }: Certificates
             offsetY: cert.name_offset_y,
             offsetX: cert.name_offset_x,
             fontSize: cert.name_font_size,
+            certificateSize: cert.certificate_size,
             eventTitle: cert.event_title,
             organization: cert.organization,
             dateLabel: formatDate(cert.issued_at),
@@ -177,22 +178,25 @@ export default function Certificates({ certificates, studentName }: Certificates
             </div>
 
             <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
-                <DialogContent className="overflow-hidden p-0 sm:max-w-3xl">
+                <DialogContent className="overflow-hidden p-0 sm:max-w-4xl">
                     <DialogHeader className="sr-only">
                         <DialogTitle>{selected?.event_title ?? 'Certificate'}</DialogTitle>
                     </DialogHeader>
                     {selected && (
-                        <CertificatePreview
-                            templateUrl={selected.template_url}
-                            studentName={selected.student_name ?? studentName}
-                            offsetY={selected.name_offset_y}
-                            offsetX={selected.name_offset_x}
-                            fontSize={selected.name_font_size}
-                            eventTitle={selected.event_title}
-                            organization={selected.organization}
-                            dateLabel={formatDate(selected.issued_at)}
-                            credentialId={selected.certificate_code}
-                        />
+                        <div className="p-2 sm:p-4 bg-muted/20">
+                            <CertificatePreview
+                                templateUrl={selected.template_url}
+                                studentName={selected.student_name ?? studentName}
+                                offsetY={selected.name_offset_y}
+                                offsetX={selected.name_offset_x}
+                                fontSize={selected.name_font_size}
+                                certificateSize={selected.certificate_size}
+                                eventTitle={selected.event_title}
+                                organization={selected.organization}
+                                dateLabel={formatDate(selected.issued_at)}
+                                credentialId={selected.certificate_code}
+                            />
+                        </div>
                     )}
                     <div className="flex justify-between gap-4 border-t bg-background p-4">
                         <Button variant="outline" onClick={() => setSelected(null)}>

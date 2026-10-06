@@ -103,7 +103,10 @@ class EventResource extends JsonResource
                 $this->relationLoaded('registrationQuestions'),
                 fn () => $this->registrationQuestions->isNotEmpty(),
             ),
-            'organization' => new OrganizationResource($this->whenLoaded('organization')),
+            'organization' => $this->whenLoaded(
+                'organization',
+                fn () => $this->organization ? (new OrganizationResource($this->organization))->resolve() : null,
+            ),
             'collaborators' => $this->whenLoaded(
                 'collaborators',
                 fn () => OrganizationResource::collection($this->collaborators)->resolve(),
@@ -131,6 +134,7 @@ class EventResource extends JsonResource
             'certificate_name_offset_y' => (int) ($this->certificate_name_offset_y ?? 48),
             'certificate_name_offset_x' => (int) ($this->certificate_name_offset_x ?? 50),
             'certificate_name_font_size' => (int) ($this->certificate_name_font_size ?? 48),
+            'certificate_size' => $this->certificate_size ?? 'a4_landscape',
             'archived_at' => AppDateTime::toAppString($this->archived_at),
             'is_archived' => $this->isArchived(),
             'created_at' => optional($this->created_at)->toIso8601String(),

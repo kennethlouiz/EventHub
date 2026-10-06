@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowRight,
@@ -20,7 +20,7 @@ import {
     exportBulkPdf,
     update as certificateUpdate,
 } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
-import { CertificatePreview } from '@/components/certificates/certificate-preview';
+import { CERTIFICATE_SIZES, CertificatePreview } from '@/components/certificates/certificate-preview';
 import InputError from '@/components/input-error';
 import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
@@ -57,6 +57,7 @@ interface CertificateEventOption {
     competition_kind?: string | null;
     venue?: string | null;
     certificate_template?: string | null;
+    certificate_size?: string | null;
     has_custom_template?: boolean;
     certificates_count?: number;
     registered_count?: number;
@@ -76,6 +77,7 @@ interface CertificateFormData {
     certificate_name_offset_y: number;
     certificate_name_offset_x: number;
     certificate_name_font_size: number;
+    certificate_size: string;
     remove_template: boolean;
     redirect_to?: string;
 }
@@ -130,6 +132,8 @@ export default function Certificates({
     selectedEvent,
     certificatesCount,
 }: CertificatesPageProps) {
+    const { auth } = usePage().props as { auth?: { user?: { name?: string } } };
+    const currentOrganizationName = selectedEvent?.organization?.name || auth?.user?.name || '';
     const [statusFilter, setStatusFilter] = useState<'all' | 'ongoing' | 'upcoming' | 'concluded'>('all');
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -198,6 +202,7 @@ export default function Certificates({
         certificate_name_offset_y: selectedEvent?.certificate_name_offset_y ?? 48,
         certificate_name_offset_x: selectedEvent?.certificate_name_offset_x ?? 50,
         certificate_name_font_size: selectedEvent?.certificate_name_font_size ?? 48,
+        certificate_size: selectedEvent?.certificate_size ?? 'a4_landscape',
         remove_template: false,
         redirect_to: selectedEvent ? certificatesUrl(selectedEvent.id) : undefined,
     });
@@ -210,6 +215,7 @@ export default function Certificates({
                 certificate_name_offset_y: selectedEvent.certificate_name_offset_y ?? 48,
                 certificate_name_offset_x: selectedEvent.certificate_name_offset_x ?? 50,
                 certificate_name_font_size: selectedEvent.certificate_name_font_size ?? 48,
+                certificate_size: selectedEvent.certificate_size ?? 'a4_landscape',
                 remove_template: false,
                 redirect_to: certificatesUrl(selectedEvent.id),
             });
@@ -334,16 +340,28 @@ export default function Certificates({
 
                             <div className="space-y-4 rounded-xl border border-border/70 bg-card p-4 md:p-5">
                                 <div className="space-y-2">
-                                    <Label htmlFor="certificate_template">Background image</Label>
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="certificate_template">Background image</Label>
+                                        <span className="text-xs text-muted-foreground font-medium">Up to 25 MB (PNG, JPG)</span>
+                                    </div>
                                     <Input
                                         id="certificate_template"
                                         type="file"
                                         accept="image/png,image/jpeg"
                                         onChange={(e) => {
-                                            setData('certificate_template', e.target.files?.[0] ?? null);
+                                            const file = e.target.files?.[0] ?? null;
+                                            if (file && file.size > 25 * 1024 * 1024) {
+                                                alert('The selected image exceeds 25 MB. Please upload a file smaller than 25 MB.');
+                                                e.target.value = '';
+                                                return;
+                                            }
+                                            setData('certificate_template', file);
                                             setData('remove_template', false);
                                         }}
                                     />
+                                    <p className="text-[11px] text-muted-foreground">
+                                        High-resolution templates supported up to 25 MB. Recommended: 1920×1080 or A4 at 300 DPI (3508×2480 px).
+                                    </p>
                                     <InputError message={errors.certificate_template} />
                                 </div>
 
@@ -367,6 +385,37 @@ export default function Certificates({
                                         </span>
                                     </label>
                                 )}
+
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="certificate_size">Certificate Size & Format</Label>
+                                        <span className="text-xs font-semibold text-primary">
+                                            {CERTIFICATE_SIZES.find((s) => s.id === data.certificate_size)?.short ?? 'A4 Landscape'}
+                                        </span>
+                                    </div>
+                                    <Select
+                                        value={data.certificate_size}
+                                        onValueChange={(val) => setData('certificate_size', val)}
+                                    >
+                                        <SelectTrigger id="certificate_size" className="w-full h-10 text-xs sm:text-sm bg-background">
+                                            <SelectValue placeholder="Select certificate dimensions..." />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {CERTIFICATE_SIZES.map((size) => (
+                                                <SelectItem key={size.id} value={size.id}>
+                                                    <div className="flex flex-col text-left py-1">
+                                                        <span className="font-semibold text-xs text-foreground">{size.label}</span>
+                                                        <span className="text-[10px] text-muted-foreground">{size.description}</span>
+                                                    </div>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Sets printable paper dimensions for bulk PDF generation and preview aspect ratio.
+                                    </p>
+                                    <InputError message={errors.certificate_size} />
+                                </div>
 
                                 <div className="grid gap-4 sm:grid-cols-3">
                                     <div className="space-y-2">
@@ -470,8 +519,9 @@ export default function Certificates({
                                         offsetY={data.certificate_name_offset_y}
                                         offsetX={data.certificate_name_offset_x}
                                         fontSize={data.certificate_name_font_size}
+                                        certificateSize={data.certificate_size}
                                         eventTitle={selectedEvent.title}
-                                        organization={selectedEvent.organization?.name ?? 'Your organization'}
+                                        organization={currentOrganizationName}
                                     />
                                 </div>
                             </div>

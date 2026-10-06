@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Mail\OrganizationRegistrationOtpMail;
 use App\Models\Organization;
-use App\Models\Student;
 use App\Rules\InstitutionalEmail;
 use App\Support\Departments;
 use App\Support\TurnstileVerifier;
@@ -41,84 +40,57 @@ class RegisterController extends Controller
     }
 
     /**
-     * Create a student or initiate organization registration with user-provided credentials.
+     * Initiate organization registration with user-provided credentials.
+     * Students do not register with credentials; they authenticate via Google OAuth.
      */
     public function register(Request $request): RedirectResponse
     {
-        $role = $request->input('role', 'student');
-
-        if ($role === 'organization') {
-            if (! $request->filled('affiliation_type') && $request->filled('department')) {
-                $request->merge(['affiliation_type' => Organization::AFFILIATION_COLLEGE]);
-            }
-
-            if (
-                $request->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL
-                && ! $request->filled('department')
-            ) {
-                $request->merge(['department' => null]);
-            }
-
-            $validated = $request->validate([
-                'name' => ['required', 'string', 'max:255'],
-                'acronym' => ['nullable', 'string', 'max:50'],
-                'affiliation_type' => ['required', Rule::in(Organization::AFFILIATION_TYPES)],
-                'department' => [
-                    Rule::requiredIf($request->input('affiliation_type', Organization::AFFILIATION_COLLEGE) === Organization::AFFILIATION_COLLEGE),
-                    'nullable',
-                    'string',
-                    Rule::in(Departments::CODES),
-                    Rule::prohibitedIf($request->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL),
-                ],
-                'description' => ['nullable', 'string', 'max:2000'],
-                'email' => [
-                    'required',
-                    'string',
-                    'email',
-                    'max:255',
-                    new InstitutionalEmail('organization'),
-                ],
-                'password' => ['required', 'string', Password::default(), 'max:128', 'confirmed'],
-                'role' => ['required', 'string', 'in:student,organization'],
-            ], [
-                'password.confirmed' => 'The password confirmation does not match.',
-                'department.prohibited' => 'Institutional organizations are not affiliated with a college.',
+        if ($request->input('role') === 'student') {
+            return redirect()->route('login')->withErrors([
+                'email' => 'Students must sign in using their institutional CSPC Google account (@my.cspc.edu.ph).',
             ]);
+        }
 
-            TurnstileVerifier::validateRequest($request);
+        if (! $request->filled('affiliation_type') && $request->filled('department')) {
+            $request->merge(['affiliation_type' => Organization::AFFILIATION_COLLEGE]);
+        }
 
-            return $this->initiateOrganizationRegistration($validated, $request);
+        if (
+            $request->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL
+            && ! $request->filled('department')
+        ) {
+            $request->merge(['department' => null]);
         }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'acronym' => ['nullable', 'string', 'max:50'],
+            'affiliation_type' => ['required', Rule::in(Organization::AFFILIATION_TYPES)],
+            'department' => [
+                Rule::requiredIf($request->input('affiliation_type', Organization::AFFILIATION_COLLEGE) === Organization::AFFILIATION_COLLEGE),
+                'nullable',
+                'string',
+                Rule::in(Departments::CODES),
+                Rule::prohibitedIf($request->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL),
+            ],
+            'description' => ['nullable', 'string', 'max:2000'],
             'email' => [
                 'required',
                 'string',
                 'email',
                 'max:255',
-                Rule::unique('students'),
-                Rule::unique('organizations'),
+                new InstitutionalEmail('organization'),
             ],
             'password' => ['required', 'string', Password::default(), 'max:128', 'confirmed'],
-            'role' => ['required', 'string', 'in:student,organization'],
+            'role' => ['nullable', 'string', 'in:organization'],
         ], [
             'password.confirmed' => 'The password confirmation does not match.',
+            'department.prohibited' => 'Institutional organizations are not affiliated with a college.',
         ]);
 
         TurnstileVerifier::validateRequest($request);
 
-        $user = Student::create([
-            'name' => $validated['name'],
-            'email' => strtolower($validated['email']),
-            'password' => $validated['password'],
-        ]);
-
-        Auth::guard('student')->login($user);
-        $request->session()->regenerate();
-        $request->session()->put('toast_success', 'Account created successfully!');
-
-        return redirect('/student/dashboard');
+        return $this->initiateOrganizationRegistration($validated, $request);
     }
 
     /**

@@ -55,6 +55,7 @@ class CertificateTemplateController extends Controller
                 'certificate_name_offset_y',
                 'certificate_name_offset_x',
                 'certificate_name_font_size',
+                'certificate_size',
             ]);
 
         $selectedEventId = $request->has('event') && $request->integer('event')
@@ -97,6 +98,7 @@ class CertificateTemplateController extends Controller
                 'competition_kind' => $event->competition_kind,
                 'venue' => $event->venue,
                 'certificate_template' => $event->certificate_template,
+                'certificate_size' => $event->certificate_size ?? 'a4_landscape',
                 'has_custom_template' => ! empty($event->certificate_template),
                 'certificates_count' => (int) $event->certificates_count,
                 'registered_count' => (int) $event->registrations_count,
@@ -154,6 +156,8 @@ class CertificateTemplateController extends Controller
             'Certificates can only be managed for published, ongoing, or completed events.',
         );
 
+        $event->loadMissing('organization');
+
         $certificates = Certificate::query()
             ->where('event_id', $event->id)
             ->with(['student:id,name', 'event.organization'])
@@ -187,6 +191,8 @@ class CertificateTemplateController extends Controller
             $certificate->scaled_fallback_font_size = self::calculateScaledFontSize($studentName, 36, $maxFallbackWidthPt);
         }
 
+        $certificateSize = $event->certificate_size ?? 'a4_landscape';
+
         $pdf = Pdf::loadView('certificates.bulk', [
             'event' => $event,
             'certificates' => $certificates,
@@ -194,9 +200,15 @@ class CertificateTemplateController extends Controller
             'offsetY' => (int) ($event->certificate_name_offset_y ?? 48),
             'offsetX' => (int) ($event->certificate_name_offset_x ?? 50),
             'fontSize' => $baseFontSize,
+            'certificateSize' => $certificateSize,
         ]);
 
-        $pdf->setPaper('a4', 'landscape');
+        match ($certificateSize) {
+            'letter_landscape' => $pdf->setPaper('letter', 'landscape'),
+            'widescreen_16_9' => $pdf->setPaper([0, 0, 842.0, 473.6]),
+            'a4_portrait' => $pdf->setPaper('a4', 'portrait'),
+            default => $pdf->setPaper('a4', 'landscape'),
+        };
 
         $filename = Str::kebab($event->title).'-certificates-'.now()->format('Y-m-d').'.pdf';
 
@@ -262,6 +274,9 @@ class CertificateTemplateController extends Controller
         $event->certificate_name_offset_y = (int) $validated['certificate_name_offset_y'];
         $event->certificate_name_offset_x = (int) ($validated['certificate_name_offset_x'] ?? $event->certificate_name_offset_x ?? 50);
         $event->certificate_name_font_size = (int) $validated['certificate_name_font_size'];
+        if (! empty($validated['certificate_size'])) {
+            $event->certificate_size = $validated['certificate_size'];
+        }
 
         $storedPath = EventPersistence::storeCertificateTemplate($request);
         $shouldRemove = $request->boolean('remove_template') && $storedPath === null;

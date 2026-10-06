@@ -65,7 +65,10 @@ class FortifyServiceProvider extends ServiceProvider
             'turnstileSiteKey' => TurnstileVerifier::siteKey(),
         ]));
 
-        Fortify::registerView(fn () => Inertia::render('auth/register'));
+        Fortify::registerView(fn () => Inertia::render('auth/register', [
+            'turnstileEnabled' => TurnstileVerifier::enabled(),
+            'turnstileSiteKey' => TurnstileVerifier::siteKey(),
+        ]));
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [
             'email' => $request->email,
