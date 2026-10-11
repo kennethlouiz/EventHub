@@ -213,6 +213,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::patch('organizations/update-requests/{updateRequest}/approve', [AdminOrganizationUpdateRequestController::class, 'approve'])->name('organizations.update-requests.approve');
         Route::patch('organizations/update-requests/{updateRequest}/reject', [AdminOrganizationUpdateRequestController::class, 'reject'])->name('organizations.update-requests.reject');
         Route::patch('organizations/{organization}', [AdminOrganizationController::class, 'update'])->name('organizations.update');
+        Route::patch('organizations/{organization}/toggle-suspension', [AdminOrganizationController::class, 'toggleSuspension'])->name('organizations.toggle-suspension');
         Route::delete('organizations/{organization}', [AdminOrganizationController::class, 'destroy'])->name('organizations.destroy');
 
         Route::get('users', [AdminUserController::class, 'index'])->name('users');
@@ -228,6 +229,11 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('reports/export.pdf', [AdminReportController::class, 'exportPdf'])->name('reports.export.pdf');
         Route::get('settings', [AdminSettingsController::class, 'edit'])->name('settings');
         Route::patch('settings', [AdminSettingsController::class, 'update'])->name('settings.update');
+        Route::patch('settings/email', [AdminSettingsController::class, 'updateEmail'])->name('settings.email');
+        Route::post('settings/email/verify', [AdminSettingsController::class, 'verifyEmailOtp'])->name('settings.email.verify');
+        Route::post('settings/email/resend', [AdminSettingsController::class, 'resendEmailOtp'])->name('settings.email.resend');
+        Route::post('settings/email/cancel', [AdminSettingsController::class, 'cancelEmailChange'])->name('settings.email.cancel');
+        Route::put('settings/password', [AdminSettingsController::class, 'updatePassword'])->name('settings.password');
     });
 
     // ─── Organization account-only ─────────────────────────────

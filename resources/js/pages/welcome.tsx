@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Award, ArrowRight, Calendar, ShieldCheck } from 'lucide-react';
+import { Award, Calendar, ShieldCheck } from 'lucide-react';
 import { AppearanceToggle } from '@/components/appearance-toggle';
 import FlashMessageListener from '@/components/flash-message-listener';
 import { Button } from '@/components/ui/button';
@@ -75,34 +75,10 @@ export default function Welcome({
                             </span>{' '}
                             with Ease
                         </h1>
-                        <p className="mx-auto max-w-2xl text-sm sm:text-lg md:text-xl text-muted-foreground/90 font-medium mb-8 leading-relaxed">
+                        <p className="mx-auto max-w-2xl text-sm sm:text-lg md:text-xl text-muted-foreground/90 font-medium leading-relaxed">
                             The Official Event Management Platform for Camarines Sur Polytechnic Colleges - Student Organizations. Join thousands of students and organizations 
                             in hosting, registering, and documenting campus activities.
                         </p>
-                        <div className="flex flex-wrap items-center justify-center gap-3">
-                            {!auth.user ? (
-                                <>
-                                    {canRegister && (
-                                        <Link href={register()}>
-                                            <Button size="lg" className="rounded-full px-6 sm:px-8 h-10 sm:h-12 text-xs sm:text-base shadow-lg shadow-primary/25 hover:shadow-primary/40 transition-all hover:-translate-y-0.5 active:translate-y-0">
-                                                Get Started <ArrowRight className="ml-1.5 size-4" />
-                                            </Button>
-                                        </Link>
-                                    )}
-                                    <Link href={login()}>
-                                        <Button size="lg" variant="outline" className="rounded-full px-6 sm:px-8 h-10 sm:h-12 text-xs sm:text-base backdrop-blur-md bg-background/60 hover:bg-background/90 transition-all hover:-translate-y-0.5 active:translate-y-0">
-                                            Log in
-                                        </Button>
-                                    </Link>
-                                </>
-                            ) : (
-                                <Link href={dashboard()}>
-                                    <Button size="lg" className="rounded-full px-6 sm:px-8 h-10 sm:h-12 text-xs sm:text-base shadow-lg shadow-primary/25 hover:shadow-primary/40 transition-all hover:-translate-y-0.5 active:translate-y-0">
-                                        Go to Dashboard <ArrowRight className="ml-1.5 size-4" />
-                                    </Button>
-                                </Link>
-                            )}
-                        </div>
                     </div>
                 </section>
 

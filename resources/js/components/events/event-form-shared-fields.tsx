@@ -1,8 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+    CalendarDays,
+    CreditCard,
+    FileText,
+    Globe,
+    Info,
+    QrCode,
+    Settings2,
+    Sparkles,
+    Star,
+} from 'lucide-react';
 
 import { BannerImageUploader } from '@/components/events/banner-image-uploader';
+import { EventFormCollaboratorsSection } from '@/components/events/event-form-collaborators-section';
+import { EventFormDepartmentSection } from '@/components/events/event-form-department-section';
 import { EventFormFeeExemptionSection } from '@/components/events/event-form-fee-exemption-section';
 import { VenueSelect } from '@/components/events/venue-select';
+import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DateTimePicker, resolveDateTime } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
@@ -17,6 +31,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { EventFormData } from '@/lib/event-form-sections';
 import { fieldsToClearOnContextChange, resolveFormContext } from '@/lib/event-form-sections';
+import type { OrganizationSummary } from '@/types';
 
 interface EventFormSharedFieldsProps {
     data: EventFormData;
@@ -24,11 +39,12 @@ interface EventFormSharedFieldsProps {
     setDataMany: (patch: Partial<EventFormData>) => void;
     errors: Partial<Record<keyof EventFormData, string>>;
     categories: string[];
-    statuses: string[];
+    statuses?: string[];
     competitionKinds: string[];
     competitionKindLabels: Record<string, string>;
     venues: string[];
     departments?: Array<{ code: string; label: string; programs?: Array<{ code: string; name: string }> }>;
+    organizations?: OrganizationSummary[];
     sportTypes?: string[];
     culturalTypes?: string[];
     lockCategory?: boolean;
@@ -44,7 +60,7 @@ function FieldError({ message }: { message?: string }) {
         return null;
     }
 
-    return <p className="text-sm text-destructive">{message}</p>;
+    return <p className="text-xs font-medium text-destructive">{message}</p>;
 }
 
 export function EventFormSharedFields({
@@ -57,6 +73,7 @@ export function EventFormSharedFields({
     competitionKindLabels,
     venues,
     departments = [],
+    organizations = [],
     sportTypes = [],
     culturalTypes = [],
     lockCategory = false,
@@ -161,281 +178,481 @@ export function EventFormSharedFields({
     };
 
     return (
-        <>
-            <div className="grid gap-2">
-                <Label htmlFor="title">Event Title</Label>
-                <Input
-                    id="title"
-                    value={data.title}
-                    maxLength={255}
-                    onChange={(e) => setData('title', e.target.value)}
-                    placeholder="Input Event Title Here"
-                    disabled={rescheduleOnly}
-                />
-                <FieldError message={errors.title} />
-            </div>
-
-            <div className="grid gap-2 md:grid-cols-2 md:gap-4">
-                {!lockCategory && (
-                    <div className="grid gap-2">
-                        <Label htmlFor="category">Category</Label>
-                        <Select
-                            value={data.category}
-                            disabled={rescheduleOnly}
-                            onValueChange={(value) => {
-                                const nextKind =
-                                    value === 'competition'
-                                        ? data.competition_kind || competitionKinds[0] || ''
-                                        : '';
-
-                                applyContextChange(value, nextKind);
-                            }}
-                        >
-                            <SelectTrigger id="category" className="w-full">
-                                <SelectValue placeholder="Select category" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {categories.map((category) => (
-                                    <SelectItem key={category} value={category} className="capitalize">
-                                        {category === 'competition' ? 'Competition' : category}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <FieldError message={errors.category} />
+        <div className="space-y-6">
+            {/* Section 1: Basic Information */}
+            <div className="rounded-xl border border-border/80 bg-card p-5 md:p-6 shadow-xs space-y-5">
+                <div className="flex items-start gap-3 border-b border-border/60 pb-4">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <FileText className="h-5 w-5" />
                     </div>
-                )}
-
-                <div className="flex items-start gap-3 rounded-lg border p-3">
-                    <Checkbox
-                        id="is_published"
-                        checked={data.is_published}
-                        disabled={rescheduleOnly}
-                        onCheckedChange={(checked) =>
-                            setData('is_published', checked === true)
-                        }
-                    />
-                    <div className="grid gap-1">
-                        <Label htmlFor="is_published">Publish event</Label>
-                        <p className="text-sm text-muted-foreground">
-                            Published events are visible to students. Ongoing and completed statuses are set automatically from the schedule.
+                    <div>
+                        <h3 className="text-base font-semibold text-foreground">Basic Information</h3>
+                        <p className="text-xs text-muted-foreground">
+                            Define the title, category, and overview for your event.
                         </p>
-                        <FieldError message={errors.is_published} />
                     </div>
                 </div>
-            </div>
 
-            {!hideCompetitionType && context.showCompetitionType && (
-                <div className="grid gap-2">
-                    <Label htmlFor="competition_kind">Competition Type</Label>
-                    <Select
-                        value={data.competition_kind}
-                        disabled={rescheduleOnly}
-                        onValueChange={(value) => applyContextChange(data.category, value)}
-                    >
-                        <SelectTrigger id="competition_kind" className="w-full md:max-w-md">
-                            <SelectValue placeholder="Select competition type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {competitionKinds.map((kind) => (
-                                <SelectItem key={kind} value={kind}>
-                                    {competitionKindLabels[kind] ?? kind}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <FieldError message={errors.competition_kind} />
-                </div>
-            )}
-
-            <div className="grid gap-2">
-                <Label htmlFor="description">Description</Label>
-                <Textarea
-                    id="description"
-                    value={data.description}
-                    maxLength={5000}
-                    onChange={(e) => setData('description', e.target.value)}
-                    placeholder="Describe what this event is about..."
-                    rows={5}
-                    disabled={rescheduleOnly}
-                />
-                <FieldError message={errors.description} />
-            </div>
-
-            <div className="grid gap-2 md:grid-cols-2 md:gap-4">
-                <VenueSelect
-                    id="venue"
-                    label="Venue"
-                    value={data.venue}
-                    venues={venues}
-                    onChange={(value) => setData('venue', value)}
-                    error={errors.venue}
-                    conflictWarning={venueConflictWarning ?? undefined}
-                    placeholder="Select venue"
-                    customPlaceholder="e.g. Building A Room 101"
-                />
-
-                <div className="grid gap-2">
-                    <Label htmlFor="location_url">Location URL (optional)</Label>
-                    <Input
-                        id="location_url"
-                        value={data.location_url}
-                        maxLength={2048}
-                        onChange={(e) => setData('location_url', e.target.value)}
-                        placeholder="https://maps.google.com/..."
-                    />
-                    <FieldError message={errors.location_url} />
-                </div>
-            </div>
-
-            <div className={`grid gap-2 md:gap-4 ${context.showCompetitionType ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
-                <div className="grid gap-2">
-                    <Label htmlFor="start_datetime">Starts</Label>
-                    <DateTimePicker
-                        id="start_datetime"
-                        value={data.start_datetime}
-                        onChange={handleStartChange}
-                        minDateTime={minStart}
-                        placeholder="Select start date and time"
-                    />
-                    <FieldError message={errors.start_datetime} />
-                </div>
-
-                <div className="grid gap-2">
-                    <Label htmlFor="end_datetime">Ends</Label>
-                    <DateTimePicker
-                        id="end_datetime"
-                        value={data.end_datetime}
-                        onChange={(value) => setData('end_datetime', value)}
-                        minDateTime={minEnd}
-                        placeholder="Select end date and time"
-                    />
-                    <FieldError message={errors.end_datetime} />
-                </div>
-
-                {!context.showCompetitionType && (
+                <div className="grid gap-4">
                     <div className="grid gap-2">
-                        <Label htmlFor="registration_deadline">Registration Deadline</Label>
-                        <DateTimePicker
-                            id="registration_deadline"
-                            value={data.registration_deadline}
-                            onChange={(value) => setData('registration_deadline', value)}
-                            minDateTime={minDeadline}
-                            maxDateTime={maxDeadline}
-                            placeholder="Select registration deadline"
-                            disabled={rescheduleOnly}
-                        />
-                        <FieldError message={errors.registration_deadline} />
-                    </div>
-                )}
-            </div>
-
-            <div className="grid gap-2">
-                <Label htmlFor="max_participants">Max Participants (optional)</Label>
-                <Input
-                    id="max_participants"
-                    type="number"
-                    min={1}
-                    value={data.max_participants}
-                    onChange={(e) => setData('max_participants', e.target.value)}
-                    placeholder="Leave blank for unlimited"
-                    disabled={rescheduleOnly}
-                />
-                <FieldError message={errors.max_participants} />
-            </div>
-
-            <div className="grid gap-2">
-                <div className="flex items-center justify-between">
-                    <Label htmlFor="banner_image">Banner Image (optional)</Label>
-                    <span className="text-xs text-muted-foreground">16:9 widescreen recommended</span>
-                </div>
-                <BannerImageUploader
-                    value={data.banner_image}
-                    onChange={(file) => setData('banner_image', file)}
-                    initialUrl={initialBannerUrl}
-                    disabled={rescheduleOnly}
-                    error={errors.banner_image}
-                />
-                <FieldError message={errors.banner_image} />
-            </div>
-
-            <label className="flex items-start gap-3 rounded-lg border border-border p-4">
-                <Checkbox
-                    checked={data.attendance_required}
-                    disabled={rescheduleOnly}
-                    onCheckedChange={(checked) => setData('attendance_required', checked === true)}
-                    className="mt-0.5"
-                />
-                <div className="space-y-1">
-                    <span className="text-sm font-medium">Attendance is required</span>
-                    <p className="text-xs text-muted-foreground">Enable QR attendance tracking for this event.</p>
-                </div>
-            </label>
-
-            <div className="space-y-4 rounded-lg border border-border p-4">
-                <label className="flex items-start gap-3">
-                    <Checkbox
-                        checked={data.has_fee}
-                        disabled={rescheduleOnly}
-                        onCheckedChange={(checked) => {
-                            const enabled = checked === true;
-                            setData('has_fee', enabled);
-                            if (!enabled) {
-                                setData('fee', '');
-                                setData('fee_exempted_departments', []);
-                                setData('fee_exempted_programs', []);
-                            }
-                        }}
-                        className="mt-0.5"
-                    />
-                    <div className="space-y-1">
-                        <span className="text-sm font-medium">This event has a fee</span>
-                        <p className="text-xs text-muted-foreground">Leave off for free events.</p>
-                    </div>
-                </label>
-
-                {data.has_fee && (
-                    <div className="space-y-4 pl-7">
-                        <div className="grid gap-2">
-                            <Label htmlFor="fee">Event Fee</Label>
-                            <div className="relative max-w-xs">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">₱</span>
-                                <Input
-                                    id="fee"
-                                    type="number"
-                                    min={0}
-                                    step="0.01"
-                                    value={data.fee}
-                                    onChange={(e) => setData('fee', e.target.value)}
-                                    placeholder="0.00"
-                                    className="pl-8"
-                                    disabled={rescheduleOnly}
-                                />
-                            </div>
-                            <FieldError message={errors.fee} />
+                        <div className="flex items-center gap-1.5">
+                            <Label htmlFor="title" className="text-sm font-medium">Event Title</Label>
+                            <span className="text-xs text-destructive">*</span>
                         </div>
+                        <Input
+                            id="title"
+                            value={data.title}
+                            maxLength={255}
+                            onChange={(e) => setData('title', e.target.value)}
+                            placeholder="e.g. CSPC Annual Tech Summit 2026"
+                            disabled={rescheduleOnly}
+                            className="h-10 text-base md:text-sm"
+                        />
+                        <FieldError message={errors.title} />
+                    </div>
 
-                        {departments.length > 0 && (
-                            <EventFormFeeExemptionSection
-                                data={data}
-                                setData={setData}
-                                errors={errors}
-                                departments={departments}
-                                disabled={rescheduleOnly}
-                            />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {!lockCategory && (
+                            <div className="grid gap-2">
+                                <div className="flex items-center gap-1.5">
+                                    <Label htmlFor="category" className="text-sm font-medium">Event Category</Label>
+                                    <span className="text-xs text-destructive">*</span>
+                                </div>
+                                <Select
+                                    value={data.category}
+                                    disabled={rescheduleOnly}
+                                    onValueChange={(value) => {
+                                        const nextKind =
+                                            value === 'competition'
+                                                ? data.competition_kind || competitionKinds[0] || ''
+                                                : '';
+
+                                        applyContextChange(value, nextKind);
+                                    }}
+                                >
+                                    <SelectTrigger id="category" className="h-10 w-full capitalize">
+                                        <SelectValue placeholder="Select category" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {categories.map((category) => (
+                                            <SelectItem key={category} value={category} className="capitalize">
+                                                {category === 'competition' ? 'Competition (Sports / Cultural)' : category}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <FieldError message={errors.category} />
+                            </div>
+                        )}
+
+                        {!hideCompetitionType && context.showCompetitionType && (
+                            <div className="grid gap-2">
+                                <div className="flex items-center gap-1.5">
+                                    <Label htmlFor="competition_kind" className="text-sm font-medium">Competition Format</Label>
+                                    <span className="text-xs text-destructive">*</span>
+                                </div>
+                                <Select
+                                    value={data.competition_kind}
+                                    disabled={rescheduleOnly}
+                                    onValueChange={(value) => applyContextChange(data.category, value)}
+                                >
+                                    <SelectTrigger id="competition_kind" className="h-10 w-full">
+                                        <SelectValue placeholder="Select competition type" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {competitionKinds.map((kind) => (
+                                            <SelectItem key={kind} value={kind}>
+                                                {competitionKindLabels[kind] ?? kind}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <FieldError message={errors.competition_kind} />
+                            </div>
                         )}
                     </div>
-                )}
+
+                    <div className="grid gap-2">
+                        <Label htmlFor="description" className="text-sm font-medium">Description</Label>
+                        <Textarea
+                            id="description"
+                            value={data.description}
+                            maxLength={5000}
+                            onChange={(e) => setData('description', e.target.value)}
+                            placeholder="Tell students about the event objectives, agenda, speakers, and activities..."
+                            rows={4}
+                            disabled={rescheduleOnly}
+                            className="resize-y"
+                        />
+                        <FieldError message={errors.description} />
+                    </div>
+
+                    <div className="grid gap-2 pt-1">
+                        <div className="flex items-center justify-between">
+                            <Label htmlFor="banner_image" className="text-sm font-medium">Cover Banner (Optional)</Label>
+                            <span className="text-[11px] text-muted-foreground">Recommended 16:9 widescreen ratio</span>
+                        </div>
+                        <BannerImageUploader
+                            value={data.banner_image}
+                            onChange={(file) => setData('banner_image', file)}
+                            initialUrl={initialBannerUrl}
+                            disabled={rescheduleOnly}
+                            error={errors.banner_image}
+                        />
+                        <FieldError message={errors.banner_image} />
+                    </div>
+                </div>
             </div>
 
-            <label className="flex items-center gap-3 rounded-lg border border-border p-4">
-                <Checkbox
-                    checked={data.is_featured}
+            {/* Section 2: Collaborating Organizations */}
+            {!rescheduleOnly && organizations && organizations.length > 0 && (
+                <EventFormCollaboratorsSection
+                    data={data}
+                    setData={setData}
+                    errors={errors}
+                    organizations={organizations}
                     disabled={rescheduleOnly}
-                    onCheckedChange={(checked) => setData('is_featured', checked === true)}
                 />
-                <span className="text-sm font-medium">Feature this event on the dashboard</span>
-            </label>
-        </>
+            )}
+
+            {/* Section 3: Schedule & Venue */}
+            <div className="rounded-xl border border-border/80 bg-card p-5 md:p-6 shadow-xs space-y-5">
+                <div className="flex items-start gap-3 border-b border-border/60 pb-4">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <CalendarDays className="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h3 className="text-base font-semibold text-foreground">Schedule & Venue</h3>
+                        <p className="text-xs text-muted-foreground">
+                            Specify where and when the event will take place.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="space-y-4">
+                    <VenueSelect
+                        id="venue"
+                        label="Event Venue"
+                        value={data.venue}
+                        venues={venues}
+                        onChange={(value) => setData('venue', value)}
+                        error={errors.venue}
+                        conflictWarning={venueConflictWarning ?? undefined}
+                        placeholder="Type specific venue or choose a campus preset below"
+                        customPlaceholder="e.g. Building A Room 101"
+                    />
+
+                    <div className={`grid gap-4 ${context.showCompetitionType ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
+                        <div className="grid gap-2">
+                            <div className="flex items-center gap-1.5">
+                                <Label htmlFor="start_datetime" className="text-sm font-medium">Starts</Label>
+                                <span className="text-xs text-destructive">*</span>
+                            </div>
+                            <DateTimePicker
+                                id="start_datetime"
+                                value={data.start_datetime}
+                                onChange={handleStartChange}
+                                minDateTime={minStart}
+                                placeholder="Select start date & time"
+                            />
+                            <FieldError message={errors.start_datetime} />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <div className="flex items-center gap-1.5">
+                                <Label htmlFor="end_datetime" className="text-sm font-medium">Ends</Label>
+                                <span className="text-xs text-destructive">*</span>
+                            </div>
+                            <DateTimePicker
+                                id="end_datetime"
+                                value={data.end_datetime}
+                                onChange={(value) => setData('end_datetime', value)}
+                                minDateTime={minEnd}
+                                placeholder="Select end date & time"
+                            />
+                            <FieldError message={errors.end_datetime} />
+                        </div>
+
+                        {!context.showCompetitionType && (
+                            <div className="grid gap-2 sm:col-span-2 lg:col-span-1">
+                                <Label htmlFor="registration_deadline" className="text-sm font-medium">Registration Deadline</Label>
+                                <DateTimePicker
+                                    id="registration_deadline"
+                                    value={data.registration_deadline}
+                                    onChange={(value) => setData('registration_deadline', value)}
+                                    minDateTime={minDeadline}
+                                    maxDateTime={maxDeadline}
+                                    placeholder="Select deadline (optional)"
+                                    disabled={rescheduleOnly}
+                                />
+                                <p className="text-[11px] text-muted-foreground">Must be before or when event starts</p>
+                                <FieldError message={errors.registration_deadline} />
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="grid gap-2 sm:max-w-xs pt-1">
+                        <Label htmlFor="max_participants" className="text-sm font-medium">Participant Capacity</Label>
+                        <Input
+                            id="max_participants"
+                            type="number"
+                            min={1}
+                            value={data.max_participants}
+                            onChange={(e) => setData('max_participants', e.target.value)}
+                            placeholder="Unlimited"
+                            disabled={rescheduleOnly}
+                            className="h-10"
+                        />
+                        <p className="text-[11px] text-muted-foreground">Leave empty to allow unlimited student registrations</p>
+                        <FieldError message={errors.max_participants} />
+                    </div>
+                </div>
+            </div>
+
+            {/* Section 3: Target Audience & Exclusivity */}
+            {!rescheduleOnly && departments && departments.length > 0 && (
+                <EventFormDepartmentSection
+                    data={data}
+                    setData={setData}
+                    setDataMany={setDataMany}
+                    errors={errors}
+                    departments={departments}
+                />
+            )}
+
+            {/* Section 4: Registration Fee & Exemptions */}
+            <div className="rounded-xl border border-border/80 bg-card p-5 md:p-6 shadow-xs space-y-5">
+                <div className="flex items-start gap-3 border-b border-border/60 pb-4">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <CreditCard className="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h3 className="text-base font-semibold text-foreground">Registration Fee & Exemptions</h3>
+                        <p className="text-xs text-muted-foreground">
+                            Configure admission pricing and departmental fee waivers.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="space-y-4">
+                    {/* Free vs Paid Option Selector */}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <button
+                            type="button"
+                            disabled={rescheduleOnly}
+                            onClick={() => {
+                                if (!rescheduleOnly) {
+                                    setData('has_fee', false);
+                                    setData('fee', '');
+                                    setData('fee_exempted_departments', []);
+                                    setData('fee_exempted_programs', []);
+                                }
+                            }}
+                            className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all cursor-pointer ${
+                                !data.has_fee
+                                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                    : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
+                            }`}
+                        >
+                            <div
+                                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
+                                    !data.has_fee
+                                        ? 'bg-primary text-primary-foreground'
+                                        : 'bg-muted text-muted-foreground'
+                                }`}
+                            >
+                                <Sparkles className="h-4 w-4" />
+                            </div>
+                            <div className="space-y-0.5">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-sm font-semibold text-foreground">Free Event</span>
+                                    {!data.has_fee && (
+                                        <Badge variant="secondary" className="h-5 text-[10px] font-semibold">
+                                            Selected
+                                        </Badge>
+                                    )}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    No registration fee. All eligible students register for free.
+                                </p>
+                            </div>
+                        </button>
+
+                        <button
+                            type="button"
+                            disabled={rescheduleOnly}
+                            onClick={() => {
+                                if (!rescheduleOnly) {
+                                    setData('has_fee', true);
+                                }
+                            }}
+                            className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all cursor-pointer ${
+                                data.has_fee
+                                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                    : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
+                            }`}
+                        >
+                            <div
+                                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
+                                    data.has_fee
+                                        ? 'bg-primary text-primary-foreground'
+                                        : 'bg-muted text-muted-foreground'
+                                }`}
+                            >
+                                <CreditCard className="h-4 w-4" />
+                            </div>
+                            <div className="space-y-0.5">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-sm font-semibold text-foreground">Paid Event</span>
+                                    {data.has_fee && (
+                                        <Badge variant="secondary" className="h-5 text-[10px] font-semibold">
+                                            Selected
+                                        </Badge>
+                                    )}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Registration fee required, with optional department fee waivers.
+                                </p>
+                            </div>
+                        </button>
+                    </div>
+
+                    {data.has_fee && (
+                        <div className="space-y-4 rounded-lg border border-border/80 bg-muted/15 p-4 md:p-5">
+                            <div className="grid gap-2 max-w-xs">
+                                <Label htmlFor="fee" className="text-sm font-medium">Event Fee Amount</Label>
+                                <div className="relative">
+                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-muted-foreground">
+                                        ₱
+                                    </span>
+                                    <Input
+                                        id="fee"
+                                        type="number"
+                                        min={0}
+                                        step="0.01"
+                                        value={data.fee}
+                                        onChange={(e) => setData('fee', e.target.value)}
+                                        placeholder="0.00"
+                                        className="h-10 pl-8 text-base md:text-sm font-medium"
+                                        disabled={rescheduleOnly}
+                                    />
+                                </div>
+                                <FieldError message={errors.fee} />
+                            </div>
+
+                            {/* Fee Exemptions: Displayed ONLY when open to all students */}
+                            {departments.length > 0 && !data.restrict_departments && (
+                                <div className="pt-2">
+                                    <EventFormFeeExemptionSection
+                                        data={data}
+                                        setData={setData}
+                                        errors={errors}
+                                        departments={departments}
+                                        disabled={rescheduleOnly}
+                                    />
+                                </div>
+                            )}
+
+                            {/* Informative notice when event is exclusive */}
+                            {data.restrict_departments && (
+                                <div className="flex items-start gap-2.5 rounded-md border border-border/80 bg-background/50 p-3 text-xs text-muted-foreground">
+                                    <Info className="h-4 w-4 shrink-0 text-primary mt-0.5" />
+                                    <span>
+                                        Fee exemptions are not applicable for exclusive events since registration is already restricted to selected departments in the section above.
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* Section 5: Event Settings & Visibility */}
+            <div className="rounded-xl border border-border/80 bg-card p-5 md:p-6 shadow-xs space-y-5">
+                <div className="flex items-start gap-3 border-b border-border/60 pb-4">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <Settings2 className="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h3 className="text-base font-semibold text-foreground">Event Settings & Visibility</h3>
+                        <p className="text-xs text-muted-foreground">
+                            Configure attendance verification and visibility on the platform.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {/* Attendance Tracking Card */}
+                    <label
+                        htmlFor="attendance_required"
+                        className="flex items-start gap-3 rounded-lg border border-border/80 bg-card p-3.5 transition-all hover:bg-muted/20 cursor-pointer"
+                    >
+                        <Checkbox
+                            id="attendance_required"
+                            checked={data.attendance_required}
+                            disabled={rescheduleOnly}
+                            onCheckedChange={(checked) => setData('attendance_required', checked === true)}
+                            className="mt-0.5"
+                        />
+                        <div className="space-y-1">
+                            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                <QrCode className="h-4 w-4 text-primary" />
+                                QR Attendance
+                            </span>
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                                Students receive a QR ticket to scan at the venue for attendance tracking.
+                            </p>
+                        </div>
+                    </label>
+
+                    {/* Publish Status Card */}
+                    <label
+                        htmlFor="is_published"
+                        className="flex items-start gap-3 rounded-lg border border-border/80 bg-card p-3.5 transition-all hover:bg-muted/20 cursor-pointer"
+                    >
+                        <Checkbox
+                            id="is_published"
+                            checked={data.is_published}
+                            disabled={rescheduleOnly}
+                            onCheckedChange={(checked) => setData('is_published', checked === true)}
+                            className="mt-0.5"
+                        />
+                        <div className="space-y-1">
+                            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                <Globe className="h-4 w-4 text-primary" />
+                                Publish Immediately
+                            </span>
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                                Make event visible to students now. Uncheck to keep as an unlisted draft.
+                            </p>
+                            <FieldError message={errors.is_published} />
+                        </div>
+                    </label>
+
+                    {/* Feature Event Card */}
+                    <label
+                        htmlFor="is_featured"
+                        className="flex items-start gap-3 rounded-lg border border-border/80 bg-card p-3.5 transition-all hover:bg-muted/20 cursor-pointer sm:col-span-2 lg:col-span-1"
+                    >
+                        <Checkbox
+                            id="is_featured"
+                            checked={data.is_featured}
+                            disabled={rescheduleOnly}
+                            onCheckedChange={(checked) => setData('is_featured', checked === true)}
+                            className="mt-0.5"
+                        />
+                        <div className="space-y-1">
+                            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                <Star className="h-4 w-4 text-amber-500" />
+                                Feature on Dashboard
+                            </span>
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                                Spotlights this event on the student home feed for maximum engagement.
+                            </p>
+                        </div>
+                    </label>
+                </div>
+            </div>
+        </div>
     );
 }

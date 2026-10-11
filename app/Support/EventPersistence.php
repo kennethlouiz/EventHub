@@ -53,7 +53,7 @@ class EventPersistence
             $data['fee_exempted_departments'] = null;
             $data['fee_exempted_programs'] = null;
         } else {
-            if (empty($data['fee_exempted_departments'])) {
+            if (! empty($data['allowed_departments']) || empty($data['fee_exempted_departments'])) {
                 $data['fee_exempted_departments'] = null;
                 $data['fee_exempted_programs'] = null;
             } else {

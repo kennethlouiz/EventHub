@@ -68,7 +68,7 @@ test('organization registration accepts @cspc.edu.ph and initiates OTP verificat
     });
 });
 
-test('organization registration accepts @my.cspc.edu.ph when not taken by a student', function () {
+test('organization registration rejects @my.cspc.edu.ph student domain emails', function () {
     Mail::fake();
 
     $response = $this->from('/register')->post('/register', [
@@ -83,10 +83,11 @@ test('organization registration accepts @my.cspc.edu.ph when not taken by a stud
     ]);
 
     $response->assertRedirect('/register');
-    $response->assertSessionHas('otp_sent', true);
-    $response->assertSessionHas('pending_email', 'rcy@my.cspc.edu.ph');
+    $response->assertSessionHasErrors([
+        'email' => 'Student accounts (@my.cspc.edu.ph) must sign in with Google.',
+    ]);
 
-    Mail::assertSent(OrganizationRegistrationOtpMail::class);
+    Mail::assertNothingSent();
 });
 
 test('organization registration rejects email that belongs to a registered student', function () {
@@ -105,7 +106,7 @@ test('organization registration rejects email that belongs to a registered stude
 
     $response->assertRedirect('/register');
     $response->assertSessionHasErrors([
-        'email' => 'This email belongs to a registered student. Student accounts cannot register as an organization.',
+        'email' => 'Student accounts (@my.cspc.edu.ph) must sign in with Google.',
     ]);
 });
 

@@ -25,9 +25,27 @@ class OrganizationController extends Controller
         $search = $request->string('search')->toString();
         $department = $request->string('department')->toString();
         $status = $request->string('status')->toString();
+        $perPage = min(max($request->integer('per_page', 10), 5), 100);
+        $sortBy = $request->string('sort_by', 'name')->toString();
+        $sortDirection = strtolower($request->string('sort_direction', 'asc')->toString()) === 'desc' ? 'desc' : 'asc';
+
+        $allowedSortColumns = [
+            'name' => 'name',
+            'acronym' => 'acronym',
+            'email' => 'email',
+            'department' => 'department',
+            'status' => 'status',
+            'events_count' => 'events_count',
+            'created_at' => 'created_at',
+        ];
+        $orderColumn = $allowedSortColumns[$sortBy] ?? 'name';
 
         $organizations = Organization::query()
             ->withCount('events')
+            ->with([
+                'officerMemberships' => fn ($query) => $query->whereHas('student')->orderBy('position'),
+                'officerMemberships.student',
+            ])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($inner) use ($search) {
                     $inner->where('name', 'like', "%{$search}%")
@@ -50,8 +68,8 @@ class OrganizationController extends Controller
             ->when($status !== '' && $status !== 'all', function ($query) use ($status) {
                 $query->where('status', strtolower($status));
             })
-            ->orderBy('name')
-            ->paginate(10)
+            ->orderBy($orderColumn, $sortDirection)
+            ->paginate($perPage)
             ->withQueryString();
 
         $departmentCounts = Organization::query()
@@ -110,6 +128,9 @@ class OrganizationController extends Controller
                 'search' => $search,
                 'department' => $department ?: 'all',
                 'status' => $status ?: 'all',
+                'per_page' => $perPage,
+                'sort_by' => $sortBy,
+                'sort_direction' => $sortDirection,
             ],
         ]);
     }
@@ -145,6 +166,22 @@ class OrganizationController extends Controller
         }
 
         return back()->with('toast_success', "Organization marked as {$newStatus}. Notification sent.");
+    }
+
+    /**
+     * Toggle organization account suspension.
+     */
+    public function toggleSuspension(Organization $organization): RedirectResponse
+    {
+        if ($organization->isSuspended()) {
+            $organization->update(['suspended_at' => null]);
+
+            return back()->with('toast_success', "{$organization->name} account has been reactivated.");
+        }
+
+        $organization->update(['suspended_at' => now()]);
+
+        return back()->with('toast_success', "{$organization->name} account has been suspended.");
     }
 
     /**

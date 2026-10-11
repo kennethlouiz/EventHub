@@ -24,6 +24,7 @@ interface EventFormDepartmentSectionProps {
         key: keyof EventFormData,
         value: EventFormData[keyof EventFormData],
     ) => void;
+    setDataMany?: (patch: Partial<EventFormData>) => void;
     errors: Partial<Record<keyof EventFormData, string>>;
     departments: DepartmentOption[];
 }
@@ -39,6 +40,7 @@ function FieldError({ message }: { message?: string }) {
 export function EventFormDepartmentSection({
     data,
     setData,
+    setDataMany,
     errors,
     departments,
 }: EventFormDepartmentSectionProps) {
@@ -47,10 +49,28 @@ export function EventFormDepartmentSection({
     const selectedPrograms = data.allowed_programs || [];
 
     const handleExclusivityToggle = (exclusive: boolean) => {
-        setData('restrict_departments', exclusive);
-        if (!exclusive) {
-            setData('allowed_departments', []);
-            setData('allowed_programs', []);
+        if (setDataMany) {
+            setDataMany({
+                restrict_departments: exclusive,
+                ...(exclusive
+                    ? {
+                          fee_exempted_departments: [],
+                          fee_exempted_programs: [],
+                      }
+                    : {
+                          allowed_departments: [],
+                          allowed_programs: [],
+                      }),
+            });
+        } else {
+            setData('restrict_departments', exclusive);
+            if (!exclusive) {
+                setData('allowed_departments', []);
+                setData('allowed_programs', []);
+            } else {
+                setData('fee_exempted_departments', []);
+                setData('fee_exempted_programs', []);
+            }
         }
     };
 

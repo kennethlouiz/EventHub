@@ -1,15 +1,17 @@
+import { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Globe, Sparkles } from 'lucide-react';
 
 import {
     index,
     store,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import AlertError from '@/components/alert-error';
+import { EventCreationConfirmationModal } from '@/components/events/event-creation-confirmation-modal';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/app-layout';
 import { stripInactiveFormFields } from '@/lib/event-form-sections';
 import type { BreadcrumbItem, OrganizationSummary } from '@/types';
@@ -39,6 +41,8 @@ export default function CreateEvent({
     venues,
     organizations,
 }: CreateEventProps) {
+    const [showConfirmModal, setShowConfirmModal] = useState(false);
+
     const { data, setData, post, processing, errors, transform } =
         useForm<EventFormData>({
             title: '',
@@ -48,7 +52,6 @@ export default function CreateEvent({
             competition_ruleset: '',
             is_published: false,
             venue: '',
-            location_url: '',
             start_datetime: '',
             end_datetime: '',
             registration_deadline: '',
@@ -101,78 +104,141 @@ export default function CreateEvent({
         };
     });
 
-    const submit = (e: React.FormEvent) => {
+    const handleFormSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        post(store.url(), { forceFormData: true });
+        setShowConfirmModal(true);
+    };
+
+    const handleConfirmedSubmit = () => {
+        post(store.url(), {
+            forceFormData: true,
+            onError: () => setShowConfirmModal(false),
+        });
     };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Create Event" />
-            <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
-                <div className="flex items-center gap-4">
-                    <Button variant="ghost" size="icon" asChild>
-                        <Link href={index.url()}>
-                            <ArrowLeft className="h-5 w-5" />
-                        </Link>
-                    </Button>
-                    <div>
-                        <h2 className="text-3xl font-bold tracking-tight">
-                            Create Event
-                        </h2>
-                        <p className="text-muted-foreground">
-                            Fill out the details to publish a new academic,
-                            seminar, or workshop event.
-                        </p>
+            <div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8 pb-24">
+                {/* Header section with status summary badges */}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-3">
+                        <Button variant="ghost" size="icon" asChild className="shrink-0">
+                            <Link href={index.url()}>
+                                <ArrowLeft className="h-5 w-5" />
+                            </Link>
+                        </Button>
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <h1 className="text-2xl font-bold tracking-tight md:text-3xl text-foreground">
+                                    Create Event
+                                </h1>
+                                <Badge variant="outline" className="capitalize text-xs font-medium">
+                                    {data.category}
+                                </Badge>
+                            </div>
+                            <p className="text-xs text-muted-foreground md:text-sm">
+                                Configure your event schedule, venue, audience, and registration preferences.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pl-12 sm:pl-0">
+                        {data.is_published ? (
+                            <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-xs gap-1 font-medium">
+                                <Globe className="h-3 w-3" />
+                                Will Publish
+                            </Badge>
+                        ) : (
+                            <Badge variant="secondary" className="text-xs font-medium">
+                                Draft
+                            </Badge>
+                        )}
+
+                        {data.has_fee ? (
+                            <Badge className="bg-primary/10 text-primary border-primary/20 text-xs font-medium">
+                                {data.fee ? `₱${data.fee}` : 'Paid Event'}
+                            </Badge>
+                        ) : (
+                            <Badge variant="outline" className="text-xs text-muted-foreground font-medium">
+                                Free Entry
+                            </Badge>
+                        )}
+
+                        {data.restrict_departments ? (
+                            <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 text-xs font-medium">
+                                Exclusive
+                            </Badge>
+                        ) : (
+                            <Badge variant="outline" className="text-xs text-muted-foreground font-medium">
+                                Campus-wide
+                            </Badge>
+                        )}
                     </div>
                 </div>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Event Details</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submit} className="grid gap-6">
-                            {Object.keys(errors).length > 0 && (
-                                <AlertError
-                                    title="Please fix the highlighted fields."
-                                    errors={Object.values(errors).filter(
-                                        (message): message is string =>
-                                            typeof message === 'string',
-                                    )}
-                                />
+                <form onSubmit={handleFormSubmit} className="space-y-6">
+                    {Object.keys(errors).length > 0 && (
+                        <AlertError
+                            title="Please resolve the highlighted fields before submitting."
+                            errors={Object.values(errors).filter(
+                                (message): message is string =>
+                                    typeof message === 'string',
                             )}
-                            <EventFormFields
-                                data={data}
-                                setData={setData}
-                                setDataMany={setDataMany}
-                                errors={errors}
-                                categories={categories}
-                                statuses={statuses}
-                                sportTypes={[]}
-                                culturalTypes={[]}
-                                competitionKinds={[]}
-                                competitionKindLabels={{}}
-                                bracketFormats={[]}
-                                bracketFormatLabels={{}}
-                                departments={departments}
-                                venues={venues}
-                                organizations={organizations}
-                                isCreate
-                            />
-                            <div className="flex justify-end gap-3 border-t border-border pt-6">
-                                <Button type="button" variant="outline" asChild>
-                                    <Link href={index.url()}>Cancel</Link>
-                                </Button>
-                                <Button type="submit" disabled={processing}>
-                                    {processing
-                                        ? 'Creating...'
-                                        : 'Create Event'}
-                                </Button>
-                            </div>
-                        </form>
-                    </CardContent>
-                </Card>
+                        />
+                    )}
+
+                    <EventFormFields
+                        data={data}
+                        setData={setData}
+                        setDataMany={setDataMany}
+                        errors={errors}
+                        categories={categories}
+                        statuses={statuses}
+                        sportTypes={[]}
+                        culturalTypes={[]}
+                        competitionKinds={[]}
+                        competitionKindLabels={{}}
+                        bracketFormats={[]}
+                        bracketFormatLabels={{}}
+                        departments={departments}
+                        venues={venues}
+                        organizations={organizations}
+                        isCreate
+                    />
+
+                    {/* Sticky Bottom Actions Bar */}
+                    <div className="sticky bottom-4 z-20 flex items-center justify-between gap-4 rounded-xl border border-border/80 bg-background/90 p-4 shadow-xl backdrop-blur-md">
+                        <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground">
+                            <Sparkles className="h-4 w-4 text-primary" />
+                            <span>
+                                {data.is_published
+                                    ? 'Event will be published immediately to students upon creation.'
+                                    : 'Event will be saved privately as a draft.'}
+                            </span>
+                        </div>
+
+                        <div className="flex w-full sm:w-auto items-center justify-end gap-3">
+                            <Button type="button" variant="outline" asChild>
+                                <Link href={index.url()}>Cancel</Link>
+                            </Button>
+                            <Button type="submit" disabled={processing} className="min-w-[120px] cursor-pointer">
+                                {processing ? 'Creating...' : 'Create Event'}
+                            </Button>
+                        </div>
+                    </div>
+                </form>
+
+                {/* Double-check Confirmation Review Modal */}
+                <EventCreationConfirmationModal
+                    open={showConfirmModal}
+                    onOpenChange={setShowConfirmModal}
+                    onConfirm={handleConfirmedSubmit}
+                    processing={processing}
+                    data={data}
+                    departments={departments}
+                    organizations={organizations}
+                />
             </div>
         </AppLayout>
     );

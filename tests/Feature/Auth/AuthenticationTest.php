@@ -45,6 +45,17 @@ test('students can not authenticate with email and password', function () {
     $this->assertGuest('student');
 });
 
+test('login rejects student domain emails with a google sign-in message', function () {
+    Organization::factory()->create(['email' => 'someone@my.cspc.edu.ph']);
+
+    $this->post('/login', [
+        'email' => 'Someone@MY.CSPC.EDU.PH',
+        'password' => 'password',
+    ])->assertSessionHasErrors(['email' => 'Student accounts (@my.cspc.edu.ph) must sign in with Google.']);
+
+    $this->assertGuest('organization');
+});
+
 test('users can not authenticate with invalid password', function () {
     $user = Organization::factory()->create();
 

@@ -32,6 +32,7 @@ export interface DepartmentInfo {
     code: DepartmentCode | 'default';
     label: string;
     colors: DepartmentColorSet;
+    hex: string;
 }
 
 const makeDeptColors = (
@@ -48,12 +49,26 @@ const makeDeptColors = (
 });
 
 /**
+ * Official hex accent color for each department.
+ */
+export const DEPARTMENT_HEX_COLORS: Record<DepartmentCode, string> = {
+    CEA: '#64748b',   // Slate Gray
+    CHS: '#a855f7',   // Violet / Purple
+    CCS: '#eab308',   // Yellow / Gold
+    CTHBM: '#16a34a', // Emerald Green
+    CTDE: '#2563eb',  // Royal Blue
+    CAS: '#dc2626',   // Crimson Red
+    BUHI: '#db2777',  // Pink
+};
+
+/**
  * Full department registry with labels and colors.
  */
 export const departments: Record<string, DepartmentInfo> = {
     CEA: {
         code: 'CEA',
         label: 'College of Engineering and Architecture',
+        hex: DEPARTMENT_HEX_COLORS.CEA,
         colors: makeDeptColors(
             'bg-gray-100',
             'text-gray-600',
@@ -64,6 +79,7 @@ export const departments: Record<string, DepartmentInfo> = {
     CHS: {
         code: 'CHS',
         label: 'College of Health Sciences',
+        hex: DEPARTMENT_HEX_COLORS.CHS,
         colors: makeDeptColors(
             'bg-violet-100',
             'text-violet-600',
@@ -74,6 +90,7 @@ export const departments: Record<string, DepartmentInfo> = {
     CCS: {
         code: 'CCS',
         label: 'College of Computer Studies',
+        hex: DEPARTMENT_HEX_COLORS.CCS,
         colors: makeDeptColors(
             'bg-yellow-100',
             'text-yellow-600',
@@ -84,6 +101,7 @@ export const departments: Record<string, DepartmentInfo> = {
     CTHBM: {
         code: 'CTHBM',
         label: 'College of Tourism, Hospitality and Business Management',
+        hex: DEPARTMENT_HEX_COLORS.CTHBM,
         colors: makeDeptColors(
             'bg-green-100',
             'text-green-600',
@@ -94,6 +112,7 @@ export const departments: Record<string, DepartmentInfo> = {
     CTDE: {
         code: 'CTDE',
         label: 'College of Technological and Developmental Education',
+        hex: DEPARTMENT_HEX_COLORS.CTDE,
         colors: makeDeptColors(
             'bg-blue-100',
             'text-blue-600',
@@ -104,6 +123,7 @@ export const departments: Record<string, DepartmentInfo> = {
     CAS: {
         code: 'CAS',
         label: 'College of Arts and Sciences',
+        hex: DEPARTMENT_HEX_COLORS.CAS,
         colors: makeDeptColors(
             'bg-red-100',
             'text-red-600',
@@ -114,6 +134,7 @@ export const departments: Record<string, DepartmentInfo> = {
     BUHI: {
         code: 'BUHI',
         label: 'Buhi Campus',
+        hex: DEPARTMENT_HEX_COLORS.BUHI,
         colors: makeDeptColors(
             'bg-pink-100',
             'text-pink-600',
@@ -142,6 +163,15 @@ export function getDepartmentColors(deptCode: string | null | undefined): Depart
     if (!deptCode) return defaultDepartmentColors;
     const upper = deptCode.toUpperCase();
     return departments[upper]?.colors ?? defaultDepartmentColors;
+}
+
+/**
+ * Get the official hex color for a given department code.
+ */
+export function getDepartmentHexColor(deptCode: string | null | undefined): string {
+    if (!deptCode) return '#3b82f6';
+    const upper = deptCode.toUpperCase() as DepartmentCode;
+    return DEPARTMENT_HEX_COLORS[upper] ?? '#3b82f6';
 }
 
 /**

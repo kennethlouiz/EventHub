@@ -1,12 +1,10 @@
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import {
     GraduationCap,
     Search,
     MoreHorizontal,
-    UserX,
     Eye,
     X,
-    AlertTriangle,
     UserCheck,
     Building2,
     ArrowUpDown,
@@ -21,19 +19,10 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { destroy as destroyUser } from '@/actions/App/Http/Controllers/Admin/UserController';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -176,18 +165,6 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
     const [sortColumn, setSortColumn] = useState<SortColumn>('student');
     const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
     const [viewingUser, setViewingUser] = useState<StudentUser | null>(null);
-    const [confirmDeleteUser, setConfirmDeleteUser] = useState<StudentUser | null>(null);
-
-    const handleConfirmDelete = () => {
-        if (!confirmDeleteUser) return;
-        const user = confirmDeleteUser;
-        setConfirmDeleteUser(null);
-        router.delete(destroyUser.url({ type: user.type, id: user.id }), { preserveScroll: true });
-    };
-
-    const remove = (user: StudentUser) => {
-        setConfirmDeleteUser(user);
-    };
 
     const handleSort = (column: SortColumn) => {
         if (sortColumn === column) {
@@ -346,45 +323,45 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
             {viewingUser && <ProfileModal user={viewingUser} onClose={() => setViewingUser(null)} />}
 
             <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h2 className="text-2xl font-bold tracking-tight">Students</h2>
-                        <p className="text-muted-foreground">Manage student accounts and academic records.</p>
+                        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Students Directory</h2>
+                        <p className="text-muted-foreground text-sm mt-1">Manage institutional student accounts, academic records, and profiles.</p>
                     </div>
                 </div>
 
                 {/* Stats Row */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <Card className="border-border shadow-sm">
-                        <CardContent className="p-6 flex items-center gap-4">
-                            <div className="p-3 rounded-2xl bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300">
-                                <GraduationCap className="h-6 w-6" />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <Card className="border-border shadow-2xs rounded-2xl">
+                        <CardContent className="p-5 flex items-center gap-4">
+                            <div className="p-3 rounded-2xl bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300 shrink-0">
+                                <GraduationCap className="h-5 w-5" />
                             </div>
-                            <div>
-                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Students</p>
-                                <p className="text-2xl font-black">{stats.students ?? stats.total}</p>
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-border shadow-sm">
-                        <CardContent className="p-6 flex items-center gap-4">
-                            <div className="p-3 rounded-2xl bg-green-500/10 text-green-600">
-                                <UserCheck className="h-6 w-6" />
-                            </div>
-                            <div>
-                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Complete Profiles</p>
-                                <p className="text-2xl font-black">{stats.complete_profiles ?? stats.students}</p>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Total Students</p>
+                                <p className="text-2xl font-black mt-0.5 tracking-tight">{stats.students ?? stats.total}</p>
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-border shadow-sm">
-                        <CardContent className="p-6 flex items-center gap-4">
-                            <div className="p-3 rounded-2xl bg-purple-500/10 text-purple-600">
-                                <Building2 className="h-6 w-6" />
+                    <Card className="border-border shadow-2xs rounded-2xl">
+                        <CardContent className="p-5 flex items-center gap-4">
+                            <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-300 shrink-0">
+                                <UserCheck className="h-5 w-5" />
                             </div>
-                            <div>
-                                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Departments</p>
-                                <p className="text-2xl font-black">{stats.departments ?? departments.length}</p>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Complete Profiles</p>
+                                <p className="text-2xl font-black mt-0.5 tracking-tight">{stats.complete_profiles ?? stats.students}</p>
+                            </div>
+                        </CardContent>
+                    </Card>
+                    <Card className="border-border shadow-2xs rounded-2xl">
+                        <CardContent className="p-5 flex items-center gap-4">
+                            <div className="p-3 rounded-2xl bg-purple-500/10 text-purple-600 dark:bg-purple-400/20 dark:text-purple-300 shrink-0">
+                                <Building2 className="h-5 w-5" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Departments</p>
+                                <p className="text-2xl font-black mt-0.5 tracking-tight">{stats.departments ?? departments.length}</p>
                             </div>
                         </CardContent>
                     </Card>
@@ -592,7 +569,10 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
                                     {paginatedUsers.map((user) => (
                                         <TableRow key={`student-${user.id}`} className="hover:bg-muted/50 transition-colors">
                                             <TableCell>
-                                                <div className="flex items-center gap-3">
+                                                <div
+                                                    className="flex items-center gap-3 cursor-pointer group"
+                                                    onClick={() => setViewingUser(user)}
+                                                >
                                                     <Avatar className="h-9 w-9 rounded-full border">
                                                         <AvatarImage src={user.avatar ?? undefined} />
                                                         <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
@@ -600,7 +580,7 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
                                                         </AvatarFallback>
                                                     </Avatar>
                                                     <div className="flex flex-col">
-                                                        <span className="font-bold text-sm">{user.name}</span>
+                                                        <span className="font-bold text-sm group-hover:text-primary transition-colors">{user.name}</span>
                                                         <span className="text-xs text-muted-foreground">{user.email}</span>
                                                     </div>
                                                 </div>
@@ -649,10 +629,6 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
                                                         <DropdownMenuSeparator />
                                                         <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => setViewingUser(user)}>
                                                             <Eye className="h-4 w-4" /> View Profile
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuSeparator />
-                                                        <DropdownMenuItem className="gap-2 cursor-pointer text-destructive" onClick={() => remove(user)}>
-                                                            <UserX className="h-4 w-4" /> Remove Student
                                                         </DropdownMenuItem>
                                                     </DropdownMenuContent>
                                                 </DropdownMenu>
@@ -798,30 +774,6 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
                     </CardContent>
                 </Card>
             </div>
-
-            {/* Modal: Confirm Remove Student */}
-            <Dialog open={Boolean(confirmDeleteUser)} onOpenChange={(open) => !open && setConfirmDeleteUser(null)}>
-                <DialogContent className="sm:max-w-md rounded-2xl">
-                    <DialogHeader>
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive mb-2">
-                            <AlertTriangle className="h-6 w-6" />
-                        </div>
-                        <DialogTitle className="text-center text-lg">Remove Student Account?</DialogTitle>
-                        <DialogDescription className="text-center text-sm">
-                            Are you sure you want to remove{' '}
-                            <span className="font-semibold text-foreground">{confirmDeleteUser?.name}</span>? This action cannot be undone and will delete all associated student records.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="sm:justify-center gap-2 mt-4">
-                        <Button variant="outline" onClick={() => setConfirmDeleteUser(null)} className="rounded-xl">
-                            Cancel
-                        </Button>
-                        <Button variant="destructive" onClick={handleConfirmDelete} className="rounded-xl">
-                            Remove Student
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </AppLayout>
     );
 }

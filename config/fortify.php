@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\RejectStudentEmail;
+use App\Http\Middleware\ResolvePasswordBroker;
 use Laravel\Fortify\Features;
 
 return [
@@ -28,7 +30,7 @@ return [
     |
     */
 
-    'passwords' => 'students',
+    'passwords' => 'organizations',
 
     /*
     |--------------------------------------------------------------------------
@@ -101,7 +103,7 @@ return [
     |
     */
 
-    'middleware' => ['web'],
+    'middleware' => ['web', RejectStudentEmail::class, ResolvePasswordBroker::class],
 
     /*
     |--------------------------------------------------------------------------

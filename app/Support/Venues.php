@@ -12,10 +12,9 @@ class Venues
     public const OPTIONS = [
         'CSPC Gymnasium',
         'CSPC Auditorium',
-        'NCPS Field',
         'CSPC Library',
-        'AVR Room',
-        'CSPC Oval',
+        'CSPC Field',
+        'CSPC Amphitheater',
     ];
 
     /**

@@ -20,14 +20,43 @@ class EventController extends Controller
     {
         Event::syncLifecycleStatuses();
 
+        $search = $request->string('search')->toString();
+        $status = $request->string('status')->toString();
+        $category = $request->string('category')->toString();
+        $perPage = min(max($request->integer('per_page', 10), 5), 100);
+        $sortBy = $request->string('sort_by', 'start_datetime')->toString();
+        $sortDirection = strtolower($request->string('sort_direction', 'desc')->toString()) === 'asc' ? 'asc' : 'desc';
+
+        $allowedSortColumns = [
+            'title' => 'title',
+            'start_datetime' => 'start_datetime',
+            'status' => 'status',
+            'registrations_count' => 'registrations_count',
+            'created_at' => 'created_at',
+        ];
+        $orderColumn = $allowedSortColumns[$sortBy] ?? 'start_datetime';
+
         $events = Event::query()
             ->with('organization')
             ->withCount('registrations')
-            ->when($request->string('search')->isNotEmpty(), function ($query) use ($request) {
-                $query->where('title', 'like', '%'.$request->string('search')->toString().'%');
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($sub) use ($search) {
+                    $sub->where('title', 'like', "%{$search}%")
+                        ->orWhere('category', 'like', "%{$search}%")
+                        ->orWhereHas('organization', function ($orgQuery) use ($search) {
+                            $orgQuery->where('name', 'like', "%{$search}%")
+                                ->orWhere('acronym', 'like', "%{$search}%");
+                        });
+                });
             })
-            ->latest('start_datetime')
-            ->paginate(10)
+            ->when($status !== '' && $status !== 'all', function ($query) use ($status) {
+                $query->where('status', strtolower($status));
+            })
+            ->when($category !== '' && $category !== 'all', function ($query) use ($category) {
+                $query->where('category', $category);
+            })
+            ->orderBy($orderColumn, $sortDirection)
+            ->paginate($perPage)
             ->withQueryString();
 
         $statusCounts = Event::query()
@@ -43,7 +72,14 @@ class EventController extends Controller
                 'completed' => (int) ($statusCounts['completed'] ?? 0),
                 'cancelled' => (int) ($statusCounts['cancelled'] ?? 0),
             ],
-            'filters' => ['search' => $request->string('search')->toString()],
+            'filters' => [
+                'search' => $search,
+                'status' => $status ?: 'all',
+                'category' => $category ?: 'all',
+                'per_page' => $perPage,
+                'sort_by' => $sortBy,
+                'sort_direction' => $sortDirection,
+            ],
         ]);
     }
 

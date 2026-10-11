@@ -3,7 +3,6 @@ import {
     BarChart3,
     Building,
     Building2,
-    Calendar,
     CalendarDays,
     CalendarHeart,
     CalendarPlus,
@@ -28,7 +27,6 @@ const adminNavItems: NavItem[] = [
     { title: 'Organizations', href: '/admin/organizations', icon: Building2 },
     { title: 'Students', href: '/admin/users', icon: GraduationCap },
     { title: 'Events', href: '/admin/events', icon: CalendarDays },
-    { title: 'Event Calendar', href: '/admin/calendar', icon: Calendar },
     { title: 'Reports', href: '/admin/reports', icon: BarChart3 },
     { title: 'Settings', href: '/admin/settings', icon: Settings },
 ];
@@ -37,7 +35,6 @@ const adminNavItems: NavItem[] = [
 const organizationNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/organization/dashboard', icon: LayoutGrid },
     { title: 'Events Management', href: '/organization/events', icon: CalendarPlus },
-    { title: 'Event Calendar', href: '/organization/calendar', icon: CalendarDays },
     { title: 'Sports and Cultural', href: '/organization/sports', icon: Trophy },
     { title: 'Participants', href: '/organization/participants', icon: UserCheck },
     { title: 'QR Attendance', href: '/organization/attendance', icon: QrCode },

@@ -15,6 +15,7 @@ import AuthLayout from '@/layouts/auth-layout';
 type Props = {
     status?: string;
     canRegister: boolean;
+    canResetPassword?: boolean;
     turnstileEnabled: boolean;
     turnstileSiteKey: string | null;
     errors?: {
@@ -45,7 +46,7 @@ function GoogleIcon({ className }: { className?: string }) {
     );
 }
 
-export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey, errors: pageErrors }: Props) {
+export default function Login({ canRegister, canResetPassword = true, turnstileEnabled, turnstileSiteKey, errors: pageErrors }: Props) {
     const turnstile = useTurnstile();
     const [showPassword, setShowPassword] = useState(false);
 
@@ -114,7 +115,18 @@ export default function Login({ canRegister, turnstileEnabled, turnstileSiteKey,
                     </div>
 
                     <div className="flex flex-col gap-1.5 w-full min-w-0">
-                        <Label htmlFor="password" className="text-xs">Password</Label>
+                        <div className="flex items-center justify-between">
+                            <Label htmlFor="password" className="text-xs">Password</Label>
+                            {canResetPassword && (
+                                <TextLink
+                                    href="/forgot-password"
+                                    className="text-xs text-muted-foreground hover:text-foreground no-underline hover:underline"
+                                    tabIndex={4}
+                                >
+                                    Forgot password?
+                                </TextLink>
+                            )}
+                        </div>
                         <div className="relative">
                             <input
                                 id="password"

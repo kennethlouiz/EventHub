@@ -462,12 +462,31 @@ export interface OrganizationSummary {
     logo: string | null;
 }
 
+export interface OrganizationOfficerStudent {
+    id: number;
+    name: string;
+    email: string;
+    avatar?: string | null;
+    student_number?: string | null;
+    department?: string | null;
+}
+
+export interface OrganizationOfficerResource {
+    id: number;
+    position: string;
+    duties?: string[];
+    student: OrganizationOfficerStudent;
+}
+
 export interface OrganizationResource extends OrganizationSummary {
     email: string;
     description: string | null;
     status: OrganizationStatus;
     events_count?: number;
     created_at?: string;
+    is_suspended?: boolean;
+    suspended_at?: string | null;
+    officers?: OrganizationOfficerResource[];
 }
 
 export interface OrganizationPendingUpdateRequest {

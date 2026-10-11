@@ -5,7 +5,6 @@ import {
     Zap,
     ChevronRight,
     ArrowUpRight,
-    School,
     Award,
     Bell,
     CheckCircle2,
@@ -15,6 +14,7 @@ import {
     Users,
     Ticket,
     ShieldAlert,
+    School,
 } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 
@@ -243,26 +243,6 @@ export default function StudentDashboard({
                                     </span>{' '}
                                     registered. Explore and join more!
                                 </p>
-                            </div>
-                            <div className="flex flex-wrap gap-3 pt-4">
-                                <Link href="/student/events">
-                                    <Button
-                                        size="lg"
-                                        className="rounded-full bg-blue-600 px-7 font-bold tracking-wide text-white shadow-lg shadow-blue-600/30 hover:bg-blue-500 transition-all"
-                                    >
-                                        Browse Events
-                                    </Button>
-                                </Link>
-                                <Link href="/student/my-events">
-                                    <Button
-                                        variant="outline"
-                                        size="lg"
-                                        className="rounded-full border-white/20 bg-white/5 font-bold text-white backdrop-blur-sm hover:bg-white/10 hover:text-white"
-                                    >
-                                        <School className="mr-2 size-5" /> My
-                                        Events
-                                    </Button>
-                                </Link>
                             </div>
                         </div>
 
@@ -607,36 +587,32 @@ export default function StudentDashboard({
                                     <button
                                         type="button"
                                         onClick={() => setAnnouncementFilter('registered')}
-                                        className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-2 font-bold transition-all ${
-                                            announcementFilter === 'registered'
-                                                ? 'bg-background text-foreground shadow-xs'
-                                                : 'text-muted-foreground hover:text-foreground'
-                                        }`}
+                                        className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-2 font-bold transition-all ${announcementFilter === 'registered'
+                                            ? 'bg-background text-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                            }`}
                                     >
                                         <span>My Events</span>
-                                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                                            announcementFilter === 'registered'
-                                                ? 'bg-primary/10 text-primary font-black'
-                                                : 'bg-muted text-muted-foreground'
-                                        }`}>
+                                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${announcementFilter === 'registered'
+                                            ? 'bg-primary/10 text-primary font-black'
+                                            : 'bg-muted text-muted-foreground'
+                                            }`}>
                                             {registeredAnnouncementsCount}
                                         </span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setAnnouncementFilter('all')}
-                                        className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-2 font-bold transition-all ${
-                                            announcementFilter === 'all'
-                                                ? 'bg-background text-foreground shadow-xs'
-                                                : 'text-muted-foreground hover:text-foreground'
-                                        }`}
+                                        className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-2 font-bold transition-all ${announcementFilter === 'all'
+                                            ? 'bg-background text-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                            }`}
                                     >
                                         <span>All Campus</span>
-                                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                                            announcementFilter === 'all'
-                                                ? 'bg-primary/10 text-primary font-black'
-                                                : 'bg-muted text-muted-foreground'
-                                        }`}>
+                                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${announcementFilter === 'all'
+                                            ? 'bg-primary/10 text-primary font-black'
+                                            : 'bg-muted text-muted-foreground'
+                                            }`}>
                                             {announcements.length}
                                         </span>
                                     </button>
@@ -761,13 +737,13 @@ export default function StudentDashboard({
                         <DialogTitle className="flex items-center gap-2 text-lg">
                             <Zap className="size-5 text-primary" />
                             {confirmEvent?.has_registration_questions ||
-                            (confirmEvent?.registration_questions?.length ?? 0) > 0
+                                (confirmEvent?.registration_questions?.length ?? 0) > 0
                                 ? 'Registration Questions Required'
                                 : 'Confirm Event Registration'}
                         </DialogTitle>
                         <DialogDescription>
                             {confirmEvent?.has_registration_questions ||
-                            (confirmEvent?.registration_questions?.length ?? 0) > 0
+                                (confirmEvent?.registration_questions?.length ?? 0) > 0
                                 ? 'This event requires additional questionnaire responses before you can join.'
                                 : 'Please verify the event schedule and details before completing your registration.'}
                         </DialogDescription>
@@ -852,7 +828,7 @@ export default function StudentDashboard({
                             Cancel
                         </Button>
                         {confirmEvent?.has_registration_questions ||
-                        (confirmEvent?.registration_questions?.length ?? 0) > 0 ? (
+                            (confirmEvent?.registration_questions?.length ?? 0) > 0 ? (
                             <Button
                                 className="font-bold shadow-sm shadow-primary/20"
                                 onClick={handleConfirmJoin}

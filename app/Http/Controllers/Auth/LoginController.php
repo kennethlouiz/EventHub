@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\Organization;
+use App\Rules\InstitutionalEmail;
 use App\Support\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,7 +47,15 @@ class LoginController extends Controller
     public function login(Request $request): RedirectResponse
     {
         $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                fn (string $attribute, mixed $value, \Closure $fail) => InstitutionalEmail::isStudentEmail($value)
+                    ? $fail(InstitutionalEmail::STUDENT_EMAIL_MESSAGE)
+                    : null,
+            ],
             'password' => ['required', 'string', 'max:128'],
         ]);
 

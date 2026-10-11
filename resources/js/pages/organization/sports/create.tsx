@@ -7,11 +7,15 @@ import {
     Compass,
     Info,
     Layers,
+    Pencil,
     Plus,
+    RotateCcw,
+    Search,
     Sparkles,
     Trash2,
     Trophy,
     Users,
+    X,
 } from 'lucide-react';
 
 import {
@@ -20,6 +24,7 @@ import {
     store,
 } from '@/actions/App/Http/Controllers/Organization/SportController';
 import AlertError from '@/components/alert-error';
+import { EventCreationConfirmationModal } from '@/components/events/event-creation-confirmation-modal';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
 import { Badge } from '@/components/ui/badge';
@@ -33,6 +38,7 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { DEPARTMENT_HEX_COLORS } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import { stripInactiveFormFields } from '@/lib/event-form-sections';
 import type { BreadcrumbItem, OrganizationSummary } from '@/types';
@@ -61,6 +67,61 @@ interface DeclaredTeamInput {
     color?: string;
     department?: string;
 }
+
+const CSPC_COLLEGE_PRESETS: DeclaredTeamInput[] = [
+    {
+        name: 'College of Engineering and Architecture (CEA)',
+        code: 'CEA',
+        color: DEPARTMENT_HEX_COLORS.CEA,
+        department: 'CEA',
+    },
+    {
+        name: 'College of Computer Studies (CCS)',
+        code: 'CCS',
+        color: DEPARTMENT_HEX_COLORS.CCS,
+        department: 'CCS',
+    },
+    {
+        name: 'College of Health Sciences (CHS)',
+        code: 'CHS',
+        color: DEPARTMENT_HEX_COLORS.CHS,
+        department: 'CHS',
+    },
+    {
+        name: 'College of Tourism, Hospitality and Business Management (CTHBM)',
+        code: 'CTHBM',
+        color: DEPARTMENT_HEX_COLORS.CTHBM,
+        department: 'CTHBM',
+    },
+    {
+        name: 'College of Technological and Developmental Education (CTDE)',
+        code: 'CTDE',
+        color: DEPARTMENT_HEX_COLORS.CTDE,
+        department: 'CTDE',
+    },
+    {
+        name: 'College of Arts and Sciences (CAS)',
+        code: 'CAS',
+        color: DEPARTMENT_HEX_COLORS.CAS,
+        department: 'CAS',
+    },
+    {
+        name: 'Buhi Campus',
+        code: 'BUHI',
+        color: DEPARTMENT_HEX_COLORS.BUHI,
+        department: 'BUHI',
+    },
+];
+
+const PRESET_COLORS = [
+    { label: 'CEA (Slate Gray)', hex: DEPARTMENT_HEX_COLORS.CEA },
+    { label: 'CCS (Yellow)', hex: DEPARTMENT_HEX_COLORS.CCS },
+    { label: 'CHS (Violet)', hex: DEPARTMENT_HEX_COLORS.CHS },
+    { label: 'CTHBM (Green)', hex: DEPARTMENT_HEX_COLORS.CTHBM },
+    { label: 'CTDE (Blue)', hex: DEPARTMENT_HEX_COLORS.CTDE },
+    { label: 'CAS (Red)', hex: DEPARTMENT_HEX_COLORS.CAS },
+    { label: 'BUHI (Pink)', hex: DEPARTMENT_HEX_COLORS.BUHI },
+];
 
 interface CreateCompetitionProps {
     categories: string[];
@@ -102,54 +163,65 @@ export default function CreateCompetition({
         { title: 'Create Competition', href: create.url() },
     ];
 
-    const [declaredTeams, setDeclaredTeams] = useState<DeclaredTeamInput[]>([
-        {
-            name: 'College of Engineering and Architecture (CEA)',
-            code: 'CEA',
-            color: '#d97706',
-            department: 'CEA',
-        },
-        {
-            name: 'College of Computer Studies (CCS)',
-            code: 'CCS',
-            color: '#0284c7',
-            department: 'CCS',
-        },
-        {
-            name: 'College of Health Sciences (CHS)',
-            code: 'CHS',
-            color: '#dc2626',
-            department: 'CHS',
-        },
-        {
-            name: 'College of Tourism, Hospitality and Business Managament (CTHBM)',
-            code: 'CTHBM',
-            color: '#059669',
-            department: 'CTHBM',
-        },
-        {
-            name: 'College of Technological and Developmental Education (CTDE)',
-            code: 'CTDE',
-            color: '#2563eb',
-            department: 'CTDE',
-        },
-        {
-            name: 'College of Arts and Sciences (CAS)',
-            code: 'CAS',
-            color: '#7c3aed',
-            department: 'CAS',
-        },
-        {
-            name: 'Buhi Campus',
-            code: 'BUHI',
-            color: '#db2777',
-            department: 'BUHI',
-        },
-    ]);
+    const [showConfirmModal, setShowConfirmModal] = useState(false);
+
+    // Declared teams start blank by default until preset is loaded or custom teams added
+    const [declaredTeams, setDeclaredTeams] = useState<DeclaredTeamInput[]>([]);
+    const [editingTeamIndex, setEditingTeamIndex] = useState<number | null>(null);
 
     const [newTeamName, setNewTeamName] = useState('');
     const [newTeamCode, setNewTeamCode] = useState('');
     const [newTeamColor, setNewTeamColor] = useState('#3b82f6');
+    const [newTeamDepartment, setNewTeamDepartment] = useState('');
+
+    const [templateTab, setTemplateTab] = useState<'all' | 'sports' | 'cultural'>('all');
+    const [templateSearch, setTemplateSearch] = useState('');
+
+    const handleStartEdit = (index: number) => {
+        const team = declaredTeams[index];
+        if (!team) return;
+        setEditingTeamIndex(index);
+        setNewTeamName(team.name);
+        setNewTeamCode(team.code ?? '');
+        setNewTeamColor(team.color ?? '#3b82f6');
+        setNewTeamDepartment(team.department ?? '');
+    };
+
+    const handleCancelEdit = () => {
+        setEditingTeamIndex(null);
+        setNewTeamName('');
+        setNewTeamCode('');
+        setNewTeamColor('#3b82f6');
+        setNewTeamDepartment('');
+    };
+
+    const handleSaveEdit = () => {
+        if (editingTeamIndex === null) return;
+        const trimmed = newTeamName.trim();
+        if (!trimmed) return;
+
+        const isDuplicate = declaredTeams.some(
+            (t, i) =>
+                i !== editingTeamIndex &&
+                t.name.toLowerCase() === trimmed.toLowerCase(),
+        );
+        if (isDuplicate) return;
+
+        setDeclaredTeams((prev) =>
+            prev.map((team, i) =>
+                i === editingTeamIndex
+                    ? {
+                          ...team,
+                          name: trimmed,
+                          code: newTeamCode.trim().toUpperCase() || undefined,
+                          color: newTeamColor,
+                          department: newTeamDepartment.trim().toUpperCase() || undefined,
+                      }
+                    : team,
+            ),
+        );
+        handleCancelEdit();
+    };
 
     const handleAddTeam = () => {
         const trimmed = newTeamName.trim();
@@ -158,8 +230,9 @@ export default function CreateCompetition({
             declaredTeams.some(
                 (t) => t.name.toLowerCase() === trimmed.toLowerCase(),
             )
-        )
+        ) {
             return;
+        }
 
         setDeclaredTeams((prev) => [
             ...prev,
@@ -167,61 +240,31 @@ export default function CreateCompetition({
                 name: trimmed,
                 code: newTeamCode.trim().toUpperCase() || undefined,
                 color: newTeamColor,
+                department: newTeamDepartment.trim().toUpperCase() || undefined,
             },
         ]);
         setNewTeamName('');
         setNewTeamCode('');
+        setNewTeamDepartment('');
     };
 
     const handleRemoveTeam = (index: number) => {
         setDeclaredTeams((prev) => prev.filter((_, i) => i !== index));
+        if (editingTeamIndex === index) {
+            handleCancelEdit();
+        } else if (editingTeamIndex !== null && editingTeamIndex > index) {
+            setEditingTeamIndex(editingTeamIndex - 1);
+        }
     };
 
     const applyCollegePreset = () => {
-        setDeclaredTeams([
-            {
-                name: 'College of Engineering and Architecture (CEA)',
-                code: 'CEA',
-                color: '#d97706',
-                department: 'CEA',
-            },
-            {
-                name: 'College of Computer Studies (CCS)',
-                code: 'CCS',
-                color: '#0284c7',
-                department: 'CCS',
-            },
-            {
-                name: 'College of Health Sciences (CHS)',
-                code: 'CHS',
-                color: '#dc2626',
-                department: 'CHS',
-            },
-            {
-                name: 'College of Tourism, Hospitality and Business Managament (CTHBM)',
-                code: 'CTHBM',
-                color: '#059669',
-                department: 'CTHBM',
-            },
-            {
-                name: 'College of Technological and Developmental Education (CTDE)',
-                code: 'CTDE',
-                color: '#2563eb',
-                department: 'CTDE',
-            },
-            {
-                name: 'College of Arts and Sciences (CAS)',
-                code: 'CAS',
-                color: '#7c3aed',
-                department: 'CAS',
-            },
-            {
-                name: 'Buhi Campus',
-                code: 'BUHI',
-                color: '#db2777',
-                department: 'BUHI',
-            },
-        ]);
+        setDeclaredTeams(CSPC_COLLEGE_PRESETS);
+        handleCancelEdit();
+    };
+
+    const handleClearTeams = () => {
+        setDeclaredTeams([]);
+        handleCancelEdit();
     };
 
     const { data, setData, post, processing, errors, transform } =
@@ -233,7 +276,6 @@ export default function CreateCompetition({
             competition_ruleset: 'cspc_intramurals_2025',
             is_published: false,
             venue: '',
-            location_url: '',
             start_datetime: '',
             end_datetime: '',
             registration_deadline: '',
@@ -296,9 +338,16 @@ export default function CreateCompetition({
         };
     });
 
-    const submit = (e: React.FormEvent) => {
+    const handleFormSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        post(store.url(), { forceFormData: true });
+        setShowConfirmModal(true);
+    };
+
+    const handleConfirmedSubmit = () => {
+        post(store.url(), {
+            forceFormData: true,
+            onError: () => setShowConfirmModal(false),
+        });
     };
 
     const isSports =
@@ -307,6 +356,40 @@ export default function CreateCompetition({
     const isCultural =
         data.competition_kind === 'cultural' ||
         data.competition_kind === 'sports_and_cultural';
+
+    const filteredSportsTemplates = officialSportsTemplates.filter((t) => {
+        if (!templateSearch.trim()) return true;
+        const q = templateSearch.toLowerCase().trim();
+        return (
+            t.sport_type.toLowerCase().includes(q) ||
+            t.format.toLowerCase().includes(q) ||
+            (t.bracket_format && t.bracket_format.toLowerCase().includes(q))
+        );
+    });
+
+    const filteredCulturalTemplates = officialCulturalTemplates.filter((t) => {
+        if (!templateSearch.trim()) return true;
+        const q = templateSearch.toLowerCase().trim();
+        return (
+            t.cultural_type.toLowerCase().includes(q) ||
+            (t.category && t.category.toLowerCase().includes(q))
+        );
+    });
+
+    const visibleSportsTemplates =
+        isSports && (templateTab === 'all' || templateTab === 'sports')
+            ? filteredSportsTemplates
+            : [];
+    const visibleCulturalTemplates =
+        isCultural && (templateTab === 'all' || templateTab === 'cultural')
+            ? filteredCulturalTemplates
+            : [];
+
+    const totalAvailableTemplates =
+        (isSports ? officialSportsTemplates.length : 0) +
+        (isCultural ? officialCulturalTemplates.length : 0);
+    const totalVisibleTemplates =
+        visibleSportsTemplates.length + visibleCulturalTemplates.length;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -329,7 +412,7 @@ export default function CreateCompetition({
                     </div>
                 </div>
 
-                <form onSubmit={submit} className="space-y-8">
+                <form onSubmit={handleFormSubmit} className="space-y-8">
                     {Object.keys(errors).length > 0 && (
                         <AlertError
                             title="Please fix the highlighted fields."
@@ -409,10 +492,9 @@ export default function CreateCompetition({
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setData('competition_kind', 'sports');
-                                        setData('competition_ruleset', '');
-                                    }}
+                                    onClick={() =>
+                                        setData('competition_kind', 'sports')
+                                    }
                                     className={`relative flex cursor-pointer flex-col rounded-xl border-2 p-4 text-left transition-all ${
                                         data.competition_kind === 'sports'
                                             ? 'border-primary bg-primary/10 shadow-sm'
@@ -433,18 +515,15 @@ export default function CreateCompetition({
                                         Sports Only
                                     </span>
                                     <span className="mt-1 text-xs text-muted-foreground">
-                                        Includes all 10 official sports
-                                        templates (Basketball, Volleyball, Sepak
-                                        Takraw, Chess, etc.)
+                                        Includes all official sports templates (Basketball, Volleyball, Sepak Takraw, Chess, etc.)
                                     </span>
                                 </button>
 
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setData('competition_kind', 'cultural');
-                                        setData('competition_ruleset', '');
-                                    }}
+                                    onClick={() =>
+                                        setData('competition_kind', 'cultural')
+                                    }
                                     className={`relative flex cursor-pointer flex-col rounded-xl border-2 p-4 text-left transition-all ${
                                         data.competition_kind === 'cultural'
                                             ? 'border-primary bg-primary/10 shadow-sm'
@@ -466,9 +545,7 @@ export default function CreateCompetition({
                                         Cultural Only
                                     </span>
                                     <span className="mt-1 text-xs text-muted-foreground">
-                                        Includes all 18 official cultural &
-                                        special events templates (Vocal Solo,
-                                        Hip Hop, Mr. & Ms. CSPC, etc.)
+                                        Includes all official cultural & special events templates (Vocal Solo, Hip Hop, Mr. & Ms. CSPC, etc.)
                                     </span>
                                 </button>
 
@@ -482,7 +559,7 @@ export default function CreateCompetition({
                                     }
                                     className={`relative flex cursor-pointer flex-col rounded-xl border-2 p-4 text-left transition-all ${
                                         data.competition_kind ===
-                                        'sports_and_cultural'
+                                            'sports_and_cultural'
                                             ? 'border-primary bg-primary/10 shadow-sm'
                                             : 'border-border/70 hover:border-border hover:bg-muted/30'
                                     }`}
@@ -502,71 +579,237 @@ export default function CreateCompetition({
                                         Sports & Cultural
                                     </span>
                                     <span className="mt-1 text-xs text-muted-foreground">
-                                        Full Intramurals package with both
-                                        sports and cultural competition suites.
+                                        Full Intramurals package with both sports and cultural competition suites.
                                     </span>
                                 </button>
                             </div>
 
                             {/* Templates Included Live Summary */}
-                            <div className="space-y-3 rounded-xl border border-border/80 bg-background/50 p-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2 text-sm font-medium">
-                                        <CheckCircle2 className="h-4 w-4 text-primary" />
-                                        <span>
-                                            Automatically Included Templates
-                                        </span>
+                            <div className="space-y-4 rounded-xl border border-border/80 bg-background/50 p-4 md:p-5 shadow-sm">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                                <CheckCircle2 className="h-4 w-4" />
+                                            </span>
+                                            <h4 className="text-sm font-semibold text-foreground">
+                                                Automatically Included Templates
+                                            </h4>
+                                            <Badge
+                                                variant="outline"
+                                                className="text-xs"
+                                            >
+                                                {data.competition_ruleset === ''
+                                                    ? 'Custom setup'
+                                                    : isSports && isCultural
+                                                      ? `${officialSportsTemplates.length} Sports + ${officialCulturalTemplates.length} Cultural`
+                                                      : isSports
+                                                        ? `${officialSportsTemplates.length} Sports`
+                                                        : `${officialCulturalTemplates.length} Cultural`}
+                                            </Badge>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            {data.competition_ruleset === ''
+                                                ? 'No SIKLAB templates will be injected. You can configure individual sports or cultural events freely.'
+                                                : 'Approved sports and cultural templates with official rosters, brackets, and scoring criteria.'}
+                                        </p>
                                     </div>
-                                    <Badge
-                                        variant="outline"
-                                        className="text-xs"
-                                    >
-                                        {data.competition_ruleset === ''
-                                            ? 'Custom setup'
-                                            : isSports && isCultural
-                                              ? `${officialSportsTemplates.length} Sports + ${officialCulturalTemplates.length} Cultural`
-                                              : isSports
-                                                ? `${officialSportsTemplates.length} Sports`
-                                                : `${officialCulturalTemplates.length} Cultural`}
-                                    </Badge>
-                                </div>
-                                <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto pr-1">
-                                    {data.competition_ruleset !== '' &&
-                                        isSports &&
-                                        officialSportsTemplates.map(
-                                            (template) => (
-                                                <span
-                                                    key={template.sport_type}
-                                                    className="inline-flex items-center gap-1 rounded-md border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-700 capitalize dark:text-blue-300"
-                                                >
-                                                    {template.sport_type}
-                                                    <span className="font-mono text-[10px] opacity-75">
-                                                        ({template.min_players}-
-                                                        {template.max_players}p)
-                                                    </span>
-                                                </span>
-                                            ),
-                                        )}
-                                    {data.competition_ruleset !== '' &&
-                                        isCultural &&
-                                        officialCulturalTemplates.map(
-                                            (template) => (
-                                                <span
-                                                    key={template.cultural_type}
-                                                    className="inline-flex items-center rounded-md border border-purple-500/20 bg-purple-500/10 px-2.5 py-1 text-xs font-medium text-purple-700 capitalize dark:text-purple-300"
-                                                >
-                                                    {template.cultural_type}
-                                                </span>
-                                            ),
-                                        )}
-                                    {data.competition_ruleset === '' && (
-                                        <span className="text-xs text-muted-foreground">
-                                            No SIKLAB templates will be
-                                            provisioned. Add only the events
-                                            needed for this custom competition.
-                                        </span>
+
+                                    {/* Tabs Filter (if both sports & cultural active and ruleset selected) */}
+                                    {data.competition_ruleset !== '' && isSports && isCultural && (
+                                        <div className="inline-flex rounded-lg border border-border bg-muted/30 p-1 text-xs">
+                                            <button
+                                                type="button"
+                                                onClick={() => setTemplateTab('all')}
+                                                className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                                    templateTab === 'all'
+                                                        ? 'bg-background text-foreground shadow-xs'
+                                                        : 'text-muted-foreground hover:text-foreground'
+                                                }`}
+                                            >
+                                                All ({totalAvailableTemplates})
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTemplateTab('sports')}
+                                                className={`inline-flex items-center gap-1.5 cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                                    templateTab === 'sports'
+                                                        ? 'bg-background text-foreground shadow-xs'
+                                                        : 'text-muted-foreground hover:text-foreground'
+                                                }`}
+                                            >
+                                                <Trophy className="h-3.5 w-3.5 text-blue-500" />
+                                                Sports ({officialSportsTemplates.length})
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTemplateTab('cultural')}
+                                                className={`inline-flex items-center gap-1.5 cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                                    templateTab === 'cultural'
+                                                        ? 'bg-background text-foreground shadow-xs'
+                                                        : 'text-muted-foreground hover:text-foreground'
+                                                }`}
+                                            >
+                                                <Sparkles className="h-3.5 w-3.5 text-purple-500" />
+                                                Cultural ({officialCulturalTemplates.length})
+                                            </button>
+                                        </div>
                                     )}
                                 </div>
+
+                                {data.competition_ruleset !== '' ? (
+                                    <>
+                                        {/* Search Bar */}
+                                        <div className="relative">
+                                            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                                            <Input
+                                                type="text"
+                                                value={templateSearch}
+                                                onChange={(e) => setTemplateSearch(e.target.value)}
+                                                placeholder="Search included templates (e.g. Basketball, Vocal Solo, Badminton, Chess)..."
+                                                className="h-9 pl-9 pr-8 text-xs bg-background/80"
+                                            />
+                                            {templateSearch && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setTemplateSearch('')}
+                                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                                                    title="Clear search"
+                                                >
+                                                    <X className="h-3.5 w-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* Templates Display Cards */}
+                                        {totalVisibleTemplates === 0 ? (
+                                            <div className="rounded-xl border border-dashed border-border/80 p-6 text-center text-xs text-muted-foreground">
+                                                No event templates found matching &ldquo;<span className="font-semibold text-foreground">{templateSearch}</span>&rdquo;.
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setTemplateSearch('')}
+                                                    className="ml-2 text-primary underline cursor-pointer"
+                                                >
+                                                    Clear search filter
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <div className="max-h-64 overflow-y-auto pr-1 space-y-3.5">
+                                                {/* Sports Group */}
+                                                {visibleSportsTemplates.length > 0 && (
+                                                    <div>
+                                                        {templateTab === 'all' && isCultural && (
+                                                            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                                                                <Trophy className="h-3.5 w-3.5" />
+                                                                <span>Sports Events ({visibleSportsTemplates.length})</span>
+                                                            </div>
+                                                        )}
+                                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                                                            {visibleSportsTemplates.map((template) => (
+                                                                <div
+                                                                    key={template.sport_type}
+                                                                    className="group relative flex flex-col justify-between rounded-xl border border-blue-500/20 bg-blue-500/5 p-2.5 transition-all hover:border-blue-500/40 hover:bg-blue-500/10"
+                                                                >
+                                                                    <div className="flex items-start gap-2">
+                                                                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                                                                            <Trophy className="h-3 w-3" />
+                                                                        </span>
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <span
+                                                                                className="block truncate text-xs font-semibold text-foreground"
+                                                                                title={template.sport_type}
+                                                                            >
+                                                                                {template.sport_type}
+                                                                            </span>
+                                                                            <span className="text-[10px] text-muted-foreground capitalize">
+                                                                                {template.format} format
+                                                                            </span>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="mt-2 flex items-center justify-between border-t border-blue-500/10 pt-1.5 text-[10px] text-blue-700 dark:text-blue-300">
+                                                                        <span className="flex items-center gap-1">
+                                                                            <Users className="h-3 w-3 opacity-70" />
+                                                                            {template.min_players === template.max_players
+                                                                                ? `${template.min_players}p`
+                                                                                : `${template.min_players}–${template.max_players}p`}
+                                                                        </span>
+                                                                        <span className="font-mono text-[9px] uppercase opacity-75">
+                                                                            {template.bracket_format.replace('_', ' ')}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* Cultural Group */}
+                                                {visibleCulturalTemplates.length > 0 && (
+                                                    <div>
+                                                        {templateTab === 'all' && isSports && (
+                                                            <div className="mb-2 mt-3 flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400">
+                                                                <Sparkles className="h-3.5 w-3.5" />
+                                                                <span>Cultural & Special Events ({visibleCulturalTemplates.length})</span>
+                                                            </div>
+                                                        )}
+                                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                                                            {visibleCulturalTemplates.map((template) => (
+                                                                <div
+                                                                    key={template.cultural_type}
+                                                                    className="group relative flex flex-col justify-between rounded-xl border border-purple-500/20 bg-purple-500/5 p-2.5 transition-all hover:border-purple-500/40 hover:bg-purple-500/10"
+                                                                >
+                                                                    <div className="flex items-start gap-2">
+                                                                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400">
+                                                                            <Sparkles className="h-3.5 w-3.5" />
+                                                                        </span>
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <span
+                                                                                className="block truncate text-xs font-semibold text-foreground"
+                                                                                title={template.cultural_type}
+                                                                            >
+                                                                                {template.cultural_type}
+                                                                            </span>
+                                                                            <span className="text-[10px] text-muted-foreground">
+                                                                                {template.category || 'Cultural Event'}
+                                                                            </span>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="mt-2 flex items-center justify-between border-t border-purple-500/10 pt-1.5 text-[10px] text-purple-700 dark:text-purple-300">
+                                                                        <span>{template.criteria_count} criteria</span>
+                                                                        <span className="rounded bg-purple-500/10 px-1 py-0.5 text-[9px] uppercase">
+                                                                            {template.scoring_scale}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <div className="flex items-center justify-between border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                                            <span>
+                                                Showing {totalVisibleTemplates} of {totalAvailableTemplates} included templates
+                                            </span>
+                                            <span className="font-medium text-primary">
+                                                SIKLAB 2025 Intramurals Package
+                                            </span>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="flex items-start gap-3 rounded-xl border border-dashed border-border/80 bg-muted/20 p-4 text-xs text-muted-foreground">
+                                        <Compass className="h-5 w-5 shrink-0 text-muted-foreground mt-0.5" />
+                                        <div>
+                                            <span className="font-semibold text-foreground block">
+                                                Custom Competition Mode
+                                            </span>
+                                            <span>
+                                                No SIKLAB templates will be auto-generated. You will have full flexibility to define and organize individual events, schedules, and custom scoring brackets after creating this competition.
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </CardContent>
                     </Card>
@@ -574,7 +817,7 @@ export default function CreateCompetition({
                     {/* STEP 2: Declare Teams First */}
                     <Card className="border-amber-500/20 bg-gradient-to-b from-amber-500/5 via-background to-background">
                         <CardHeader>
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="flex items-center gap-2">
                                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white">
                                         2
@@ -582,6 +825,11 @@ export default function CreateCompetition({
                                     <CardTitle>
                                         Declare Official Teams First
                                     </CardTitle>
+                                    {declaredTeams.length > 0 && (
+                                        <Badge variant="outline" className="text-xs border-amber-500/30 text-amber-600 dark:text-amber-400">
+                                            {declaredTeams.length} {declaredTeams.length === 1 ? 'Team' : 'Teams'}
+                                        </Badge>
+                                    )}
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Button
@@ -589,134 +837,306 @@ export default function CreateCompetition({
                                         variant="outline"
                                         size="sm"
                                         onClick={applyCollegePreset}
-                                        className="h-7 rounded-lg text-xs"
+                                        className="h-8 gap-1.5 rounded-lg text-xs font-medium border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
                                     >
+                                        <Sparkles className="h-3.5 w-3.5 text-amber-500" />
                                         Preset: CSPC Colleges
                                     </Button>
+                                    {declaredTeams.length > 0 && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={handleClearTeams}
+                                            className="h-8 gap-1 rounded-lg text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+                                            title="Clear all declared teams"
+                                        >
+                                            <RotateCcw className="h-3.5 w-3.5" />
+                                            Clear All
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                             <CardDescription>
-                                Declare the participating teams for this
-                                competition (e.g. College of Computer Studies, CEA, etc.).
-                                Later, each sport can only pick from these
-                                declared teams.
+                                Declare the participating teams for this competition (e.g. College of Computer Studies, CEA, etc.).
+                                Tournament brackets and team standings will only use these declared teams.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
-                            {/* Current declared teams chips */}
-                            <div className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-xl border border-border bg-background p-3">
-                                {declaredTeams.length === 0 ? (
-                                    <span className="text-xs text-muted-foreground italic">
-                                        No teams declared yet. Type a team name
-                                        below and press Add.
-                                    </span>
-                                ) : (
-                                    declaredTeams.map((team, index) => (
-                                        <div
-                                            key={`${team.name}-${index}`}
-                                            className="inline-flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-1.5 text-sm font-medium"
-                                            style={{
-                                                borderColor: team.color
-                                                    ? `${team.color}50`
-                                                    : undefined,
-                                            }}
-                                        >
-                                            <span
-                                                className="h-2.5 w-2.5 rounded-full"
-                                                style={{
-                                                    backgroundColor:
-                                                        team.color || '#3b82f6',
-                                                }}
-                                            />
-                                            <span>{team.name}</span>
-                                            {team.code && (
-                                                <span className="font-mono text-xs text-muted-foreground">
-                                                    ({team.code})
-                                                </span>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    handleRemoveTeam(index)
-                                                }
-                                                className="cursor-pointer text-muted-foreground hover:text-destructive"
-                                                title="Remove team"
-                                            >
-                                                <Trash2 className="h-3.5 w-3.5" />
-                                            </button>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-
-                            {/* Add team inputs */}
-                            <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-12">
-                                <div className="grid gap-1.5 sm:col-span-6">
-                                    <Label
-                                        htmlFor="new-team-name"
-                                        className="text-xs"
-                                    >
-                                        Team Name
-                                    </Label>
-                                    <Input
-                                        id="new-team-name"
-                                        value={newTeamName}
-                                        onChange={(e) =>
-                                            setNewTeamName(e.target.value)
-                                        }
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                handleAddTeam();
-                                            }
-                                        }}
-                                        placeholder="e.g. CCS, CEA, CAS..."
-                                    />
-                                </div>
-                                <div className="grid gap-1.5 sm:col-span-3">
-                                    <Label
-                                        htmlFor="new-team-code"
-                                        className="text-xs"
-                                    >
-                                        Code / Tag (optional)
-                                    </Label>
-                                    <Input
-                                        id="new-team-code"
-                                        value={newTeamCode}
-                                        onChange={(e) =>
-                                            setNewTeamCode(e.target.value)
-                                        }
-                                        placeholder="e.g. CCS, CEA"
-                                        maxLength={10}
-                                    />
-                                </div>
-                                <div className="grid gap-1.5 sm:col-span-1">
-                                    <Label
-                                        htmlFor="new-team-color"
-                                        className="text-xs"
-                                    >
-                                        Color
-                                    </Label>
-                                    <input
-                                        id="new-team-color"
-                                        type="color"
-                                        value={newTeamColor}
-                                        onChange={(e) =>
-                                            setNewTeamColor(e.target.value)
-                                        }
-                                        className="h-9 w-full cursor-pointer rounded-md border border-input bg-background p-0.5"
-                                    />
-                                </div>
-                                <div className="sm:col-span-2">
+                            {/* Empty state or Declared Teams List */}
+                            {declaredTeams.length === 0 ? (
+                                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-amber-500/30 bg-amber-500/5 p-8 text-center">
+                                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                        <Users className="h-6 w-6" />
+                                    </div>
+                                    <h4 className="mt-3 text-sm font-semibold text-foreground">
+                                        No Official Teams Declared Yet
+                                    </h4>
+                                    <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                                        Tournament brackets and event rosters can only use declared teams.
+                                        You can load the official CSPC Colleges preset, or add custom teams below.
+                                    </p>
                                     <Button
                                         type="button"
-                                        variant="secondary"
-                                        onClick={handleAddTeam}
-                                        disabled={!newTeamName.trim()}
-                                        className="w-full cursor-pointer gap-1.5 rounded-xl"
+                                        onClick={applyCollegePreset}
+                                        className="mt-4 gap-2 bg-amber-600 font-medium text-white shadow-sm hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 cursor-pointer"
                                     >
-                                        <Plus className="h-4 w-4" /> Add Team
+                                        <Sparkles className="h-4 w-4" />
+                                        Load CSPC Colleges Preset (7 Teams)
                                     </Button>
+                                </div>
+                            ) : (
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                        <span>
+                                            Declared Teams ({declaredTeams.length}): Click <Pencil className="inline h-3 w-3 mx-0.5 text-amber-600 dark:text-amber-400" /> to edit name, code, or color.
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                                        {declaredTeams.map((team, index) => {
+                                            const isEditingThis = editingTeamIndex === index;
+                                            return (
+                                                <div
+                                                    key={`${team.name}-${index}`}
+                                                    className={`group relative flex items-center justify-between gap-3 rounded-xl border p-3 transition-all ${
+                                                        isEditingThis
+                                                            ? 'border-amber-500 bg-amber-500/10 shadow-sm ring-2 ring-amber-500/40'
+                                                            : 'border-border/80 bg-background/80 hover:border-border hover:bg-muted/20'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                        <span
+                                                            className="h-3.5 w-3.5 shrink-0 rounded-full ring-2 ring-background shadow-xs"
+                                                            style={{
+                                                                backgroundColor: team.color || '#3b82f6',
+                                                            }}
+                                                        />
+                                                        <div className="min-w-0 flex-1">
+                                                            <span
+                                                                className="block truncate text-xs font-semibold text-foreground"
+                                                                title={team.name}
+                                                            >
+                                                                {team.name}
+                                                            </span>
+                                                            <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                                                {team.code && (
+                                                                    <span className="font-mono font-medium text-foreground/80">
+                                                                        {team.code}
+                                                                    </span>
+                                                                )}
+                                                                {team.department && team.department !== team.code && (
+                                                                    <span>• {team.department}</span>
+                                                                )}
+                                                                {isEditingThis && (
+                                                                    <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                                                        • Editing...
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleStartEdit(index)}
+                                                            className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                                                                isEditingThis
+                                                                    ? 'bg-amber-500 text-white'
+                                                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                                            }`}
+                                                            title="Edit team"
+                                                        >
+                                                            <Pencil className="h-3.5 w-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemoveTeam(index)}
+                                                            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+                                                            title="Remove team"
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Add / Edit team inputs */}
+                            <div className="rounded-xl border border-border/80 bg-background/50 p-4 space-y-3">
+                                {editingTeamIndex !== null && (
+                                    <div className="flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-100">
+                                        <div className="flex items-center gap-2">
+                                            <Pencil className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                                            <span>
+                                                Editing team #{editingTeamIndex + 1}: <strong className="font-semibold">{declaredTeams[editingTeamIndex]?.name}</strong>
+                                            </span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={handleCancelEdit}
+                                            className="text-xs text-amber-700 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-100 underline cursor-pointer"
+                                        >
+                                            Cancel editing
+                                        </button>
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-12">
+                                    <div className="grid gap-1.5 sm:col-span-5">
+                                        <Label
+                                            htmlFor="new-team-name"
+                                            className="text-xs"
+                                        >
+                                            Team Name
+                                        </Label>
+                                        <Input
+                                            id="new-team-name"
+                                            value={newTeamName}
+                                            onChange={(e) =>
+                                                setNewTeamName(e.target.value)
+                                            }
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    if (editingTeamIndex !== null) {
+                                                        handleSaveEdit();
+                                                    } else {
+                                                        handleAddTeam();
+                                                    }
+                                                }
+                                            }}
+                                            placeholder="e.g. CCS, CEA, CAS, Buhi..."
+                                        />
+                                    </div>
+                                    <div className="grid gap-1.5 sm:col-span-2">
+                                        <Label
+                                            htmlFor="new-team-code"
+                                            className="text-xs"
+                                        >
+                                            Code / Tag
+                                        </Label>
+                                        <Input
+                                            id="new-team-code"
+                                            value={newTeamCode}
+                                            onChange={(e) =>
+                                                setNewTeamCode(e.target.value)
+                                            }
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    if (editingTeamIndex !== null) {
+                                                        handleSaveEdit();
+                                                    } else {
+                                                        handleAddTeam();
+                                                    }
+                                                }
+                                            }}
+                                            placeholder="e.g. CCS"
+                                            maxLength={10}
+                                        />
+                                    </div>
+                                    <div className="grid gap-1.5 sm:col-span-2">
+                                        <Label
+                                            htmlFor="new-team-dept"
+                                            className="text-xs"
+                                        >
+                                            Department (optional)
+                                        </Label>
+                                        <Input
+                                            id="new-team-dept"
+                                            value={newTeamDepartment}
+                                            onChange={(e) =>
+                                                setNewTeamDepartment(e.target.value)
+                                            }
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    if (editingTeamIndex !== null) {
+                                                        handleSaveEdit();
+                                                    } else {
+                                                        handleAddTeam();
+                                                    }
+                                                }
+                                            }}
+                                            placeholder="e.g. CCS"
+                                            maxLength={10}
+                                        />
+                                    </div>
+                                    <div className="grid gap-1.5 sm:col-span-3">
+                                        <Label
+                                            htmlFor="new-team-color"
+                                            className="text-xs"
+                                        >
+                                            Team Color
+                                        </Label>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                id="new-team-color"
+                                                type="color"
+                                                value={newTeamColor}
+                                                onChange={(e) =>
+                                                    setNewTeamColor(e.target.value)
+                                                }
+                                                className="h-9 w-9 cursor-pointer rounded-md border border-input bg-background p-0.5 shrink-0"
+                                            />
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                {PRESET_COLORS.map((c) => (
+                                                    <button
+                                                        key={c.hex}
+                                                        type="button"
+                                                        onClick={() => setNewTeamColor(c.hex)}
+                                                        className={`h-5 w-5 rounded-full border transition-transform cursor-pointer ${
+                                                            newTeamColor.toLowerCase() === c.hex.toLowerCase()
+                                                                ? 'scale-110 ring-2 ring-primary ring-offset-1 border-white'
+                                                                : 'hover:scale-105 border-border/60'
+                                                        }`}
+                                                        style={{ backgroundColor: c.hex }}
+                                                        title={c.label}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/60">
+                                    {editingTeamIndex !== null ? (
+                                        <>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={handleCancelEdit}
+                                                className="gap-1.5 rounded-lg text-xs cursor-pointer"
+                                            >
+                                                <X className="h-3.5 w-3.5" /> Cancel
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                onClick={handleSaveEdit}
+                                                disabled={!newTeamName.trim()}
+                                                className="gap-1.5 rounded-lg text-xs bg-amber-600 hover:bg-amber-700 text-white dark:bg-amber-500 dark:hover:bg-amber-600 cursor-pointer"
+                                            >
+                                                <Check className="h-3.5 w-3.5" /> Save Changes
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={handleAddTeam}
+                                            disabled={!newTeamName.trim()}
+                                            className="gap-1.5 rounded-lg text-xs cursor-pointer"
+                                        >
+                                            <Plus className="h-3.5 w-3.5" /> Add Team
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                         </CardContent>
@@ -787,6 +1207,21 @@ export default function CreateCompetition({
                         </div>
                     </div>
                 </form>
+
+                {/* Double-check Confirmation Review Modal */}
+                <EventCreationConfirmationModal
+                    open={showConfirmModal}
+                    onOpenChange={setShowConfirmModal}
+                    onConfirm={handleConfirmedSubmit}
+                    processing={processing}
+                    data={data}
+                    departments={departments}
+                    organizations={organizations}
+                    isCompetition
+                    declaredTeams={declaredTeams}
+                    officialSportsTemplatesCount={officialSportsTemplates.length}
+                    officialCulturalTemplatesCount={officialCulturalTemplates.length}
+                />
             </div>
         </AppLayout>
     );

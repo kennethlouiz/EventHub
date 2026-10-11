@@ -276,3 +276,32 @@ test('student with complex course string and full department label is correctly 
 
     expect($event->isStudentFeeExempt($student))->toBeTrue();
 });
+
+test('fee exemptions are removed when event is exclusive to specific departments', function () {
+    $organization = Organization::factory()->create();
+
+    $response = $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'Exclusive Department Seminar',
+            'category' => 'academic',
+            'venue' => Venues::OPTIONS[0],
+            'start_datetime' => now()->addDays(5)->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addDays(5)->addHours(3)->format('Y-m-d H:i:s'),
+            'fee' => '100.00',
+            'fee_exempted_departments' => ['CCS'],
+            'fee_exempted_programs' => [],
+            'restrict_departments' => '1',
+            'allowed_departments' => ['CCS'],
+            'is_featured' => '0',
+            'attendance_required' => '1',
+        ]);
+
+    $response->assertRedirect();
+
+    $event = Event::where('title', 'Exclusive Department Seminar')->first();
+    expect($event)->not->toBeNull()
+        ->and((float) $event->fee)->toBe(100.0)
+        ->and($event->allowed_departments)->toBe(['CCS'])
+        ->and($event->fee_exempted_departments)->toBeNull()
+        ->and($event->fee_exempted_programs)->toBeNull();
+});

@@ -15,8 +15,18 @@ import {
     ArrowRight,
     FileEdit,
     ShieldAlert,
+    ArrowUpDown,
+    ArrowUp,
+    ArrowDown,
+    ChevronLeft,
+    ChevronRight,
+    ChevronsLeft,
+    ChevronsRight,
+    Download,
+    RotateCcw,
+    Users,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { destroy as destroyOrg } from '@/actions/App/Http/Controllers/Admin/OrganizationController';
@@ -24,7 +34,6 @@ import {
     approve as approveUpdateRequest,
     reject as rejectUpdateRequest,
 } from '@/actions/App/Http/Controllers/Admin/OrganizationUpdateRequestController';
-import { Pagination } from '@/components/pagination';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -53,6 +62,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     Table,
     TableBody,
@@ -95,6 +111,9 @@ interface OrganizationsProps {
         search: string;
         department?: string;
         status?: string;
+        per_page?: number;
+        sort_by?: string;
+        sort_direction?: 'asc' | 'desc';
     };
 }
 
@@ -102,6 +121,7 @@ function OrganizationProfileModal({
     org,
     onClose,
     onStatusChange,
+    onToggleSuspension,
 }: {
     org: OrganizationResource;
     onClose: () => void;
@@ -109,18 +129,19 @@ function OrganizationProfileModal({
         org: OrganizationResource,
         status: 'approved' | 'rejected' | 'pending',
     ) => void;
+    onToggleSuspension?: (org: OrganizationResource) => void;
 }) {
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
             onClick={onClose}
         >
             <div
-                className="mx-4 w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+                className="w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
-                <div className="flex items-start justify-between gap-4 border-b p-6">
+                <div className="flex shrink-0 items-start justify-between gap-4 border-b p-6">
                     <div className="flex items-center gap-4">
                         <Avatar className="h-16 w-16 rounded-2xl border-2 border-border">
                             <AvatarImage src={org.logo ?? undefined} />
@@ -172,6 +193,11 @@ function OrganizationProfileModal({
                                         <XCircle className="h-3 w-3" /> Rejected
                                     </Badge>
                                 )}
+                                {Boolean(org.is_suspended || org.suspended_at) && (
+                                    <Badge className="gap-1 border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-400">
+                                        <ShieldAlert className="h-3 w-3" /> Suspended
+                                    </Badge>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -186,7 +212,7 @@ function OrganizationProfileModal({
                 </div>
 
                 {/* Details */}
-                <div className="space-y-4 p-6 text-sm">
+                <div className="flex-1 overflow-y-auto space-y-4 p-6 text-sm">
                     <div className="grid grid-cols-2 gap-4 rounded-xl border border-border/50 bg-muted/40 p-4">
                         <div>
                             <span className="block text-xs font-bold tracking-wider text-muted-foreground uppercase">
@@ -260,12 +286,150 @@ function OrganizationProfileModal({
                             </p>
                         </div>
                     )}
+
+                    {/* List of Officers */}
+                    <div className="space-y-2 pt-2">
+                        <div className="flex items-center justify-between">
+                            <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                                <Users className="h-3.5 w-3.5" />
+                                List of Officers
+                            </span>
+                            {org.officers && org.officers.length > 0 && (
+                                <Badge
+                                    variant="secondary"
+                                    className="text-[11px] font-semibold"
+                                >
+                                    {org.officers.length}{' '}
+                                    {org.officers.length === 1
+                                        ? 'Officer'
+                                        : 'Officers'}
+                                </Badge>
+                            )}
+                        </div>
+
+                        {org.officers && org.officers.length > 0 ? (
+                            <div className="space-y-2">
+                                {org.officers.map((officer) => (
+                                    <div
+                                        key={officer.id}
+                                        className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-muted/30 p-3 transition-colors hover:bg-muted/50"
+                                    >
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <Avatar className="h-10 w-10 shrink-0 rounded-lg border border-border/60">
+                                                <AvatarImage
+                                                    src={
+                                                        officer.student.avatar ??
+                                                        undefined
+                                                    }
+                                                />
+                                                <AvatarFallback className="rounded-lg bg-primary/10 text-xs font-bold text-primary">
+                                                    {officer.student.name.substring(
+                                                        0,
+                                                        1,
+                                                    )}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                            <div className="min-w-0">
+                                                <p className="truncate text-sm font-bold leading-tight">
+                                                    {officer.student.name}
+                                                </p>
+                                                <p className="truncate text-xs font-medium text-primary mt-0.5">
+                                                    {officer.position}
+                                                </p>
+                                                <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-muted-foreground">
+                                                    <span className="truncate">
+                                                        {officer.student.email}
+                                                    </span>
+                                                    {officer.student.student_number && (
+                                                        <>
+                                                            <span>•</span>
+                                                            <span className="shrink-0">
+                                                                {officer.student.student_number}
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        {officer.duties && officer.duties.length > 0 && (
+                                            <Badge
+                                                variant="outline"
+                                                className="hidden shrink-0 text-[10px] text-muted-foreground sm:inline-flex"
+                                            >
+                                                {officer.duties.length}{' '}
+                                                {officer.duties.length === 1
+                                                    ? 'duty'
+                                                    : 'duties'}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="rounded-xl border border-dashed border-border/60 bg-muted/20 p-4 text-center">
+                                <Users className="mx-auto mb-1.5 h-6 w-6 text-muted-foreground/40" />
+                                <p className="text-xs font-medium text-muted-foreground">
+                                    No officers listed for this organization.
+                                </p>
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {/* Actions Footer */}
-                <div className="flex items-center justify-between gap-3 border-t bg-muted/20 p-4">
+                <div className="flex shrink-0 items-center justify-between gap-3 border-t bg-muted/20 p-4">
                     <div className="flex items-center gap-2">
-                        {org.status !== 'approved' && (
+                        {org.status === 'pending' && (
+                            <>
+                                <Button
+                                    size="sm"
+                                    className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                                    onClick={() => {
+                                        onStatusChange(org, 'approved');
+                                        onClose();
+                                    }}
+                                >
+                                    <Check className="h-4 w-4" /> Approve
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="gap-1.5 border-destructive/30 text-destructive hover:bg-destructive/10"
+                                    onClick={() => {
+                                        onStatusChange(org, 'rejected');
+                                        onClose();
+                                    }}
+                                >
+                                    <XCircle className="h-4 w-4" /> Reject
+                                </Button>
+                            </>
+                        )}
+                        {org.status === 'approved' && onToggleSuspension && (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className={`gap-1.5 ${
+                                    org.is_suspended || org.suspended_at
+                                        ? 'border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10'
+                                        : 'border-amber-500/30 text-amber-600 hover:bg-amber-500/10'
+                                }`}
+                                onClick={() => {
+                                    onToggleSuspension(org);
+                                    onClose();
+                                }}
+                            >
+                                {org.is_suspended || org.suspended_at ? (
+                                    <>
+                                        <CheckCircle2 className="h-4 w-4" /> Reactivate Account
+                                    </>
+                                ) : (
+                                    <>
+                                        <ShieldAlert className="h-4 w-4" /> Suspend Account
+                                    </>
+                                )}
+                            </Button>
+                        )}
+                        {org.status === 'rejected' && (
                             <Button
                                 size="sm"
                                 className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
@@ -274,20 +438,7 @@ function OrganizationProfileModal({
                                     onClose();
                                 }}
                             >
-                                <Check className="h-4 w-4" /> Approve
-                            </Button>
-                        )}
-                        {org.status !== 'rejected' && (
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="gap-1.5 border-destructive/30 text-destructive hover:bg-destructive/10"
-                                onClick={() => {
-                                    onStatusChange(org, 'rejected');
-                                    onClose();
-                                }}
-                            >
-                                <XCircle className="h-4 w-4" /> Reject
+                                <Check className="h-4 w-4" /> Re-approve Organization
                             </Button>
                         )}
                     </div>
@@ -367,6 +518,15 @@ export default function Organizations({
     const selectedStatus =
         (filters.status as 'all' | 'pending' | 'approved' | 'rejected') ||
         'all';
+    const pageSize = filters.per_page || 10;
+    const sortColumn =
+        (filters.sort_by as
+            | 'name'
+            | 'email'
+            | 'department'
+            | 'status'
+            | 'events_count') || 'name';
+    const sortDirection = filters.sort_direction || 'asc';
     const [viewingOrg, setViewingOrg] = useState<OrganizationResource | null>(
         null,
     );
@@ -379,8 +539,12 @@ export default function Organizations({
         search?: string;
         department?: string;
         status?: string;
+        per_page?: number;
+        sort_by?: string;
+        sort_direction?: 'asc' | 'desc';
+        page?: number;
     }) => {
-        const query: Record<string, string> = {};
+        const query: Record<string, string | number> = {};
 
         const nextSearch =
             newParams.search !== undefined ? newParams.search : search;
@@ -390,6 +554,14 @@ export default function Organizations({
                 : selectedDept;
         const nextStatus =
             newParams.status !== undefined ? newParams.status : selectedStatus;
+        const nextPerPage =
+            newParams.per_page !== undefined ? newParams.per_page : pageSize;
+        const nextSortBy =
+            newParams.sort_by !== undefined ? newParams.sort_by : sortColumn;
+        const nextSortDir =
+            newParams.sort_direction !== undefined
+                ? newParams.sort_direction
+                : sortDirection;
 
         if (nextSearch.trim()) {
             query.search = nextSearch.trim();
@@ -400,6 +572,16 @@ export default function Organizations({
         if (nextStatus && nextStatus !== 'all') {
             query.status = nextStatus;
         }
+        if (nextPerPage && nextPerPage !== 10) {
+            query.per_page = nextPerPage;
+        }
+        if (nextSortBy && (nextSortBy !== 'name' || nextSortDir !== 'asc')) {
+            query.sort_by = nextSortBy;
+            query.sort_direction = nextSortDir;
+        }
+        if (newParams.page && newParams.page > 1) {
+            query.page = newParams.page;
+        }
 
         router.get('/admin/organizations', query, {
             preserveState: true,
@@ -408,25 +590,42 @@ export default function Organizations({
         });
     };
 
+    const handleSort = (
+        column: 'name' | 'email' | 'department' | 'status' | 'events_count',
+    ) => {
+        const nextDir =
+            sortColumn === column && sortDirection === 'asc' ? 'desc' : 'asc';
+        updateFilters({ sort_by: column, sort_direction: nextDir, page: 1 });
+    };
+
     const submitSearch = (e: React.FormEvent) => {
         e.preventDefault();
-        updateFilters({ search });
+        updateFilters({ search, page: 1 });
     };
 
     const clearSearch = () => {
         setSearch('');
-        updateFilters({ search: '' });
+        updateFilters({ search: '', page: 1 });
     };
 
     const resetFilters = () => {
         setSearch('');
-        updateFilters({ search: '', department: 'all', status: 'all' });
+        updateFilters({
+            search: '',
+            department: 'all',
+            status: 'all',
+            per_page: 10,
+            sort_by: 'name',
+            sort_direction: 'asc',
+            page: 1,
+        });
     };
 
     const hasActiveFilters =
         selectedDept !== 'all' ||
         selectedStatus !== 'all' ||
-        Boolean(search.trim());
+        Boolean(search.trim()) ||
+        pageSize !== 10;
 
     const handleStatusChange = (
         org: OrganizationResource,
@@ -440,6 +639,35 @@ export default function Organizations({
                 onSuccess: () => {
                     toast.success(
                         `Organization ${status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : 'status updated'}.`,
+                    );
+                },
+            },
+        );
+    };
+
+    const handleToggleSuspension = (org: OrganizationResource) => {
+        const isCurrentlySuspended = Boolean(
+            org.is_suspended || org.suspended_at,
+        );
+        const actionText = isCurrentlySuspended ? 'reactivate' : 'suspend';
+        if (
+            !confirm(
+                `Are you sure you want to ${actionText} ${org.name}'s account?`,
+            )
+        ) {
+            return;
+        }
+
+        router.patch(
+            `/admin/organizations/${org.id}/toggle-suspension`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(
+                        isCurrentlySuspended
+                            ? `${org.name} account reactivated.`
+                            : `${org.name} account suspended.`,
                     );
                 },
             },
@@ -462,6 +690,105 @@ export default function Organizations({
 
     const orgList = organizations.data;
 
+    const sortedOrgList = useMemo(() => {
+        const list = [...orgList];
+        return list.sort((a, b) => {
+            let valA: string | number = '';
+            let valB: string | number = '';
+
+            if (sortColumn === 'name') {
+                valA = a.name?.toLowerCase() ?? '';
+                valB = b.name?.toLowerCase() ?? '';
+            } else if (sortColumn === 'email') {
+                valA = a.email?.toLowerCase() ?? '';
+                valB = b.email?.toLowerCase() ?? '';
+            } else if (sortColumn === 'department') {
+                valA = (a.department || a.affiliation_type || '').toLowerCase();
+                valB = (b.department || b.affiliation_type || '').toLowerCase();
+            } else if (sortColumn === 'status') {
+                valA = a.status?.toLowerCase() ?? '';
+                valB = b.status?.toLowerCase() ?? '';
+            } else if (sortColumn === 'events_count') {
+                valA = a.events_count ?? 0;
+                valB = b.events_count ?? 0;
+            }
+
+            if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+            if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+            return 0;
+        });
+    }, [orgList, sortColumn, sortDirection]);
+
+    const exportToCsv = () => {
+        if (!sortedOrgList.length) return;
+
+        const headers = [
+            'Organization Name',
+            'Acronym',
+            'Contact Email',
+            'Affiliation',
+            'Status',
+            'Total Events',
+        ];
+        const rows = sortedOrgList.map((org) => [
+            org.name ?? '',
+            org.acronym ?? '',
+            org.email ?? '',
+            getOrganizationAffiliationLabel(
+                org.affiliation_type,
+                org.department,
+            ),
+            org.status ?? '',
+            org.events_count ?? 0,
+        ]);
+
+        const csvContent = [
+            headers.map((h) => `"${h.replace(/"/g, '""')}"`).join(','),
+            ...rows.map((row) =>
+                row
+                    .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+                    .join(','),
+            ),
+        ].join('\r\n');
+
+        const blob = new Blob(['\uFEFF' + csvContent], {
+            type: 'text/csv;charset=utf-8;',
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `cspc-organizations-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+        toast.success('Organizations exported to CSV');
+    };
+
+    const paginationPages = useMemo(() => {
+        const meta = organizations.meta;
+        if (!meta || meta.last_page <= 1) return [];
+        const current = meta.current_page;
+        const total = meta.last_page;
+
+        if (total <= 7) {
+            return Array.from({ length: total }, (_, i) => i + 1);
+        }
+        if (current <= 4) {
+            return [1, 2, 3, 4, 5, '...', total];
+        }
+        if (current >= total - 3) {
+            return [
+                1,
+                '...',
+                total - 4,
+                total - 3,
+                total - 2,
+                total - 1,
+                total,
+            ];
+        }
+        return [1, '...', current - 1, current, current + 1, '...', total];
+    }, [organizations.meta]);
+
     const departments = getAllDepartments();
     const pendingCount = stats.pending ?? 0;
     const approvedCount = stats.approved ?? 0;
@@ -475,6 +802,7 @@ export default function Organizations({
                     org={viewingOrg}
                     onClose={() => setViewingOrg(null)}
                     onStatusChange={handleStatusChange}
+                    onToggleSuspension={handleToggleSuspension}
                 />
             )}
 
@@ -718,7 +1046,7 @@ export default function Organizations({
                             </Card>
                         </div>
 
-                        {/* Main Table Card */}
+                        {/* Main Table Card (DataTable) */}
                         <Card className="overflow-hidden border-border shadow-sm">
                             <CardHeader className="space-y-4 border-b py-4">
                                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -728,36 +1056,20 @@ export default function Organizations({
                                             Organization Directory
                                         </CardTitle>
                                         <CardDescription>
-                                            A complete list of registered
-                                            student organizations.
+                                            A complete, searchable directory of registered student organizations.
                                         </CardDescription>
                                     </div>
-                                    <form
-                                        onSubmit={submitSearch}
-                                        className="flex items-center gap-2"
-                                    >
-                                        <div className="relative w-full md:w-64">
-                                            <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                                            <Input
-                                                className="h-10 rounded-xl pr-8 pl-9"
-                                                placeholder="Search organizations..."
-                                                value={search}
-                                                onChange={(e) =>
-                                                    setSearch(e.target.value)
-                                                }
-                                            />
-                                            {search && (
-                                                <button
-                                                    type="button"
-                                                    onClick={clearSearch}
-                                                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-0.5 text-muted-foreground hover:text-foreground"
-                                                    title="Clear search"
-                                                >
-                                                    <X className="h-3.5 w-3.5" />
-                                                </button>
-                                            )}
-                                        </div>
-                                    </form>
+                                    {hasActiveFilters && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={resetFilters}
+                                            className="h-8 gap-1.5 text-xs rounded-lg"
+                                        >
+                                            <RotateCcw className="h-3.5 w-3.5" />
+                                            <span>Reset Filters</span>
+                                        </Button>
+                                    )}
                                 </div>
 
                                 {/* Status & Department Filter Controls */}
@@ -768,6 +1080,7 @@ export default function Organizations({
                                             onClick={() =>
                                                 updateFilters({
                                                     department: 'all',
+                                                    page: 1,
                                                 })
                                             }
                                             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
@@ -794,6 +1107,7 @@ export default function Organizations({
                                                             dept.code
                                                                 ? 'all'
                                                                 : dept.code,
+                                                        page: 1,
                                                     })
                                                 }
                                                 className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
@@ -821,6 +1135,7 @@ export default function Organizations({
                                                         'institutional'
                                                             ? 'all'
                                                             : 'institutional',
+                                                    page: 1,
                                                 })
                                             }
                                             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
@@ -843,7 +1158,7 @@ export default function Organizations({
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                updateFilters({ status: 'all' })
+                                                updateFilters({ status: 'all', page: 1 })
                                             }
                                             className={`rounded-lg px-2.5 py-1 font-medium transition-all ${
                                                 selectedStatus === 'all'
@@ -862,6 +1177,7 @@ export default function Organizations({
                                                         'pending'
                                                             ? 'all'
                                                             : 'pending',
+                                                    page: 1,
                                                 })
                                             }
                                             className={`rounded-lg px-2.5 py-1 font-medium transition-all ${
@@ -881,6 +1197,7 @@ export default function Organizations({
                                                         'approved'
                                                             ? 'all'
                                                             : 'approved',
+                                                    page: 1,
                                                 })
                                             }
                                             className={`rounded-lg px-2.5 py-1 font-medium transition-all ${
@@ -893,182 +1210,289 @@ export default function Organizations({
                                         </button>
                                     </div>
                                 </div>
-                            </CardHeader>
-                            <CardContent className="p-0">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow className="bg-muted/30">
-                                            <TableHead className="font-bold">
-                                                Organization
-                                            </TableHead>
-                                            <TableHead className="font-bold">
-                                                Contact Email
-                                            </TableHead>
-                                            <TableHead className="font-bold">
-                                                Affiliation
-                                            </TableHead>
-                                            <TableHead className="text-center font-bold">
-                                                Status
-                                            </TableHead>
-                                            <TableHead className="text-center font-bold">
-                                                Events
-                                            </TableHead>
-                                            <TableHead className="text-right font-bold">
-                                                Actions
-                                            </TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {orgList.map((org) => (
-                                            <TableRow
-                                                key={org.id}
-                                                className="transition-colors hover:bg-muted/50"
-                                            >
-                                                <TableCell>
-                                                    <div
-                                                        className="group flex cursor-pointer items-center gap-3"
-                                                        onClick={() =>
-                                                            setViewingOrg(org)
-                                                        }
-                                                    >
-                                                        <Avatar className="h-9 w-9 rounded-lg border transition-colors group-hover:border-primary/50">
-                                                            <AvatarImage
-                                                                src={
-                                                                    org.logo ??
-                                                                    undefined
-                                                                }
-                                                            />
-                                                            <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
-                                                                {(
-                                                                    org.acronym ||
-                                                                    org.name
-                                                                ).substring(
-                                                                    0,
-                                                                    2,
-                                                                )}
-                                                            </AvatarFallback>
-                                                        </Avatar>
-                                                        <div className="flex flex-col">
-                                                            <span className="text-sm font-bold transition-colors group-hover:text-primary">
-                                                                {org.name}
-                                                            </span>
-                                                            <span className="text-[10px] tracking-widest text-muted-foreground uppercase">
-                                                                {org.acronym ??
-                                                                    '—'}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="text-sm text-muted-foreground">
-                                                    {org.email}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="text-[10px]"
-                                                    >
-                                                        {getOrganizationAffiliationLabel(
-                                                            org.affiliation_type,
-                                                            org.department,
-                                                        )}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    {org.status ===
-                                                        'approved' && (
-                                                        <Badge className="gap-1 border-emerald-500/30 bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-400">
-                                                            <CheckCircle2 className="h-3 w-3" />{' '}
-                                                            Approved
-                                                        </Badge>
-                                                    )}
-                                                    {org.status ===
-                                                        'pending' && (
-                                                        <Badge className="gap-1 border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-400">
-                                                            <Clock className="h-3 w-3" />{' '}
-                                                            Pending
-                                                        </Badge>
-                                                    )}
-                                                    {org.status ===
-                                                        'rejected' && (
-                                                        <Badge className="gap-1 border-destructive/30 bg-destructive/15 text-[10px] text-destructive">
-                                                            <XCircle className="h-3 w-3" />{' '}
-                                                            Rejected
-                                                        </Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-center text-sm font-medium">
-                                                    {org.events_count ?? 0}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex items-center justify-end gap-1.5">
-                                                        {org.status ===
-                                                            'pending' && (
-                                                            <>
-                                                                <Button
-                                                                    size="sm"
-                                                                    className="h-8 gap-1 bg-emerald-600 px-2.5 text-xs text-white shadow-sm hover:bg-emerald-700"
-                                                                    onClick={() =>
-                                                                        handleStatusChange(
-                                                                            org,
-                                                                            'approved',
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <Check className="h-3.5 w-3.5" />{' '}
-                                                                    Approve
-                                                                </Button>
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    className="h-8 gap-1 border-destructive/30 px-2.5 text-xs text-destructive hover:bg-destructive/10"
-                                                                    onClick={() =>
-                                                                        handleStatusChange(
-                                                                            org,
-                                                                            'rejected',
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <X className="h-3.5 w-3.5" />{' '}
-                                                                    Reject
-                                                                </Button>
-                                                            </>
-                                                        )}
 
-                                                        <DropdownMenu>
-                                                            <DropdownMenuTrigger
-                                                                asChild
-                                                            >
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="h-8 w-8 rounded-lg"
-                                                                >
-                                                                    <MoreHorizontal className="h-4 w-4" />
-                                                                </Button>
-                                                            </DropdownMenuTrigger>
-                                                            <DropdownMenuContent
-                                                                align="end"
-                                                                className="w-48 rounded-xl"
-                                                            >
-                                                                <DropdownMenuLabel>
-                                                                    Actions
-                                                                </DropdownMenuLabel>
-                                                                <DropdownMenuSeparator />
-                                                                <DropdownMenuItem
-                                                                    className="cursor-pointer gap-2"
-                                                                    onClick={() =>
-                                                                        setViewingOrg(
-                                                                            org,
-                                                                        )
+                                {/* DataTables Controls Toolbar */}
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t">
+                                    {/* Left: Page size selector & CSV export */}
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
+                                            <span>Show</span>
+                                            <Select
+                                                value={String(pageSize)}
+                                                onValueChange={(val) => {
+                                                    updateFilters({
+                                                        per_page: Number(val),
+                                                        page: 1,
+                                                    });
+                                                }}
+                                            >
+                                                <SelectTrigger className="h-8 w-[72px] rounded-lg text-xs font-semibold bg-background">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent className="rounded-xl">
+                                                    <SelectItem value="10">10</SelectItem>
+                                                    <SelectItem value="25">25</SelectItem>
+                                                    <SelectItem value="50">50</SelectItem>
+                                                    <SelectItem value="100">100</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                            <span>entries</span>
+                                        </div>
+
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={exportToCsv}
+                                            disabled={sortedOrgList.length === 0}
+                                            className="h-8 gap-1.5 text-xs font-semibold rounded-lg"
+                                            title="Export organizations to CSV"
+                                        >
+                                            <Download className="h-3.5 w-3.5 text-emerald-500" />
+                                            <span>Export CSV</span>
+                                        </Button>
+                                    </div>
+
+                                    {/* Right: Search box */}
+                                    <form
+                                        onSubmit={submitSearch}
+                                        className="relative w-full sm:w-72"
+                                    >
+                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                        <Input
+                                            className="pl-9 pr-8 h-8 text-xs rounded-lg"
+                                            placeholder="Search by name, acronym, or email..."
+                                            value={search}
+                                            onChange={(e) =>
+                                                setSearch(e.target.value)
+                                            }
+                                        />
+                                        {search && (
+                                            <button
+                                                type="button"
+                                                onClick={clearSearch}
+                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                                title="Clear search"
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                            </button>
+                                        )}
+                                    </form>
+                                </div>
+                            </CardHeader>
+
+                            {/* Table Content */}
+                            <CardContent className="p-0">
+                                <div className="overflow-x-auto">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow className="bg-muted/30">
+                                                {/* Sortable: Organization */}
+                                                <TableHead
+                                                    className="font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
+                                                    onClick={() => handleSort('name')}
+                                                    title="Click to sort by Organization"
+                                                >
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span>Organization</span>
+                                                        {sortColumn === 'name' ? (
+                                                            sortDirection === 'asc' ? (
+                                                                <ArrowUp className="h-3.5 w-3.5 text-primary" />
+                                                            ) : (
+                                                                <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                                                            )
+                                                        ) : (
+                                                            <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/40 opacity-70" />
+                                                        )}
+                                                    </div>
+                                                </TableHead>
+
+                                                {/* Sortable: Contact Email */}
+                                                <TableHead
+                                                    className="font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
+                                                    onClick={() => handleSort('email')}
+                                                    title="Click to sort by Contact Email"
+                                                >
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span>Contact Email</span>
+                                                        {sortColumn === 'email' ? (
+                                                            sortDirection === 'asc' ? (
+                                                                <ArrowUp className="h-3.5 w-3.5 text-primary" />
+                                                            ) : (
+                                                                <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                                                            )
+                                                        ) : (
+                                                            <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/40 opacity-70" />
+                                                        )}
+                                                    </div>
+                                                </TableHead>
+
+                                                {/* Sortable: Affiliation */}
+                                                <TableHead
+                                                    className="font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
+                                                    onClick={() => handleSort('department')}
+                                                    title="Click to sort by Affiliation"
+                                                >
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span>Affiliation</span>
+                                                        {sortColumn === 'department' ? (
+                                                            sortDirection === 'asc' ? (
+                                                                <ArrowUp className="h-3.5 w-3.5 text-primary" />
+                                                            ) : (
+                                                                <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                                                            )
+                                                        ) : (
+                                                            <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/40 opacity-70" />
+                                                        )}
+                                                    </div>
+                                                </TableHead>
+
+                                                {/* Sortable: Status */}
+                                                <TableHead
+                                                    className="text-center font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
+                                                    onClick={() => handleSort('status')}
+                                                    title="Click to sort by Status"
+                                                >
+                                                    <div className="flex items-center justify-center gap-1.5">
+                                                        <span>Status</span>
+                                                        {sortColumn === 'status' ? (
+                                                            sortDirection === 'asc' ? (
+                                                                <ArrowUp className="h-3.5 w-3.5 text-primary" />
+                                                            ) : (
+                                                                <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                                                            )
+                                                        ) : (
+                                                            <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/40 opacity-70" />
+                                                        )}
+                                                    </div>
+                                                </TableHead>
+
+                                                {/* Sortable: Events */}
+                                                <TableHead
+                                                    className="text-center font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
+                                                    onClick={() => handleSort('events_count')}
+                                                    title="Click to sort by Events count"
+                                                >
+                                                    <div className="flex items-center justify-center gap-1.5">
+                                                        <span>Events</span>
+                                                        {sortColumn === 'events_count' ? (
+                                                            sortDirection === 'asc' ? (
+                                                                <ArrowUp className="h-3.5 w-3.5 text-primary" />
+                                                            ) : (
+                                                                <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                                                            )
+                                                        ) : (
+                                                            <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/40 opacity-70" />
+                                                        )}
+                                                    </div>
+                                                </TableHead>
+
+                                                <TableHead className="text-right font-bold">
+                                                    Actions
+                                                </TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {sortedOrgList.map((org) => (
+                                                <TableRow
+                                                    key={org.id}
+                                                    className="transition-colors hover:bg-muted/50"
+                                                >
+                                                    <TableCell>
+                                                        <div
+                                                            className="group flex cursor-pointer items-center gap-3"
+                                                            onClick={() =>
+                                                                setViewingOrg(org)
+                                                            }
+                                                        >
+                                                            <Avatar className="h-9 w-9 rounded-lg border transition-colors group-hover:border-primary/50">
+                                                                <AvatarImage
+                                                                    src={
+                                                                        org.logo ??
+                                                                        undefined
                                                                     }
-                                                                >
-                                                                    <Eye className="h-4 w-4" />{' '}
-                                                                    View Details
-                                                                </DropdownMenuItem>
-                                                                {org.status !==
-                                                                    'approved' && (
-                                                                    <DropdownMenuItem
-                                                                        className="cursor-pointer gap-2 text-emerald-600"
+                                                                />
+                                                                <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
+                                                                    {(
+                                                                        org.acronym ||
+                                                                        org.name
+                                                                    ).substring(
+                                                                        0,
+                                                                        2,
+                                                                    )}
+                                                                </AvatarFallback>
+                                                            </Avatar>
+                                                            <div className="flex flex-col">
+                                                                <span className="text-sm font-bold transition-colors group-hover:text-primary">
+                                                                    {org.name}
+                                                                </span>
+                                                                <span className="text-[10px] tracking-widest text-muted-foreground uppercase">
+                                                                    {org.acronym ??
+                                                                        '—'}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="text-sm text-muted-foreground">
+                                                        {org.email}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="text-[10px]"
+                                                        >
+                                                            {getOrganizationAffiliationLabel(
+                                                                org.affiliation_type,
+                                                                org.department,
+                                                            )}
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell className="text-center">
+                                                        <div className="flex flex-col items-center justify-center gap-1">
+                                                            {org.status ===
+                                                                'approved' && (
+                                                                <Badge className="gap-1 border-emerald-500/30 bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-400">
+                                                                    <CheckCircle2 className="h-3 w-3" />{' '}
+                                                                    Approved
+                                                                </Badge>
+                                                            )}
+                                                            {org.status ===
+                                                                'pending' && (
+                                                                <Badge className="gap-1 border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-400">
+                                                                    <Clock className="h-3 w-3" />{' '}
+                                                                    Pending
+                                                                </Badge>
+                                                            )}
+                                                            {org.status ===
+                                                                'rejected' && (
+                                                                <Badge className="gap-1 border-destructive/30 bg-destructive/15 text-[10px] text-destructive">
+                                                                    <XCircle className="h-3 w-3" />{' '}
+                                                                    Rejected
+                                                                </Badge>
+                                                            )}
+                                                            {Boolean(
+                                                                org.is_suspended ||
+                                                                    org.suspended_at,
+                                                            ) && (
+                                                                <Badge className="gap-1 border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-400">
+                                                                    <ShieldAlert className="h-3 w-3" />{' '}
+                                                                    Suspended
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="text-center text-sm font-medium">
+                                                        <span className="font-semibold text-foreground">
+                                                            {org.events_count ?? 0}
+                                                        </span>
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        <div className="flex items-center justify-end gap-1.5">
+                                                            {org.status ===
+                                                                'pending' && (
+                                                                <>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        className="h-8 gap-1 bg-emerald-600 px-2.5 text-xs text-white shadow-sm hover:bg-emerald-700"
                                                                         onClick={() =>
                                                                             handleStatusChange(
                                                                                 org,
@@ -1076,31 +1500,13 @@ export default function Organizations({
                                                                             )
                                                                         }
                                                                     >
-                                                                        <Check className="h-4 w-4" />{' '}
-                                                                        Mark as
-                                                                        Approved
-                                                                    </DropdownMenuItem>
-                                                                )}
-                                                                {org.status !==
-                                                                    'pending' && (
-                                                                    <DropdownMenuItem
-                                                                        className="cursor-pointer gap-2 text-amber-600"
-                                                                        onClick={() =>
-                                                                            handleStatusChange(
-                                                                                org,
-                                                                                'pending',
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        <Clock className="h-4 w-4" />{' '}
-                                                                        Mark as
-                                                                        Pending
-                                                                    </DropdownMenuItem>
-                                                                )}
-                                                                {org.status !==
-                                                                    'rejected' && (
-                                                                    <DropdownMenuItem
-                                                                        className="cursor-pointer gap-2 text-destructive"
+                                                                        <Check className="h-3.5 w-3.5" />{' '}
+                                                                        Approve
+                                                                    </Button>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        className="h-8 gap-1 border-destructive/30 px-2.5 text-xs text-destructive hover:bg-destructive/10"
                                                                         onClick={() =>
                                                                             handleStatusChange(
                                                                                 org,
@@ -1108,79 +1514,279 @@ export default function Organizations({
                                                                             )
                                                                         }
                                                                     >
-                                                                        <XCircle className="h-4 w-4" />{' '}
-                                                                        Mark as
-                                                                        Rejected
-                                                                    </DropdownMenuItem>
-                                                                )}
-                                                                <DropdownMenuSeparator />
-                                                                <DropdownMenuItem
-                                                                    className="cursor-pointer gap-2 text-destructive"
-                                                                    onClick={() =>
-                                                                        remove(
-                                                                            org,
-                                                                        )
-                                                                    }
+                                                                        <X className="h-3.5 w-3.5" />{' '}
+                                                                        Reject
+                                                                    </Button>
+                                                                </>
+                                                            )}
+
+                                                            <DropdownMenu>
+                                                                <DropdownMenuTrigger
+                                                                    asChild
                                                                 >
-                                                                    <Trash2 className="h-4 w-4" />{' '}
-                                                                    Delete
-                                                                </DropdownMenuItem>
-                                                            </DropdownMenuContent>
-                                                        </DropdownMenu>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                        {orgList.length === 0 && (
-                                            <TableRow>
-                                                <TableCell
-                                                    colSpan={6}
-                                                    className="py-12 text-center text-muted-foreground"
-                                                >
-                                                    <div className="flex flex-col items-center justify-center gap-2">
-                                                        <p className="font-medium">
-                                                            No organizations
-                                                            found.
-                                                        </p>
-                                                        {hasActiveFilters && (
-                                                            <Button
-                                                                variant="outline"
-                                                                size="sm"
-                                                                onClick={
-                                                                    resetFilters
-                                                                }
-                                                                className="mt-1"
-                                                            >
-                                                                Reset all
-                                                                filters
-                                                            </Button>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        )}
-                                    </TableBody>
-                                </Table>
-                                {organizations.meta.total > 0 && (
-                                    <div className="border-t p-4">
-                                        {organizations.meta.last_page > 1 ? (
-                                            <Pagination
-                                                meta={organizations.meta}
-                                            />
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="h-8 w-8 rounded-lg"
+                                                                    >
+                                                                        <MoreHorizontal className="h-4 w-4" />
+                                                                    </Button>
+                                                                </DropdownMenuTrigger>
+                                                                <DropdownMenuContent
+                                                                    align="end"
+                                                                    className="w-48 rounded-xl"
+                                                                >
+                                                                    <DropdownMenuLabel>
+                                                                        Actions
+                                                                    </DropdownMenuLabel>
+                                                                    <DropdownMenuSeparator />
+                                                                    <DropdownMenuItem
+                                                                        className="cursor-pointer gap-2"
+                                                                        onClick={() =>
+                                                                            setViewingOrg(
+                                                                                org,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Eye className="h-4 w-4" />{' '}
+                                                                        View Details
+                                                                    </DropdownMenuItem>
+
+                                                                    {/* Pending status actions */}
+                                                                    {org.status ===
+                                                                        'pending' && (
+                                                                        <>
+                                                                            <DropdownMenuItem
+                                                                                className="cursor-pointer gap-2 text-emerald-600"
+                                                                                onClick={() =>
+                                                                                    handleStatusChange(
+                                                                                        org,
+                                                                                        'approved',
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <Check className="h-4 w-4" />{' '}
+                                                                                Approve
+                                                                                Organization
+                                                                            </DropdownMenuItem>
+                                                                            <DropdownMenuItem
+                                                                                className="cursor-pointer gap-2 text-destructive"
+                                                                                onClick={() =>
+                                                                                    handleStatusChange(
+                                                                                        org,
+                                                                                        'rejected',
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <XCircle className="h-4 w-4" />{' '}
+                                                                                Reject
+                                                                                Application
+                                                                            </DropdownMenuItem>
+                                                                        </>
+                                                                    )}
+
+                                                                    {/* Approved status actions: Suspend / Reactivate */}
+                                                                    {org.status ===
+                                                                        'approved' && (
+                                                                        <DropdownMenuItem
+                                                                            className={`cursor-pointer gap-2 ${
+                                                                                org.is_suspended ||
+                                                                                org.suspended_at
+                                                                                    ? 'text-emerald-600'
+                                                                                    : 'text-amber-600'
+                                                                            }`}
+                                                                            onClick={() =>
+                                                                                handleToggleSuspension(
+                                                                                    org,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            {org.is_suspended ||
+                                                                            org.suspended_at ? (
+                                                                                <>
+                                                                                    <CheckCircle2 className="h-4 w-4" />{' '}
+                                                                                    Reactivate
+                                                                                    Account
+                                                                                </>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <ShieldAlert className="h-4 w-4" />{' '}
+                                                                                    Suspend
+                                                                                    Account
+                                                                                </>
+                                                                            )}
+                                                                        </DropdownMenuItem>
+                                                                    )}
+
+                                                                    {/* Rejected status actions: Re-approve */}
+                                                                    {org.status ===
+                                                                        'rejected' && (
+                                                                        <DropdownMenuItem
+                                                                            className="cursor-pointer gap-2 text-emerald-600"
+                                                                            onClick={() =>
+                                                                                handleStatusChange(
+                                                                                    org,
+                                                                                    'approved',
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            <Check className="h-4 w-4" />{' '}
+                                                                            Re-approve
+                                                                            Organization
+                                                                        </DropdownMenuItem>
+                                                                    )}
+
+                                                                    <DropdownMenuSeparator />
+                                                                    <DropdownMenuItem
+                                                                        className="cursor-pointer gap-2 text-destructive"
+                                                                        onClick={() =>
+                                                                            remove(
+                                                                                org,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Trash2 className="h-4 w-4" />{' '}
+                                                                        Delete
+                                                                    </DropdownMenuItem>
+                                                                </DropdownMenuContent>
+                                                            </DropdownMenu>
+                                                        </div>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+
+                                            {/* Empty State */}
+                                            {sortedOrgList.length === 0 && (
+                                                <TableRow>
+                                                    <TableCell
+                                                        colSpan={6}
+                                                        className="py-12 text-center"
+                                                    >
+                                                        <div className="flex flex-col items-center justify-center space-y-3">
+                                                            <div className="p-3 rounded-full bg-muted text-muted-foreground">
+                                                                <Search className="h-6 w-6" />
+                                                            </div>
+                                                            <div className="space-y-1">
+                                                                <p className="font-semibold text-sm">No matching organizations found</p>
+                                                                <p className="text-xs text-muted-foreground max-w-sm">
+                                                                    {hasActiveFilters
+                                                                        ? 'No organizations match your current search and filter criteria.'
+                                                                        : 'No student organizations are currently registered on the platform.'}
+                                                                </p>
+                                                            </div>
+                                                            {hasActiveFilters && (
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={resetFilters}
+                                                                    className="gap-1.5 text-xs rounded-lg mt-2"
+                                                                >
+                                                                    <RotateCcw className="h-3 w-3" /> Reset Filters
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+
+                                {/* DataTables Footer: Info + Pagination */}
+                                <div className="p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+                                    <div>
+                                        {organizations.meta.total === 0 ? (
+                                            <span>Showing 0 to 0 of 0 entries</span>
                                         ) : (
-                                            <p className="text-sm text-muted-foreground">
-                                                Showing{' '}
-                                                {organizations.meta.from ?? 1}{' '}
-                                                to{' '}
-                                                {organizations.meta.to ??
-                                                    organizations.meta
-                                                        .total}{' '}
-                                                of {organizations.meta.total}{' '}
-                                                results
-                                            </p>
+                                            <span>
+                                                Showing <strong className="font-semibold text-foreground">{organizations.meta.from ?? 1}</strong> to{' '}
+                                                <strong className="font-semibold text-foreground">{organizations.meta.to ?? organizations.meta.total}</strong> of{' '}
+                                                <strong className="font-semibold text-foreground">{organizations.meta.total}</strong> entries
+                                                {organizations.meta.total !== stats.total && (
+                                                    <span className="ml-1 opacity-80">
+                                                        (filtered from {stats.total} total)
+                                                    </span>
+                                                )}
+                                            </span>
                                         )}
                                     </div>
-                                )}
+
+                                    {/* Pagination Controls */}
+                                    {organizations.meta.last_page > 1 && (
+                                        <div className="flex items-center gap-1 select-none">
+                                            {/* First Page */}
+                                            <Button
+                                                variant="outline"
+                                                size="icon"
+                                                className="h-8 w-8 rounded-lg"
+                                                onClick={() => updateFilters({ page: 1 })}
+                                                disabled={organizations.meta.current_page === 1}
+                                                title="First page"
+                                            >
+                                                <ChevronsLeft className="h-3.5 w-3.5" />
+                                            </Button>
+
+                                            {/* Previous Page */}
+                                            <Button
+                                                variant="outline"
+                                                size="icon"
+                                                className="h-8 w-8 rounded-lg"
+                                                onClick={() => updateFilters({ page: organizations.meta.current_page - 1 })}
+                                                disabled={organizations.meta.current_page === 1}
+                                                title="Previous page"
+                                            >
+                                                <ChevronLeft className="h-3.5 w-3.5" />
+                                            </Button>
+
+                                            {/* Numbered Page Buttons */}
+                                            {paginationPages.map((p, idx) =>
+                                                p === '...' ? (
+                                                    <span key={`dots-${idx}`} className="px-1.5 text-muted-foreground font-semibold">
+                                                        ...
+                                                    </span>
+                                                ) : (
+                                                    <Button
+                                                        key={`page-${p}`}
+                                                        variant={organizations.meta.current_page === p ? 'default' : 'outline'}
+                                                        size="icon"
+                                                        className={`h-8 w-8 rounded-lg text-xs font-semibold ${
+                                                            organizations.meta.current_page === p
+                                                                ? 'shadow-xs pointer-events-none'
+                                                                : 'hover:bg-muted'
+                                                        }`}
+                                                        onClick={() => updateFilters({ page: Number(p) })}
+                                                    >
+                                                        {p}
+                                                    </Button>
+                                                ),
+                                            )}
+
+                                            {/* Next Page */}
+                                            <Button
+                                                variant="outline"
+                                                size="icon"
+                                                className="h-8 w-8 rounded-lg"
+                                                onClick={() => updateFilters({ page: organizations.meta.current_page + 1 })}
+                                                disabled={organizations.meta.current_page === organizations.meta.last_page}
+                                                title="Next page"
+                                            >
+                                                <ChevronRight className="h-3.5 w-3.5" />
+                                            </Button>
+
+                                            {/* Last Page */}
+                                            <Button
+                                                variant="outline"
+                                                size="icon"
+                                                className="h-8 w-8 rounded-lg"
+                                                onClick={() => updateFilters({ page: organizations.meta.last_page })}
+                                                disabled={organizations.meta.current_page === organizations.meta.last_page}
+                                                title="Last page"
+                                            >
+                                                <ChevronsRight className="h-3.5 w-3.5" />
+                                            </Button>
+                                        </div>
+                                    )}
+                                </div>
                             </CardContent>
                         </Card>
                     </>

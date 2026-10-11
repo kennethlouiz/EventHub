@@ -1,10 +1,13 @@
 <?php
 
+use App\Mail\AdminEmailChangeOtpMail;
 use App\Models\Admin;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Models\OrganizationOfficer;
 use App\Models\Student;
+use Illuminate\Support\Facades\Mail;
 
 test('admin can view the dashboard with platform stats', function () {
     $admin = Admin::factory()->create();
@@ -15,6 +18,33 @@ test('admin can view the dashboard with platform stats', function () {
     $this->actingAs($admin, 'admin')
         ->get(route('admin.dashboard'))
         ->assertOk();
+});
+
+test('admin organizations list includes officers with student details', function () {
+    $admin = Admin::factory()->create();
+    $org = Organization::factory()->create();
+    $student = Student::factory()->create([
+        'name' => 'John Doe',
+        'email' => 'john@test.com',
+        'student_number' => '2023-0001',
+    ]);
+    OrganizationOfficer::factory()->create([
+        'organization_id' => $org->id,
+        'student_id' => $student->id,
+        'position' => 'President',
+    ]);
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.organizations'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/organizations')
+            ->has('organizations.data.0.officers', 1)
+            ->where('organizations.data.0.officers.0.position', 'President')
+            ->where('organizations.data.0.officers.0.student.name', 'John Doe')
+            ->where('organizations.data.0.officers.0.student.email', 'john@test.com')
+            ->where('organizations.data.0.officers.0.student.student_number', '2023-0001')
+        );
 });
 
 test('admin organizations list reports institutional count separately', function () {
@@ -321,4 +351,102 @@ test('admin can update platform settings', function () {
         'max_registration_days' => 14,
         'timezone' => 'Asia/Manila',
     ]);
+});
+
+test('admin can request email change OTP and mail is dispatched', function () {
+    Mail::fake();
+    $admin = Admin::factory()->create(['email' => 'oldadmin@cspc.edu.ph']);
+
+    $this->actingAs($admin, 'admin')
+        ->patch(route('admin.settings.email'), [
+            'email' => 'newadmin@cspc.edu.ph',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('otp_sent', true)
+        ->assertSessionHas('pending_email', 'newadmin@cspc.edu.ph');
+
+    Mail::assertSent(AdminEmailChangeOtpMail::class, function ($mail) {
+        return $mail->hasTo('newadmin@cspc.edu.ph');
+    });
+
+    expect($admin->fresh()->email)->toBe('oldadmin@cspc.edu.ph');
+});
+
+test('admin can verify valid OTP and email address is updated', function () {
+    $admin = Admin::factory()->create(['email' => 'oldadmin@cspc.edu.ph']);
+
+    $this->actingAs($admin, 'admin')
+        ->withSession([
+            'pending_admin_email_change' => [
+                'email' => 'newadmin@cspc.edu.ph',
+                'otp' => Hash::make('654321'),
+                'expires_at' => now()->addMinutes(10)->timestamp,
+                'last_sent_at' => now()->timestamp,
+            ],
+        ])
+        ->post(route('admin.settings.email.verify'), [
+            'code' => '654321',
+        ])
+        ->assertRedirect()
+        ->assertSessionMissing('pending_admin_email_change');
+
+    expect($admin->fresh()->email)->toBe('newadmin@cspc.edu.ph');
+});
+
+test('admin email OTP verification rejects invalid code', function () {
+    $admin = Admin::factory()->create(['email' => 'oldadmin@cspc.edu.ph']);
+
+    $this->actingAs($admin, 'admin')
+        ->withSession([
+            'pending_admin_email_change' => [
+                'email' => 'newadmin@cspc.edu.ph',
+                'otp' => Hash::make('654321'),
+                'expires_at' => now()->addMinutes(10)->timestamp,
+                'last_sent_at' => now()->timestamp,
+            ],
+        ])
+        ->post(route('admin.settings.email.verify'), [
+            'code' => '000000',
+        ])
+        ->assertSessionHasErrors('code');
+
+    expect($admin->fresh()->email)->toBe('oldadmin@cspc.edu.ph');
+});
+
+test('admin can update password in settings', function () {
+    $admin = Admin::factory()->create([
+        'password' => bcrypt('old-secure-password'),
+    ]);
+
+    $this->actingAs($admin, 'admin')
+        ->put(route('admin.settings.password'), [
+            'current_password' => 'old-secure-password',
+            'password' => 'new-secure-password-123',
+            'password_confirmation' => 'new-secure-password-123',
+        ])
+        ->assertRedirect();
+
+    expect(Hash::check('new-secure-password-123', $admin->fresh()->password))->toBeTrue();
+});
+
+test('admin can toggle organization suspension', function () {
+    $admin = Admin::factory()->create();
+    $org = Organization::factory()->create([
+        'status' => 'approved',
+        'suspended_at' => null,
+    ]);
+
+    // Suspend
+    $this->actingAs($admin, 'admin')
+        ->patch(route('admin.organizations.toggle-suspension', $org))
+        ->assertRedirect();
+
+    expect($org->fresh()->isSuspended())->toBeTrue();
+
+    // Reactivate
+    $this->actingAs($admin, 'admin')
+        ->patch(route('admin.organizations.toggle-suspension', $org))
+        ->assertRedirect();
+
+    expect($org->fresh()->isSuspended())->toBeFalse();
 });

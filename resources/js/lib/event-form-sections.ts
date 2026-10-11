@@ -40,7 +40,7 @@ export interface EventFormData {
     competition_ruleset: string;
     is_published: boolean;
     venue: string;
-    location_url: string;
+    location_url?: string;
     start_datetime: string;
     end_datetime: string;
     registration_deadline: string;
@@ -194,6 +194,9 @@ export function stripInactiveFormFields(
 
     if (!data.has_fee) {
         payload.fee = '';
+        payload.fee_exempted_departments = [];
+        payload.fee_exempted_programs = [];
+    } else if (data.restrict_departments) {
         payload.fee_exempted_departments = [];
         payload.fee_exempted_programs = [];
     }

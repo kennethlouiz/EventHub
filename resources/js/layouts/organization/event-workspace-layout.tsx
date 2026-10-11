@@ -57,6 +57,10 @@ export default function EventWorkspaceLayout({
             href: show.url(event.id),
         },
         {
+            title: 'Registration Form',
+            href: registrationForm.url(event.id),
+        },
+        {
             title: 'Participants',
             href: eventParticipants.url(event.id),
         },
@@ -72,10 +76,6 @@ export default function EventWorkspaceLayout({
                   },
               ]
             : []),
-        {
-            title: 'Registration Form',
-            href: registrationForm.url(event.id),
-        },
         ...(['published', 'ongoing', 'completed'].includes(event.status)
             ? [
                   {

@@ -15,7 +15,7 @@ class VenuesTest extends TestCase
     public function test_is_preset_recognizes_known_venues(): void
     {
         $this->assertTrue(Venues::isPreset('CSPC Gymnasium'));
-        $this->assertTrue(Venues::isPreset('  AVR Room  '));
+        $this->assertTrue(Venues::isPreset('  CSPC Field  '));
         $this->assertFalse(Venues::isPreset('Custom Hall'));
         $this->assertFalse(Venues::isPreset(null));
         $this->assertFalse(Venues::isPreset(''));

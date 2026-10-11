@@ -2,14 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import { OTHER_VENUE_VALUE, isCustomVenue, resolveVenueSelectValue } from '@/lib/venues';
+import { cn } from '@/lib/utils';
 
 interface VenueSelectProps {
     id: string;
@@ -39,47 +32,51 @@ export function VenueSelect({
     onChange,
     error,
     conflictWarning,
-    placeholder = 'Select venue',
-    customPlaceholder = 'Enter venue name',
+    placeholder = 'Enter or select venue',
 }: VenueSelectProps) {
-    const selectValue = resolveVenueSelectValue(value, venues);
-    const showCustomInput = selectValue === OTHER_VENUE_VALUE || isCustomVenue(value, venues);
+    const listId = `${id}-presets`;
 
     return (
         <div className="grid gap-2">
             <Label htmlFor={id}>{label}</Label>
-            <Select
-                value={selectValue || undefined}
-                onValueChange={(next) => {
-                    if (next === OTHER_VENUE_VALUE) {
-                        onChange(isCustomVenue(value, venues) ? value : '');
-                        return;
-                    }
+            <Input
+                id={id}
+                list={listId}
+                value={value ?? ''}
+                maxLength={255}
+                onChange={(e) => onChange(e.target.value)}
+                placeholder={placeholder}
+                className={error ? 'border-destructive' : ''}
+                autoComplete="off"
+            />
+            <datalist id={listId}>
+                {venues.map((venue) => (
+                    <option key={venue} value={venue} />
+                ))}
+            </datalist>
 
-                    onChange(next);
-                }}
-            >
-                <SelectTrigger id={id} className="w-full">
-                    <SelectValue placeholder={placeholder} />
-                </SelectTrigger>
-                <SelectContent>
-                    {venues.map((venue) => (
-                        <SelectItem key={venue} value={venue}>
-                            {venue}
-                        </SelectItem>
-                    ))}
-                    <SelectItem value={OTHER_VENUE_VALUE}>Other</SelectItem>
-                </SelectContent>
-            </Select>
-
-            {showCustomInput && (
-                <Input
-                    id={`${id}_custom`}
-                    value={value}
-                    maxLength={255}
-                    onChange={(e) => onChange(e.target.value)}
-                    placeholder={customPlaceholder}
-                />
+            {venues.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-xs text-muted-foreground">Presets:</span>
+                    {venues.map((venue) => {
+                        const isSelected = value === venue;
+                        return (
+                            <button
+                                key={venue}
+                                type="button"
+                                onClick={() => onChange(isSelected ? '' : venue)}
+                                className={cn(
+                                    'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium transition-colors cursor-pointer',
+                                    isSelected
+                                        ? 'bg-primary text-primary-foreground shadow-xs'
+                                        : 'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground',
+                                )}
+                            >
+                                {venue}
+                            </button>
+                        );
+                    })}
+                </div>
             )}
 
             <FieldError message={error} />
