@@ -1,12 +1,15 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Archive,
     ArchiveRestore,
     Calendar,
+    ChevronRight,
     Clock,
     ExternalLink,
     MapPin,
+    Scale,
     ShieldAlert,
+    Sparkles,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -365,37 +368,83 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                     event.cultural_event ? (
                         <Card className="border-border">
                             <CardHeader>
-                                <CardTitle>Cultural Contests</CardTitle>
+                                <div className="flex items-center justify-between">
+                                    <CardTitle className="flex items-center gap-2">
+                                        <Sparkles className="size-5 text-purple-500" />
+                                        <span>Cultural Contests</span>
+                                    </CardTitle>
+                                    <Badge variant="outline" className="text-xs">
+                                        {(event.cultural_events?.length ?? 0) || 1} Categories
+                                    </Badge>
+                                </div>
                             </CardHeader>
-                            <CardContent className="space-y-6">
-                                {(event.cultural_events?.length
-                                    ? event.cultural_events
-                                    : event.cultural_event
-                                      ? [event.cultural_event]
-                                      : []
-                                ).map((cultural) => (
-                                    <div
-                                        key={
-                                            cultural.id ??
-                                            cultural.cultural_type
-                                        }
-                                        className="space-y-2 border-b border-border/50 pb-4 last:border-0 last:pb-0"
-                                    >
-                                        <p className="font-medium">
-                                            {cultural.cultural_type}
-                                        </p>
-                                        <dl>
-                                            <DetailRow
-                                                label="Venue"
-                                                value={cultural.venue}
-                                            />
-                                            <DetailRow
-                                                label="Schedule"
-                                                value={cultural.schedule}
-                                            />
-                                        </dl>
-                                    </div>
-                                ))}
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    {(event.cultural_events?.length
+                                        ? event.cultural_events
+                                        : event.cultural_event
+                                          ? [event.cultural_event]
+                                          : []
+                                    ).map((cultural) => (
+                                        <div
+                                            key={
+                                                cultural.id ??
+                                                cultural.cultural_type
+                                            }
+                                            className="group relative flex flex-col justify-between rounded-xl border border-border/80 bg-muted/20 p-4 transition-all hover:border-purple-500/40 hover:bg-muted/30"
+                                        >
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30 font-semibold uppercase"
+                                                    >
+                                                        Cultural Event
+                                                    </Badge>
+                                                </div>
+                                                <h4 className="text-base font-bold text-foreground">
+                                                    {cultural.cultural_type}
+                                                </h4>
+                                                <div className="space-y-1 text-xs text-muted-foreground">
+                                                    {cultural.venue && (
+                                                        <div className="flex items-center gap-1.5">
+                                                            <MapPin className="size-3.5 text-primary/70 shrink-0" />
+                                                            <span>{cultural.venue}</span>
+                                                        </div>
+                                                    )}
+                                                    {cultural.schedule && (
+                                                        <div className="flex items-center gap-1.5">
+                                                            <Clock className="size-3.5 text-primary/70 shrink-0" />
+                                                            <span>{cultural.schedule}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {cultural.id && (
+                                                <div className="pt-3 mt-3 border-t border-border/60">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="secondary"
+                                                        className="w-full h-8 text-xs font-semibold rounded-lg gap-1.5 hover:bg-primary hover:text-primary-foreground transition-all"
+                                                        asChild
+                                                    >
+                                                        <Link
+                                                            href={`/organization/events/${event.id}/cultural/${cultural.id}`}
+                                                            className="flex items-center justify-between w-full min-w-0 px-0.5"
+                                                        >
+                                                            <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                                                <Scale className="size-3.5 shrink-0" />
+                                                                <span className="truncate">Scoring &amp; Judging Workspace</span>
+                                                            </span>
+                                                            <ChevronRight className="size-3.5 ml-1.5 shrink-0" />
+                                                        </Link>
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
                             </CardContent>
                         </Card>
                     ) : null}

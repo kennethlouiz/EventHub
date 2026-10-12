@@ -245,6 +245,10 @@ class Event extends Model
                 ->whereDoesntHave('culturalEntries')
                 ->delete();
         }
+
+        if ($this->competitionTeams()->exists()) {
+            app(DeclaredTeamRosterService::class)->provisionForEvent($this);
+        }
     }
 
     /**
@@ -291,7 +295,7 @@ class Event extends Model
             }
         }
 
-        if ($includesSports && $this->competitionTeams()->exists()) {
+        if (($includesSports || $includesCultural) && $this->competitionTeams()->exists()) {
             app(DeclaredTeamRosterService::class)->provisionForEvent($this);
         }
     }

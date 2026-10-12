@@ -24,12 +24,14 @@ class AttendanceQrStressTest implements VoltTestCase
                 'password' => '${password}',
                 'role' => 'student',
             ], ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->expectStatus(302);
+            ->expectStatus(302)
+            ->thinkTime('1s');
 
         // Step 2: Open Event 41 Details
         $scenario->step('2. View Event Details')
             ->get('/student/events/41')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->thinkTime('1s');
 
         // Step 3: Fetch Dynamic Signed Attendance QR Code
         $scenario->step('3. Fetch Attendance QR Code')

@@ -1,6 +1,6 @@
+import { useState, useMemo, type PropsWithChildren } from 'react';
 import { Link } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
-import type { PropsWithChildren } from 'react';
 
 import { showForEvent as eventAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
 import { edit as certificateTemplate } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
@@ -17,7 +17,12 @@ import {
     edit as sportsEdit,
     index as sportsIndex,
 } from '@/actions/App/Http/Controllers/Organization/SportController';
-import { index as tournamentIndex } from '@/actions/App/Http/Controllers/Organization/TournamentController';
+import {
+    CompetitionCategoriesModal,
+    type CompetitionEventCard,
+    type SportSubEvent,
+    type CulturalSubEvent,
+} from '@/components/competition/competition-categories-modal';
 import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,7 +41,9 @@ const STATUS_STYLES: Record<string, string> = {
 
 interface EventWorkspaceNavItem {
     title: string;
-    href: string;
+    href?: string;
+    onClick?: () => void;
+    isActive?: boolean;
 }
 
 interface EventWorkspaceLayoutProps extends PropsWithChildren {
@@ -48,8 +55,89 @@ export default function EventWorkspaceLayout({
     children,
 }: EventWorkspaceLayoutProps) {
     const { isCurrentUrl } = useCurrentUrl();
-    const isCompetition = event.category === 'competition';
+    const isCompetition =
+        event.category === 'competition' ||
+        Boolean(event.is_sport_event) ||
+        (event.sport_events?.length ?? 0) > 0 ||
+        Boolean(event.sport_event) ||
+        (event.cultural_events?.length ?? 0) > 0 ||
+        Boolean(event.cultural_event);
     const concluded = isEventCompleted(event);
+
+    const [isCompetitionModalOpen, setIsCompetitionModalOpen] = useState(false);
+    const [competitionModalData, setCompetitionModalData] = useState<CompetitionEventCard | null>(null);
+    const [isLoadingCompetitionData, setIsLoadingCompetitionData] = useState(false);
+
+    const handleOpenCompetitionModal = () => {
+        setIsCompetitionModalOpen(true);
+        if (!competitionModalData && !isLoadingCompetitionData) {
+            setIsLoadingCompetitionData(true);
+            fetch(`/organization/events/${event.id}/competition-details`, {
+                headers: {
+                    Accept: 'application/json',
+                },
+            })
+                .then((res) => {
+                    if (!res.ok) throw new Error('Failed to load competition details');
+                    return res.json();
+                })
+                .then((data: CompetitionEventCard) => {
+                    setCompetitionModalData(data);
+                })
+                .catch((err) => {
+                    console.error('Failed to fetch competition details:', err);
+                })
+                .finally(() => {
+                    setIsLoadingCompetitionData(false);
+                });
+        }
+    };
+
+    const activeCompetitionData = useMemo<CompetitionEventCard>(() => {
+        if (competitionModalData) return competitionModalData;
+
+        const sportsList: SportSubEvent[] = (event.sport_events ?? []).map((se, idx) => ({
+            id: se.id ?? idx + 1,
+            sport_type: se.sport_type,
+            format: se.format,
+            bracket_format: (se.bracket_format as string | null) ?? null,
+            sport_venue: se.sport_venue ?? null,
+            match_duration_minutes: se.match_duration_minutes,
+            teams_count: se.teams_count ?? 0,
+            matches_count: se.matches_count ?? 0,
+            completed_matches_count: 0,
+        }));
+
+        const culturalList: CulturalSubEvent[] = (event.cultural_events ?? []).map((ce, idx) => ({
+            id: ce.id ?? idx + 1,
+            cultural_type: ce.cultural_type,
+            venue: ce.venue ?? null,
+            schedule: ce.schedule ?? null,
+            entries_count: ce.entries?.length ?? 0,
+        }));
+
+        return {
+            id: event.id,
+            title: event.title,
+            description: event.description ?? null,
+            status: event.status,
+            venue: event.venue ?? null,
+            competition_kind: (event.competition_kind as string) ?? 'sports_and_cultural',
+            start_datetime: event.start_datetime ?? null,
+            end_datetime: event.end_datetime ?? null,
+            declared_teams: [],
+            sports: sportsList,
+            cultural_events: culturalList,
+            stats: {
+                sports_count: sportsList.length,
+                cultural_count: culturalList.length,
+                teams_count: 0,
+                matches_count: 0,
+                completed_matches_count: 0,
+                progress_percent: 0,
+            },
+        };
+    }, [competitionModalData, event]);
 
     const navItems: EventWorkspaceNavItem[] = [
         {
@@ -88,13 +176,12 @@ export default function EventWorkspaceLayout({
                   },
               ]
             : []),
-        ...(event.is_sport_event ||
-        (event.sport_events?.length ?? 0) > 0 ||
-        event.sport_event
+        ...(isCompetition
             ? [
                   {
-                      title: 'Tournament',
-                      href: tournamentIndex.url(event.id),
+                      title: 'Competition',
+                      onClick: handleOpenCompetitionModal,
+                      isActive: isCompetitionModalOpen,
                   },
               ]
             : []),
@@ -176,11 +263,31 @@ export default function EventWorkspaceLayout({
                 >
                     <div className="flex flex-nowrap items-center gap-1 overflow-x-auto py-1 [scrollbar-width:thin]">
                         {navItems.map((item) => {
-                            const active = isCurrentUrl(item.href);
+                            const active = item.isActive ?? (item.href ? isCurrentUrl(item.href) : false);
+
+                            if (item.onClick) {
+                                return (
+                                    <Button
+                                        key={item.title}
+                                        size="sm"
+                                        variant="ghost"
+                                        type="button"
+                                        onClick={item.onClick}
+                                        className={cn(
+                                            'h-9 shrink-0 rounded-none border-b-2 border-transparent px-3 whitespace-nowrap cursor-pointer transition-colors',
+                                            {
+                                                'border-primary bg-muted font-semibold': active,
+                                            },
+                                        )}
+                                    >
+                                        {item.title}
+                                    </Button>
+                                );
+                            }
 
                             return (
                                 <Button
-                                    key={toUrl(item.href)}
+                                    key={toUrl(item.href!)}
                                     size="sm"
                                     variant="ghost"
                                     asChild
@@ -192,7 +299,7 @@ export default function EventWorkspaceLayout({
                                     )}
                                 >
                                     <Link
-                                        href={item.href}
+                                        href={item.href!}
                                         aria-current={active ? 'page' : undefined}
                                     >
                                         {item.title}
@@ -205,6 +312,15 @@ export default function EventWorkspaceLayout({
 
                 <div className="min-w-0">{children}</div>
             </div>
+
+            {isCompetition && (
+                <CompetitionCategoriesModal
+                    open={isCompetitionModalOpen}
+                    onOpenChange={setIsCompetitionModalOpen}
+                    competition={activeCompetitionData}
+                    isLoading={isLoadingCompetitionData && !competitionModalData}
+                />
+            )}
         </div>
     );
 }

@@ -233,4 +233,83 @@ class DepartmentStandingsCalculatorTest extends TestCase
             ->flatMap(fn (array $row): array => array_column($row['sports_breakdown'], 'rank'))
             ->all());
     }
+
+    public function test_unfinalized_cultural_events_do_not_award_placement_points(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2026',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+
+        $popSolo = CulturalEvent::factory()->create([
+            'event_id' => $event->id,
+            'cultural_type' => 'Pop Solo',
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $popSolo->id,
+            'department' => 'CCS',
+            'contestant_name' => 'CCS Singer',
+            'rank' => null,
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $popSolo->id,
+            'department' => 'CHS',
+            'contestant_name' => 'CHS Singer',
+            'rank' => null,
+        ]);
+
+        $result = (new DepartmentStandingsCalculator)->calculateForEvent($event);
+
+        $this->assertTrue($result['is_partial']);
+        $this->assertSame([0, 0], collect($result['departments'])->pluck('total_points')->all());
+        $this->assertSame([0, 0], collect($result['departments'])->pluck('placement_points')->all());
+        $this->assertSame([null, null], collect($result['departments'])
+            ->flatMap(fn (array $row): array => array_column($row['sports_breakdown'], 'rank'))
+            ->all());
+        $this->assertSame([0, 0], collect($result['departments'])
+            ->flatMap(fn (array $row): array => array_column($row['sports_breakdown'], 'points'))
+            ->all());
+    }
+
+    public function test_finalized_cultural_event_awards_points_only_to_ranked_entries(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2026',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+
+        $popSolo = CulturalEvent::factory()->create([
+            'event_id' => $event->id,
+            'cultural_type' => 'Pop Solo',
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $popSolo->id,
+            'department' => 'CCS',
+            'contestant_name' => 'CCS Singer',
+            'rank' => 1,
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $popSolo->id,
+            'department' => 'CHS',
+            'contestant_name' => 'CHS Singer',
+            'rank' => 2,
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $popSolo->id,
+            'department' => 'CEA',
+            'contestant_name' => 'CEA Singer',
+            'rank' => null, // No-show or unscored
+        ]);
+
+        $result = (new DepartmentStandingsCalculator)->calculateForEvent($event);
+        $rows = collect($result['departments'])->keyBy('department_code');
+
+        $this->assertSame(5, $rows['CCS']['total_points']);
+        $this->assertSame(1, $rows['CCS']['gold_medals']);
+        $this->assertSame(4, $rows['CHS']['total_points']);
+        $this->assertSame(1, $rows['CHS']['silver_medals']);
+        $this->assertSame(0, $rows['CEA']['total_points']);
+        $this->assertSame(0, $rows['CEA']['gold_medals']);
+        $this->assertSame(0, $rows['CEA']['silver_medals']);
+    }
 }

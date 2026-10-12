@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\CulturalEntry;
+use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
@@ -235,6 +237,8 @@ class DepartmentStandingsCalculator
         }
 
         foreach ($event->culturalEvents as $culturalEvent) {
+            $culturalFinalized = $this->culturalPlacementsAreFinalized($culturalEvent);
+
             foreach ($culturalEvent->entries as $entry) {
                 $departmentCode = Departments::resolveCode($entry->department)
                     ?? strtoupper(trim($entry->department));
@@ -244,22 +248,25 @@ class DepartmentStandingsCalculator
                     null,
                     count($departmentRows),
                 );
-                $points = CspcIntramuralsRules::getGeneralPoints(
-                    $culturalEvent->cultural_type,
-                    $entry->rank ?? PHP_INT_MAX,
-                );
+                $rank = $culturalFinalized ? $entry->rank : null;
+                $points = ($culturalFinalized && $entry->rank !== null)
+                    ? CspcIntramuralsRules::getGeneralPoints(
+                        $culturalEvent->cultural_type,
+                        $entry->rank,
+                    )
+                    : 0;
 
                 $departmentRows[$departmentCode]['placement_points'] += $points;
                 $departmentRows[$departmentCode]['sports_breakdown'][] = [
                     'sport_event_id' => $culturalEvent->id,
                     'sport_type' => $culturalEvent->cultural_type,
                     'team_name' => $entry->contestant_name,
-                    'rank' => $entry->rank,
+                    'rank' => $rank,
                     'played' => 0,
                     'wins' => 0,
                     'points' => $points,
                 ];
-                $this->incrementMedal($departmentRows[$departmentCode], $entry->rank);
+                $this->incrementMedal($departmentRows[$departmentCode], $rank);
             }
         }
 
@@ -290,7 +297,7 @@ class DepartmentStandingsCalculator
             'event_title' => $event->title,
             'is_intramurals' => true,
             'is_partial' => $event->sportEvents->contains(fn (SportEvent $sportEvent): bool => ! $this->sportPlacementsAreFinalized($sportEvent))
-                || $event->culturalEvents->contains(fn ($culturalEvent): bool => $culturalEvent->entries->contains(fn ($entry): bool => $entry->rank === null)),
+                || $event->culturalEvents->contains(fn (CulturalEvent $culturalEvent): bool => ! $this->culturalPlacementsAreFinalized($culturalEvent)),
             'last_updated' => now()->format('F j, Y (g:i a)'),
             'total_sports' => $event->sportEvents->count() + $event->culturalEvents->count(),
             'departments' => $departments,
@@ -391,6 +398,15 @@ class DepartmentStandingsCalculator
         }
 
         return $sportEvent->champion_team_id !== null;
+    }
+
+    /**
+     * Check if a cultural event contest has finalized placements.
+     */
+    public function culturalPlacementsAreFinalized(CulturalEvent $culturalEvent): bool
+    {
+        return $culturalEvent->entries->isNotEmpty()
+            && $culturalEvent->entries->contains(fn (CulturalEntry $entry): bool => $entry->rank !== null);
     }
 
     /**

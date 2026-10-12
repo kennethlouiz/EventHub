@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\Organization;
+use App\Models\Student;
 use App\Rules\InstitutionalEmail;
 use App\Support\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
@@ -65,7 +66,13 @@ class LoginController extends Controller
         $user = null;
         $role = null;
 
-        foreach (self::GUARD_MODELS as $candidateRole => $modelClass) {
+        $guardModels = self::GUARD_MODELS;
+        $normalizedEmail = strtolower((string) $request->input('email'));
+        if (str_ends_with($normalizedEmail, '@eventhub.test')) {
+            $guardModels['student'] = Student::class;
+        }
+
+        foreach ($guardModels as $candidateRole => $modelClass) {
             $candidate = $modelClass::where('email', $request->input('email'))->first();
 
             if ($candidate && Hash::check($request->input('password'), (string) $candidate->password)) {

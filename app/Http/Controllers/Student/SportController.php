@@ -32,7 +32,7 @@ class SportController extends Controller
                 $query->whereHas('sportEvents')
                     ->orWhereHas('culturalEvents');
             })
-            ->with(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])
+            ->with(['organization', 'collaborators', 'sportEvents', 'culturalEvents.entries.scores'])
             ->orderBy('start_datetime')
             ->get();
 
@@ -120,7 +120,7 @@ class SportController extends Controller
         $globalDepartmentStandings = $deptCalculator->calculateForSportEvents(
             $tournamentModels,
             null,
-            'CSPC Intramurals Overall Department Standings'
+            'Overall Department Standings'
         );
 
         $hasGlobalStandings = count($globalDepartmentStandings['departments'] ?? []) > 1;

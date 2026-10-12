@@ -14,10 +14,7 @@ export function DepartmentStandingsCard({ standings, titleOverride }: Props) {
     const [viewMode, setViewMode] = useState<'points' | 'medals' | 'breakdown'>('points');
     const [expandedDepartment, setExpandedDepartment] = useState<string | null>(null);
 
-    const intramuralsYear = new Date().getFullYear();
-    const title = standings.is_intramurals
-        ? `SIKLAB ${intramuralsYear}`
-        : titleOverride || standings.event_title || 'INTRAMURALS TEAM STANDINGS';
+    const title = titleOverride || standings.event_title || 'TEAM STANDINGS';
 
     if (!standings || !standings.departments || standings.departments.length === 0) {
         return (
@@ -53,17 +50,11 @@ export function DepartmentStandingsCard({ standings, titleOverride }: Props) {
                     </div>
                 </div>
 
-                <span className="text-xs font-bold tracking-widest uppercase text-cyan-400/90 mb-1">
-                    {standings.is_intramurals
-                        ? 'CSPC Intramurals'
-                        : 'Tournament Overall Standings'}
-                </span>
-
                 <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight uppercase bg-gradient-to-r from-white via-slate-100 to-slate-300 bg-clip-text text-transparent drop-shadow-sm">
                     {title}
                 </h2>
 
-                {standings.is_intramurals && (
+                {(standings.is_intramurals || standings.is_partial) && (
                     <p className="mt-1.5 text-sm font-medium text-slate-400">
                         Partial and Unofficial Tally
                     </p>

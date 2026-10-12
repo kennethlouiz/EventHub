@@ -21,12 +21,14 @@ class ParticipantPaymentStressTest implements VoltTestCase
                 'password' => 'password123',
                 'role' => 'organization',
             ], ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->expectStatus(302);
+            ->expectStatus(302)
+            ->thinkTime('1s');
 
         // Step 2: Access Event 41 Participants & Payment Management
         $scenario->step('2. Access Event 41 Participants')
             ->get('/organization/events/41/participants')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->thinkTime('1s');
 
         // Step 3: Filter Participants by Registration & Payment Status
         $scenario->step('3. Filter Participant Payment Records')

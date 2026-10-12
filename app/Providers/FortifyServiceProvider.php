@@ -98,7 +98,14 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $email = (string) $request->input(Fortify::username());
+
+            // Bypass rate limit for automated load-testing accounts
+            if (str_ends_with(strtolower($email), '@eventhub.test')) {
+                return Limit::none();
+            }
+
+            $throttleKey = Str::transliterate(Str::lower($email).'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
         });

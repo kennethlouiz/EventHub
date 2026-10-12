@@ -17,6 +17,7 @@ use App\Support\Departments;
 use App\Support\EventPersistence;
 use App\Support\OrganizationContext;
 use App\Support\Venues;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -317,6 +318,77 @@ class SportController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name', 'acronym', 'department', 'logo']),
         ];
+    }
+
+    /**
+     * Provide JSON details for the competition modal.
+     */
+    public function competitionDetails(Request $request, Event $event): JsonResponse
+    {
+        /** @var Organization $organization */
+        $organization = $this->organization($request);
+        Gate::forUser($organization)->authorize('view', $event);
+
+        $event->load([
+            'sportEvents' => fn ($query) => $query->withCount([
+                'teams',
+                'matches',
+                'matches as completed_matches_count' => fn ($q) => $q->where('status', SportMatch::STATUS_COMPLETED),
+            ])->orderBy('sport_type'),
+            'culturalEvents' => fn ($query) => $query->withCount('entries')->orderBy('cultural_type'),
+            'competitionTeams',
+        ]);
+
+        $totalMatches = (int) $event->sportEvents->sum('matches_count');
+        $completedMatches = (int) $event->sportEvents->sum('completed_matches_count');
+        $sportsCount = $event->sportEvents->count();
+        $culturalCount = $event->culturalEvents->count();
+
+        return response()->json([
+            'id' => $event->id,
+            'title' => $event->title,
+            'description' => $event->description,
+            'status' => $event->status,
+            'venue' => $event->venue,
+            'competition_kind' => $event->competition_kind ?? 'sports_and_cultural',
+            'start_datetime' => AppDateTime::toAppString($event->start_datetime),
+            'end_datetime' => AppDateTime::toAppString($event->end_datetime),
+            'declared_teams' => $event->competitionTeams->map(fn ($team) => [
+                'id' => $team->id,
+                'name' => $team->name,
+                'code' => $team->code,
+                'color' => $team->color,
+                'department' => $team->department,
+            ])->values()->all(),
+            'sports' => $event->sportEvents->map(fn ($se) => [
+                'id' => $se->id,
+                'sport_type' => $se->sport_type,
+                'format' => $se->format,
+                'bracket_format' => $se->bracket_format,
+                'sport_venue' => $se->sport_venue,
+                'match_duration_minutes' => $se->match_duration_minutes,
+                'teams_count' => (int) $se->teams_count,
+                'matches_count' => (int) $se->matches_count,
+                'completed_matches_count' => (int) $se->completed_matches_count,
+            ])->values()->all(),
+            'cultural_events' => $event->culturalEvents->map(fn ($ce) => [
+                'id' => $ce->id,
+                'cultural_type' => $ce->cultural_type,
+                'venue' => $ce->venue,
+                'schedule' => $ce->schedule,
+                'entries_count' => (int) ($ce->entries_count ?? 0),
+            ])->values()->all(),
+            'stats' => [
+                'sports_count' => $sportsCount,
+                'cultural_count' => $culturalCount,
+                'teams_count' => $event->competitionTeams->count(),
+                'matches_count' => $totalMatches,
+                'completed_matches_count' => $completedMatches,
+                'progress_percent' => $totalMatches > 0
+                    ? (int) round(($completedMatches / $totalMatches) * 100)
+                    : 0,
+            ],
+        ]);
     }
 
     /**

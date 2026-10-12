@@ -1,6 +1,18 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import {
+    ArrowDown,
+    ArrowUp,
+    ChevronDown,
+    ChevronsUpDown,
+    MapPin,
+    Plus,
+    Search,
+    Trash2,
+    Trophy,
+} from 'lucide-react';
 
 import { VenueSelect } from '@/components/events/venue-select';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -18,6 +30,7 @@ import type {
     EventFormData,
     EventFormSportEntry,
 } from '@/lib/event-form-sections';
+import { cn } from '@/lib/utils';
 
 const TIE_BREAKERS = [
     ['head_to_head', 'Head-to-head'],
@@ -57,6 +70,16 @@ export function EventFormSportsSection({
     bracketFormatLabels,
     venues,
 }: EventFormSportsSectionProps) {
+    // Start collapsed by default if there are more than 3 entries, otherwise start expanded
+    const [expandedIndices, setExpandedIndices] = useState<Set<number>>(() => {
+        if (data.sports.length > 3) {
+            return new Set<number>();
+        }
+        return new Set(data.sports.map((_, i) => i));
+    });
+    const [searchQuery, setSearchQuery] = useState('');
+    const [newlyAddedIndex, setNewlyAddedIndex] = useState<number | null>(null);
+
     const updateSport = (
         index: number,
         patch: Partial<EventFormSportEntry>,
@@ -70,7 +93,19 @@ export function EventFormSportsSection({
     };
 
     const addSport = () => {
+        const newIndex = data.sports.length;
         setData('sports', [...data.sports, createEmptySportEntry()]);
+        setExpandedIndices((prev) => new Set([...prev, newIndex]));
+        setNewlyAddedIndex(newIndex);
+
+        // Smooth scroll directly to newly added card
+        setTimeout(() => {
+            const el = document.getElementById(`sport-item-${newIndex}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            setTimeout(() => setNewlyAddedIndex(null), 2500);
+        }, 120);
     };
 
     const removeSport = (index: number) => {
@@ -82,6 +117,38 @@ export function EventFormSportsSection({
             'sports',
             data.sports.filter((_, i) => i !== index),
         );
+        setExpandedIndices((prev) => {
+            const next = new Set<number>();
+            Array.from(prev).forEach((i) => {
+                if (i < index) next.add(i);
+                else if (i > index) next.add(i - 1);
+            });
+            return next;
+        });
+    };
+
+    const toggleExpand = (index: number) => {
+        setExpandedIndices((prev) => {
+            const next = new Set(prev);
+            if (next.has(index)) {
+                next.delete(index);
+            } else {
+                next.add(index);
+            }
+            return next;
+        });
+    };
+
+    const allExpanded =
+        data.sports.length > 0 &&
+        data.sports.every((_, i) => expandedIndices.has(i));
+
+    const toggleAll = () => {
+        if (allExpanded) {
+            setExpandedIndices(new Set());
+        } else {
+            setExpandedIndices(new Set(data.sports.map((_, i) => i)));
+        }
     };
 
     const toggleTieBreaker = (
@@ -135,646 +202,1011 @@ export function EventFormSportsSection({
         updateSport(index, { tie_breakers: next });
     };
 
+    const filteredSports = useMemo(() => {
+        if (!searchQuery.trim()) {
+            return data.sports.map((sport, originalIndex) => ({
+                sport,
+                originalIndex,
+            }));
+        }
+        const q = searchQuery.trim().toLowerCase();
+        return data.sports
+            .map((sport, originalIndex) => ({ sport, originalIndex }))
+            .filter(({ sport, originalIndex }) => {
+                const name = (sport.sport_type || '').toLowerCase();
+                const venue = (sport.sport_venue || '').toLowerCase();
+                const format = (sport.format || '').toLowerCase();
+                const bracket = (
+                    bracketFormatLabels[sport.bracket_format] ||
+                    sport.bracket_format ||
+                    ''
+                ).toLowerCase();
+                const indexStr = `sport ${originalIndex + 1}`;
+                return (
+                    name.includes(q) ||
+                    venue.includes(q) ||
+                    format.includes(q) ||
+                    bracket.includes(q) ||
+                    indexStr.includes(q)
+                );
+            });
+    }, [data.sports, searchQuery, bracketFormatLabels]);
+
+    const hasSportError = (index: number) => {
+        return Object.keys(errors).some((key) =>
+            key.startsWith(`sports.${index}.`),
+        );
+    };
+
     return (
-        <div className="space-y-4 rounded-lg border border-border p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                    <h3 className="text-sm font-semibold">Sports</h3>
+        <div className="space-y-4 rounded-xl border border-border p-4 shadow-2xs">
+            {/* Header Toolbar */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                        <Trophy className="size-4 text-blue-500" />
+                        <h3 className="text-base font-semibold">
+                            Sports ({data.sports.length})
+                        </h3>
+                    </div>
                     <p className="text-xs text-muted-foreground">
                         Add each sport in this competition (e.g. Basketball,
                         Volleyball). Each sport has its own tournament
                         management.
                     </p>
                 </div>
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={addSport}
-                >
-                    <Plus className="mr-1 h-4 w-4" />
-                    Add sport
-                </Button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {data.sports.length > 1 && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={toggleAll}
+                            className="h-8 text-xs font-medium cursor-pointer"
+                        >
+                            <ChevronsUpDown className="mr-1.5 size-3.5" />
+                            {allExpanded ? 'Collapse All' : 'Expand All'}
+                        </Button>
+                    )}
+
+                    <Button
+                        type="button"
+                        size="sm"
+                        onClick={addSport}
+                        className="h-8 text-xs font-semibold cursor-pointer shadow-xs"
+                    >
+                        <Plus className="mr-1 size-3.5" />
+                        Add sport
+                    </Button>
+                </div>
             </div>
+
+            {/* Quick Filter Bar (when > 3 sports) */}
+            {data.sports.length > 3 && (
+                <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                    <Input
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search sports by name, format, or venue..."
+                        className="h-8 pl-8 text-xs"
+                    />
+                    {searchQuery && (
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+                            {filteredSports.length} of {data.sports.length}
+                        </span>
+                    )}
+                </div>
+            )}
 
             <FieldError message={errors.sports} />
 
-            <div className="space-y-4">
-                {data.sports.map((sport, index) => (
-                    <div
-                        key={sport.id ?? `new-${index}`}
-                        className="space-y-4 rounded-lg border border-border/70 bg-muted/20 p-4"
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-medium">
-                                Sport {index + 1}
-                            </p>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="text-destructive"
-                                disabled={data.sports.length <= 1}
-                                onClick={() => removeSport(index)}
+            {/* Sports Cards List */}
+            <div className="space-y-2.5">
+                {filteredSports.map(({ sport, originalIndex }) => {
+                    const hasError = hasSportError(originalIndex);
+                    const isExpanded =
+                        expandedIndices.has(originalIndex) || hasError;
+                    const isNewlyAdded = newlyAddedIndex === originalIndex;
+
+                    return (
+                        <div
+                            key={sport.id ?? `new-${originalIndex}`}
+                            id={`sport-item-${originalIndex}`}
+                            className={cn(
+                                'rounded-xl border transition-all duration-200 overflow-hidden',
+                                isExpanded
+                                    ? 'border-border/80 bg-muted/20 shadow-2xs'
+                                    : 'border-border/50 bg-card hover:border-border/80 hover:bg-muted/10',
+                                isNewlyAdded &&
+                                    'ring-2 ring-primary ring-offset-2 animate-pulse',
+                                hasError && 'border-destructive/70',
+                            )}
+                        >
+                            {/* Interactive Header Bar */}
+                            <div
+                                onClick={() => toggleExpand(originalIndex)}
+                                className="flex items-center justify-between gap-3 p-3 cursor-pointer select-none"
                             >
-                                <Trash2 className="h-4 w-4" />
-                            </Button>
-                        </div>
-
-                        <div className="grid gap-4 md:grid-cols-2">
-                            <div className="grid gap-2">
-                                <Label htmlFor={`sport_type_${index}`}>
-                                    Sport Type
-                                </Label>
-                                <Select
-                                    value={sport.sport_type}
-                                    onValueChange={(value) =>
-                                        updateSport(index, {
-                                            sport_type: value,
-                                        })
-                                    }
-                                >
-                                    <SelectTrigger
-                                        id={`sport_type_${index}`}
-                                        className="w-full"
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                    <Badge
+                                        variant="secondary"
+                                        className="shrink-0 text-[10px] font-mono uppercase px-1.5 py-0.5"
                                     >
-                                        <SelectValue placeholder="Select sport type" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {(sport.sport_type && !sportTypes.includes(sport.sport_type)
-                                            ? [sport.sport_type, ...sportTypes]
-                                            : sportTypes
-                                        ).map((sportType) => (
-                                            <SelectItem
-                                                key={sportType}
-                                                value={sportType}
-                                            >
-                                                {sportType}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <FieldError
-                                    message={
-                                        errors[`sports.${index}.sport_type`]
-                                    }
-                                />
-                            </div>
+                                        #{originalIndex + 1}
+                                    </Badge>
 
-                            <div className="grid gap-2">
-                                <Label htmlFor={`sport_format_${index}`}>
-                                    Format
-                                </Label>
-                                <Select
-                                    value={sport.format || 'team'}
-                                    onValueChange={(value) =>
-                                        updateSport(index, {
-                                            format: value as EventFormSportEntry['format'],
-                                        })
-                                    }
-                                >
-                                    <SelectTrigger
-                                        id={`sport_format_${index}`}
-                                        className="w-full"
-                                    >
-                                        <SelectValue placeholder="Select format" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="team">
-                                            Team
-                                        </SelectItem>
-                                        <SelectItem value="individual">
-                                            Individual
-                                        </SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <FieldError
-                                    message={errors[`sports.${index}.format`]}
-                                />
-                            </div>
-
-                            <VenueSelect
-                                id={`sport_venue_${index}`}
-                                label="Sport Venue"
-                                value={sport.sport_venue}
-                                venues={venues}
-                                onChange={(value) =>
-                                    updateSport(index, { sport_venue: value })
-                                }
-                                error={errors[`sports.${index}.sport_venue`]}
-                                placeholder="Select sport venue"
-                                customPlaceholder="e.g. Court A"
-                            />
-
-                            <div className="grid gap-2">
-                                <Label htmlFor={`bracket_format_${index}`}>
-                                    Bracket Format
-                                </Label>
-                                <Select
-                                    value={sport.bracket_format || 'none'}
-                                    onValueChange={(value) =>
-                                        updateSport(index, {
-                                            bracket_format:
-                                                value === 'none' ? '' : value,
-                                            playoff_format:
-                                                value === 'round_robin'
-                                                    ? sport.playoff_format
-                                                    : 'none',
-                                            playoff_qualifiers:
-                                                value === 'round_robin'
-                                                    ? sport.playoff_qualifiers
-                                                    : '',
-                                        })
-                                    }
-                                >
-                                    <SelectTrigger
-                                        id={`bracket_format_${index}`}
-                                        className="w-full"
-                                    >
-                                        <SelectValue placeholder="Select bracket format" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {bracketFormats.map((format) => (
-                                            <SelectItem
-                                                key={format}
-                                                value={format}
-                                            >
-                                                {bracketFormatLabels[format] ??
-                                                    format}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            {sport.bracket_format === 'single_elimination' && (
-                                <div className="grid gap-3 rounded-md border p-3 md:col-span-2">
-                                    <div className="flex items-start gap-3">
-                                        <Checkbox
-                                            id={`has_third_place_match_${index}`}
-                                            checked={sport.has_third_place_match}
-                                            onCheckedChange={(checked) =>
-                                                updateSport(index, {
-                                                    has_third_place_match:
-                                                        checked === true,
-                                                })
-                                            }
-                                        />
-                                        <div className="grid gap-1">
-                                            <Label
-                                                htmlFor={`has_third_place_match_${index}`}
-                                                className="cursor-pointer font-semibold"
-                                            >
-                                                Include 3rd Place Match (Bronze Medal Match)
-                                            </Label>
-                                            <p className="text-xs text-muted-foreground">
-                                                Adds a match between semi-final losers to determine 3rd place.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {sport.bracket_format === 'round_robin' && (
-                                <>
-                                    <div className="grid gap-2 md:col-span-2">
-                                        <Label>Standings points</Label>
-                                        <div className="grid grid-cols-3 gap-3">
-                                            {(
-                                                [
-                                                    ['win_points', 'Win'],
-                                                    ['draw_points', 'Draw'],
-                                                    ['loss_points', 'Loss'],
-                                                ] as const
-                                            ).map(([field, label]) => (
-                                                <div key={field} className="grid gap-1">
-                                                    <Label
-                                                        htmlFor={`${field}_${index}`}
-                                                        className="text-xs text-muted-foreground"
-                                                    >
-                                                        {label}
-                                                    </Label>
-                                                    <Input
-                                                        id={`${field}_${index}`}
-                                                        type="number"
-                                                        min="0"
-                                                        max="100"
-                                                        value={sport[field]}
-                                                        onChange={(event) =>
-                                                            updateSport(index, {
-                                                                [field]:
-                                                                    event.target.value,
-                                                            })
-                                                        }
-                                                    />
-                                                </div>
-                                            ))}
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">
-                                            Used for round-robin standings. Defaults to
-                                            3 / 1 / 0.
-                                        </p>
-                                    </div>
-
-                                    <div className="grid gap-3 rounded-md border p-3 md:col-span-2">
-                                        <div>
-                                            <Label>Standings tie-breakers</Label>
-                                            <p className="text-xs text-muted-foreground">
-                                                Select and order the rules used after
-                                                total standings points. Organizer
-                                                decision must remain last.
-                                            </p>
-                                        </div>
-                                        <div className="grid gap-2 sm:grid-cols-2">
-                                            {TIE_BREAKERS.map(([value, label]) => (
-                                                <label
-                                                    key={value}
-                                                    className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
-                                                >
-                                                    <Checkbox
-                                                        checked={sport.tie_breakers.includes(
-                                                            value,
-                                                        )}
-                                                        onCheckedChange={(checked) =>
-                                                            toggleTieBreaker(
-                                                                index,
-                                                                value,
-                                                                checked === true,
-                                                            )
-                                                        }
-                                                    />
-                                                    {label}
-                                                </label>
-                                            ))}
-                                        </div>
-                                        {sport.tie_breakers.length > 0 && (
-                                            <div className="space-y-2">
-                                                {sport.tie_breakers.map(
-                                                    (tieBreaker, tieBreakerIndex) => (
-                                                        <div
-                                                            key={tieBreaker}
-                                                            className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm"
-                                                        >
-                                                            <span>
-                                                                {TIE_BREAKERS.find(
-                                                                    ([value]) =>
-                                                                        value ===
-                                                                        tieBreaker,
-                                                                )?.[1] ?? tieBreaker}
-                                                            </span>
-                                                            <div className="flex gap-1">
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="h-7 w-7"
-                                                                    disabled={
-                                                                        tieBreakerIndex ===
-                                                                            0 ||
-                                                                        tieBreaker ===
-                                                                            'organizer_decision'
-                                                                    }
-                                                                    onClick={() =>
-                                                                        moveTieBreaker(
-                                                                            index,
-                                                                            tieBreakerIndex,
-                                                                            -1,
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <ArrowUp className="h-3.5 w-3.5" />
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="h-7 w-7"
-                                                                    disabled={
-                                                                        tieBreakerIndex ===
-                                                                            sport
-                                                                                .tie_breakers
-                                                                                .length -
-                                                                                1 ||
-                                                                        tieBreaker ===
-                                                                            'organizer_decision' ||
-                                                                        sport
-                                                                            .tie_breakers[
-                                                                            tieBreakerIndex +
-                                                                                1
-                                                                        ] ===
-                                                                            'organizer_decision'
-                                                                    }
-                                                                    onClick={() =>
-                                                                        moveTieBreaker(
-                                                                            index,
-                                                                            tieBreakerIndex,
-                                                                            1,
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <ArrowDown className="h-3.5 w-3.5" />
-                                                                </Button>
-                                                            </div>
-                                                        </div>
-                                                    ),
-                                                )}
-                                            </div>
-                                        )}
-                                        <FieldError
-                                            message={
-                                                errors[`sports.${index}.tie_breakers`]
-                                            }
-                                        />
-                                    </div>
-                                </>
-                            )}
-
-                            <div className="grid gap-3 rounded-md border p-3 md:col-span-2">
-                                <div>
-                                    <Label>Automatic match scheduling</Label>
-                                    <p className="text-xs text-muted-foreground">
-                                        Fixtures are allocated within this daily
-                                        window while respecting duration, rest,
-                                        participants, and venues.
-                                    </p>
-                                </div>
-                                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                                    <div className="grid gap-1">
-                                        <Label
-                                            htmlFor={`schedule_start_time_${index}`}
-                                            className="text-xs"
-                                        >
-                                            Daily start
-                                        </Label>
-                                        <Input
-                                            id={`schedule_start_time_${index}`}
-                                            type="time"
-                                            value={sport.schedule_start_time}
-                                            onChange={(event) =>
-                                                updateSport(index, {
-                                                    schedule_start_time:
-                                                        event.target.value,
-                                                })
-                                            }
-                                        />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label
-                                            htmlFor={`schedule_end_time_${index}`}
-                                            className="text-xs"
-                                        >
-                                            Daily end
-                                        </Label>
-                                        <Input
-                                            id={`schedule_end_time_${index}`}
-                                            type="time"
-                                            value={sport.schedule_end_time}
-                                            onChange={(event) =>
-                                                updateSport(index, {
-                                                    schedule_end_time:
-                                                        event.target.value,
-                                                })
-                                            }
-                                        />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label
-                                            htmlFor={`match_duration_${index}`}
-                                            className="text-xs"
-                                        >
-                                            Match minutes
-                                        </Label>
-                                        <Input
-                                            id={`match_duration_${index}`}
-                                            type="number"
-                                            min="15"
-                                            max="480"
-                                            value={sport.match_duration_minutes}
-                                            onChange={(event) =>
-                                                updateSport(index, {
-                                                    match_duration_minutes:
-                                                        event.target.value,
-                                                })
-                                            }
-                                        />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label
-                                            htmlFor={`minimum_rest_${index}`}
-                                            className="text-xs"
-                                        >
-                                            Minimum rest
-                                        </Label>
-                                        <Input
-                                            id={`minimum_rest_${index}`}
-                                            type="number"
-                                            min="0"
-                                            max="1440"
-                                            value={sport.minimum_rest_minutes}
-                                            onChange={(event) =>
-                                                updateSport(index, {
-                                                    minimum_rest_minutes:
-                                                        event.target.value,
-                                                })
-                                            }
-                                        />
-                                    </div>
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label className="text-xs">
-                                        Available venues
-                                    </Label>
-                                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                        {venues.map((venue) => (
-                                            <label
-                                                key={venue}
-                                                className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
-                                            >
-                                                <Checkbox
-                                                    checked={sport.schedule_venues.includes(
-                                                        venue,
-                                                    )}
-                                                    onCheckedChange={(
-                                                        checked,
-                                                    ) =>
-                                                        updateSport(index, {
-                                                            schedule_venues:
-                                                                checked === true
-                                                                    ? [
-                                                                          ...sport.schedule_venues,
-                                                                          venue,
-                                                                      ]
-                                                                    : sport.schedule_venues.filter(
-                                                                          (
-                                                                              item,
-                                                                          ) =>
-                                                                              item !==
-                                                                              venue,
-                                                                      ),
-                                                        })
-                                                    }
-                                                />
-                                                <span className="truncate">
-                                                    {venue}
+                                    <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+                                        <span className="text-sm font-semibold truncate text-foreground">
+                                            {sport.sport_type || (
+                                                <span className="text-muted-foreground italic">
+                                                    Unspecified Sport
                                                 </span>
-                                            </label>
-                                        ))}
+                                            )}
+                                        </span>
+
+                                        {sport.format && (
+                                            <Badge
+                                                variant="outline"
+                                                className="text-[11px] font-normal shrink-0 border-border/60 text-muted-foreground capitalize"
+                                            >
+                                                {sport.format}
+                                            </Badge>
+                                        )}
+
+                                        {sport.bracket_format &&
+                                            sport.bracket_format !== 'none' && (
+                                                <Badge
+                                                    variant="outline"
+                                                    className="text-[11px] font-normal shrink-0 border-blue-500/30 text-blue-600 dark:text-blue-400"
+                                                >
+                                                    {bracketFormatLabels[
+                                                        sport.bracket_format
+                                                    ] ?? sport.bracket_format}
+                                                </Badge>
+                                            )}
+
+                                        {sport.sport_venue && (
+                                            <Badge
+                                                variant="outline"
+                                                className="text-[11px] font-normal shrink-0 border-border/60 text-muted-foreground flex items-center gap-1"
+                                            >
+                                                <MapPin className="size-2.5 text-blue-500" />
+                                                <span className="truncate max-w-[160px]">
+                                                    {sport.sport_venue}
+                                                </span>
+                                            </Badge>
+                                        )}
+
+                                        {hasError && (
+                                            <Badge
+                                                variant="destructive"
+                                                className="text-[10px] px-1.5 py-0"
+                                            >
+                                                Has error
+                                            </Badge>
+                                        )}
                                     </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        If none are selected, the sport venue is
-                                        used.
-                                    </p>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="size-7 text-muted-foreground hover:text-destructive cursor-pointer"
+                                        disabled={data.sports.length <= 1}
+                                        title="Delete sport"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            removeSport(originalIndex);
+                                        }}
+                                    >
+                                        <Trash2 className="size-3.5" />
+                                    </Button>
+
+                                    <div className="p-1 text-muted-foreground">
+                                        <ChevronDown
+                                            className={cn(
+                                                'size-4 transition-transform duration-200',
+                                                isExpanded && 'rotate-180',
+                                            )}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
-                            {sport.bracket_format === 'round_robin' && (
-                                <>
-                                    <div className="grid gap-3 rounded-md border p-3">
-                                        <div className="flex items-start gap-3">
-                                            <Checkbox
-                                                id={`allow_draws_${index}`}
-                                                checked={sport.allow_draws}
-                                                onCheckedChange={(checked) =>
-                                                    updateSport(index, {
-                                                        allow_draws:
-                                                            checked === true,
-                                                    })
-                                                }
-                                            />
-                                            <div className="grid gap-1">
-                                                <Label
-                                                    htmlFor={`allow_draws_${index}`}
-                                                >
-                                                    Allow drawn games
-                                                </Label>
-                                                <p className="text-xs text-muted-foreground">
-                                                    When disabled, tied scores
-                                                    cannot finish a game.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid gap-2">
-                                        <Label
-                                            htmlFor={`playoff_format_${index}`}
-                                        >
-                                            Playoffs after round robin
-                                        </Label>
-                                        <Select
-                                            value={
-                                                sport.playoff_format || 'none'
-                                            }
-                                            onValueChange={(value) =>
-                                                updateSport(index, {
-                                                    playoff_format: value,
-                                                    playoff_qualifiers:
-                                                        value === 'none'
-                                                            ? ''
-                                                            : sport.playoff_qualifiers ||
-                                                              '4',
-                                                })
-                                            }
-                                        >
-                                            <SelectTrigger
-                                                id={`playoff_format_${index}`}
-                                                className="w-full"
-                                            >
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="none">
-                                                    No playoffs
-                                                </SelectItem>
-                                                <SelectItem value="single_elimination">
-                                                    Single Elimination
-                                                </SelectItem>
-                                                <SelectItem value="double_elimination">
-                                                    Double Elimination
-                                                </SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                        <FieldError
-                                            message={
-                                                errors[
-                                                    `sports.${index}.playoff_format`
-                                                ]
-                                            }
-                                        />
-                                    </div>
-
-                                    {sport.playoff_format !== 'none' && (
+                            {/* Collapsible Content Body */}
+                            {isExpanded && (
+                                <div className="border-t border-border/50 p-4 pt-3 space-y-4 bg-background/50">
+                                    <div className="grid gap-4 md:grid-cols-2">
                                         <div className="grid gap-2">
                                             <Label
-                                                htmlFor={`playoff_qualifiers_${index}`}
+                                                htmlFor={`sport_type_${originalIndex}`}
                                             >
-                                                Qualifying participants
+                                                Sport Type
                                             </Label>
                                             <Select
-                                                value={
-                                                    sport.playoff_qualifiers ||
-                                                    '4'
-                                                }
+                                                value={sport.sport_type}
                                                 onValueChange={(value) =>
-                                                    updateSport(index, {
-                                                        playoff_qualifiers:
-                                                            value,
+                                                    updateSport(originalIndex, {
+                                                        sport_type: value,
                                                     })
                                                 }
                                             >
                                                 <SelectTrigger
-                                                    id={`playoff_qualifiers_${index}`}
+                                                    id={`sport_type_${originalIndex}`}
                                                     className="w-full"
                                                 >
-                                                    <SelectValue />
+                                                    <SelectValue placeholder="Select sport type" />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    {[2, 4, 8, 16, 32, 64].map(
-                                                        (count) => (
-                                                            <SelectItem
-                                                                key={count}
-                                                                value={String(
-                                                                    count,
-                                                                )}
-                                                            >
-                                                                Top {count}
-                                                            </SelectItem>
-                                                        ),
-                                                    )}
+                                                    {(sport.sport_type &&
+                                                    !sportTypes.includes(
+                                                        sport.sport_type,
+                                                    )
+                                                        ? [
+                                                              sport.sport_type,
+                                                              ...sportTypes,
+                                                          ]
+                                                        : sportTypes
+                                                    ).map((sportType) => (
+                                                        <SelectItem
+                                                            key={sportType}
+                                                            value={sportType}
+                                                        >
+                                                            {sportType}
+                                                        </SelectItem>
+                                                    ))}
                                                 </SelectContent>
                                             </Select>
                                             <FieldError
                                                 message={
                                                     errors[
-                                                        `sports.${index}.playoff_qualifiers`
+                                                        `sports.${originalIndex}.sport_type`
                                                     ]
                                                 }
                                             />
                                         </div>
-                                    )}
-                                </>
-                            )}
 
-                            <div className="grid gap-2 md:col-span-2">
-                                <Label htmlFor={`sport_schedule_${index}`}>
-                                    Schedule notes
-                                </Label>
-                                <Textarea
-                                    id={`sport_schedule_${index}`}
-                                    value={sport.schedule}
-                                    onChange={(e) =>
-                                        updateSport(index, {
-                                            schedule: e.target.value,
-                                        })
-                                    }
-                                    rows={2}
-                                    placeholder="Optional schedule details for this sport"
-                                />
-                            </div>
+                                        <div className="grid gap-2">
+                                            <Label
+                                                htmlFor={`sport_format_${originalIndex}`}
+                                            >
+                                                Format
+                                            </Label>
+                                            <Select
+                                                value={sport.format || 'team'}
+                                                onValueChange={(value) =>
+                                                    updateSport(originalIndex, {
+                                                        format: value as EventFormSportEntry['format'],
+                                                    })
+                                                }
+                                            >
+                                                <SelectTrigger
+                                                    id={`sport_format_${originalIndex}`}
+                                                    className="w-full"
+                                                >
+                                                    <SelectValue placeholder="Select format" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="team">
+                                                        Team
+                                                    </SelectItem>
+                                                    <SelectItem value="individual">
+                                                        Individual
+                                                    </SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                            <FieldError
+                                                message={
+                                                    errors[
+                                                        `sports.${originalIndex}.format`
+                                                    ]
+                                                }
+                                            />
+                                        </div>
+
+                                        <VenueSelect
+                                            id={`sport_venue_${originalIndex}`}
+                                            label="Sport Venue"
+                                            value={sport.sport_venue}
+                                            venues={venues}
+                                            onChange={(value) =>
+                                                updateSport(originalIndex, {
+                                                    sport_venue: value,
+                                                })
+                                            }
+                                            error={
+                                                errors[
+                                                    `sports.${originalIndex}.sport_venue`
+                                                ]
+                                            }
+                                            placeholder="Select sport venue"
+                                            customPlaceholder="e.g. Court A"
+                                        />
+
+                                        <div className="grid gap-2">
+                                            <Label
+                                                htmlFor={`bracket_format_${originalIndex}`}
+                                            >
+                                                Bracket Format
+                                            </Label>
+                                            <Select
+                                                value={
+                                                    sport.bracket_format ||
+                                                    'none'
+                                                }
+                                                onValueChange={(value) =>
+                                                    updateSport(originalIndex, {
+                                                        bracket_format:
+                                                            value === 'none'
+                                                                ? ''
+                                                                : value,
+                                                        playoff_format:
+                                                            value ===
+                                                            'round_robin'
+                                                                ? sport.playoff_format
+                                                                : 'none',
+                                                        playoff_qualifiers:
+                                                            value ===
+                                                            'round_robin'
+                                                                ? sport.playoff_qualifiers
+                                                                : '',
+                                                    })
+                                                }
+                                            >
+                                                <SelectTrigger
+                                                    id={`bracket_format_${originalIndex}`}
+                                                    className="w-full"
+                                                >
+                                                    <SelectValue placeholder="Select bracket format" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {bracketFormats.map(
+                                                        (format) => (
+                                                            <SelectItem
+                                                                key={format}
+                                                                value={format}
+                                                            >
+                                                                {bracketFormatLabels[
+                                                                    format
+                                                                ] ?? format}
+                                                            </SelectItem>
+                                                        ),
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+
+                                        {sport.bracket_format ===
+                                            'single_elimination' && (
+                                            <div className="grid gap-3 rounded-md border p-3 md:col-span-2">
+                                                <div className="flex items-start gap-3">
+                                                    <Checkbox
+                                                        id={`has_third_place_match_${originalIndex}`}
+                                                        checked={
+                                                            sport.has_third_place_match
+                                                        }
+                                                        onCheckedChange={(
+                                                            checked,
+                                                        ) =>
+                                                            updateSport(
+                                                                originalIndex,
+                                                                {
+                                                                    has_third_place_match:
+                                                                        checked ===
+                                                                        true,
+                                                                },
+                                                            )
+                                                        }
+                                                    />
+                                                    <div className="grid gap-1">
+                                                        <Label
+                                                            htmlFor={`has_third_place_match_${originalIndex}`}
+                                                            className="cursor-pointer font-semibold"
+                                                        >
+                                                            Include 3rd Place Match
+                                                            (Bronze Medal Match)
+                                                        </Label>
+                                                        <p className="text-xs text-muted-foreground">
+                                                            Adds a match between
+                                                            semi-final losers to
+                                                            determine 3rd place.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {sport.bracket_format ===
+                                            'round_robin' && (
+                                            <>
+                                                <div className="grid gap-2 md:col-span-2">
+                                                    <Label>
+                                                        Standings points
+                                                    </Label>
+                                                    <div className="grid grid-cols-3 gap-3">
+                                                        {(
+                                                            [
+                                                                [
+                                                                    'win_points',
+                                                                    'Win',
+                                                                ],
+                                                                [
+                                                                    'draw_points',
+                                                                    'Draw',
+                                                                ],
+                                                                [
+                                                                    'loss_points',
+                                                                    'Loss',
+                                                                ],
+                                                            ] as const
+                                                        ).map(
+                                                            ([
+                                                                field,
+                                                                label,
+                                                            ]) => (
+                                                                <div
+                                                                    key={field}
+                                                                    className="grid gap-1"
+                                                                >
+                                                                    <Label
+                                                                        htmlFor={`${field}_${originalIndex}`}
+                                                                        className="text-xs text-muted-foreground"
+                                                                    >
+                                                                        {label}
+                                                                    </Label>
+                                                                    <Input
+                                                                        id={`${field}_${originalIndex}`}
+                                                                        type="number"
+                                                                        min="0"
+                                                                        max="100"
+                                                                        value={
+                                                                            sport[
+                                                                                field
+                                                                            ]
+                                                                        }
+                                                                        onChange={(
+                                                                            event,
+                                                                        ) =>
+                                                                            updateSport(
+                                                                                originalIndex,
+                                                                                {
+                                                                                    [field]:
+                                                                                        event
+                                                                                            .target
+                                                                                            .value,
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                    />
+                                                                </div>
+                                                            ),
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Used for round-robin
+                                                        standings. Defaults to 3 / 1
+                                                        / 0.
+                                                    </p>
+                                                </div>
+
+                                                <div className="grid gap-3 rounded-md border p-3 md:col-span-2">
+                                                    <div>
+                                                        <Label>
+                                                            Standings tie-breakers
+                                                        </Label>
+                                                        <p className="text-xs text-muted-foreground">
+                                                            Select and order the
+                                                            rules used after
+                                                            total standings
+                                                            points. Organizer
+                                                            decision must remain
+                                                            last.
+                                                        </p>
+                                                    </div>
+                                                    <div className="grid gap-2 sm:grid-cols-2">
+                                                        {TIE_BREAKERS.map(
+                                                            ([
+                                                                value,
+                                                                label,
+                                                            ]) => (
+                                                                <label
+                                                                    key={value}
+                                                                    className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                                                                >
+                                                                    <Checkbox
+                                                                        checked={sport.tie_breakers.includes(
+                                                                            value,
+                                                                        )}
+                                                                        onCheckedChange={(
+                                                                            checked,
+                                                                        ) =>
+                                                                            toggleTieBreaker(
+                                                                                originalIndex,
+                                                                                value,
+                                                                                checked ===
+                                                                                    true,
+                                                                            )
+                                                                        }
+                                                                    />
+                                                                    {label}
+                                                                </label>
+                                                            ),
+                                                        )}
+                                                    </div>
+                                                    {sport.tie_breakers.length >
+                                                        0 && (
+                                                        <div className="space-y-2">
+                                                            {sport.tie_breakers.map(
+                                                                (
+                                                                    tieBreaker,
+                                                                    tieBreakerIndex,
+                                                                ) => (
+                                                                    <div
+                                                                        key={
+                                                                            tieBreaker
+                                                                        }
+                                                                        className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm"
+                                                                    >
+                                                                        <span>
+                                                                            {TIE_BREAKERS.find(
+                                                                                ([
+                                                                                    value,
+                                                                                ]) =>
+                                                                                    value ===
+                                                                                    tieBreaker,
+                                                                            )?.[1] ??
+                                                                                tieBreaker}
+                                                                        </span>
+                                                                        <div className="flex gap-1">
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="ghost"
+                                                                                size="icon"
+                                                                                className="h-7 w-7"
+                                                                                disabled={
+                                                                                    tieBreakerIndex ===
+                                                                                        0 ||
+                                                                                    tieBreaker ===
+                                                                                        'organizer_decision'
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    moveTieBreaker(
+                                                                                        originalIndex,
+                                                                                        tieBreakerIndex,
+                                                                                        -1,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <ArrowUp className="h-3.5 w-3.5" />
+                                                                            </Button>
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="ghost"
+                                                                                size="icon"
+                                                                                className="h-7 w-7"
+                                                                                disabled={
+                                                                                    tieBreakerIndex ===
+                                                                                        sport
+                                                                                            .tie_breakers
+                                                                                            .length -
+                                                                                            1 ||
+                                                                                    tieBreaker ===
+                                                                                        'organizer_decision' ||
+                                                                                    sport
+                                                                                        .tie_breakers[
+                                                                                        tieBreakerIndex +
+                                                                                            1
+                                                                                    ] ===
+                                                                                        'organizer_decision'
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    moveTieBreaker(
+                                                                                        originalIndex,
+                                                                                        tieBreakerIndex,
+                                                                                        1,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <ArrowDown className="h-3.5 w-3.5" />
+                                                                            </Button>
+                                                                        </div>
+                                                                    </div>
+                                                                ),
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                    <FieldError
+                                                        message={
+                                                            errors[
+                                                                `sports.${originalIndex}.tie_breakers`
+                                                            ]
+                                                        }
+                                                    />
+                                                </div>
+                                            </>
+                                        )}
+
+                                        <div className="grid gap-3 rounded-md border p-3 md:col-span-2">
+                                            <div>
+                                                <Label>
+                                                    Automatic match scheduling
+                                                </Label>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Fixtures are allocated
+                                                    within this daily window
+                                                    while respecting duration,
+                                                    rest, participants, and
+                                                    venues.
+                                                </p>
+                                            </div>
+                                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                                <div className="grid gap-1">
+                                                    <Label
+                                                        htmlFor={`schedule_start_time_${originalIndex}`}
+                                                        className="text-xs"
+                                                    >
+                                                        Daily start
+                                                    </Label>
+                                                    <Input
+                                                        id={`schedule_start_time_${originalIndex}`}
+                                                        type="time"
+                                                        value={
+                                                            sport.schedule_start_time
+                                                        }
+                                                        onChange={(event) =>
+                                                            updateSport(
+                                                                originalIndex,
+                                                                {
+                                                                    schedule_start_time:
+                                                                        event
+                                                                            .target
+                                                                            .value,
+                                                                },
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                                <div className="grid gap-1">
+                                                    <Label
+                                                        htmlFor={`schedule_end_time_${originalIndex}`}
+                                                        className="text-xs"
+                                                    >
+                                                        Daily end
+                                                    </Label>
+                                                    <Input
+                                                        id={`schedule_end_time_${originalIndex}`}
+                                                        type="time"
+                                                        value={
+                                                            sport.schedule_end_time
+                                                        }
+                                                        onChange={(event) =>
+                                                            updateSport(
+                                                                originalIndex,
+                                                                {
+                                                                    schedule_end_time:
+                                                                        event
+                                                                            .target
+                                                                            .value,
+                                                                },
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                                <div className="grid gap-1">
+                                                    <Label
+                                                        htmlFor={`match_duration_${originalIndex}`}
+                                                        className="text-xs"
+                                                    >
+                                                        Match minutes
+                                                    </Label>
+                                                    <Input
+                                                        id={`match_duration_${originalIndex}`}
+                                                        type="number"
+                                                        min="15"
+                                                        max="480"
+                                                        value={
+                                                            sport.match_duration_minutes
+                                                        }
+                                                        onChange={(event) =>
+                                                            updateSport(
+                                                                originalIndex,
+                                                                {
+                                                                    match_duration_minutes:
+                                                                        event
+                                                                            .target
+                                                                            .value,
+                                                                },
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                                <div className="grid gap-1">
+                                                    <Label
+                                                        htmlFor={`minimum_rest_${originalIndex}`}
+                                                        className="text-xs"
+                                                    >
+                                                        Minimum rest
+                                                    </Label>
+                                                    <Input
+                                                        id={`minimum_rest_${originalIndex}`}
+                                                        type="number"
+                                                        min="0"
+                                                        max="1440"
+                                                        value={
+                                                            sport.minimum_rest_minutes
+                                                        }
+                                                        onChange={(event) =>
+                                                            updateSport(
+                                                                originalIndex,
+                                                                {
+                                                                    minimum_rest_minutes:
+                                                                        event
+                                                                            .target
+                                                                            .value,
+                                                                },
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="grid gap-2">
+                                                <Label className="text-xs">
+                                                    Available venues
+                                                </Label>
+                                                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                                    {venues.map((venue) => (
+                                                        <label
+                                                            key={venue}
+                                                            className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                                                        >
+                                                            <Checkbox
+                                                                checked={sport.schedule_venues.includes(
+                                                                    venue,
+                                                                )}
+                                                                onCheckedChange={(
+                                                                    checked,
+                                                                ) =>
+                                                                    updateSport(
+                                                                        originalIndex,
+                                                                        {
+                                                                            schedule_venues:
+                                                                                checked ===
+                                                                                true
+                                                                                    ? [
+                                                                                          ...sport.schedule_venues,
+                                                                                          venue,
+                                                                                      ]
+                                                                                    : sport.schedule_venues.filter(
+                                                                                          (
+                                                                                              item,
+                                                                                          ) =>
+                                                                                              item !==
+                                                                                              venue,
+                                                                                      ),
+                                                                        },
+                                                                    )
+                                                                }
+                                                            />
+                                                            <span className="truncate">
+                                                                {venue}
+                                                            </span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                                <p className="text-xs text-muted-foreground">
+                                                    If none are selected, the
+                                                    sport venue is used.
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {sport.bracket_format ===
+                                            'round_robin' && (
+                                            <>
+                                                <div className="grid gap-3 rounded-md border p-3">
+                                                    <div className="flex items-start gap-3">
+                                                        <Checkbox
+                                                            id={`allow_draws_${originalIndex}`}
+                                                            checked={
+                                                                sport.allow_draws
+                                                            }
+                                                            onCheckedChange={(
+                                                                checked,
+                                                            ) =>
+                                                                updateSport(
+                                                                    originalIndex,
+                                                                    {
+                                                                        allow_draws:
+                                                                            checked ===
+                                                                            true,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                        <div className="grid gap-1">
+                                                            <Label
+                                                                htmlFor={`allow_draws_${originalIndex}`}
+                                                            >
+                                                                Allow drawn
+                                                                games
+                                                            </Label>
+                                                            <p className="text-xs text-muted-foreground">
+                                                                When disabled,
+                                                                tied scores
+                                                                cannot finish a
+                                                                game.
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid gap-2">
+                                                    <Label
+                                                        htmlFor={`playoff_format_${originalIndex}`}
+                                                    >
+                                                        Playoffs after round
+                                                        robin
+                                                    </Label>
+                                                    <Select
+                                                        value={
+                                                            sport.playoff_format ||
+                                                            'none'
+                                                        }
+                                                        onValueChange={(
+                                                            value,
+                                                        ) =>
+                                                            updateSport(
+                                                                originalIndex,
+                                                                {
+                                                                    playoff_format:
+                                                                        value,
+                                                                    playoff_qualifiers:
+                                                                        value ===
+                                                                        'none'
+                                                                            ? ''
+                                                                            : sport.playoff_qualifiers ||
+                                                                              '4',
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        <SelectTrigger
+                                                            id={`playoff_format_${originalIndex}`}
+                                                            className="w-full"
+                                                        >
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value="none">
+                                                                No playoffs
+                                                            </SelectItem>
+                                                            <SelectItem value="single_elimination">
+                                                                Single
+                                                                Elimination
+                                                            </SelectItem>
+                                                            <SelectItem value="double_elimination">
+                                                                Double
+                                                                Elimination
+                                                            </SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                    <FieldError
+                                                        message={
+                                                            errors[
+                                                                `sports.${originalIndex}.playoff_format`
+                                                            ]
+                                                        }
+                                                    />
+                                                </div>
+
+                                                {sport.playoff_format !==
+                                                    'none' && (
+                                                    <div className="grid gap-2">
+                                                        <Label
+                                                            htmlFor={`playoff_qualifiers_${originalIndex}`}
+                                                        >
+                                                            Qualifying
+                                                            participants
+                                                        </Label>
+                                                        <Select
+                                                            value={
+                                                                sport.playoff_qualifiers ||
+                                                                '4'
+                                                            }
+                                                            onValueChange={(
+                                                                value,
+                                                            ) =>
+                                                                updateSport(
+                                                                    originalIndex,
+                                                                    {
+                                                                        playoff_qualifiers:
+                                                                            value,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            <SelectTrigger
+                                                                id={`playoff_qualifiers_${originalIndex}`}
+                                                                className="w-full"
+                                                            >
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {[
+                                                                    2, 4, 8, 16,
+                                                                    32, 64,
+                                                                ].map(
+                                                                    (count) => (
+                                                                        <SelectItem
+                                                                            key={
+                                                                                count
+                                                                            }
+                                                                            value={String(
+                                                                                count,
+                                                                            )}
+                                                                        >
+                                                                            Top{' '}
+                                                                            {count}
+                                                                        </SelectItem>
+                                                                    ),
+                                                                )}
+                                                            </SelectContent>
+                                                        </Select>
+                                                        <FieldError
+                                                            message={
+                                                                errors[
+                                                                    `sports.${originalIndex}.playoff_qualifiers`
+                                                                ]
+                                                            }
+                                                        />
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+
+                                        <div className="grid gap-2 md:col-span-2">
+                                            <Label
+                                                htmlFor={`sport_schedule_${originalIndex}`}
+                                            >
+                                                Schedule notes
+                                            </Label>
+                                            <Textarea
+                                                id={`sport_schedule_${originalIndex}`}
+                                                value={sport.schedule}
+                                                onChange={(e) =>
+                                                    updateSport(originalIndex, {
+                                                        schedule:
+                                                            e.target.value,
+                                                    })
+                                                }
+                                                rows={2}
+                                                placeholder="Optional schedule details for this sport"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
+
+            {/* Bottom Add Button for Ergonomics */}
+            {data.sports.length > 2 && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full border-dashed py-4 text-xs font-medium text-muted-foreground hover:border-blue-500/50 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                    onClick={addSport}
+                >
+                    <Plus className="mr-1.5 size-3.5" />
+                    Add another sport
+                </Button>
+            )}
         </div>
     );
 }

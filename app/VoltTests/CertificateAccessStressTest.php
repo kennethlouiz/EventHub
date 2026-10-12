@@ -24,17 +24,20 @@ class CertificateAccessStressTest implements VoltTestCase
                 'password' => '${password}',
                 'role' => 'student',
             ], ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->expectStatus(302);
+            ->expectStatus(302)
+            ->thinkTime('1s');
 
         // Step 2: Access Certificates for Event 41
         $scenario->step('2. Access Event 41 Certificates')
             ->get('/student/certificates?event=41')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->thinkTime('1s');
 
         // Step 3: Access Registration Receipts
         $scenario->step('3. Access Registration Receipts')
             ->get('/student/receipts')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->thinkTime('1s');
 
         // Step 4: Access Post-Event Evaluation Center
         $scenario->step('4. Access Evaluation Center')

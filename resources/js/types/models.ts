@@ -295,6 +295,10 @@ export interface CulturalScore {
 
 export interface CulturalEntry {
     id: number;
+    competition_team_id?: number | null;
+    competition_team_name?: string | null;
+    competition_team_code?: string | null;
+    competition_team_color?: string | null;
     department: string;
     department_label?: string;
     contestant_name: string;
@@ -306,7 +310,12 @@ export interface CulturalEntry {
     rank?: number | null;
     notes?: string | null;
     student_ids?: number[];
-    students?: Array<{ id: number; name: string }>;
+    students?: Array<{
+        id: number;
+        name: string;
+        department?: string | null;
+        student_number?: string | null;
+    }>;
     scores?: CulturalScore[];
 }
 

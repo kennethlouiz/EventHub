@@ -864,3 +864,44 @@ test('organization automatically schedules fixtures on generation when schedule 
     expect($sportEvent->matches()->whereNotNull('scheduled_at')->count())->toBe(6);
     expect($sportEvent->matches()->whereNotNull('venue')->count())->toBe(6);
 });
+
+test('organization can fetch competition details for competition categories modal', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['sport_type' => 'Volleyball']);
+
+    $response = $this->actingAs($organization, 'organization')
+        ->getJson(route('organization.events.competition-details', $event))
+        ->assertOk()
+        ->assertJsonStructure([
+            'id',
+            'title',
+            'status',
+            'sports' => [
+                '*' => [
+                    'id',
+                    'sport_type',
+                    'format',
+                    'bracket_format',
+                    'teams_count',
+                    'matches_count',
+                    'completed_matches_count',
+                ],
+            ],
+            'cultural_events',
+            'declared_teams',
+            'stats',
+        ]);
+
+    expect($response->json('id'))->toBe($event->id);
+    expect($response->json('sports.0.sport_type'))->toBe('Volleyball');
+});
+
+test('organization cannot fetch competition details of another organization', function () {
+    $org1 = Organization::factory()->create();
+    $org2 = Organization::factory()->create();
+    $event = createSportTournament($org1);
+
+    $this->actingAs($org2, 'organization')
+        ->getJson(route('organization.events.competition-details', $event))
+        ->assertForbidden();
+});

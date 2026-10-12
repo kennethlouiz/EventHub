@@ -313,6 +313,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::post('sports', [OrganizationSportController::class, 'store'])->name('sports.store');
         Route::get('sports/{event}/edit', [OrganizationSportController::class, 'edit'])->name('sports.edit');
         Route::put('sports/{event}', [OrganizationSportController::class, 'update'])->name('sports.update');
+        Route::get('events/{event}/competition-details', [OrganizationSportController::class, 'competitionDetails'])->name('events.competition-details');
     });
 
     // ─── Shared Event View (Students, Admins, Organizations) ─────

@@ -65,7 +65,7 @@ class CulturalEntry extends Model
     {
         $scores = $this->scores;
         if ($scores->isEmpty()) {
-            return null;
+            return $this->final_score !== null ? (float) $this->final_score : null;
         }
 
         $averageJudgeScore = (float) $scores->avg('total_score');

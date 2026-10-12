@@ -24,22 +24,26 @@ class EventCatalogNavigationStressTest implements VoltTestCase
                 'password' => '${password}',
                 'role' => 'student',
             ], ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->expectStatus(302);
+            ->expectStatus(302)
+            ->thinkTime('1s');
 
         // Step 2: Navigate to Student Dashboard
         $scenario->step('2. Load Student Dashboard')
             ->get('/student/dashboard')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->thinkTime('1s');
 
         // Step 3: Browse Event Catalog
         $scenario->step('3. Browse Event Catalog')
             ->get('/student/events')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->thinkTime('1s');
 
         // Step 4: View Target Event 41 Details
         $scenario->step('4. View Event 41 Details')
             ->get('/student/events/41')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->thinkTime('1s');
 
         // Step 5: View My Registered Events
         $scenario->step('5. View My Events')

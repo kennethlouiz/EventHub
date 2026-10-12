@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\CompetitionTeam;
+use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportTeam;
@@ -24,7 +25,7 @@ class DeclaredTeamRosterService
             return;
         }
 
-        $declaredTeams = $event->competitionTeams()->get();
+        $declaredTeams = $event->competitionTeams()->orderBy('id')->get();
         if ($declaredTeams->isEmpty()) {
             return;
         }
@@ -80,7 +81,107 @@ class DeclaredTeamRosterService
     }
 
     /**
-     * Auto-add all declared teams across all team sports in the given event.
+     * Auto-add all declared teams to a cultural competition event if not yet added,
+     * populating an entry for each declared department with contestant_name 'TBD'.
+     */
+    public static function provisionEntriesForCulturalEvent(CulturalEvent $culturalEvent): void
+    {
+        $event = $culturalEvent->event ?? Event::find($culturalEvent->event_id);
+        if (! $event) {
+            return;
+        }
+
+        $declaredTeams = $event->competitionTeams()->orderBy('id')->get();
+        if ($declaredTeams->isEmpty()) {
+            return;
+        }
+
+        $order = 1;
+        foreach ($declaredTeams as $declaredTeam) {
+            $department = Departments::resolveCode($declaredTeam->department)
+                ?? Departments::resolveCode($declaredTeam->code)
+                ?? Departments::resolveCode($declaredTeam->name)
+                ?? ($declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name));
+
+            $entry = $culturalEvent->entries()
+                ->where(function ($query) use ($declaredTeam, $department) {
+                    $query->where('competition_team_id', $declaredTeam->id)
+                        ->orWhere('department', $department);
+                })
+                ->first();
+
+            if (! $entry) {
+                $culturalEvent->entries()->create([
+                    'competition_team_id' => $declaredTeam->id,
+                    'department' => $department,
+                    'contestant_name' => 'TBD',
+                    'entry_number' => $order,
+                    'materials_submitted' => false,
+                    'deductions' => 0,
+                ]);
+            } else {
+                $updates = [];
+                if ($entry->competition_team_id !== $declaredTeam->id) {
+                    $updates['competition_team_id'] = $declaredTeam->id;
+                }
+                if (! $entry->contestant_name) {
+                    $updates['contestant_name'] = 'TBD';
+                }
+                if ($entry->entry_number === null) {
+                    $updates['entry_number'] = $order;
+                }
+                if (! empty($updates)) {
+                    $entry->update($updates);
+                }
+            }
+
+            $order++;
+        }
+    }
+
+    /**
+     * Auto-add a single declared team to a cultural competition event as a TBD entry.
+     */
+    public static function provisionDeclaredTeamForCulturalEvent(CulturalEvent $culturalEvent, CompetitionTeam $declaredTeam): void
+    {
+        $department = Departments::resolveCode($declaredTeam->department)
+            ?? Departments::resolveCode($declaredTeam->code)
+            ?? Departments::resolveCode($declaredTeam->name)
+            ?? ($declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name));
+
+        $entry = $culturalEvent->entries()
+            ->where(function ($query) use ($declaredTeam, $department) {
+                $query->where('competition_team_id', $declaredTeam->id)
+                    ->orWhere('department', $department);
+            })
+            ->first();
+
+        if (! $entry) {
+            $maxOrder = (int) $culturalEvent->entries()->max('entry_number');
+            $culturalEvent->entries()->create([
+                'competition_team_id' => $declaredTeam->id,
+                'department' => $department,
+                'contestant_name' => 'TBD',
+                'entry_number' => $maxOrder + 1,
+                'materials_submitted' => false,
+                'deductions' => 0,
+            ]);
+        } else {
+            $updates = [];
+            if ($entry->competition_team_id !== $declaredTeam->id) {
+                $updates['competition_team_id'] = $declaredTeam->id;
+            }
+            if (! $entry->contestant_name) {
+                $updates['contestant_name'] = 'TBD';
+            }
+            if (! empty($updates)) {
+                $entry->update($updates);
+            }
+        }
+    }
+
+    /**
+     * Auto-add all declared teams across all team sports and cultural events in the given event.
      */
     public static function provisionForEvent(Event $event): void
     {
@@ -88,10 +189,15 @@ class DeclaredTeamRosterService
         foreach ($teamSports as $sportEvent) {
             static::provisionTeamsForSport($sportEvent);
         }
+
+        $culturalEvents = $event->culturalEvents()->get();
+        foreach ($culturalEvents as $culturalEvent) {
+            static::provisionEntriesForCulturalEvent($culturalEvent);
+        }
     }
 
     /**
-     * Provision a single declared team across all team sports in its event.
+     * Provision a single declared team across all team sports and cultural events in its event.
      */
     public static function provisionDeclaredTeam(CompetitionTeam $declaredTeam): void
     {
@@ -117,6 +223,11 @@ class DeclaredTeamRosterService
             );
 
             static::ensureTbdRosterSlots($team, $minPlayers);
+        }
+
+        $culturalEvents = $event->culturalEvents()->get();
+        foreach ($culturalEvents as $culturalEvent) {
+            static::provisionDeclaredTeamForCulturalEvent($culturalEvent, $declaredTeam);
         }
     }
 }

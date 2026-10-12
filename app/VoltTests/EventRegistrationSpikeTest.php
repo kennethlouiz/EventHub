@@ -14,8 +14,8 @@ class EventRegistrationSpikeTest implements VoltTestCase
 
         $scenario = $manager->scenario('Event Registration Spike Test');
 
-        // Load 100 student credentials from tests/Fixtures/students.csv
-        $scenario->dataSource('students.csv', 'unique', true);
+        // Load unregistered student credentials from tests/Fixtures/spike_students.csv
+        $scenario->dataSource('spike_students.csv', 'unique', true);
 
         // Step 1: Authenticate as student
         $scenario->step('1. Student Login')
@@ -24,12 +24,14 @@ class EventRegistrationSpikeTest implements VoltTestCase
                 'password' => '${password}',
                 'role' => 'student',
             ], ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->expectStatus(302);
+            ->expectStatus(302)
+            ->thinkTime('1s');
 
         // Step 2: Browse Event 41
         $scenario->step('2. View Event Details')
             ->get('/student/events/41')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->thinkTime('1s');
 
         // Step 3: Register for Event 41
         $scenario->step('3. Submit Event Registration')

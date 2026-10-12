@@ -71,10 +71,14 @@ class StressTestSeeder extends Seeder
 
         $this->command->info("Dedicated Event Created! Event ID: {$event->id} with active Attendance Session.");
 
-        // 3. Create 100 test student accounts & ensure registration
-        $studentCount = 100;
+        // 3. Create 200 test student accounts & handle event registrations
+        $studentCount = 200;
 
         $csvRows = [
+            ['email', 'password'],
+        ];
+
+        $spikeRows = [
             ['email', 'password'],
         ];
 
@@ -96,24 +100,33 @@ class StressTestSeeder extends Seeder
                 ]
             );
 
-            // Ensure student is registered for Event 41
-            EventRegistration::updateOrCreate(
-                [
-                    'event_id' => $event->id,
-                    'student_id' => $student->id,
-                ],
-                [
-                    'status' => 'registered',
-                    'registered_at' => now(),
-                ]
-            );
+            // Pre-register students 1..100 for Event (for QR attendance, certificates, report exports)
+            // Keep students 101..200 un-registered to test registration concurrency spike testing
+            if ($i <= 100) {
+                EventRegistration::updateOrCreate(
+                    [
+                        'event_id' => $event->id,
+                        'student_id' => $student->id,
+                    ],
+                    [
+                        'status' => 'registered',
+                        'registered_at' => now(),
+                    ]
+                );
+            } else {
+                EventRegistration::where('event_id', $event->id)
+                    ->where('student_id', $student->id)
+                    ->delete();
+
+                $spikeRows[] = [$email, $passwordPlain];
+            }
 
             $csvRows[] = [$email, $passwordPlain];
         }
 
-        $this->command->info("Created/Updated {$studentCount} test student accounts & registrations.");
+        $this->command->info("Created/Updated {$studentCount} test student accounts (1..100 pre-registered, 101..200 fresh).");
 
-        // 4. Export to tests/Fixtures/students.csv
+        // 4. Export to tests/Fixtures/students.csv and spike_students.csv
         $fixturesDir = base_path('tests/Fixtures');
         if (! is_dir($fixturesDir)) {
             mkdir($fixturesDir, 0755, true);
@@ -125,7 +138,13 @@ class StressTestSeeder extends Seeder
         }
         fclose($csvFile);
 
-        $this->command->info('Exported credentials to: tests/Fixtures/students.csv');
+        $spikeFile = fopen($fixturesDir.'/spike_students.csv', 'w');
+        foreach ($spikeRows as $row) {
+            fputcsv($spikeFile, $row);
+        }
+        fclose($spikeFile);
+
+        $this->command->info('Exported credentials to: tests/Fixtures/students.csv and tests/Fixtures/spike_students.csv');
         $this->command->warn("IMPORTANT: Use Event ID {$event->id} in your VoltTest scenarios.");
     }
 }

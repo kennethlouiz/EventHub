@@ -11,6 +11,7 @@ use App\Models\Event;
 use App\Models\Organization;
 use App\Models\Student;
 use App\Support\CspcIntramuralsRules;
+use App\Support\DeclaredTeamRosterService;
 use App\Support\Departments;
 use App\Support\IntramuralsParticipation;
 use App\Support\OrganizationContext;
@@ -33,7 +34,16 @@ class CulturalScoringController extends Controller
         Gate::forUser($organization)->authorize('update', $event);
         abort_unless($culturalEvent->event_id === $event->id, 404);
 
-        $culturalEvent->load(['entries.scores', 'entries.students']);
+        if ($event->competitionTeams()->exists()) {
+            DeclaredTeamRosterService::provisionEntriesForCulturalEvent($culturalEvent);
+        }
+
+        $culturalEvent->load([
+            'entries' => fn ($query) => $query->orderBy('entry_number')->orderBy('id'),
+            'entries.scores',
+            'entries.students',
+            'entries.competitionTeam',
+        ]);
 
         $allSpecs = CspcIntramuralsRules::culturalEventSpecs();
         $spec = $allSpecs[$culturalEvent->cultural_type] ?? [
@@ -49,7 +59,18 @@ class CulturalScoringController extends Controller
         ];
         $spec['max_score'] = collect($spec['criteria'])->sum('weight');
 
-        $departments = collect($event->allowed_departments ?: Departments::CODES)
+        $deptCodes = collect($event->allowed_departments ?: Departments::CODES);
+        foreach ($event->competitionTeams as $declaredTeam) {
+            $code = Departments::resolveCode($declaredTeam->department)
+                ?? Departments::resolveCode($declaredTeam->code)
+                ?? Departments::resolveCode($declaredTeam->name)
+                ?? ($declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name));
+            if ($code && ! $deptCodes->contains($code)) {
+                $deptCodes->push($code);
+            }
+        }
+
+        $departments = $deptCodes
             ->map(fn (string $code) => [
                 'code' => $code,
                 'label' => Departments::label($code),
@@ -65,6 +86,10 @@ class CulturalScoringController extends Controller
                 'schedule' => $culturalEvent->schedule,
                 'entries' => $culturalEvent->entries->map(fn (CulturalEntry $entry) => [
                     'id' => $entry->id,
+                    'competition_team_id' => $entry->competition_team_id,
+                    'competition_team_name' => $entry->competitionTeam?->name,
+                    'competition_team_code' => $entry->competitionTeam?->code,
+                    'competition_team_color' => $entry->competitionTeam?->color,
                     'department' => $entry->department,
                     'department_label' => Departments::label($entry->department),
                     'contestant_name' => $entry->contestant_name,
@@ -79,6 +104,8 @@ class CulturalScoringController extends Controller
                     'students' => $entry->students->map(fn (Student $student) => [
                         'id' => $student->id,
                         'name' => $student->name,
+                        'student_number' => $student->student_number,
+                        'department' => $student->department,
                     ])->values(),
                     'scores' => $entry->scores->map(fn (CulturalScore $score) => [
                         'id' => $score->id,
@@ -106,6 +133,17 @@ class CulturalScoringController extends Controller
                     'student_number' => $student->student_number,
                 ])
                 ->values(),
+            'allCulturalEvents' => $event->culturalEvents()
+                ->select(['id', 'event_id', 'cultural_type', 'venue', 'schedule'])
+                ->orderBy('cultural_type')
+                ->get()
+                ->map(fn (CulturalEvent $ce) => [
+                    'id' => $ce->id,
+                    'cultural_type' => $ce->cultural_type,
+                    'venue' => $ce->venue,
+                    'schedule' => $ce->schedule,
+                ])
+                ->values(),
         ]);
     }
 
@@ -122,7 +160,7 @@ class CulturalScoringController extends Controller
         $validated = $request->validate([
             'id' => ['nullable', 'exists:cultural_entries,id'],
             'department' => ['required', 'string'],
-            'contestant_name' => ['required', 'string', 'max:255'],
+            'contestant_name' => ['nullable', 'string', 'max:255'],
             'entry_number' => ['nullable', 'integer', 'min:1'],
             'materials_submitted' => ['boolean'],
             'deductions' => ['nullable', 'numeric', 'min:0'],
@@ -133,10 +171,20 @@ class CulturalScoringController extends Controller
         ]);
 
         $studentIds = array_values(array_map('intval', $validated['student_ids'] ?? []));
-        $entry = CulturalEntry::query()
-            ->where('cultural_event_id', $culturalEvent->id)
-            ->where('department', $validated['department'])
-            ->first();
+
+        $entry = null;
+        if (! empty($validated['id'])) {
+            $entry = CulturalEntry::where('cultural_event_id', $culturalEvent->id)
+                ->whereKey($validated['id'])
+                ->first();
+        }
+
+        if (! $entry) {
+            $entry = CulturalEntry::query()
+                ->where('cultural_event_id', $culturalEvent->id)
+                ->where('department', $validated['department'])
+                ->first();
+        }
 
         if ($studentIds !== []) {
             $registeredIds = $event->registrations()
@@ -189,18 +237,44 @@ class CulturalScoringController extends Controller
             }
         }
 
+        $contestantName = trim((string) ($validated['contestant_name'] ?? ''));
+        if ($contestantName === '') {
+            if ($studentIds !== []) {
+                $firstStudent = Student::find($studentIds[0]);
+                $contestantName = $firstStudent?->name ?? 'TBD';
+            } else {
+                $contestantName = 'TBD';
+            }
+        }
+
+        $declaredTeam = $entry?->competitionTeam;
+        if (! $declaredTeam) {
+            $resolvedCode = Departments::resolveCode($validated['department']);
+            $declaredTeam = $event->competitionTeams()
+                ->where(function ($query) use ($validated, $resolvedCode) {
+                    $query->where('department', $validated['department'])
+                        ->orWhere('name', $validated['department'])
+                        ->when($resolvedCode, function ($q) use ($resolvedCode) {
+                            $q->orWhere('department', $resolvedCode)
+                                ->orWhere('code', $resolvedCode);
+                        });
+                })
+                ->first();
+        }
+
         $entry = CulturalEntry::updateOrCreate(
             [
                 'cultural_event_id' => $culturalEvent->id,
                 'department' => $validated['department'],
             ],
             [
-                'contestant_name' => $validated['contestant_name'],
-                'entry_number' => $validated['entry_number'] ?? null,
-                'materials_submitted' => $validated['materials_submitted'] ?? true,
-                'deductions' => $validated['deductions'] ?? 0,
-                'deduction_details' => $validated['deduction_details'] ?? null,
-                'notes' => $validated['notes'] ?? null,
+                'competition_team_id' => $entry?->competition_team_id ?? $declaredTeam?->id,
+                'contestant_name' => $contestantName,
+                'entry_number' => $validated['entry_number'] ?? ($entry?->entry_number ?? null),
+                'materials_submitted' => $validated['materials_submitted'] ?? ($contestantName !== 'TBD'),
+                'deductions' => $validated['deductions'] ?? ($entry?->deductions ?? 0),
+                'deduction_details' => $validated['deduction_details'] ?? ($entry?->deduction_details ?? null),
+                'notes' => $validated['notes'] ?? ($entry?->notes ?? null),
             ]
         );
 
@@ -300,11 +374,21 @@ class CulturalScoringController extends Controller
             $entry->calculateFinalScore();
         }
 
-        // Sort by final_score descending
-        $ranked = $entries->sortByDesc('final_score')->values();
+        // Only rank entries that have been scored
+        $scored = $entries->filter(fn (CulturalEntry $e) => $e->final_score !== null)
+            ->sortByDesc('final_score')
+            ->values();
 
-        foreach ($ranked as $index => $entry) {
+        foreach ($scored as $index => $entry) {
             $entry->update(['rank' => $index + 1]);
+        }
+
+        // Unscored entries (including unscored TBD entries) must not have a rank
+        $unscored = $entries->filter(fn (CulturalEntry $e) => $e->final_score === null);
+        foreach ($unscored as $entry) {
+            if ($entry->rank !== null) {
+                $entry->update(['rank' => null]);
+            }
         }
 
         return back()->with('toast_success', 'Cultural contest scores and rankings finalized.');
