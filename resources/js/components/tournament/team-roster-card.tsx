@@ -33,8 +33,12 @@ export function TeamRosterCard({
         tbdCount > 0
             ? confirmedCount > 0
                 ? `${confirmedCount} confirmed · ${tbdCount} TBD`
-                : `Roster TBD (${tbdCount} slots)`
-            : `${players.length} players`;
+                : `Roster TBD (${tbdCount} ${tbdCount === 1 ? 'slot' : 'slots'})`
+            : `${players.length} ${players.length === 1 ? 'player' : 'players'}`;
+
+    const divisionMatch = team.name.match(/\s*\(([^)]+)\)$/);
+    const displayName = divisionMatch ? team.name.replace(divisionMatch[0], '') : team.name;
+    const divisionTag = divisionMatch ? divisionMatch[1] : null;
 
     return (
         <Card
@@ -51,14 +55,24 @@ export function TeamRosterCard({
                         className="object-contain p-1"
                     />
                     <AvatarFallback className="rounded-xl bg-primary/10 text-sm font-black text-primary">
-                        {team.name.slice(0, 2).toUpperCase()}
+                        {displayName.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                 </Avatar>
 
                 <div className="min-w-0 flex-1">
-                    <h4 className="break-words text-base leading-snug font-bold [overflow-wrap:anywhere]">
-                        {team.name}
-                    </h4>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="break-words text-base leading-snug font-bold [overflow-wrap:anywhere]">
+                            {displayName}
+                        </h4>
+                        {divisionTag && (
+                            <Badge
+                                variant="outline"
+                                className="border-primary/40 bg-primary/10 text-[10px] font-bold text-primary px-1.5 py-0"
+                            >
+                                {divisionTag}
+                            </Badge>
+                        )}
+                    </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         {highlighted && <Badge>My Team</Badge>}
                         {team.competition_team_id && (

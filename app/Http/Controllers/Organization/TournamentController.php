@@ -81,7 +81,7 @@ class TournamentController extends Controller
         $event->load(['sportEvents', 'culturalEvents'])
             ->loadCount(['registrations', 'attendances']);
 
-        if ($sportEvent->format === 'team' && $event->competitionTeams()->exists()) {
+        if ($event->competitionTeams()->exists()) {
             app(DeclaredTeamRosterService::class)->provisionTeamsForSport($sportEvent);
         }
 
@@ -183,11 +183,19 @@ class TournamentController extends Controller
             'declaredTeams' => $event->competitionTeams()->get(['id', 'name', 'code', 'color', 'department']),
             'templateLimits' => CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type),
             'sportRules' => CspcIntramuralsRules::getSportMechanics($sportEvent->sport_type),
+            'showDepartmentField' => true,
             'departmentOptions' => collect(Departments::options())
                 ->whereIn('code', $eligibleDepartmentCodes)
                 ->values()
                 ->all(),
-            'showDepartmentField' => count($eligibleDepartmentCodes) > 1,
+            'isSubpointSport' => $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+                && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type),
+            'divisions' => $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+                ? CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type)
+                : [],
+            'subpointStandings' => ($event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025 && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type))
+                ? $deptCalculator->calculateSubpointStandings($sportEvent)
+                : null,
             'canGenerateFixtures' => ! $event->hasConcluded()
                 && in_array($sportEvent->bracket_format, ['round_robin', 'single_elimination', 'double_elimination'], true)
                 && $teams->count() >= 2
@@ -266,13 +274,18 @@ class TournamentController extends Controller
 
         $validated = $request->validate([
             'replace' => ['sometimes', 'boolean'],
+            'division' => ['sometimes', 'nullable', 'string'],
         ]);
 
         $scheduled = false;
 
         try {
-            $matches = $generator->generate($sportEvent, (bool) ($validated['replace'] ?? false));
-        } catch (InvalidArgumentException $exception) {
+            $matches = $generator->generate(
+                $sportEvent,
+                (bool) ($validated['replace'] ?? false),
+                $validated['division'] ?? null,
+            );
+        } catch (InvalidArgumentException|\LogicException $exception) {
             throw ValidationException::withMessages([
                 'fixtures' => $exception->getMessage(),
             ]);

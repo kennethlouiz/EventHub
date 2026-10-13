@@ -17,7 +17,7 @@ import {
     UserX,
     X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import {
@@ -95,6 +95,9 @@ interface ParticipantManagerProps {
         student_coaches: number;
         faculty_coaches: number;
     };
+    divisions?: string[];
+    activeDivision?: string;
+    onSelectDivision?: (division: string) => void;
 }
 
 export function ParticipantManager({
@@ -108,10 +111,25 @@ export function ParticipantManager({
     readOnly = false,
     declaredTeams = [],
     templateLimits,
+    divisions = [],
+    activeDivision = 'all',
+    onSelectDivision,
 }: ParticipantManagerProps) {
     const isIndividual = format === 'individual';
     const label = isIndividual ? 'Individual' : 'Team';
     const [editingId, setEditingId] = useState<number | null>(null);
+    const [selectedDivisionOption, setSelectedDivisionOption] = useState<string>(
+        activeDivision && activeDivision !== 'all' && divisions.includes(activeDivision)
+            ? activeDivision
+            : 'none',
+    );
+
+    useEffect(() => {
+        if (activeDivision && activeDivision !== 'all' && divisions.includes(activeDivision)) {
+            setSelectedDivisionOption(activeDivision);
+        }
+    }, [activeDivision, divisions]);
+
     const [entryMode, setEntryMode] = useState<'account' | 'custom'>(
         registeredStudents.length > 0 ? 'account' : 'custom',
     );
@@ -274,6 +292,13 @@ export function ParticipantManager({
         setLogoPreview(null);
         if (isIndividual) {
             setEntryMode(registeredStudents.length > 0 ? 'account' : 'custom');
+            setSelectedDivisionOption(
+                activeDivision &&
+                    activeDivision !== 'all' &&
+                    divisions.includes(activeDivision)
+                    ? activeDivision
+                    : 'none',
+            );
         }
         form.reset();
         form.clearErrors();
@@ -298,9 +323,29 @@ export function ParticipantManager({
 
         const isAccountMode = isIndividual && entryMode === 'account';
 
+        let participantName: string | undefined = undefined;
+        if (isIndividual) {
+            const rawName = form.data.name.trim();
+            const selectedStudent =
+                isAccountMode && form.data.student_id
+                    ? registeredStudents.find(
+                          (s) => String(s.id) === form.data.student_id,
+                      )
+                    : null;
+            const baseName = rawName || selectedStudent?.name || '';
+
+            if (selectedDivisionOption && selectedDivisionOption !== 'none') {
+                participantName = baseName
+                    ? `${baseName} (${selectedDivisionOption})`
+                    : undefined;
+            } else {
+                participantName = baseName || undefined;
+            }
+        }
+
         const payload = isIndividual
             ? {
-                  name: form.data.name.trim() || undefined,
+                  name: participantName,
                   competition_team_id: form.data.competition_team_id || null,
                   student_id:
                       isAccountMode && form.data.student_id
@@ -348,6 +393,18 @@ export function ParticipantManager({
             setEntryMode(hasLinkedStudent ? 'account' : 'custom');
         }
 
+        const divMatch = participant.name.match(/\s*\(([^)]+)\)$/);
+        const extractedDiv = divMatch ? divMatch[1] : null;
+        const cleanName = divMatch
+            ? participant.name.replace(/\s*\(([^)]+)\)$/, '').trim()
+            : participant.name;
+
+        if (extractedDiv && divisions.includes(extractedDiv)) {
+            setSelectedDivisionOption(extractedDiv);
+        } else {
+            setSelectedDivisionOption('none');
+        }
+
         const memberIds = participant.member_ids ?? [];
         let customNames: string[] = participant.custom_member_names ?? [];
         if (participant.players && participant.players.length > 0) {
@@ -370,7 +427,7 @@ export function ParticipantManager({
         }
 
         form.setData({
-            name: participant.name,
+            name: cleanName,
             competition_team_id: participant.competition_team_id ?? null,
             department: participant.department ?? '',
             student_id: memberIds[0] ? String(memberIds[0]) : '',
@@ -442,18 +499,28 @@ export function ParticipantManager({
         );
     };
 
+    const displayedParticipants = useMemo(() => {
+        if (!isIndividual || !activeDivision || activeDivision === 'all') {
+            return participants;
+        }
+        return participants.filter((p) =>
+            p.name.includes(`(${activeDivision})`),
+        );
+    }, [isIndividual, activeDivision, participants]);
+
     return (
         <div
             className={
                 readOnly
-                    ? 'grid gap-6'
-                    : 'grid gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]'
+                    ? 'w-full'
+                    : 'flex flex-col lg:flex-row gap-6 items-start'
             }
         >
             {!readOnly && (
-                <Card className="h-fit">
-                    <CardHeader>
-                        <CardTitle>
+                <div className="w-full lg:w-80 xl:w-96 lg:shrink-0">
+                    <Card className="h-fit">
+                        <CardHeader>
+                            <CardTitle>
                             {editingId ? `Edit ${label}` : `Add ${label}`}
                         </CardTitle>
                     </CardHeader>
@@ -564,6 +631,52 @@ export function ParticipantManager({
                                                         .competition_team_id
                                                 }
                                             />
+                                        </div>
+                                    )}
+
+                                    {/* Weight Division / Category Selector */}
+                                    {divisions.length > 0 && (
+                                        <div className="grid gap-2">
+                                            <Label htmlFor="individual-division">
+                                                Weight Division / Category
+                                            </Label>
+                                            <Select
+                                                value={selectedDivisionOption}
+                                                onValueChange={(val) =>
+                                                    setSelectedDivisionOption(val)
+                                                }
+                                            >
+                                                <SelectTrigger
+                                                    id="individual-division"
+                                                    className="w-full"
+                                                >
+                                                    <SelectValue placeholder="Select division or category..." />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="none">
+                                                        <span className="text-muted-foreground">
+                                                            None / Open Division
+                                                        </span>
+                                                    </SelectItem>
+                                                    {divisions.map((div) => (
+                                                        <SelectItem
+                                                            key={div}
+                                                            value={div}
+                                                        >
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-medium">
+                                                                    {div}
+                                                                </span>
+                                                                {activeDivision === div && (
+                                                                    <span className="text-[11px] font-semibold text-primary">
+                                                                        (Active Tab)
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
                                         </div>
                                     )}
 
@@ -1593,20 +1706,55 @@ export function ParticipantManager({
                         </form>
                     </CardContent>
                 </Card>
+                </div>
             )}
 
-            <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                    <h3 className="font-semibold">
-                        {isIndividual ? 'Individuals' : 'Teams'} (
-                        {participants.length})
-                    </h3>
-                    <Badge variant="secondary" className="capitalize">
-                        {format}
-                    </Badge>
+            <div className="min-w-0 flex-1 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 className="font-semibold text-base">
+                            {isIndividual ? 'Individuals' : 'Teams'} (
+                            {displayedParticipants.length}
+                            {isIndividual &&
+                                activeDivision !== 'all' &&
+                                ` in ${activeDivision}`}
+                            )
+                        </h3>
+                        {isIndividual &&
+                            activeDivision !== 'all' &&
+                            onSelectDivision && (
+                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                    Filtered by discipline:{' '}
+                                    <span className="font-semibold text-foreground">
+                                        {activeDivision}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => onSelectDivision('all')}
+                                        className="ml-2 cursor-pointer font-medium text-primary hover:underline"
+                                    >
+                                        Show all ({participants.length})
+                                    </button>
+                                </p>
+                            )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        {isIndividual && activeDivision !== 'all' && (
+                            <Badge
+                                variant="outline"
+                                className="border-primary/40 bg-primary/10 text-primary font-semibold text-xs"
+                            >
+                                {activeDivision}
+                            </Badge>
+                        )}
+                        <Badge variant="secondary" className="shrink-0 capitalize">
+                            {format}
+                        </Badge>
+                    </div>
                 </div>
 
-                {participants.length === 0 ? (
+                {displayedParticipants.length === 0 ? (
                     <Card>
                         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
                             {isIndividual ? (
@@ -1616,18 +1764,123 @@ export function ParticipantManager({
                             )}
                             <div>
                                 <p className="font-semibold">
-                                    No {label.toLowerCase()}s yet
+                                    No {label.toLowerCase()}s found
+                                    {isIndividual && activeDivision !== 'all' && ` for ${activeDivision}`}
                                 </p>
                                 <p className="text-sm text-muted-foreground">
-                                    Add at least two to generate tournament
-                                    fixtures.
+                                    {isIndividual && activeDivision !== 'all' ? (
+                                        <>
+                                            No participants added in this division yet.{' '}
+                                            {onSelectDivision && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onSelectDivision('all')}
+                                                    className="cursor-pointer text-primary hover:underline"
+                                                >
+                                                    View all divisions
+                                                </button>
+                                            )}
+                                        </>
+                                    ) : (
+                                        'Add at least two to generate tournament fixtures.'
+                                    )}
                                 </p>
                             </div>
                         </CardContent>
                     </Card>
+                ) : activeDivision === 'all' && divisions.length > 0 ? (
+                    <div className="space-y-6">
+                        {divisions.map((div) => {
+                            const divParticipants = participants.filter((p) =>
+                                p.name.includes(`(${div})`),
+                            );
+                            if (divParticipants.length === 0) return null;
+
+                            return (
+                                <div key={div} className="space-y-2.5">
+                                    <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                                        <div className="flex items-center gap-2">
+                                            <Badge
+                                                variant="outline"
+                                                className="border-primary/40 bg-primary/10 text-primary font-bold text-xs px-2 py-0.5"
+                                            >
+                                                {div}
+                                            </Badge>
+                                            <span className="text-xs text-muted-foreground font-medium">
+                                                {divParticipants.length}{' '}
+                                                {divParticipants.length === 1
+                                                    ? label.toLowerCase()
+                                                    : `${label.toLowerCase()}s`}
+                                            </span>
+                                        </div>
+                                        {onSelectDivision && (
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-6 text-xs text-primary hover:text-primary gap-1"
+                                                onClick={() => onSelectDivision(div)}
+                                            >
+                                                Filter to {div} &rarr;
+                                            </Button>
+                                        )}
+                                    </div>
+                                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                        {divParticipants.map((participant) => (
+                                            <TeamRosterCard
+                                                key={participant.id}
+                                                team={participant}
+                                                actions={
+                                                    !readOnly ? (
+                                                        <DropdownMenu>
+                                                            <DropdownMenuTrigger asChild>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="shrink-0"
+                                                                    aria-label={`Actions for ${participant.name}`}
+                                                                >
+                                                                    <MoreHorizontal className="size-4" />
+                                                                </Button>
+                                                            </DropdownMenuTrigger>
+                                                            <DropdownMenuContent align="end">
+                                                                <DropdownMenuItem
+                                                                    onClick={() => edit(participant)}
+                                                                >
+                                                                    <Pencil className="size-4" />
+                                                                    Edit {label.toLowerCase()}
+                                                                </DropdownMenuItem>
+                                                                {participant.qualification_status !== 'disqualified' && (
+                                                                    <DropdownMenuItem
+                                                                        onClick={() => setConfirmWithdrawTeam(participant)}
+                                                                    >
+                                                                        <UserX className="size-4 text-orange-500" />
+                                                                        Withdraw / disqualify
+                                                                    </DropdownMenuItem>
+                                                                )}
+                                                                <DropdownMenuSeparator />
+                                                                <DropdownMenuItem
+                                                                    variant="destructive"
+                                                                    onClick={() => setConfirmRemoveTeam(participant)}
+                                                                >
+                                                                    <Trash2 className="size-4" />
+                                                                    Remove {label.toLowerCase()}
+                                                                </DropdownMenuItem>
+                                                            </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    ) : null
+                                                }
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
                 ) : (
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                        {participants.map((participant) => (
+                        {displayedParticipants.map((participant) => (
                             <TeamRosterCard
                                 key={participant.id}
                                 team={participant}
@@ -1652,7 +1905,7 @@ export function ParticipantManager({
                                                     }
                                                 >
                                                     <Pencil className="size-4" />
-                                                    Edit team
+                                                    Edit {label.toLowerCase()}
                                                 </DropdownMenuItem>
                                                 {participant.qualification_status !==
                                                     'disqualified' && (
@@ -1677,7 +1930,7 @@ export function ParticipantManager({
                                                     }
                                                 >
                                                     <Trash2 className="size-4" />
-                                                    Remove team
+                                                    Remove {label.toLowerCase()}
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>

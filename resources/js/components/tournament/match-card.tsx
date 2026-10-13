@@ -161,8 +161,10 @@ function participantScore(
 
 export function TournamentMatchCard({
     match,
+    onClick,
 }: {
     match: TournamentDisplayMatch;
+    onClick?: () => void;
 }) {
     const home = match.home_team?.name ?? 'TBD';
     const away = match.away_team?.name ?? 'TBD';
@@ -174,9 +176,23 @@ export function TournamentMatchCard({
 
     return (
         <Card
+            onClick={onClick}
+            role={onClick ? 'button' : undefined}
+            tabIndex={onClick ? 0 : undefined}
+            onKeyDown={
+                onClick
+                    ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onClick();
+                          }
+                      }
+                    : undefined
+            }
             className={cn(
                 'group relative overflow-hidden transition-all duration-300 border-border bg-card/80 backdrop-blur-sm shadow-md hover:shadow-xl hover:-translate-y-1',
                 isLive && 'border-red-500/50 bg-red-500/5 shadow-red-500/10 ring-1 ring-red-500/30',
+                onClick && 'cursor-pointer hover:border-primary/60 active:scale-[0.99] select-none',
             )}
         >
             {/* Ambient background accent glow */}

@@ -16,10 +16,6 @@ class DeclaredTeamRosterService
      */
     public static function provisionTeamsForSport(SportEvent $sportEvent): void
     {
-        if ($sportEvent->format !== 'team') {
-            return;
-        }
-
         $event = $sportEvent->event ?? Event::find($sportEvent->event_id);
         if (! $event) {
             return;
@@ -30,8 +26,46 @@ class DeclaredTeamRosterService
             return;
         }
 
+        $isSubpointSport = $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+            && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type);
+
+        if ($isSubpointSport) {
+            $divisions = CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type);
+            foreach ($divisions as $division) {
+                foreach ($declaredTeams as $declaredTeam) {
+                    $existingInDivision = $sportEvent->teams()
+                        ->where('competition_team_id', $declaredTeam->id)
+                        ->get()
+                        ->first(fn (SportTeam $t): bool => str_ends_with(trim($t->name), "({$division})"));
+
+                    $isRelay = str_contains(strtolower($division), 'relay');
+                    $slots = $isRelay ? 4 : 1;
+
+                    if ($existingInDivision) {
+                        static::ensureTbdRosterSlots($existingInDivision, $slots);
+
+                        continue;
+                    }
+
+                    $team = $sportEvent->teams()->create([
+                        'competition_team_id' => $declaredTeam->id,
+                        'name' => "{$declaredTeam->name} ({$division})",
+                        'department' => $declaredTeam->department,
+                        'logo_path' => null,
+                        'seed' => null,
+                    ]);
+
+                    static::ensureTbdRosterSlots($team, $slots);
+                }
+            }
+
+            return;
+        }
+
         $limits = CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type);
-        $minPlayers = max(1, (int) ($limits['min_players'] ?? 5));
+        $minPlayers = $sportEvent->format === 'individual'
+            ? 1
+            : max(1, (int) ($limits['min_players'] ?? 5));
 
         foreach ($declaredTeams as $declaredTeam) {
             /** @var SportTeam $team */
@@ -45,8 +79,8 @@ class DeclaredTeamRosterService
                 ]
             );
 
-            // Keep team name in sync with declared team
-            if ($team->name !== $declaredTeam->name) {
+            // Keep team name in sync with declared team for team sports
+            if ($sportEvent->format === 'team' && $team->name !== $declaredTeam->name) {
                 $team->update(['name' => $declaredTeam->name]);
             }
 
@@ -185,8 +219,8 @@ class DeclaredTeamRosterService
      */
     public static function provisionForEvent(Event $event): void
     {
-        $teamSports = $event->sportEvents()->where('format', 'team')->get();
-        foreach ($teamSports as $sportEvent) {
+        $applicableSports = $event->sportEvents()->get();
+        foreach ($applicableSports as $sportEvent) {
             static::provisionTeamsForSport($sportEvent);
         }
 
@@ -206,23 +240,9 @@ class DeclaredTeamRosterService
             return;
         }
 
-        $teamSports = $event->sportEvents()->where('format', 'team')->get();
-        foreach ($teamSports as $sportEvent) {
-            $limits = CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type);
-            $minPlayers = max(1, (int) ($limits['min_players'] ?? 5));
-
-            /** @var SportTeam $team */
-            $team = $sportEvent->teams()->firstOrCreate(
-                ['competition_team_id' => $declaredTeam->id],
-                [
-                    'name' => $declaredTeam->name,
-                    'department' => $declaredTeam->department,
-                    'logo_path' => null,
-                    'seed' => null,
-                ]
-            );
-
-            static::ensureTbdRosterSlots($team, $minPlayers);
+        $applicableSports = $event->sportEvents()->get();
+        foreach ($applicableSports as $sportEvent) {
+            static::provisionTeamsForSport($sportEvent);
         }
 
         $culturalEvents = $event->culturalEvents()->get();

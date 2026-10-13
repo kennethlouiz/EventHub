@@ -173,11 +173,32 @@ class UpdateSportMatchRequest extends FormRequest
                     return;
                 }
 
+                if ($resultType === SportMatch::RESULT_FORFEIT) {
+                    $winnerId = $this->integer('awarded_winner_team_id');
+
+                    if (! in_array($winnerId, [$match->home_team_id, $match->away_team_id], true)) {
+                        $validator->errors()->add(
+                            'awarded_winner_team_id',
+                            'Select one of the match participants as the forfeit winner.',
+                        );
+                    }
+
+                    return;
+                }
+
                 $homeScore = $this->input('home_score', $match->home_score);
                 $awayScore = $this->input('away_score', $match->away_score);
                 $scoreDetails = $this->input('score_details', $match->score_details);
 
                 if (is_array($scoreDetails) && ! empty($scoreDetails)) {
+                    if (is_array($match->score_details)) {
+                        $scoreDetails = array_merge([
+                            'discipline' => $match->score_details['discipline'] ?? null,
+                            'division' => $match->score_details['division'] ?? null,
+                            'mode' => $match->score_details['mode'] ?? null,
+                        ], array_filter($scoreDetails, fn ($v) => $v !== null));
+                    }
+
                     $this->validateScoreDetails($validator, $sportEvent, $scoreDetails);
                     if ($validator->errors()->isNotEmpty()) {
                         return;
@@ -191,19 +212,6 @@ class UpdateSportMatchRequest extends FormRequest
                     if ($awayScore === null) {
                         $awayScore = $computed['away_score'];
                     }
-                }
-
-                if ($resultType === SportMatch::RESULT_FORFEIT) {
-                    $winnerId = $this->integer('awarded_winner_team_id');
-
-                    if (! in_array($winnerId, [$match->home_team_id, $match->away_team_id], true)) {
-                        $validator->errors()->add(
-                            'awarded_winner_team_id',
-                            'Select one of the match participants as the forfeit winner.',
-                        );
-                    }
-
-                    return;
                 }
 
                 if ($homeScore === null || $awayScore === null) {

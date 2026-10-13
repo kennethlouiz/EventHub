@@ -30,6 +30,7 @@ class SportMatchResource extends JsonResource
             'score_display' => $this->scoreDisplay(),
             'scoring_profile' => $this->scoringProfile(),
             'sport_type' => $this->sportEvent?->sport_type,
+            'division' => $this->score_details['division'] ?? $this->score_details['discipline'] ?? null,
             'result_type' => $this->result_type,
             'awarded_winner_team_id' => $this->awarded_winner_team_id,
             'bracket_key' => $this->bracket_key,

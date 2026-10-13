@@ -424,10 +424,7 @@ export function EliminationBracket({
         return matches.filter(
             (match) =>
                 match.phase !== 'round_robin' &&
-                !(
-                    match.phase === 'grand_final_reset' &&
-                    match.status === 'cancelled'
-                ),
+                match.phase !== 'grand_final_reset',
         );
     }, [matches]);
 
@@ -435,8 +432,7 @@ export function EliminationBracket({
         return validMatches.some(
             (m) =>
                 m.phase === 'losers_bracket' ||
-                m.phase === 'grand_final' ||
-                m.phase === 'grand_final_reset',
+                m.phase === 'grand_final',
         );
     }, [validMatches]);
 
@@ -449,10 +445,7 @@ export function EliminationBracket({
         const grandFinalList: SportMatchResource[] = [];
 
         validMatches.forEach((match) => {
-            if (
-                match.phase === 'grand_final' ||
-                match.phase === 'grand_final_reset'
-            ) {
+            if (match.phase === 'grand_final') {
                 grandFinalList.push(match);
             } else if (match.phase === 'losers_bracket') {
                 const list = losersRoundsMap.get(match.round) ?? [];
@@ -726,11 +719,6 @@ export function EliminationBracket({
                                     <div className="flex flex-1 flex-col justify-center gap-4 min-h-[140px]">
                                         {grandFinalMatches.map((match) => (
                                             <div key={match.id} className="space-y-1.5">
-                                                {match.phase === 'grand_final_reset' && (
-                                                    <p className="text-[10px] font-bold text-amber-400/90 text-center uppercase tracking-wider">
-                                                        Reset Match
-                                                    </p>
-                                                )}
                                                 <MatchCard match={match} onScore={onScore} />
                                             </div>
                                         ))}

@@ -1274,6 +1274,62 @@ class CspcIntramuralsRules
         return [];
     }
 
+    public static function isSubpointSport(string $sportType): bool
+    {
+        $lower = strtolower($sportType);
+
+        return str_contains($lower, 'taekwondo')
+            || str_contains($lower, 'arnis')
+            || str_contains($lower, 'athletics');
+    }
+
+    /**
+     * Get official divisions or disciplines for a sport.
+     *
+     * @return list<string>
+     */
+    public static function divisionsForSport(string $sportType): array
+    {
+        $lower = strtolower($sportType);
+
+        if (str_contains($lower, 'taekwondo') || str_contains($lower, 'arnis')) {
+            return self::weightDivisions($sportType);
+        }
+
+        if (str_contains($lower, 'athletics')) {
+            return array_keys(self::ATHLETICS_DISCIPLINES);
+        }
+
+        return [];
+    }
+
+    /**
+     * Get sub-points awarded for a given division/discipline rank.
+     */
+    public static function subpointsForCategory(string $sportType, string $division, int $rank): int
+    {
+        $lower = strtolower($sportType);
+
+        if (str_contains($lower, 'athletics')) {
+            $isRelay = str_contains(strtolower($division), 'relay');
+            $table = $isRelay ? self::SUBPOINTS_ATHLETICS_RELAY : self::SUBPOINTS_ATHLETICS_INDIVIDUAL;
+
+            return match ($rank) {
+                1 => $table['first'],
+                2 => $table['second'],
+                3 => $table['third'],
+                default => $table['participation'],
+            };
+        }
+
+        return match ($rank) {
+            1 => self::SUBPOINTS_COMBAT_CATEGORY['first'],
+            2 => self::SUBPOINTS_COMBAT_CATEGORY['second'],
+            3 => self::SUBPOINTS_COMBAT_CATEGORY['third'],
+            default => self::SUBPOINTS_COMBAT_CATEGORY['participation'],
+        };
+    }
+
     /**
      * Get rule text summary for any sport.
      */

@@ -239,9 +239,16 @@ class SportTeamController extends Controller
                     'name' => null,
                 ]);
             } elseif (! empty($attributes['name'])) {
+                $rawName = $attributes['name'];
+                $cleanMemberName = preg_replace('/\s*\([^)]+\)$/', '', $rawName);
                 $team->memberships()->create([
                     'student_id' => null,
-                    'name' => $attributes['name'],
+                    'name' => $cleanMemberName ?: $rawName,
+                ]);
+            } else {
+                $team->memberships()->create([
+                    'student_id' => null,
+                    'name' => 'TBD',
                 ]);
             }
         } else {

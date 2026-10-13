@@ -6,6 +6,7 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\SportTeam;
+use App\Models\SportTeamMember;
 use App\Models\Student;
 use App\Support\SportQualificationService;
 
@@ -642,6 +643,49 @@ test('organization awards a scoreless forfeit and advances the winner', function
     expect($match->fresh()->winnerTeamId())->toBe($match->home_team_id);
 });
 
+test('organization awards forfeit win in athletics matches without score details validation failure', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'sport_type' => "Athletics (Men's)",
+        'bracket_format' => 'single_elimination',
+    ]);
+    $sportEvent = $event->sportEvents->first();
+    $teams = SportTeam::factory()->count(2)->create([
+        'sport_event_id' => $sportEvent->id,
+    ]);
+
+    $match = $sportEvent->matches()->create([
+        'round' => 1,
+        'phase' => SportMatch::PHASE_WINNERS_BRACKET,
+        'bracket_key' => '800m-W-R1-M1',
+        'status' => SportMatch::STATUS_SCHEDULED,
+        'home_team_id' => $teams[0]->id,
+        'away_team_id' => $teams[1]->id,
+        'score_details' => [
+            'discipline' => '800m',
+            'mode' => 'time',
+        ],
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'result_type' => SportMatch::RESULT_FORFEIT,
+            'awarded_winner_team_id' => $match->home_team_id,
+            'home_score' => null,
+            'away_score' => null,
+        ])
+        ->assertRedirect()
+        ->assertSessionDoesntHaveErrors();
+
+    $match->refresh();
+    expect($match->status)->toBe(SportMatch::STATUS_COMPLETED)
+        ->and($match->result_type)->toBe(SportMatch::RESULT_FORFEIT)
+        ->and($match->awarded_winner_team_id)->toBe($match->home_team_id)
+        ->and($match->winnerTeamId())->toBe($match->home_team_id)
+        ->and($match->score_details['discipline'] ?? null)->toBe('800m');
+});
+
 test('playoffs are blocked until qualification is explicitly finalized', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, [
@@ -904,4 +948,99 @@ test('organization cannot fetch competition details of another organization', fu
     $this->actingAs($org2, 'organization')
         ->getJson(route('organization.events.competition-details', $event))
         ->assertForbidden();
+});
+
+test('organization can open tournament workspace for a subpoint sport with divisions and subpointStandings', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        [
+            'sport_type' => "Taekwondo (Men's)",
+            'bracket_format' => 'single_elimination',
+        ],
+        ['competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025],
+    );
+    $sportEvent = $event->sportEvents->first();
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $sportEvent]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events/tournament')
+            ->where('isSubpointSport', true)
+            ->has('divisions', 6)
+            ->where('divisions.0', '63kg')
+            ->has('subpointStandings')
+        );
+});
+
+test('organization can generate fixtures across all divisions for subpoint sports', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        [
+            'sport_type' => "Arnis (Women's)",
+            'bracket_format' => 'single_elimination',
+        ],
+        ['competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025],
+    );
+    $sportEvent = $event->sportEvents->first();
+    $teams = SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+    foreach ($teams as $team) {
+        SportTeamMember::create([
+            'sport_team_id' => $team->id,
+            'student_id' => Student::factory()->create()->id,
+            'name' => 'Athlete',
+        ]);
+    }
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]))
+        ->assertRedirect();
+
+    // 6 divisions x (2 semi + 1 final) = 18 matches
+    expect($sportEvent->matches()->count())->toBe(18);
+
+    // Matches should be tagged with their division
+    $firstDivisionMatches = $sportEvent->matches()
+        ->get()
+        ->filter(fn ($m) => ($m->score_details['division'] ?? null) === '56kg');
+    expect($firstDivisionMatches->count())->toBe(3);
+
+    // Can regenerate a specific division
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]), [
+            'replace' => true,
+            'division' => '56kg',
+        ])
+        ->assertRedirect();
+
+    expect($sportEvent->matches()->count())->toBe(18);
+});
+
+test('organization can add and update individual participants with division tags', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'sport_type' => 'Taekwondo',
+        'format' => 'individual',
+        'bracket_format' => 'single_elimination',
+    ]);
+    $sportEvent = $event->sportEvents->first();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
+            'name' => 'Juan Dela Cruz (58kg)',
+        ])
+        ->assertRedirect();
+
+    $team = $sportEvent->teams()->where('name', 'Juan Dela Cruz (58kg)')->first();
+    expect($team)->not->toBeNull();
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $team]), [
+            'name' => 'Juan Dela Cruz (68kg)',
+        ])
+        ->assertRedirect();
+
+    expect($team->fresh()->name)->toBe('Juan Dela Cruz (68kg)');
 });

@@ -91,6 +91,22 @@ class SportMatchController extends Controller
                 }
             }
 
+            $preservedScoreDetails = $scoreDetails;
+            if ($nextResultType === SportMatch::RESULT_FORFEIT) {
+                if (is_array($lockedMatch->score_details)) {
+                    $preservedScoreDetails = array_filter([
+                        'discipline' => $lockedMatch->score_details['discipline'] ?? null,
+                        'division' => $lockedMatch->score_details['division'] ?? null,
+                        'mode' => $lockedMatch->score_details['mode'] ?? null,
+                    ]);
+                    if (empty($preservedScoreDetails)) {
+                        $preservedScoreDetails = null;
+                    }
+                } else {
+                    $preservedScoreDetails = null;
+                }
+            }
+
             $lockedMatch->update([
                 'home_team_id' => array_key_exists('home_team_id', $validated) ? $validated['home_team_id'] : $lockedMatch->home_team_id,
                 'away_team_id' => array_key_exists('away_team_id', $validated) ? $validated['away_team_id'] : $lockedMatch->away_team_id,
@@ -104,9 +120,7 @@ class SportMatchController extends Controller
                 'away_score' => $nextResultType === SportMatch::RESULT_FORFEIT
                     ? null
                     : $awayScore,
-                'score_details' => $nextResultType === SportMatch::RESULT_FORFEIT
-                    ? null
-                    : $scoreDetails,
+                'score_details' => $preservedScoreDetails,
                 'result_type' => $nextResultType,
                 'awarded_winner_team_id' => $nextResultType === SportMatch::RESULT_FORFEIT
                     ? $validated['awarded_winner_team_id']

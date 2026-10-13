@@ -412,87 +412,235 @@ class DepartmentStandingsCalculator
     /**
      * @return array<int, int>
      */
+    /**
+     * @return array<int, int>
+     */
     private function subpointPlacements(SportEvent $sportEvent): array
     {
+        return $this->calculateSubpointStandings($sportEvent)['placements'];
+    }
+
+    /**
+     * Calculate detailed subpoint standings and breakdown across divisions/disciplines.
+     *
+     * @return array{
+     *     is_subpoint_sport: bool,
+     *     divisions: list<string>,
+     *     division_results: array<string, array{
+     *         first_team_id: int|null,
+     *         second_team_id: int|null,
+     *         third_team_id: int|null,
+     *         points: array<int, int>
+     *     }>,
+     *     department_totals: list<array{
+     *         team_id: int,
+     *         team_name: string,
+     *         department_code: string,
+     *         department_name: string,
+     *         subpoints: int,
+     *         rank: int,
+     *         general_points: int,
+     *         division_points: array<string, int>,
+     *         gold: int,
+     *         silver: int,
+     *         bronze: int
+     *     }>,
+     *     placements: array<int, int>
+     * }
+     */
+    public function calculateSubpointStandings(SportEvent $sportEvent): array
+    {
+        if (! CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type)) {
+            return [
+                'is_subpoint_sport' => false,
+                'divisions' => [],
+                'division_results' => [],
+                'department_totals' => [],
+                'placements' => [],
+            ];
+        }
+
+        $divisions = CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type);
         $lower = strtolower($sportEvent->sport_type);
         $isAthletics = str_contains($lower, 'athletics');
         $detailKey = $isAthletics ? 'discipline' : 'division';
+
         $matches = $sportEvent->matches
             ->where('status', SportMatch::STATUS_COMPLETED)
             ->filter(fn (SportMatch $match): bool => ! empty($match->score_details[$detailKey] ?? null))
             ->groupBy(fn (SportMatch $match): string => (string) $match->score_details[$detailKey]);
 
-        $subpoints = [];
-        foreach ($matches as $category => $categoryMatches) {
-            if ($isAthletics) {
-                $marks = [];
-                $mode = 'time';
-                foreach ($categoryMatches as $match) {
-                    $mode = ($match->score_details['mode'] ?? 'time') === 'distance' ? 'distance' : 'time';
-                    foreach (['home' => $match->home_team_id, 'away' => $match->away_team_id] as $side => $teamId) {
-                        if ($teamId === null) {
-                            continue;
+        $divisionResults = [];
+        $teamSubpoints = [];
+        $teamDivisionPoints = [];
+        $teamMedals = [];
+
+        foreach ($sportEvent->teams as $team) {
+            $teamSubpoints[$team->id] = 0;
+            $teamDivisionPoints[$team->id] = [];
+            $teamMedals[$team->id] = ['gold' => 0, 'silver' => 0, 'bronze' => 0];
+        }
+
+        foreach ($divisions as $division) {
+            $categoryMatches = $matches->get($division, collect());
+            $catPoints = [];
+            $firstTeamId = null;
+            $secondTeamId = null;
+            $thirdTeamId = null;
+
+            if ($categoryMatches->isNotEmpty()) {
+                if ($isAthletics) {
+                    $marks = [];
+                    $mode = 'time';
+                    foreach ($categoryMatches as $match) {
+                        $mode = ($match->score_details['mode'] ?? 'time') === 'distance' ? 'distance' : 'time';
+                        foreach (['home' => $match->home_team_id, 'away' => $match->away_team_id] as $side => $teamId) {
+                            if ($teamId === null) {
+                                continue;
+                            }
+                            $mark = (float) ($match->score_details['marks'][$side] ?? 0);
+                            if ($mark <= 0) {
+                                continue;
+                            }
+                            $marks[$teamId] = isset($marks[$teamId])
+                                ? ($mode === 'time' ? min($marks[$teamId], $mark) : max($marks[$teamId], $mark))
+                                : $mark;
                         }
-                        $mark = (float) ($match->score_details['marks'][$side] ?? 0);
-                        if ($mark <= 0) {
-                            continue;
+                    }
+
+                    $ordered = collect($marks)->sort(
+                        fn (float $a, float $b): int => $mode === 'time' ? $a <=> $b : $b <=> $a,
+                    );
+                    $table = str_contains(strtolower($division), 'relay')
+                        ? CspcIntramuralsRules::SUBPOINTS_ATHLETICS_RELAY
+                        : CspcIntramuralsRules::SUBPOINTS_ATHLETICS_INDIVIDUAL;
+
+                    foreach ($ordered->keys()->values() as $index => $teamId) {
+                        $pts = match ($index) {
+                            0 => $table['first'],
+                            1 => $table['second'],
+                            2 => $table['third'],
+                            default => $table['participation'],
+                        };
+                        $catPoints[$teamId] = $pts;
+                        if ($index === 0) {
+                            $firstTeamId = $teamId;
+                        } elseif ($index === 1) {
+                            $secondTeamId = $teamId;
+                        } elseif ($index === 2) {
+                            $thirdTeamId = $teamId;
                         }
-                        $marks[$teamId] = isset($marks[$teamId])
-                            ? ($mode === 'time' ? min($marks[$teamId], $mark) : max($marks[$teamId], $mark))
-                            : $mark;
+                    }
+                } else {
+                    foreach ($categoryMatches as $match) {
+                        foreach (array_filter([$match->home_team_id, $match->away_team_id]) as $teamId) {
+                            $catPoints[$teamId] = CspcIntramuralsRules::SUBPOINTS_COMBAT_CATEGORY['participation'];
+                        }
+                    }
+                    $final = $categoryMatches
+                        ->filter(fn (SportMatch $match): bool => $match->phase !== SportMatch::PHASE_THIRD_PLACE)
+                        ->sortByDesc(fn (SportMatch $match): string => sprintf('%05d-%010d', $match->round, $match->id))
+                        ->first(fn (SportMatch $match): bool => $match->winner_to_match_id === null);
+
+                    if ($final?->winnerTeamId() !== null) {
+                        $firstTeamId = $final->winnerTeamId();
+                        $catPoints[$firstTeamId] = CspcIntramuralsRules::SUBPOINTS_COMBAT_CATEGORY['first'];
+                    }
+                    if ($final?->loserTeamId() !== null) {
+                        $secondTeamId = $final->loserTeamId();
+                        $catPoints[$secondTeamId] = CspcIntramuralsRules::SUBPOINTS_COMBAT_CATEGORY['second'];
+                    }
+                    $thirdPlace = $categoryMatches->first(
+                        fn (SportMatch $match): bool => $match->phase === SportMatch::PHASE_THIRD_PLACE,
+                    );
+                    if ($thirdPlace?->winnerTeamId() !== null) {
+                        $thirdTeamId = $thirdPlace->winnerTeamId();
+                        $catPoints[$thirdTeamId] = CspcIntramuralsRules::SUBPOINTS_COMBAT_CATEGORY['third'];
                     }
                 }
-
-                $ordered = collect($marks)->sort(
-                    fn (float $a, float $b): int => $mode === 'time' ? $a <=> $b : $b <=> $a,
-                );
-                $table = str_contains(strtolower($category), 'relay')
-                    ? CspcIntramuralsRules::SUBPOINTS_ATHLETICS_RELAY
-                    : CspcIntramuralsRules::SUBPOINTS_ATHLETICS_INDIVIDUAL;
-                foreach ($ordered->keys()->values() as $index => $teamId) {
-                    $subpoints[$teamId] = ($subpoints[$teamId] ?? 0) + match ($index) {
-                        0 => $table['first'],
-                        1 => $table['second'],
-                        2 => $table['third'],
-                        default => $table['participation'],
-                    };
-                }
-
-                continue;
             }
 
-            $categoryPoints = [];
-            foreach ($categoryMatches as $match) {
-                foreach (array_filter([$match->home_team_id, $match->away_team_id]) as $teamId) {
-                    $categoryPoints[$teamId] = CspcIntramuralsRules::SUBPOINTS_COMBAT_CATEGORY['participation'];
-                }
+            $divisionResults[$division] = [
+                'first_team_id' => $firstTeamId,
+                'second_team_id' => $secondTeamId,
+                'third_team_id' => $thirdTeamId,
+                'points' => $catPoints,
+            ];
+
+            foreach ($catPoints as $teamId => $pts) {
+                $teamSubpoints[$teamId] = ($teamSubpoints[$teamId] ?? 0) + $pts;
+                $teamDivisionPoints[$teamId][$division] = $pts;
             }
-            $final = $categoryMatches
-                ->sortByDesc(fn (SportMatch $match): string => sprintf('%05d-%010d', $match->round, $match->id))
-                ->first(fn (SportMatch $match): bool => $match->winner_to_match_id === null);
-            if ($final?->winnerTeamId() !== null) {
-                $categoryPoints[$final->winnerTeamId()] = CspcIntramuralsRules::SUBPOINTS_COMBAT_CATEGORY['first'];
+            if ($firstTeamId !== null && isset($teamMedals[$firstTeamId])) {
+                $teamMedals[$firstTeamId]['gold']++;
             }
-            if ($final?->loserTeamId() !== null) {
-                $categoryPoints[$final->loserTeamId()] = CspcIntramuralsRules::SUBPOINTS_COMBAT_CATEGORY['second'];
+            if ($secondTeamId !== null && isset($teamMedals[$secondTeamId])) {
+                $teamMedals[$secondTeamId]['silver']++;
             }
-            $thirdPlace = $categoryMatches->first(
-                fn (SportMatch $match): bool => $match->phase === SportMatch::PHASE_THIRD_PLACE,
-            );
-            if ($thirdPlace?->winnerTeamId() !== null) {
-                $categoryPoints[$thirdPlace->winnerTeamId()] = CspcIntramuralsRules::SUBPOINTS_COMBAT_CATEGORY['third'];
-            }
-            foreach ($categoryPoints as $teamId => $points) {
-                $subpoints[$teamId] = ($subpoints[$teamId] ?? 0) + $points;
+            if ($thirdTeamId !== null && isset($teamMedals[$thirdTeamId])) {
+                $teamMedals[$thirdTeamId]['bronze']++;
             }
         }
 
-        return collect($subpoints)
-            ->sortDesc()
+        $teamsCollection = $sportEvent->teams;
+        $sortedTeamIds = collect($teamSubpoints)
             ->keys()
-            ->values()
-            ->mapWithKeys(fn (int $teamId, int $index): array => [$teamId => $index + 1])
-            ->all();
+            ->sort(function (int $a, int $b) use ($teamSubpoints, $teamMedals): int {
+                $diff = ($teamSubpoints[$b] ?? 0) <=> ($teamSubpoints[$a] ?? 0);
+                if ($diff !== 0) {
+                    return $diff;
+                }
+                $goldDiff = ($teamMedals[$b]['gold'] ?? 0) <=> ($teamMedals[$a]['gold'] ?? 0);
+                if ($goldDiff !== 0) {
+                    return $goldDiff;
+                }
+                $silverDiff = ($teamMedals[$b]['silver'] ?? 0) <=> ($teamMedals[$a]['silver'] ?? 0);
+                if ($silverDiff !== 0) {
+                    return $silverDiff;
+                }
+
+                return ($teamMedals[$b]['bronze'] ?? 0) <=> ($teamMedals[$a]['bronze'] ?? 0);
+            })
+            ->values();
+
+        $placements = [];
+        $departmentTotals = [];
+
+        foreach ($sortedTeamIds as $index => $teamId) {
+            $rank = $index + 1;
+            $placements[$teamId] = $rank;
+            $team = $teamsCollection->firstWhere('id', $teamId);
+            $departmentCode = $team ? $this->resolveDepartmentKey($team) : 'UNKNOWN';
+
+            $generalPoints = CspcIntramuralsRules::getGeneralPoints(
+                $sportEvent->sport_type,
+                $rank,
+            );
+
+            $departmentTotals[] = [
+                'team_id' => $teamId,
+                'team_name' => $team?->name ?? "Team #{$teamId}",
+                'department_code' => $departmentCode,
+                'department_name' => Departments::label($departmentCode),
+                'subpoints' => $teamSubpoints[$teamId] ?? 0,
+                'rank' => $rank,
+                'general_points' => $generalPoints,
+                'division_points' => $teamDivisionPoints[$teamId] ?? [],
+                'gold' => $teamMedals[$teamId]['gold'] ?? 0,
+                'silver' => $teamMedals[$teamId]['silver'] ?? 0,
+                'bronze' => $teamMedals[$teamId]['bronze'] ?? 0,
+            ];
+        }
+
+        return [
+            'is_subpoint_sport' => true,
+            'sport_type' => $sportEvent->sport_type,
+            'tier_points' => CspcIntramuralsRules::TIER_25,
+            'divisions' => $divisions,
+            'division_results' => $divisionResults,
+            'department_totals' => $departmentTotals,
+            'placements' => $placements,
+        ];
     }
 
     /**

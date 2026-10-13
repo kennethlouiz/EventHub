@@ -17,6 +17,7 @@ interface SportScorerProps {
     awayName: string;
     sportType?: string | null;
     scoringProfile?: string | null;
+    division?: string | null;
     scoreDetails?: Record<string, any> | null;
     homeScore: number;
     awayScore: number;
@@ -32,6 +33,7 @@ export function SportScorer({
     awayName,
     sportType,
     scoringProfile,
+    division,
     scoreDetails,
     homeScore,
     awayScore,
@@ -161,6 +163,7 @@ export function SportScorer({
                 <AthleticsScorer
                     homeName={homeName}
                     awayName={awayName}
+                    division={division}
                     scoreDetails={scoreDetails as any}
                     onChange={(details, homeResult, awayResult) => {
                         onChange(homeResult, awayResult, details);
@@ -175,6 +178,7 @@ export function SportScorer({
                     homeName={homeName}
                     awayName={awayName}
                     sportType={sportType}
+                    division={division}
                     scoreDetails={scoreDetails as any}
                     onChange={(details, hScore, aScore) => {
                         onChange(hScore, aScore, details);

@@ -7,14 +7,16 @@ import {
     CheckCircle2,
     Circle,
     GitBranch,
+    Layers,
     LayoutGrid,
     Radio,
     RotateCcw,
+    Scale,
     TableProperties,
     Trophy,
     Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
     Dialog,
@@ -47,8 +49,13 @@ import {
     type RegisteredTournamentStudent,
 } from '@/components/tournament/participant-manager';
 import { StandingsTable } from '@/components/tournament/standings-table';
+import {
+    SubpointLeaderboardCard,
+    type SubpointStandingsData,
+} from '@/components/tournament/subpoint-leaderboard-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import {
     Card,
     CardContent,
@@ -101,6 +108,9 @@ interface TournamentPageProps {
     qualification: TournamentQualificationPreview | null;
     declaredTeams?: Array<{ id: number; name: string; code?: string | null; color?: string | null; department?: string | null }>;
     templateLimits?: { min_players: number; max_players: number; student_coaches: number; faculty_coaches: number };
+    isSubpointSport?: boolean;
+    divisions?: string[];
+    subpointStandings?: SubpointStandingsData | null;
 }
 
 type TournamentTab =
@@ -108,7 +118,9 @@ type TournamentTab =
     | 'schedule'
     | 'live'
     | 'standings'
-    | 'bracket';
+    | 'bracket'
+    | 'subpoints'
+    | 'overall';
 
 function bracketLabel(value: string | null | undefined): string {
     if (value === 'round_robin') {
@@ -144,13 +156,17 @@ export default function TournamentPage({
     qualification,
     declaredTeams = [],
     templateLimits,
+    isSubpointSport = false,
+    divisions = [],
+    subpointStandings = null,
 }: TournamentPageProps) {
     const event = eventProp.data;
     const sportEvent = sportEventProp.data;
     const concluded = isEventCompleted(event);
     const sportRoute = { event: event.id, sportEvent: sportEvent.id! };
     const [activeTab, setActiveTab] = useState<TournamentTab>('participants');
-    const fixtureForm = useForm({ replace: false });
+    const [selectedDivision, setSelectedDivision] = useState<string>('all');
+    const fixtureForm = useForm<{ replace: boolean; division?: string | null }>({ replace: false });
     const playoffForm = useForm({});
     const hasFixtures = matches.data.length > 0;
     const isRoundRobin = sportEvent.bracket_format === 'round_robin';
@@ -162,6 +178,17 @@ export default function TournamentPage({
     const showBracket = isElimination || hasConfiguredPlayoffs;
     const participantPlural =
         participantLabel === 'Individual' ? 'Individuals' : 'Teams';
+
+    const filteredMatches = useMemo(() => {
+        if (!isSubpointSport || selectedDivision === 'all') {
+            return matches.data;
+        }
+        return matches.data.filter((match) => {
+            const matchDiv = match.division ?? match.score_details?.division ?? match.score_details?.discipline;
+            return matchDiv === selectedDivision;
+        });
+    }, [matches.data, isSubpointSport, selectedDivision]);
+
     const initialMatches = matches.data.filter((match) =>
         ['main', 'round_robin'].includes(match.phase),
     );
@@ -223,10 +250,15 @@ export default function TournamentPage({
     ];
 
     const [confirmReplaceFixtures, setConfirmReplaceFixtures] = useState(false);
+    const [pendingReplaceDivision, setPendingReplaceDivision] = useState<string | null>(null);
 
-    const executeFixtureGeneration = (replace: boolean) => {
+    const executeFixtureGeneration = (replace: boolean, targetDivision?: string | null) => {
+        const payload: { replace: boolean; division?: string } = { replace };
+        if (targetDivision) {
+            payload.division = targetDivision;
+        }
         fixtureForm.setData('replace', replace);
-        fixtureForm.transform(() => ({ replace }));
+        fixtureForm.transform(() => payload);
         fixtureForm.post(generateFixtures.url(sportRoute), {
             preserveScroll: true,
             onSuccess: () =>
@@ -234,12 +266,13 @@ export default function TournamentPage({
         });
     };
 
-    const runFixtureGeneration = (replace: boolean) => {
+    const runFixtureGeneration = (replace: boolean, targetDivision?: string | null) => {
         if (replace) {
+            setPendingReplaceDivision(targetDivision ?? null);
             setConfirmReplaceFixtures(true);
             return;
         }
-        executeFixtureGeneration(false);
+        executeFixtureGeneration(false, targetDivision);
     };
 
     const switchSport = (value: string) => {
@@ -560,6 +593,84 @@ export default function TournamentPage({
                         </Card>
                     )}
 
+                    {isSubpointSport && divisions && divisions.length > 0 && (
+                        <div className="flex flex-col gap-3 rounded-2xl border bg-card/60 p-4 shadow-xs backdrop-blur-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <Layers className="size-4 text-primary" />
+                                    <span className="text-sm font-semibold">
+                                        {sportEvent.sport_type.toLowerCase().includes('athletics') ? 'Events & Disciplines' : 'Weight Divisions'}
+                                    </span>
+                                    <Badge variant="outline" className="text-xs">
+                                        {divisions.length} {sportEvent.sport_type.toLowerCase().includes('athletics') ? 'Disciplines' : 'Divisions'}
+                                    </Badge>
+                                </div>
+                                {canGenerateFixtures && (
+                                    <div className="flex items-center gap-2">
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => runFixtureGeneration(hasFixtures, selectedDivision === 'all' ? null : selectedDivision)}
+                                            disabled={fixtureForm.processing}
+                                            className="text-xs h-8 gap-1.5"
+                                        >
+                                            <RotateCcw className="size-3.5" />
+                                            {selectedDivision === 'all'
+                                                ? (sportEvent.sport_type.toLowerCase().includes('athletics') ? 'Regenerate All Disciplines' : 'Regenerate All Divisions')
+                                                : `Regenerate ${selectedDivision}`}
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedDivision('all')}
+                                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                                        selectedDivision === 'all'
+                                            ? 'bg-primary text-primary-foreground shadow-xs'
+                                            : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+                                    }`}
+                                >
+                                    {sportEvent.sport_type.toLowerCase().includes('athletics') ? 'All Events' : 'All Divisions'}
+                                    {matches.data.length > 0 ? ` (${matches.data.length})` : ''}
+                                </button>
+                                {divisions.map((div) => {
+                                    const divMatches = matches.data.filter(
+                                        (m) => (m.division ?? m.score_details?.division ?? m.score_details?.discipline) === div,
+                                    );
+                                    const completedCount = divMatches.filter((m) => m.status === 'completed').length;
+
+                                    return (
+                                        <button
+                                            key={div}
+                                            type="button"
+                                            onClick={() => setSelectedDivision(div)}
+                                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                                                selectedDivision === div
+                                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                                    : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+                                            }`}
+                                        >
+                                            <span>{div}</span>
+                                            {divMatches.length > 0 && (
+                                                <span
+                                                    className={`text-[10px] px-1 py-0.2 rounded-full ${
+                                                        selectedDivision === div
+                                                            ? 'bg-primary-foreground/20 text-primary-foreground'
+                                                            : 'bg-muted text-muted-foreground'
+                                                    }`}
+                                                >
+                                                    {completedCount}/{divMatches.length}
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
                     <Tabs
                         value={activeTab}
                         onValueChange={(value) =>
@@ -587,6 +698,11 @@ export default function TournamentPage({
                                     <GitBranch className="size-4" /> Bracket
                                 </TabsTrigger>
                             )}
+                            {isSubpointSport && (
+                                <TabsTrigger value="subpoints">
+                                    <Scale className="size-4" /> Sub-points Leaderboard
+                                </TabsTrigger>
+                            )}
                             {overallDepartmentStandings &&
                                 overallDepartmentStandings.departments?.length >
                                     1 && (
@@ -598,18 +714,23 @@ export default function TournamentPage({
                         </TabsList>
 
                         <TabsContent value="participants" className="mt-6">
-                            <ParticipantManager
-                                eventId={event.id}
-                                sportEventId={sportEvent.id!}
-                                format={sportEvent.format}
-                                participants={teams.data}
-                                registeredStudents={registeredStudents}
-                                departmentOptions={departmentOptions}
-                                showDepartmentField={showDepartmentField}
-                                readOnly={concluded}
-                                declaredTeams={declaredTeams}
-                                templateLimits={templateLimits}
-                            />
+                            <ErrorBoundary fallbackTitle="Participants Error">
+                                <ParticipantManager
+                                    eventId={event.id}
+                                    sportEventId={sportEvent.id!}
+                                    format={sportEvent.format}
+                                    participants={teams.data}
+                                    registeredStudents={registeredStudents}
+                                    departmentOptions={departmentOptions}
+                                    showDepartmentField={showDepartmentField}
+                                    readOnly={concluded}
+                                    declaredTeams={declaredTeams}
+                                    templateLimits={templateLimits}
+                                    divisions={divisions}
+                                    activeDivision={selectedDivision}
+                                    onSelectDivision={setSelectedDivision}
+                                />
+                            </ErrorBoundary>
                         </TabsContent>
 
                         <TabsContent value="schedule" className="mt-6">
@@ -618,7 +739,7 @@ export default function TournamentPage({
                                 sportEventId={sportEvent.id!}
                                 participantLabel={participantLabel}
                                 participants={teams.data}
-                                matches={matches.data}
+                                matches={filteredMatches}
                                 defaultVenue={sportEvent.sport_venue}
                                 matchDurationMinutes={
                                     sportEvent.match_duration_minutes
@@ -631,13 +752,15 @@ export default function TournamentPage({
                         </TabsContent>
 
                         <TabsContent value="live" className="mt-6">
-                            <LiveScorePanel
-                                eventId={event.id}
-                                sportEventId={sportEvent.id!}
-                                matches={matches.data}
-                                sportType={sportEvent.sport_type}
-                                readOnly={concluded}
-                            />
+                            <ErrorBoundary fallbackTitle="Live Scores Error">
+                                <LiveScorePanel
+                                    eventId={event.id}
+                                    sportEventId={sportEvent.id!}
+                                    matches={filteredMatches}
+                                    sportType={sportEvent.sport_type}
+                                    readOnly={concluded}
+                                />
+                            </ErrorBoundary>
                         </TabsContent>
 
                         {isRoundRobin && (
@@ -658,14 +781,83 @@ export default function TournamentPage({
 
                         {showBracket && (
                             <TabsContent value="bracket" className="mt-6">
-                                <EliminationBracket
-                                    matches={matches.data}
-                                    champion={sportEvent.champion}
-                                    onScore={
-                                        concluded
-                                            ? undefined
-                                            : () => setActiveTab('live')
-                                    }
+                                {isSubpointSport && selectedDivision === 'all' ? (
+                                    <div className="space-y-8">
+                                        {divisions.map((div) => {
+                                            const divMatches = matches.data.filter(
+                                                (m) =>
+                                                    (m.division ??
+                                                        m.score_details?.division ??
+                                                        m.score_details?.discipline) === div,
+                                            );
+                                            if (divMatches.length === 0) return null;
+                                            return (
+                                                <div
+                                                    key={div}
+                                                    className="space-y-3 rounded-2xl border border-border/60 bg-card/40 p-5 shadow-xs"
+                                                >
+                                                    <div className="flex items-center justify-between border-b pb-3">
+                                                        <div className="flex items-center gap-2">
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="font-bold text-sm bg-primary/10 text-primary border-primary/20"
+                                                            >
+                                                                {div}
+                                                            </Badge>
+                                                            <span className="text-xs text-muted-foreground">
+                                                                {
+                                                                    divMatches.filter(
+                                                                        (m) => m.status === 'completed',
+                                                                    ).length
+                                                                }
+                                                                /{divMatches.length} matches completed
+                                                            </span>
+                                                        </div>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            onClick={() => setSelectedDivision(div)}
+                                                            className="text-xs h-7"
+                                                        >
+                                                            Focus division &rarr;
+                                                        </Button>
+                                                    </div>
+                                                    <EliminationBracket
+                                                        matches={divMatches}
+                                                        champion={null}
+                                                        onScore={
+                                                            concluded
+                                                                ? undefined
+                                                                : () => setActiveTab('live')
+                                                        }
+                                                    />
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <EliminationBracket
+                                        matches={filteredMatches}
+                                        champion={isSubpointSport ? null : sportEvent.champion}
+                                        onScore={
+                                            concluded
+                                                ? undefined
+                                                : () => setActiveTab('live')
+                                        }
+                                    />
+                                )}
+                            </TabsContent>
+                        )}
+
+                        {isSubpointSport && (
+                            <TabsContent value="subpoints" className="mt-6">
+                                <SubpointLeaderboardCard
+                                    subpointStandings={subpointStandings}
+                                    sportType={sportEvent.sport_type}
+                                    onSelectDivision={(div) => {
+                                        setSelectedDivision(div);
+                                        setActiveTab('bracket');
+                                    }}
                                 />
                             </TabsContent>
                         )}
@@ -698,14 +890,14 @@ export default function TournamentPage({
                             </div>
                             <DialogTitle className="text-center text-lg">Regenerate Fixtures?</DialogTitle>
                             <DialogDescription className="text-center text-sm">
-                                Replace the untouched initial fixtures for <span className="font-semibold text-foreground">{sportEvent.sport_type}</span>? This will overwrite the existing schedule.
+                                Replace the untouched initial fixtures for <span className="font-semibold text-foreground">{sportEvent.sport_type}{pendingReplaceDivision ? ` (${pendingReplaceDivision})` : ''}</span>? This will overwrite the existing schedule.
                             </DialogDescription>
                         </DialogHeader>
                         <DialogFooter className="sm:justify-center gap-2 mt-4">
                             <Button variant="outline" onClick={() => setConfirmReplaceFixtures(false)} className="rounded-xl">
                                 Cancel
                             </Button>
-                            <Button onClick={() => { setConfirmReplaceFixtures(false); executeFixtureGeneration(true); }} className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl gap-2">
+                            <Button onClick={() => { setConfirmReplaceFixtures(false); executeFixtureGeneration(true, pendingReplaceDivision); }} className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl gap-2">
                                 Regenerate Fixtures
                             </Button>
                         </DialogFooter>

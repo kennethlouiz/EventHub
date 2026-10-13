@@ -39,6 +39,7 @@ interface CombatScorerProps {
     homeName: string;
     awayName: string;
     sportType?: string | null;
+    division?: string | null;
     scoreDetails?: CombatScoreDetails | null;
     onChange: (
         details: CombatScoreDetails,
@@ -71,6 +72,7 @@ export function CombatScorer({
     homeName,
     awayName,
     sportType,
+    division,
     scoreDetails,
     onChange,
 }: CombatScorerProps) {
@@ -88,7 +90,26 @@ export function CombatScorer({
     const [method, setMethod] = useState<string>(
         scoreDetails?.method ?? 'Points (PTF)',
     );
-    const [division, setDivision] = useState(scoreDetails?.division ?? '');
+
+    const extractDivisionFromName = (name?: string | null): string | null => {
+        if (!name) return null;
+        const match = name.match(/\(([^)]+)\)/);
+        return match ? match[1].trim() : null;
+    };
+
+    const resolvedDivision =
+        division ||
+        scoreDetails?.division ||
+        extractDivisionFromName(homeName) ||
+        extractDivisionFromName(awayName) ||
+        '';
+
+    const isFixedDivision = Boolean(resolvedDivision);
+    const [selectedDivision, setSelectedDivision] = useState<string>(
+        resolvedDivision || (scoreDetails?.division ?? ''),
+    );
+    const currentDivision = resolvedDivision || selectedDivision;
+
     const isWomen = sportType?.toLowerCase().includes('women');
     const weightOptions = sportType?.toLowerCase().includes('arnis')
         ? ARNIS_WEIGHTS[isWomen ? 'women' : 'men']
@@ -98,13 +119,13 @@ export function CombatScorer({
     const activeRound = rounds[activeRoundIndex] ?? rounds[0];
 
     const homeRoundsWon = rounds.filter(
-        (r) => r.is_completed && r.home > r.away,
+        (r) => r.is_completed && (r.home ?? 0) > (r.away ?? 0),
     ).length;
     const awayRoundsWon = rounds.filter(
-        (r) => r.is_completed && r.away > r.home,
+        (r) => r.is_completed && (r.away ?? 0) > (r.home ?? 0),
     ).length;
-    const homeTotal = rounds.reduce((sum, r) => sum + r.home, 0);
-    const awayTotal = rounds.reduce((sum, r) => sum + r.away, 0);
+    const homeTotal = rounds.reduce((sum, r) => sum + (r.home ?? 0), 0);
+    const awayTotal = rounds.reduce((sum, r) => sum + (r.away ?? 0), 0);
 
     const updateRound = (
         index: number,
@@ -135,7 +156,7 @@ export function CombatScorer({
         const newAwayTotal = nextRounds.reduce((sum, r) => sum + r.away, 0);
 
         onChange(
-            { rounds: nextRounds, method, division },
+            { rounds: nextRounds, method, division: currentDivision },
             newHomeRounds > 0 || newAwayRounds > 0
                 ? newHomeRounds
                 : newHomeTotal,
@@ -148,7 +169,7 @@ export function CombatScorer({
     const handleMethodChange = (newMethod: string) => {
         setMethod(newMethod);
         onChange(
-            { rounds, method: newMethod, division },
+            { rounds, method: newMethod, division: currentDivision },
             homeRoundsWon > 0 || awayRoundsWon > 0 ? homeRoundsWon : homeTotal,
             homeRoundsWon > 0 || awayRoundsWon > 0 ? awayRoundsWon : awayTotal,
         );
@@ -178,12 +199,22 @@ export function CombatScorer({
                     </div>
                 </div>
 
-                <Badge
-                    variant="outline"
-                    className="border-primary/30 bg-primary/5 text-primary"
-                >
-                    {method}
-                </Badge>
+                <div className="flex items-center gap-2">
+                    {currentDivision ? (
+                        <Badge
+                            variant="outline"
+                            className="border-primary/40 bg-primary/10 text-xs font-bold text-primary"
+                        >
+                            {currentDivision}
+                        </Badge>
+                    ) : null}
+                    <Badge
+                        variant="outline"
+                        className="border-primary/30 bg-primary/5 text-primary"
+                    >
+                        {method}
+                    </Badge>
+                </div>
             </div>
 
             {/* Rounds Selector */}
@@ -336,36 +367,50 @@ export function CombatScorer({
                             <label className="text-xs font-semibold text-foreground">
                                 Official weight division
                             </label>
-                            <Select
-                                value={division}
-                                onValueChange={(newDivision) => {
-                                    setDivision(newDivision);
-                                    onChange(
-                                        {
-                                            rounds,
-                                            method,
-                                            division: newDivision,
-                                        },
-                                        homeRoundsWon > 0 || awayRoundsWon > 0
-                                            ? homeRoundsWon
-                                            : homeTotal,
-                                        homeRoundsWon > 0 || awayRoundsWon > 0
-                                            ? awayRoundsWon
-                                            : awayTotal,
-                                    );
-                                }}
-                            >
-                                <SelectTrigger className="h-11 rounded-xl">
-                                    <SelectValue placeholder="Select division" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {weightOptions.map((weight) => (
-                                        <SelectItem key={weight} value={weight}>
-                                            {weight}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            {isFixedDivision ? (
+                                <div className="flex h-11 items-center justify-between rounded-xl border border-border/60 bg-muted/40 px-3.5">
+                                    <span className="text-sm font-bold text-foreground">
+                                        {currentDivision}
+                                    </span>
+                                    <Badge
+                                        variant="outline"
+                                        className="border-primary/40 bg-primary/10 text-[10px] font-bold text-primary"
+                                    >
+                                        Fixed
+                                    </Badge>
+                                </div>
+                            ) : (
+                                <Select
+                                    value={selectedDivision}
+                                    onValueChange={(newDivision) => {
+                                        setSelectedDivision(newDivision);
+                                        onChange(
+                                            {
+                                                rounds,
+                                                method,
+                                                division: newDivision,
+                                            },
+                                            homeRoundsWon > 0 || awayRoundsWon > 0
+                                                ? homeRoundsWon
+                                                : homeTotal,
+                                            homeRoundsWon > 0 || awayRoundsWon > 0
+                                                ? awayRoundsWon
+                                                : awayTotal,
+                                        );
+                                    }}
+                                >
+                                    <SelectTrigger className="h-11 rounded-xl">
+                                        <SelectValue placeholder="Select division" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {weightOptions.map((weight) => (
+                                            <SelectItem key={weight} value={weight}>
+                                                {weight}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
                         </div>
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-foreground">

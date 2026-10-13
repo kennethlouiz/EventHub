@@ -101,6 +101,7 @@ export interface SportMatchResource {
     score_display?: string | null;
     scoring_profile?: string | null;
     sport_type?: string | null;
+    division?: string | null;
     result_type: SportMatchResultType | string;
     awarded_winner_team_id: number | null;
     bracket_key: string | null;

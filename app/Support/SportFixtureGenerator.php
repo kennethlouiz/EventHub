@@ -18,7 +18,7 @@ class SportFixtureGenerator
      *
      * @return Collection<int, SportMatch>
      */
-    public function generate(SportEvent $sportEvent, bool $replaceExisting = false): Collection
+    public function generate(SportEvent $sportEvent, bool $replaceExisting = false, ?string $division = null): Collection
     {
         $format = $sportEvent->bracket_format ?: 'none';
 
@@ -50,17 +50,57 @@ class SportFixtureGenerator
             }
         }
 
-        return DB::transaction(function () use ($sportEvent, $format, $teams, $replaceExisting): Collection {
-            $this->guardInitialRegeneration($sportEvent, $replaceExisting);
+        return DB::transaction(function () use ($sportEvent, $format, $teams, $replaceExisting, $division): Collection {
+            $this->guardInitialRegeneration($sportEvent, $replaceExisting, $division);
+
+            $isSubpointSport = $sportEvent->event?->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+                && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type);
+            $isAthletics = str_contains(strtolower($sportEvent->sport_type), 'athletics');
+            $detailKey = $isAthletics ? 'discipline' : 'division';
 
             if ($replaceExisting) {
-                $sportEvent->matches()->delete();
+                if ($division !== null) {
+                    $sportEvent->matches()
+                        ->get()
+                        ->filter(fn (SportMatch $m): bool => ($m->score_details[$detailKey] ?? null) === $division || str_starts_with((string) $m->bracket_key, "{$division}-"))
+                        ->each->delete();
+                } else {
+                    $sportEvent->matches()->delete();
+                }
             }
 
-            $sportEvent->update([
-                'qualification_finalized_at' => null,
-                'champion_team_id' => null,
-            ]);
+            if ($division === null) {
+                $sportEvent->update([
+                    'qualification_finalized_at' => null,
+                    'champion_team_id' => null,
+                ]);
+            }
+
+            if ($isSubpointSport) {
+                $targetDivisions = $division !== null
+                    ? [$division]
+                    : CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type);
+
+                $allDivisionMatches = collect();
+                foreach ($targetDivisions as $div) {
+                    $divTeams = $teams->filter(fn (SportTeam $t): bool => str_ends_with(trim($t->name), "({$div})"));
+                    if ($divTeams->count() < 2) {
+                        $divTeams = $teams;
+                    }
+                    $teamsToSeed = $divTeams->shuffle()->values();
+                    $divMatches = $this->createSingleElimination(
+                        $sportEvent,
+                        $teamsToSeed,
+                        SportMatch::PHASE_WINNERS_BRACKET,
+                        $div,
+                    );
+                    $this->advanceCompletedByes($divMatches);
+                    $allDivisionMatches = $allDivisionMatches->concat($divMatches);
+                }
+
+                return $allDivisionMatches->map->fresh();
+            }
+
             $sportEvent->teams()->update([
                 'seed' => null,
                 'qualification_status' => SportTeam::QUALIFICATION_PENDING,
@@ -220,9 +260,18 @@ class SportFixtureGenerator
         });
     }
 
-    private function guardInitialRegeneration(SportEvent $sportEvent, bool $replaceExisting): void
+    private function guardInitialRegeneration(SportEvent $sportEvent, bool $replaceExisting, ?string $division = null): void
     {
         $existingMatches = $sportEvent->matches()->get();
+
+        if ($division !== null) {
+            $isAthletics = str_contains(strtolower($sportEvent->sport_type), 'athletics');
+            $detailKey = $isAthletics ? 'discipline' : 'division';
+            $existingMatches = $existingMatches->filter(
+                fn (SportMatch $m): bool => ($m->score_details[$detailKey] ?? null) === $division
+                    || str_starts_with((string) $m->bracket_key, "{$division}-")
+            );
+        }
 
         if ($existingMatches->isEmpty()) {
             return;
@@ -321,22 +370,37 @@ class SportFixtureGenerator
         SportEvent $sportEvent,
         Collection $seededTeams,
         string $phase,
+        ?string $division = null,
     ): Collection {
         $bracketSize = $this->nextPowerOfTwo($seededTeams->count());
         $roundCount = (int) log($bracketSize, 2);
         $rounds = [];
         $allMatches = collect();
+        $isAthletics = str_contains(strtolower($sportEvent->sport_type), 'athletics');
+        $detailKey = $isAthletics ? 'discipline' : 'division';
 
         for ($round = 1; $round <= $roundCount; $round++) {
             $matchCount = intdiv($bracketSize, 2 ** $round);
             $rounds[$round] = collect();
 
             for ($index = 0; $index < $matchCount; $index++) {
+                $bracketKey = $division !== null
+                    ? "{$division}-W-R{$round}-M".($index + 1)
+                    : "W-R{$round}-M".($index + 1);
+
+                $details = $division !== null
+                    ? array_filter([
+                        $detailKey => $division,
+                        'mode' => $isAthletics ? (CspcIntramuralsRules::ATHLETICS_DISCIPLINES[$division] ?? 'time') : null,
+                    ])
+                    : null;
+
                 $match = $sportEvent->matches()->create([
                     'round' => $round,
                     'phase' => $phase,
-                    'bracket_key' => "W-R{$round}-M".($index + 1),
+                    'bracket_key' => $bracketKey,
                     'status' => SportMatch::STATUS_SCHEDULED,
+                    'score_details' => $details,
                 ]);
                 $rounds[$round]->push($match);
                 $allMatches->push($match);
@@ -379,11 +443,23 @@ class SportFixtureGenerator
         }
 
         if ($sportEvent->has_third_place_match && $roundCount >= 2) {
+            $thirdPlaceBracketKey = $division !== null
+                ? "{$division}-3RD-PLACE"
+                : '3RD-PLACE';
+
+            $thirdPlaceDetails = $division !== null
+                ? array_filter([
+                    $detailKey => $division,
+                    'mode' => $isAthletics ? (CspcIntramuralsRules::ATHLETICS_DISCIPLINES[$division] ?? 'time') : null,
+                ])
+                : null;
+
             $thirdPlaceMatch = $sportEvent->matches()->create([
                 'round' => $roundCount,
                 'phase' => SportMatch::PHASE_THIRD_PLACE,
-                'bracket_key' => '3RD-PLACE',
+                'bracket_key' => $thirdPlaceBracketKey,
                 'status' => SportMatch::STATUS_SCHEDULED,
+                'score_details' => $thirdPlaceDetails,
             ]);
 
             $semiFinals = $rounds[$roundCount - 1] ?? collect();
@@ -492,13 +568,7 @@ class SportFixtureGenerator
             'bracket_key' => 'GF-1',
             'status' => SportMatch::STATUS_SCHEDULED,
         ]);
-        $resetFinal = $sportEvent->matches()->create([
-            'round' => $finalRound + 1,
-            'phase' => SportMatch::PHASE_GRAND_FINAL_RESET,
-            'bracket_key' => 'GF-RESET',
-            'status' => SportMatch::STATUS_CANCELLED,
-        ]);
-        $allMatches->push($grandFinal, $resetFinal);
+        $allMatches->push($grandFinal);
 
         $winnersFinal = $winnerRounds->last()->first();
         $winnersFinal->update([
@@ -523,21 +593,7 @@ class SportFixtureGenerator
 
     private function completeGrandFinal(SportMatch $grandFinal, int $winnerId): void
     {
-        if ($winnerId === $grandFinal->home_team_id) {
-            $grandFinal->sportEvent->update(['champion_team_id' => $winnerId]);
-
-            return;
-        }
-
-        $reset = $grandFinal->sportEvent->matches()
-            ->where('phase', SportMatch::PHASE_GRAND_FINAL_RESET)
-            ->firstOrFail();
-        $reset->update([
-            'home_team_id' => $grandFinal->home_team_id,
-            'away_team_id' => $grandFinal->away_team_id,
-            'status' => SportMatch::STATUS_SCHEDULED,
-            'result_type' => SportMatch::RESULT_NORMAL,
-        ]);
+        $grandFinal->sportEvent->update(['champion_team_id' => $winnerId]);
     }
 
     private function resolveRoundRobinChampion(SportEvent $sportEvent): void

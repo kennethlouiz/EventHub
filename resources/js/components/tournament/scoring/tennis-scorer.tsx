@@ -22,7 +22,10 @@ export function TennisScorer({
     scoreDetails,
     onChange,
 }: TennisScorerProps) {
-    const games = scoreDetails?.games ?? { home: 0, away: 0 };
+    const games = {
+        home: Number(scoreDetails?.games?.home ?? 0),
+        away: Number(scoreDetails?.games?.away ?? 0),
+    };
 
     const update = (side: 'home' | 'away', value: number) => {
         const next = {

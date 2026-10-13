@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { SportScorer } from '@/components/tournament/scoring/sport-scorer';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import type { SportMatchResource } from '@/types';
 
 interface LiveScorePanelProps {
@@ -130,6 +131,7 @@ export function LiveScorePanel({
     const [selectedRoundKey, setSelectedRoundKey] = useState<string>('all');
     const [confirmReopenMatch, setConfirmReopenMatch] = useState<SportMatchResource | null>(null);
     const [confirmForfeit, setConfirmForfeit] = useState<{ match: SportMatchResource; winnerId: number } | null>(null);
+    const [isSubmittingForfeit, setIsSubmittingForfeit] = useState(false);
 
     const form = useForm<{
         home_score: string | number;
@@ -281,7 +283,26 @@ export function LiveScorePanel({
         setEditingId(match.id);
         const initHome = justStarted ? 0 : (match.home_score ?? 0);
         const initAway = justStarted ? 0 : (match.away_score ?? 0);
-        const initDetails = match.score_details ?? null;
+        const matchDiv =
+            match.division ??
+            match.score_details?.division ??
+            match.score_details?.discipline ??
+            match.bracket_key?.split('-')[0] ??
+            match.home_team?.name?.match(/\(([^)]+)\)/)?.[1] ??
+            match.away_team?.name?.match(/\(([^)]+)\)/)?.[1] ??
+            null;
+        const initDetails = match.score_details
+            ? {
+                  ...match.score_details,
+                  ...(matchDiv &&
+                  !match.score_details.division &&
+                  !match.score_details.discipline
+                      ? { division: matchDiv }
+                      : {}),
+              }
+            : matchDiv
+              ? { division: matchDiv }
+              : null;
 
         lastSavedStateRef.current = serializeScoreState(initHome, initAway, initDetails);
 
@@ -302,9 +323,9 @@ export function LiveScorePanel({
     };
 
     const handleConfirmForfeit = () => {
-        if (!confirmForfeit) return;
+        if (!confirmForfeit || isSubmittingForfeit) return;
         const { match, winnerId } = confirmForfeit;
-        setConfirmForfeit(null);
+        setIsSubmittingForfeit(true);
 
         router.patch(
             update.url({ ...route, match: match.id }),
@@ -315,7 +336,18 @@ export function LiveScorePanel({
                 home_score: null,
                 away_score: null,
             },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setConfirmForfeit(null);
+                },
+                onError: (errors) => {
+                    console.error('Failed to award forfeit:', errors);
+                },
+                onFinish: () => {
+                    setIsSubmittingForfeit(false);
+                },
+            },
         );
     };
 
@@ -397,23 +429,34 @@ export function LiveScorePanel({
                     </CardHeader>
                     <CardContent className="space-y-6 pt-2">
                         <div className="space-y-6">
-                            <SportScorer
-                                homeName={editingMatch.home_team?.name ?? 'Home'}
-                                awayName={editingMatch.away_team?.name ?? 'Away'}
-                                sportType={editingMatch.sport_type || sportType}
-                                scoringProfile={editingMatch.scoring_profile}
-                                scoreDetails={form.data.score_details}
-                                homeScore={Number(form.data.home_score)}
-                                awayScore={Number(form.data.away_score)}
-                                onChange={(newHome, newAway, newDetails) => {
-                                    form.setData({
-                                        ...form.data,
-                                        home_score: newHome,
-                                        away_score: newAway,
-                                        score_details: newDetails ?? null,
-                                    });
-                                }}
-                            />
+                            <ErrorBoundary fallbackTitle="Scoring Interface Error">
+                                <SportScorer
+                                    homeName={editingMatch.home_team?.name ?? 'Home'}
+                                    awayName={editingMatch.away_team?.name ?? 'Away'}
+                                    sportType={editingMatch.sport_type || sportType}
+                                    scoringProfile={editingMatch.scoring_profile}
+                                    division={
+                                        editingMatch.division ??
+                                        editingMatch.score_details?.division ??
+                                        editingMatch.score_details?.discipline ??
+                                        editingMatch.bracket_key?.split('-')[0] ??
+                                        (editingMatch.home_team?.name?.match(/\(([^)]+)\)/)?.[1]) ??
+                                        (editingMatch.away_team?.name?.match(/\(([^)]+)\)/)?.[1]) ??
+                                        null
+                                    }
+                                    scoreDetails={form.data.score_details}
+                                    homeScore={Number(form.data.home_score)}
+                                    awayScore={Number(form.data.away_score)}
+                                    onChange={(newHome, newAway, newDetails) => {
+                                        form.setData({
+                                            ...form.data,
+                                            home_score: newHome,
+                                            away_score: newAway,
+                                            score_details: newDetails ?? null,
+                                        });
+                                    }}
+                                />
+                            </ErrorBoundary>
                             <InputError message={form.errors.home_score || form.errors.away_score} />
                         </div>
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/50">
@@ -744,7 +787,7 @@ export function LiveScorePanel({
             </Dialog>
 
             {/* Modal: Confirm Forfeit */}
-            <Dialog open={Boolean(confirmForfeit)} onOpenChange={(open) => !open && setConfirmForfeit(null)}>
+            <Dialog open={Boolean(confirmForfeit)} onOpenChange={(open) => !open && !isSubmittingForfeit && setConfirmForfeit(null)}>
                 <DialogContent className="sm:max-w-md rounded-2xl">
                     <DialogHeader>
                         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-500 mb-2">
@@ -762,11 +805,11 @@ export function LiveScorePanel({
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter className="sm:justify-center gap-2 mt-4">
-                        <Button variant="outline" onClick={() => setConfirmForfeit(null)} className="rounded-xl">
+                        <Button variant="outline" disabled={isSubmittingForfeit} onClick={() => setConfirmForfeit(null)} className="rounded-xl">
                             Cancel
                         </Button>
-                        <Button onClick={handleConfirmForfeit} className="rounded-xl">
-                            Confirm Forfeit
+                        <Button onClick={handleConfirmForfeit} disabled={isSubmittingForfeit} className="rounded-xl">
+                            {isSubmittingForfeit ? 'Processing...' : 'Confirm Forfeit'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

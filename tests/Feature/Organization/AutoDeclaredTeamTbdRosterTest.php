@@ -391,9 +391,9 @@ test('matches are ordered chronologically by round and phase progression with gr
             expect($matches[0]['phase'])->toBe(SportMatch::PHASE_WINNERS_BRACKET);
             expect($matches[0]['round'])->toBe(1);
 
-            // Last match in the schedule should be Grand Final (or Reset)
+            // Last match in the schedule should be Grand Final
             $lastMatch = end($matches);
-            expect($lastMatch['phase'])->toBeIn([SportMatch::PHASE_GRAND_FINAL, SportMatch::PHASE_GRAND_FINAL_RESET]);
+            expect($lastMatch['phase'])->toBe(SportMatch::PHASE_GRAND_FINAL);
             expect($lastMatch['round'])->toBeGreaterThan(1);
         });
 });
@@ -487,5 +487,59 @@ test('sds sports have separate bracketing and independent roster limits for sing
             ->where('sportEvent.data.sport_type', "Badminton (Men's Doubles)")
             ->has('teams.data', 4)
             ->where('teams.data.0.players', fn ($players) => count($players) === 2)
+        );
+});
+
+test('auto-adds declared teams as division participants with TBD players for subpoint sports', function () {
+    $organization = Organization::factory()->create();
+
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+        'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+    ]);
+
+    $event->syncDeclaredTeams([
+        ['name' => 'CAS', 'code' => 'CAS'],
+        ['name' => 'CEA', 'code' => 'CEA'],
+        ['name' => 'CCS', 'code' => 'CCS'],
+        ['name' => 'CBA', 'code' => 'CBA'],
+    ]);
+
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => "Taekwondo (Men's)",
+        'format' => 'individual',
+        'bracket_format' => 'single_elimination',
+    ]);
+
+    DeclaredTeamRosterService::provisionTeamsForSport($sportEvent);
+
+    // Taekwondo Men's has 6 divisions: 63kg, 68kg, 73kg, 79kg, 85kg, 86kg & above
+    // 4 departments x 6 divisions = 24 total participants
+    expect($sportEvent->teams()->count())->toBe(24);
+
+    // Each participant should have 1 TBD player slot
+    foreach ($sportEvent->teams as $team) {
+        expect($team->memberships()->count())->toBe(1);
+        expect($team->memberships()->first()->name)->toBe('TBD');
+    }
+
+    // Fixture generation succeeds for all divisions without lacking roster errors
+    $matches = app(SportFixtureGenerator::class)->generate($sportEvent);
+    expect($matches)->not->toBeEmpty();
+    // 6 divisions x (2 semi + 1 final) = 18 matches
+    expect($sportEvent->matches()->count())->toBe(18);
+
+    // Viewing the tournament page renders all 24 participants
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $sportEvent]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events/tournament')
+            ->has('teams.data', 24)
+            ->where('teams.data.0.players.0.is_tbd', true)
         );
 });

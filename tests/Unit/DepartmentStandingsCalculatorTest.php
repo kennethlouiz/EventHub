@@ -312,4 +312,85 @@ class DepartmentStandingsCalculatorTest extends TestCase
         $this->assertSame(0, $rows['CEA']['gold_medals']);
         $this->assertSame(0, $rows['CEA']['silver_medals']);
     }
+
+    public function test_subpoint_sport_calculates_division_medals_and_rolls_up_into_tier_25_general_points(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2026',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+
+        $taekwondo = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'sport_type' => "Taekwondo (Men's)",
+            'bracket_format' => 'single_elimination',
+        ]);
+
+        $ccs = SportTeam::factory()->create(['sport_event_id' => $taekwondo->id, 'department' => 'CCS', 'name' => 'CCS Solis']);
+        $chs = SportTeam::factory()->create(['sport_event_id' => $taekwondo->id, 'department' => 'CHS', 'name' => 'CHS Amethyst']);
+        $cba = SportTeam::factory()->create(['sport_event_id' => $taekwondo->id, 'department' => 'CBA', 'name' => 'CBA Titans']);
+
+        // Division 63kg: CCS beats CHS in final, CBA in 3rd place
+        // Final match: CCS (W) vs CHS (L)
+        SportMatch::factory()->create([
+            'sport_event_id' => $taekwondo->id,
+            'round' => 2,
+            'phase' => SportMatch::PHASE_WINNERS_BRACKET,
+            'bracket_key' => '63kg-W-R2-M1',
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_team_id' => $ccs->id,
+            'away_team_id' => $chs->id,
+            'home_score' => 2,
+            'away_score' => 1,
+            'winner_to_match_id' => null,
+            'score_details' => ['division' => '63kg'],
+        ]);
+        // 3rd place match: CBA (W)
+        SportMatch::factory()->create([
+            'sport_event_id' => $taekwondo->id,
+            'round' => 2,
+            'phase' => SportMatch::PHASE_THIRD_PLACE,
+            'bracket_key' => '63kg-3RD-PLACE',
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_team_id' => $cba->id,
+            'away_team_id' => null,
+            'awarded_winner_team_id' => $cba->id,
+            'result_type' => SportMatch::RESULT_BYE,
+            'score_details' => ['division' => '63kg'],
+        ]);
+
+        $calculator = new DepartmentStandingsCalculator;
+        $subpointData = $calculator->calculateSubpointStandings($taekwondo);
+
+        $this->assertNotNull($subpointData);
+        $this->assertSame("Taekwondo (Men's)", $subpointData['sport_type']);
+        $this->assertSame(25, $subpointData['tier_points']['champion']);
+
+        $rankings = collect($subpointData['department_totals'])->keyBy('department_code');
+        // CCS has 5 subpoints (Gold in 63kg) -> 1st place -> 25 general points
+        $this->assertSame(5, $rankings['CCS']['subpoints']);
+        $this->assertSame(1, $rankings['CCS']['gold']);
+        $this->assertSame(1, $rankings['CCS']['rank']);
+        $this->assertSame(25, $rankings['CCS']['general_points']);
+
+        // CHS has 4 subpoints (Silver in 63kg) -> 2nd place -> 20 general points
+        $this->assertSame(4, $rankings['CHS']['subpoints']);
+        $this->assertSame(1, $rankings['CHS']['silver']);
+        $this->assertSame(2, $rankings['CHS']['rank']);
+        $this->assertSame(20, $rankings['CHS']['general_points']);
+
+        // CBA has 3 subpoints (Bronze in 63kg) -> 3rd place -> 15 general points
+        $this->assertSame(3, $rankings['CBA']['subpoints']);
+        $this->assertSame(1, $rankings['CBA']['bronze']);
+        $this->assertSame(3, $rankings['CBA']['rank']);
+        $this->assertSame(15, $rankings['CBA']['general_points']);
+
+        // Full event rollup
+        $overall = $calculator->calculateForEvent($event);
+        $deptRows = collect($overall['departments'])->keyBy('department_code');
+
+        $this->assertSame(25, $deptRows['CCS']['total_points']);
+        $this->assertSame(20, $deptRows['CHS']['total_points']);
+        $this->assertSame(15, $deptRows['CBA']['total_points']);
+    }
 }

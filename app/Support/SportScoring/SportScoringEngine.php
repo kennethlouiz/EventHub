@@ -648,6 +648,16 @@ class SportScoringEngine
         $unit = (string) ($details['unit'] ?? ($mode === 'time' ? 'seconds' : 'meters'));
         $homeMark = (float) ($details['marks']['home'] ?? 0);
         $awayMark = (float) ($details['marks']['away'] ?? 0);
+
+        if ($homeMark <= 0 && $awayMark <= 0) {
+            return [
+                'home_score' => 0,
+                'away_score' => 0,
+                'winner_side' => null,
+                'formatted' => null,
+            ];
+        }
+
         $winnerSide = 'draw';
 
         if ($homeMark !== $awayMark) {

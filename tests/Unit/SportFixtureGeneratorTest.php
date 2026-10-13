@@ -302,7 +302,7 @@ class SportFixtureGeneratorTest extends TestCase
     }
 
     #[Test]
-    public function double_elimination_activates_a_reset_final_when_required(): void
+    public function double_elimination_crowns_grand_final_winner_as_champion_without_reset(): void
     {
         $sport = $this->sport('round_robin');
         $sport->update([
@@ -316,6 +316,10 @@ class SportFixtureGeneratorTest extends TestCase
         $this->finalizeQualification($sport);
         $generator->generatePlayoffs($sport->fresh());
 
+        $this->assertFalse(
+            $sport->matches()->where('phase', SportMatch::PHASE_GRAND_FINAL_RESET)->exists(),
+        );
+
         $grandFinal = $sport->matches()
             ->where('phase', SportMatch::PHASE_GRAND_FINAL)
             ->firstOrFail();
@@ -328,13 +332,7 @@ class SportFixtureGeneratorTest extends TestCase
         ]);
         $generator->advanceWinner($grandFinal);
 
-        $reset = $sport->matches()
-            ->where('phase', SportMatch::PHASE_GRAND_FINAL_RESET)
-            ->firstOrFail();
-
-        $this->assertSame(SportMatch::STATUS_SCHEDULED, $reset->status);
-        $this->assertSame($participants[0]->id, $reset->home_team_id);
-        $this->assertSame($participants[1]->id, $reset->away_team_id);
+        $this->assertSame($participants[1]->id, $sport->fresh()->champion_team_id);
     }
 
     #[Test]

@@ -1,0 +1,38 @@
+{
+    "timestamp": "2026-10-12 19:27:29",
+    "metadata": {
+        "generator": "VoltTest Laravel Package"
+    },
+    "summary": {
+        "duration": "2m",
+        "total_requests": 2926,
+        "success_rate": 76.83,
+        "requests_per_second": 24.28,
+        "success_requests": 2248,
+        "failed_requests": 678
+    },
+    "response_times": {
+        "min": "58.000244ms",
+        "max": "6.406472307s",
+        "avg": "2.176281432s",
+        "median": "1.859583s",
+        "p95": "4.947967s",
+        "p99": "5.484543s"
+    },
+    "metrics": {
+        "duration": "2m",
+        "totalRequests": 2926,
+        "successRate": 76.83,
+        "requestsPerSecond": 24.28,
+        "successRequests": 2248,
+        "failedRequests": 678,
+        "responseTime": {
+            "min": "58.000244ms",
+            "max": "6.406472307s",
+            "avg": "2.176281432s",
+            "median": "1.859583s",
+            "p95": "4.947967s",
+            "p99": "5.484543s"
+        }
+    }
+}
