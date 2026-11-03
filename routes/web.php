@@ -294,6 +294,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('events/{event}/cultural/{culturalEvent}', [OrganizationCulturalScoringController::class, 'show'])->name('events.cultural.show');
         Route::post('events/{event}/cultural/{culturalEvent}/entries', [OrganizationCulturalScoringController::class, 'storeEntry'])->name('events.cultural.entries.store');
         Route::post('events/{event}/cultural/{culturalEvent}/entries/{entry}/scores', [OrganizationCulturalScoringController::class, 'storeScore'])->name('events.cultural.scores.store');
+        Route::post('events/{event}/cultural/{culturalEvent}/entries/{entry}/quiz-score', [OrganizationCulturalScoringController::class, 'storeQuizScore'])->name('events.cultural.quiz-score.store');
         Route::post('events/{event}/cultural/{culturalEvent}/finalize', [OrganizationCulturalScoringController::class, 'finalize'])->name('events.cultural.finalize');
         Route::get('participants', [OrganizationParticipantController::class, 'index'])->name('participants');
         Route::patch('events/{event}/registrations/{registration}/payment', [OrganizationParticipantController::class, 'updatePayment'])->name('registrations.payment');

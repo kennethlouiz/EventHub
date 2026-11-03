@@ -41,11 +41,11 @@ class EventPolicy
 
     /**
      * Determine whether the organization can delete the event.
-     * Organizations do not have permission to delete events; they may only archive them.
+     * Only the owning organization may delete. The request must also confirm the actor's password.
      */
     public function delete(Organization $organization, Event $event): bool
     {
-        return false;
+        return $event->organization_id === $organization->id;
     }
 
     /**

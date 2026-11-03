@@ -308,6 +308,12 @@ export interface CulturalEntry {
     materials_submitted: boolean;
     deductions: number;
     deduction_details?: Record<string, unknown> | null;
+    quiz_scores?: {
+        rounds: Record<string, number>;
+        points: Record<string, number>;
+        tiebreak_points: number;
+        total: number;
+    } | null;
     final_score?: number | null;
     rank?: number | null;
     points?: number | null;

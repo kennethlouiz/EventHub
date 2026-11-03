@@ -21,6 +21,7 @@ class CulturalEntry extends Model
         'materials_submitted',
         'deductions',
         'deduction_details',
+        'quiz_scores',
         'final_score',
         'rank',
         'notes',
@@ -33,6 +34,7 @@ class CulturalEntry extends Model
             'materials_submitted' => 'boolean',
             'deductions' => 'decimal:2',
             'deduction_details' => 'array',
+            'quiz_scores' => 'array',
             'final_score' => 'decimal:2',
             'rank' => 'integer',
         ];
@@ -59,10 +61,17 @@ class CulturalEntry extends Model
     }
 
     /**
-     * Compute average judge score minus entry-level deductions.
+     * Compute the final score minus entry-level deductions: the quiz total for Quiz Bowl, otherwise the average judge score.
      */
     public function calculateFinalScore(): ?float
     {
+        if (is_array($this->quiz_scores) && isset($this->quiz_scores['total'])) {
+            $final = max(0, round((float) $this->quiz_scores['total'] - (float) $this->deductions, 2));
+            $this->update(['final_score' => $final]);
+
+            return $final;
+        }
+
         $scores = $this->scores;
         if ($scores->isEmpty()) {
             return $this->final_score !== null ? (float) $this->final_score : null;

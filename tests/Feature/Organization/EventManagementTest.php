@@ -634,12 +634,42 @@ test('organization cannot update another organization event', function () {
     expect($event->fresh()->title)->not->toBe('Hijacked');
 });
 
-test('organization cannot delete an event as deletion is disabled for organizations', function () {
+test('organization cannot delete an event without its password', function () {
     $organization = Organization::factory()->create();
     $event = Event::factory()->create(['organization_id' => $organization->id]);
 
     $this->actingAs($organization, 'organization')
-        ->delete(route('organization.events.destroy', $event))
+        ->delete(route('organization.events.destroy', $event), [
+            'password' => 'wrong-password',
+        ])
+        ->assertSessionHasErrors('password');
+
+    $this->assertDatabaseHas('events', ['id' => $event->id]);
+});
+
+test('organization can delete its own event after confirming its password', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->delete(route('organization.events.destroy', $event), [
+            'password' => 'password',
+        ])
+        ->assertRedirect(route('organization.events.index'));
+
+    $this->assertDatabaseMissing('events', ['id' => $event->id]);
+});
+
+test('collaborator cannot delete an event owned by the primary organization', function () {
+    $organization = Organization::factory()->create();
+    $collaborator = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+    $event->collaborators()->attach($collaborator);
+
+    $this->actingAs($collaborator, 'organization')
+        ->delete(route('organization.events.destroy', $event), [
+            'password' => 'password',
+        ])
         ->assertForbidden();
 
     $this->assertDatabaseHas('events', ['id' => $event->id]);

@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Archive,
     ArchiveRestore,
@@ -10,17 +10,20 @@ import {
     Scale,
     ShieldAlert,
     Sparkles,
+    Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 
 import {
     archive,
+    destroy,
     index,
     show,
     unarchive,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { EventBanner } from '@/components/events/event-banner';
+import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,6 +35,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import {
@@ -71,8 +76,13 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
     const { auth } = usePage().props;
     const [confirmArchive, setConfirmArchive] = useState(false);
     const [confirmUnarchive, setConfirmUnarchive] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const deleteForm = useForm({ password: '' });
 
     const isArchived = Boolean(event.is_archived || event.archived_at);
+    const currentOrgId = auth.workspace?.id ?? auth.user?.id;
+    const isOwner =
+        !event.organization_id || event.organization_id === currentOrgId;
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
@@ -113,6 +123,17 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
         );
     };
 
+    const handleDelete = (submitEvent: FormEvent) => {
+        submitEvent.preventDefault();
+
+        deleteForm.delete(destroy.url(event.id), {
+            onSuccess: () => {
+                setConfirmDelete(false);
+                deleteForm.reset();
+            },
+        });
+    };
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={event.title} />
@@ -133,26 +154,43 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                 </Badge>
                             )}
                         </div>
-                        {isArchived ? (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setConfirmUnarchive(true)}
-                            >
-                                <ArchiveRestore className="mr-2 h-4 w-4 text-emerald-600" />
-                                Restore to Active
-                            </Button>
-                        ) : (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40"
-                                onClick={() => setConfirmArchive(true)}
-                            >
-                                <Archive className="mr-2 h-4 w-4" />
-                                Archive Event
-                            </Button>
-                        )}
+                        <div className="flex flex-wrap gap-2">
+                            {isArchived ? (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setConfirmUnarchive(true)}
+                                >
+                                    <ArchiveRestore className="mr-2 h-4 w-4 text-emerald-600" />
+                                    Restore to Active
+                                </Button>
+                            ) : (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40"
+                                    onClick={() => setConfirmArchive(true)}
+                                >
+                                    <Archive className="mr-2 h-4 w-4" />
+                                    Archive Event
+                                </Button>
+                            )}
+                            {isOwner && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                                    onClick={() => {
+                                        deleteForm.reset();
+                                        deleteForm.clearErrors();
+                                        setConfirmDelete(true);
+                                    }}
+                                >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    Delete Event
+                                </Button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="overflow-hidden rounded-xl border border-border">
@@ -531,6 +569,69 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                             </>
                         );
                     })()}
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={confirmDelete}
+                onOpenChange={(open) => {
+                    setConfirmDelete(open);
+                    if (!open) {
+                        deleteForm.reset();
+                        deleteForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent className="rounded-2xl sm:max-w-md">
+                    <form onSubmit={handleDelete} className="space-y-4">
+                        <DialogHeader>
+                            <DialogTitle>Delete event</DialogTitle>
+                            <DialogDescription>
+                                Permanently delete &quot;{event.title}&quot;?
+                                Registrations, attendance, and certificates for
+                                this event are removed and cannot be restored.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-2">
+                            <Label htmlFor="show-delete-event-password">
+                                Confirm with your password
+                            </Label>
+                            <Input
+                                id="show-delete-event-password"
+                                type="password"
+                                autoComplete="current-password"
+                                value={deleteForm.data.password}
+                                onChange={(inputEvent) =>
+                                    deleteForm.setData(
+                                        'password',
+                                        inputEvent.target.value,
+                                    )
+                                }
+                                placeholder="Account password"
+                            />
+                            <InputError message={deleteForm.errors.password} />
+                        </div>
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setConfirmDelete(false)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                disabled={
+                                    deleteForm.processing ||
+                                    deleteForm.data.password.trim() === ''
+                                }
+                            >
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete event
+                            </Button>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
 

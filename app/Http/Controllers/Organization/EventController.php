@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\DeleteEventRequest;
 use App\Http\Requests\Organization\StoreEventRequest;
 use App\Http\Requests\Organization\UpdateEventRequest;
 use App\Http\Resources\EventResource;
@@ -242,15 +243,10 @@ class EventController extends Controller
     }
 
     /**
-     * Remove the given event.
-     * Note: Organizations cannot delete events; they can only archive them.
+     * Permanently delete the event after the actor confirms their password.
      */
-    public function destroy(Request $request, Event $event): RedirectResponse
+    public function destroy(DeleteEventRequest $request, Event $event): RedirectResponse
     {
-        $organization = $this->organization($request);
-
-        Gate::forUser($organization)->authorize('delete', $event);
-
         $event->delete();
 
         return to_route('organization.events.index')

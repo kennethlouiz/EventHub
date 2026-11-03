@@ -147,7 +147,7 @@ export function CulturalContestDetail({ contest }: CulturalContestDetailProps) {
                 <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
                     {!isFinalized && (
                         <p className="mb-3 rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
-                            Results will appear here once the judges finalize this contest.
+                            Results will appear here once the results of this contest are finalized.
                         </p>
                     )}
 

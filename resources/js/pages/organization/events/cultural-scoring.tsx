@@ -1,11 +1,4 @@
-import React, { useState, useMemo } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import {
-    finalize,
-    storeEntry,
-    storeScore,
-} from '@/actions/App/Http/Controllers/Organization/CulturalScoringController';
-import { show as showEvent } from '@/actions/App/Http/Controllers/Organization/EventController';
 import {
     Award,
     ChevronLeft,
@@ -27,20 +20,23 @@ import {
     Sliders,
     Search,
     Check,
-    X,
     Eye,
-    Shield,
-    Flame,
     FileCheck2,
     AlertTriangle,
     Hash,
     HelpCircle,
     MessageSquare,
-    Medal,
 } from 'lucide-react';
-import AppLayout from '@/layouts/app-layout';
-import { Button } from '@/components/ui/button';
+import React, { useState, useMemo } from 'react';
+import {
+    finalize,
+    storeEntry,
+    storeQuizScore,
+    storeScore,
+} from '@/actions/App/Http/Controllers/Organization/CulturalScoringController';
+import { show as showEvent } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Card,
     CardContent,
@@ -58,7 +54,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import {
     Select,
     SelectContent,
@@ -66,13 +61,16 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { DEPARTMENT_HEX_COLORS, type DepartmentCode } from '@/config/department-colors';
+import { DEPARTMENT_HEX_COLORS  } from '@/config/department-colors';
+import type {DepartmentCode} from '@/config/department-colors';
+import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import type {
     EventResource,
@@ -116,6 +114,13 @@ interface CulturalScoringPageProps {
         general_tier?: string;
         max_score?: number;
         confirmation_required?: string;
+        topics?: string;
+        rounds?: Array<{
+            name: string;
+            points: number;
+            time_seconds: number;
+            questions: number;
+        }>;
         criteria: CulturalCriterion[];
         deductions?: {
             rule?: string;
@@ -200,6 +205,51 @@ export default function CulturalScoringPage({
     });
 
     const finalizeForm = useForm({});
+
+    // Quiz Bowl is scored per round (correct answers x round points), not by judges.
+    const quizRounds = spec.rounds ?? [];
+    const isQuizBowl = quizRounds.length > 0;
+    const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
+    const quizForm = useForm({
+        rounds: {} as Record<string, number>,
+        tiebreak_points: '0',
+    });
+
+    const quizRoundsTotal = quizRounds.reduce(
+        (sum, round) =>
+            sum + (Number(quizForm.data.rounds[round.name]) || 0) * round.points,
+        0,
+    );
+    const quizTotal = quizRoundsTotal + (Number(quizForm.data.tiebreak_points) || 0);
+
+    const handleOpenQuizModal = (entry: CulturalEntry) => {
+        setSelectedEntry(entry);
+        quizForm.clearErrors();
+        quizForm.setData({
+            rounds: Object.fromEntries(
+                quizRounds.map((round) => [
+                    round.name,
+                    entry.quiz_scores?.rounds?.[round.name] ?? 0,
+                ]),
+            ),
+            tiebreak_points: String(entry.quiz_scores?.tiebreak_points ?? 0),
+        });
+        setIsQuizModalOpen(true);
+    };
+
+    const handleSubmitQuiz = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedEntry) return;
+
+        quizForm.post(
+            storeQuizScore.url({
+                event: currentEvent.id,
+                culturalEvent: culturalEvent.id!,
+                entry: selectedEntry.id,
+            }),
+            { onSuccess: () => setIsQuizModalOpen(false) },
+        );
+    };
 
     // Category Visual Configuration
     const categoryConfig = useMemo(() => {
@@ -289,11 +339,30 @@ export default function CulturalScoringPage({
         );
     }, [entryForm.data.id, entries]);
 
+    const editingEntry = useMemo(
+        () =>
+            entryForm.data.id
+                ? (entries.find((e) => e.id === entryForm.data.id) ?? null)
+                : null,
+        [entryForm.data.id, entries],
+    );
+
+    const editingTeamName =
+        editingEntry?.competition_team_name ||
+        editingEntry?.department_label ||
+        editingEntry?.department ||
+        '';
+
+    const availableDepartments = useMemo(() => {
+        const taken = new Set(entries.map((e) => e.department));
+        return departments.filter((dept) => !taken.has(dept.code));
+    }, [departments, entries]);
+
     const handleOpenAddEntry = () => {
         entryForm.reset();
         entryForm.setData({
             id: null,
-            department: departments[0]?.code ?? 'CCS',
+            department: availableDepartments[0]?.code ?? departments[0]?.code ?? 'CCS',
             contestant_name: '',
             entry_number: entries.length + 1,
             materials_submitted: true,
@@ -578,7 +647,7 @@ export default function CulturalScoringPage({
                         </div>
 
                         {/* Top Action Buttons & Category Switcher */}
-                        <div className="flex flex-wrap items-center gap-3 pt-2 lg:pt-0">
+                        <div className="flex w-full flex-col gap-3 pt-2 sm:w-auto sm:flex-row sm:items-center lg:shrink-0 lg:pt-0">
                             {allCulturalEvents.length > 1 && (
                                 <Select
                                     value={String(culturalEvent.id)}
@@ -615,18 +684,9 @@ export default function CulturalScoringPage({
 
                             <Button
                                 size="sm"
-                                onClick={handleOpenAddEntry}
-                                className="h-10 gap-2 rounded-xl px-4 font-semibold shadow-xs"
-                            >
-                                <Plus className="size-4" />
-                                <span>Add Contestant Entry</span>
-                            </Button>
-
-                            <Button
-                                size="sm"
                                 variant="outline"
                                 className={cn(
-                                    'h-10 gap-2 rounded-xl px-4 font-semibold border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/20',
+                                    'h-10 w-full justify-center gap-2 rounded-xl px-4 font-semibold border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 sm:w-auto dark:text-emerald-400 dark:hover:bg-emerald-500/20',
                                     isFinalized && 'bg-emerald-500/10 border-emerald-500/60',
                                 )}
                                 onClick={() => setIsFinalizeModalOpen(true)}
@@ -646,23 +706,62 @@ export default function CulturalScoringPage({
                             <div className="space-y-1">
                                 <CardTitle className="flex items-center gap-2 text-base sm:text-lg font-bold">
                                     <Scale className="size-5 text-primary" />
-                                    <span>Official Judging Rubric &amp; Specifications</span>
+                                    <span>
+                                        {isQuizBowl
+                                            ? 'Official Rules & Round Scoring'
+                                            : 'Official Judging Rubric & Specifications'}
+                                    </span>
                                 </CardTitle>
                                 <CardDescription className="text-xs sm:text-sm">
                                     Transcribed directly from the approved 2025 CSPC Intramurals Proposal (SIKLAB 2025).
                                 </CardDescription>
                             </div>
-                            <Badge
-                                variant="outline"
-                                className="w-fit self-start sm:self-auto font-mono text-xs font-bold border-primary/30 text-primary bg-primary/5 px-3 py-1"
-                            >
-                                Total Weight: {spec.max_score ?? 100}%
-                            </Badge>
+                            {!isQuizBowl && (
+                                <Badge
+                                    variant="outline"
+                                    className="w-fit self-start sm:self-auto font-mono text-xs font-bold border-primary/30 text-primary bg-primary/5 px-3 py-1"
+                                >
+                                    Total Weight: {spec.max_score ?? 100}%
+                                </Badge>
+                            )}
                         </div>
                     </CardHeader>
 
                     <CardContent className="space-y-6 p-5 sm:p-6">
+                        {/* Quiz Bowl rounds */}
+                        {isQuizBowl && (
+                            <div className="space-y-3">
+                                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
+                                    Rounds &amp; Points
+                                </span>
+                                <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+                                    {quizRounds.map((round) => (
+                                        <div
+                                            key={round.name}
+                                            className="flex flex-col gap-2 rounded-xl border border-border/80 bg-card p-4 shadow-2xs"
+                                        >
+                                            <span className="text-sm font-semibold text-foreground">
+                                                {round.name}
+                                            </span>
+                                            <span className="text-2xl font-black tracking-tight text-primary">
+                                                {round.points} pt{round.points === 1 ? '' : 's'}
+                                            </span>
+                                            <span className="text-[11px] text-muted-foreground">
+                                                {round.questions} questions · {round.time_seconds} seconds each
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Highest possible round score:{' '}
+                                    {quizRounds.reduce((sum, r) => sum + r.points * r.questions, 0)} pts. Tie-breaking
+                                    questions are given when teams are tied.
+                                </p>
+                            </div>
+                        )}
+
                         {/* Criteria Grid */}
+                        {!isQuizBowl && (
                         <div className="space-y-3">
                             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
                                 Scoring Criteria Breakdown
@@ -702,6 +801,7 @@ export default function CulturalScoringPage({
                                 ))}
                             </div>
                         </div>
+                        )}
 
                         {/* Official Guidelines Specifications Grid */}
                         <div className="rounded-2xl border border-border/70 bg-muted/30 p-4 sm:p-6 space-y-4">
@@ -832,6 +932,21 @@ export default function CulturalScoringPage({
                                     </div>
                                 )}
 
+                                {/* Quiz Bowl topics */}
+                                {spec.topics && (
+                                    <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-card/90 p-4 shadow-2xs">
+                                        <HelpCircle className="size-4.5 shrink-0 text-cyan-500 mt-0.5" />
+                                        <div className="space-y-1 min-w-0">
+                                            <span className="font-bold text-foreground block text-xs">
+                                                Question Categories
+                                            </span>
+                                            <span className="text-muted-foreground leading-relaxed block">
+                                                {spec.topics}
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* Points Tier */}
                                 {spec.general_tier && (
                                     <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-amber-700 dark:text-amber-400 shadow-2xs sm:col-span-2 lg:col-span-3">
@@ -907,7 +1022,9 @@ export default function CulturalScoringPage({
                                     )}
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                    Official department contestants, registered performers, and judge scorecards.
+                                    {isQuizBowl
+                                        ? 'Official department teams, registered contestants, and round scores.'
+                                        : 'Official department contestants, registered performers, and judge scorecards.'}
                                 </p>
                             </div>
                         </div>
@@ -925,14 +1042,16 @@ export default function CulturalScoringPage({
                                 </div>
                             )}
 
-                            <Button
-                                size="sm"
-                                onClick={handleOpenAddEntry}
-                                className="h-8 gap-1.5 text-xs font-semibold rounded-xl shrink-0"
-                            >
-                                <Plus className="size-3.5" />
-                                <span>Add Entry</span>
-                            </Button>
+                            {availableDepartments.length > 0 && (
+                                <Button
+                                    size="sm"
+                                    onClick={handleOpenAddEntry}
+                                    className="h-8 gap-1.5 text-xs font-semibold rounded-xl shrink-0"
+                                >
+                                    <Plus className="size-3.5" />
+                                    <span>Add Entry</span>
+                                </Button>
+                            )}
                         </div>
                     </div>
 
@@ -1076,7 +1195,7 @@ export default function CulturalScoringPage({
                                                                 </Badge>
                                                             </div>
                                                             <p className="text-[11px] text-muted-foreground">
-                                                                Declared team slot · Click Assign Contestant below to confirm
+                                                                Declared team slot · Click Assign to confirm the contestant
                                                             </p>
                                                         </div>
                                                     </div>
@@ -1120,6 +1239,63 @@ export default function CulturalScoringPage({
                                         </CardHeader>
 
                                         <CardContent className="p-5 sm:p-6 pt-0 space-y-4 text-xs">
+                                            {isQuizBowl ? (
+                                                <div className="space-y-3">
+                                                    <div className="grid grid-cols-4 gap-2 rounded-xl border border-border/70 bg-muted/30 p-3 text-center">
+                                                        {quizRounds.map((round) => (
+                                                            <div key={round.name}>
+                                                                <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                                                    {round.name}
+                                                                </span>
+                                                                <p className="text-base font-black text-foreground">
+                                                                    {entry.quiz_scores
+                                                                        ? entry.quiz_scores.points?.[round.name] ?? 0
+                                                                        : '—'}
+                                                                </p>
+                                                                <span className="text-[10px] text-muted-foreground">
+                                                                    {entry.quiz_scores
+                                                                        ? `${entry.quiz_scores.rounds?.[round.name] ?? 0}/${round.questions} correct`
+                                                                        : `${round.questions} questions`}
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                    <div className="grid grid-cols-3 gap-3 rounded-xl border border-border/70 bg-muted/20 p-3.5 text-center shadow-2xs">
+                                                        <div className="border-r border-border/60 pr-2">
+                                                            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                                                Tie-break
+                                                            </span>
+                                                            <p className="text-sm font-bold text-foreground sm:text-base">
+                                                                {entry.quiz_scores
+                                                                    ? entry.quiz_scores.tiebreak_points
+                                                                    : '—'}
+                                                            </p>
+                                                        </div>
+                                                        <div className="border-r border-border/60 px-2">
+                                                            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                                                Deductions
+                                                            </span>
+                                                            <p className="text-sm font-bold text-destructive sm:text-base">
+                                                                {Number(entry.deductions) > 0
+                                                                    ? `-${entry.deductions}`
+                                                                    : '0.00'}
+                                                            </p>
+                                                        </div>
+                                                        <div className="pl-2">
+                                                            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                                                Total Score
+                                                            </span>
+                                                            <p className="text-base font-black text-primary sm:text-lg">
+                                                                {entry.final_score !== null &&
+                                                                entry.final_score !== undefined
+                                                                    ? Number(entry.final_score).toFixed(2)
+                                                                    : '—'}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                            <>
                                             {/* Judge Scorecards list */}
                                             <div className="space-y-2 rounded-xl border border-border/70 bg-muted/30 p-3.5">
                                                 <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
@@ -1198,40 +1374,43 @@ export default function CulturalScoringPage({
                                                 </div>
                                             </div>
 
+                                            </>
+                                            )}
+
                                             {/* Action Buttons */}
                                             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3.5">
-                                                <Button
-                                                    size="sm"
-                                                    variant={isTbd ? 'outline' : 'ghost'}
-                                                    className={cn(
-                                                        'h-9 gap-1.5 text-xs rounded-xl',
-                                                        isTbd
-                                                            ? 'font-semibold text-primary border-primary/30 hover:bg-primary/10'
-                                                            : 'text-muted-foreground hover:text-foreground',
-                                                    )}
-                                                    onClick={() => handleOpenEditEntry(entry)}
-                                                >
-                                                    {isTbd ? (
-                                                        <>
-                                                            <UserCheck className="size-3.5" />
-                                                            <span>Assign Contestant</span>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <Pencil className="size-3.5" />
-                                                            <span>Edit Contestant</span>
-                                                        </>
-                                                    )}
-                                                </Button>
+                                                {isTbd ? (
+                                                    <span />
+                                                ) : (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-9 gap-1.5 text-xs rounded-xl text-muted-foreground hover:text-foreground"
+                                                        onClick={() => handleOpenEditEntry(entry)}
+                                                    >
+                                                        <Pencil className="size-3.5" />
+                                                        <span>Edit Contestant</span>
+                                                    </Button>
+                                                )}
 
                                                 <Button
                                                     size="sm"
                                                     className="h-9 gap-1.5 text-xs font-semibold rounded-xl px-3.5 shadow-xs"
-                                                    onClick={() => handleOpenScoreModal(entry)}
-                                                    disabled={spec.criteria.length === 0}
+                                                    onClick={() =>
+                                                        isQuizBowl
+                                                            ? handleOpenQuizModal(entry)
+                                                            : handleOpenScoreModal(entry)
+                                                    }
+                                                    disabled={!isQuizBowl && spec.criteria.length === 0}
                                                 >
                                                     <Award className="size-3.5 text-primary-foreground" />
-                                                    <span>Record Judge Score</span>
+                                                    <span>
+                                                        {isQuizBowl
+                                                            ? entry.quiz_scores
+                                                                ? 'Edit Quiz Score'
+                                                                : 'Record Quiz Score'
+                                                            : 'Record Judge Score'}
+                                                    </span>
                                                 </Button>
                                             </div>
                                         </CardContent>
@@ -1252,20 +1431,50 @@ export default function CulturalScoringPage({
                             <span>
                                 {entryForm.data.id
                                     ? isEditingTbd
-                                        ? 'Assign Department Contestant'
-                                        : 'Edit Department Entry'
+                                        ? `Assign contestant to ${editingTeamName}`
+                                        : `Edit entry for ${editingTeamName}`
                                     : 'Register Department Entry'}
                             </span>
                         </DialogTitle>
                         <DialogDescription className="text-xs">
-                            {isEditingTbd
-                                ? 'Assign official student performers or contestant name to replace this TBD slot.'
+                            {editingEntry
+                                ? isEditingTbd
+                                    ? 'Assign official student performers or a contestant name to replace this TBD slot.'
+                                    : 'Update the contestant, roster, and entry details for this team.'
                                 : 'Select the competing CSPC department and performer name.'}
                         </DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={handleSubmitEntry} className="space-y-3.5 pt-2 text-xs">
-                        {/* Department Selector */}
+                        {/* Team header (existing slot) or department selector (new entry) */}
+                        {editingEntry ? (
+                            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/30 p-3">
+                                <span
+                                    className="size-2.5 shrink-0 rounded-full"
+                                    style={{
+                                        backgroundColor:
+                                            DEPARTMENT_HEX_COLORS[editingEntry.department as DepartmentCode] ??
+                                            '#3b82f6',
+                                    }}
+                                />
+                                <span className="text-sm font-bold text-foreground">
+                                    {editingTeamName}
+                                </span>
+                                {editingEntry.competition_team_code && (
+                                    <Badge variant="outline" className="text-[10px] font-mono">
+                                        {editingEntry.competition_team_code}
+                                    </Badge>
+                                )}
+                                {editingEntry.competition_team_id && (
+                                    <Badge
+                                        variant="outline"
+                                        className="border-blue-500/30 bg-blue-500/10 text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400"
+                                    >
+                                        Declared
+                                    </Badge>
+                                )}
+                            </div>
+                        ) : (
                         <div className="space-y-1.5">
                             <Label htmlFor="entry_department" className="font-semibold">
                                 Competing Department / College
@@ -1289,7 +1498,7 @@ export default function CulturalScoringPage({
                                     });
                                 }}
                             >
-                                {departments.map((dept) => (
+                                {(availableDepartments.length > 0 ? availableDepartments : departments).map((dept) => (
                                     <option key={dept.code} value={dept.code}>
                                         {dept.label} ({dept.code})
                                     </option>
@@ -1301,6 +1510,7 @@ export default function CulturalScoringPage({
                                 </p>
                             )}
                         </div>
+                        )}
 
                         {/* Contestant Name / Ensemble */}
                         <div className="space-y-1.5">
@@ -1765,6 +1975,124 @@ export default function CulturalScoringPage({
                 </DialogContent>
             </Dialog>
 
+            {/* Modal: Record Quiz Bowl round scores */}
+            <Dialog open={isQuizModalOpen} onOpenChange={setIsQuizModalOpen}>
+                <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:p-6">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-base font-bold">
+                            <Award className="size-5 text-primary" />
+                            <span>
+                                Quiz Score:{' '}
+                                {selectedEntry?.competition_team_name ||
+                                    selectedEntry?.department_label ||
+                                    selectedEntry?.department}
+                            </span>
+                        </DialogTitle>
+                        <DialogDescription className="text-xs">
+                            Enter how many questions the team answered correctly in each round. Points are computed
+                            automatically.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleSubmitQuiz} className="space-y-4 pt-2 text-xs">
+                        <div className="space-y-2.5 rounded-xl border border-border/80 bg-muted/20 p-3.5">
+                            {quizRounds.map((round) => {
+                                const correct = Number(quizForm.data.rounds[round.name]) || 0;
+
+                                return (
+                                    <div key={round.name} className="flex items-center justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <Label
+                                                htmlFor={`quiz_round_${round.name}`}
+                                                className="text-xs font-semibold text-foreground"
+                                            >
+                                                {round.name}
+                                            </Label>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                {round.points} pt each · {round.questions} questions
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Input
+                                                id={`quiz_round_${round.name}`}
+                                                type="number"
+                                                min="0"
+                                                max={round.questions}
+                                                step="1"
+                                                className="h-8 w-16 rounded-lg text-center text-xs font-bold"
+                                                value={correct}
+                                                onChange={(e) =>
+                                                    quizForm.setData('rounds', {
+                                                        ...quizForm.data.rounds,
+                                                        [round.name]: Math.min(
+                                                            round.questions,
+                                                            Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                                                        ),
+                                                    })
+                                                }
+                                            />
+                                            <span className="w-14 text-right text-xs font-bold text-primary">
+                                                {correct * round.points} pts
+                                            </span>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                            {quizForm.errors.rounds && (
+                                <p className="text-xs text-destructive">{quizForm.errors.rounds}</p>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="quiz_tiebreak" className="font-semibold">
+                                    Tie-break points
+                                </Label>
+                                <Input
+                                    id="quiz_tiebreak"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    className="h-8 rounded-xl text-xs"
+                                    value={quizForm.data.tiebreak_points}
+                                    onChange={(e) => quizForm.setData('tiebreak_points', e.target.value)}
+                                />
+                                {quizForm.errors.tiebreak_points && (
+                                    <p className="text-xs text-destructive">{quizForm.errors.tiebreak_points}</p>
+                                )}
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label className="font-semibold">Total</Label>
+                                <div className="flex h-8 items-center justify-between rounded-xl border border-primary/30 bg-primary/10 px-3 text-xs font-black text-primary">
+                                    <span>Rounds + tie-break</span>
+                                    <span className="text-sm">{quizTotal}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setIsQuizModalOpen(false)}
+                                className="rounded-xl text-xs"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                size="sm"
+                                disabled={quizForm.processing}
+                                className="rounded-xl text-xs font-semibold"
+                            >
+                                Save Quiz Score
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
             {/* Modal 3: View Judge Scorecard Detail */}
             <Dialog
                 open={Boolean(viewJudgeScore)}
@@ -1861,7 +2189,9 @@ export default function CulturalScoringPage({
                             Finalize Cultural Contest Rankings
                         </DialogTitle>
                         <DialogDescription className="text-center text-xs pt-1">
-                            Compute final average judge scores, rank participating departments, and award official CSPC Intramurals placing points.
+                            {isQuizBowl
+                                ? 'Compute final quiz totals, rank participating departments, and award official CSPC Intramurals placing points.'
+                                : 'Compute final average judge scores, rank participating departments, and award official CSPC Intramurals placing points.'}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1873,7 +2203,7 @@ export default function CulturalScoringPage({
                         <div className="flex justify-between py-1 border-b border-border/40">
                             <span className="text-muted-foreground">Scored Entries:</span>
                             <span className="font-bold text-primary">
-                                {entries.filter((e) => e.scores && e.scores.length > 0).length} of {entries.length}
+                                {entries.filter((e) => (isQuizBowl ? Boolean(e.quiz_scores) : e.scores && e.scores.length > 0)).length} of {entries.length}
                             </span>
                         </div>
                         <div className="flex justify-between py-1">

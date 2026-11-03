@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\StoreQuizScoreRequest;
 use App\Http\Resources\EventResource;
 use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
@@ -97,6 +98,7 @@ class CulturalScoringController extends Controller
                     'materials_submitted' => $entry->materials_submitted,
                     'deductions' => (float) $entry->deductions,
                     'deduction_details' => $entry->deduction_details,
+                    'quiz_scores' => $entry->quiz_scores,
                     'final_score' => $entry->final_score !== null ? (float) $entry->final_score : null,
                     'rank' => $entry->rank,
                     'notes' => $entry->notes,
@@ -303,6 +305,7 @@ class CulturalScoringController extends Controller
 
         $spec = CspcIntramuralsRules::culturalEventSpecs()[$culturalEvent->cultural_type] ?? null;
         abort_if($spec === null || empty($spec['criteria']), 422, 'No confirmed scoring rubric is available for this event.');
+        abort_if(! empty($spec['rounds']), 422, 'This contest is scored by round, not by judges.');
         $criteria = collect($spec['criteria'])->keyBy('name');
 
         $validated = $request->validate([
@@ -356,6 +359,68 @@ class CulturalScoringController extends Controller
         $entry->calculateFinalScore();
 
         return back()->with('toast_success', "Score by {$validated['judge_name']} recorded.");
+    }
+
+    /**
+     * Record Quiz Bowl round results. Points are computed from the official round values, never taken from the client.
+     */
+    public function storeQuizScore(StoreQuizScoreRequest $request, Event $event, CulturalEvent $culturalEvent, CulturalEntry $entry): RedirectResponse
+    {
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+        Gate::forUser($organization)->authorize('update', $event);
+        abort_unless(
+            $culturalEvent->event_id === $event->id
+            && $entry->cultural_event_id === $culturalEvent->id,
+            404,
+        );
+
+        $spec = CspcIntramuralsRules::culturalEventSpecs()[$culturalEvent->cultural_type] ?? null;
+        $rounds = collect($spec['rounds'] ?? [])->keyBy('name');
+        abort_if($rounds->isEmpty(), 422, 'This contest is not scored by quiz rounds.');
+
+        $validated = $request->validated();
+        $submitted = $validated['rounds'];
+
+        if (array_diff(array_keys($submitted), $rounds->keys()->all()) !== []
+            || array_diff($rounds->keys()->all(), array_keys($submitted)) !== []) {
+            throw ValidationException::withMessages([
+                'rounds' => 'Submit every quiz round exactly once.',
+            ]);
+        }
+
+        $counts = [];
+        $points = [];
+        $roundTotal = 0;
+
+        foreach ($rounds as $name => $round) {
+            $correct = (int) $submitted[$name];
+
+            if ($correct > (int) $round['questions']) {
+                throw ValidationException::withMessages([
+                    "rounds.{$name}" => "The {$name} round has only {$round['questions']} questions.",
+                ]);
+            }
+
+            $counts[$name] = $correct;
+            $points[$name] = $correct * (int) $round['points'];
+            $roundTotal += $points[$name];
+        }
+
+        $tiebreak = round((float) ($validated['tiebreak_points'] ?? 0), 2);
+
+        $entry->update([
+            'quiz_scores' => [
+                'rounds' => $counts,
+                'points' => $points,
+                'tiebreak_points' => $tiebreak,
+                'total' => round($roundTotal + $tiebreak, 2),
+            ],
+        ]);
+
+        $entry->calculateFinalScore();
+
+        return back()->with('toast_success', 'Quiz score recorded.');
     }
 
     /**

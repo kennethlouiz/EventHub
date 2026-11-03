@@ -56,7 +56,7 @@ export default function Welcome({
 
             <main>
                 {/* Hero Section */}
-                <section className="relative py-16 sm:py-24 lg:py-40 overflow-hidden bg-slate-50 dark:bg-slate-950/20">
+                <section className="relative flex min-h-[calc(100svh-4rem)] items-center overflow-hidden bg-slate-50 py-10 sm:block sm:min-h-0 sm:py-24 lg:py-40 dark:bg-slate-950/20">
                     {/* Background Image with Overlay */}
                     <div className="absolute inset-0 z-0">
                         <img 

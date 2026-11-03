@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Archive,
     ArchiveRestore,
@@ -11,19 +11,23 @@ import {
     Plus,
     Search,
     ShieldAlert,
+    Trash2,
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 
 import {
     archive,
     create,
+    destroy,
     edit,
     show,
     unarchive,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { showForEvent as eventParticipants } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
 import { EventBanner } from '@/components/events/event-banner';
+import InputError from '@/components/input-error';
 import LastActorNote from '@/components/last-actor-note';
 import { Pagination } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
@@ -44,6 +48,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import {
@@ -88,6 +93,10 @@ export default function Events({
     );
     const [eventToUnarchive, setEventToUnarchive] =
         useState<EventResource | null>(null);
+    const [eventToDelete, setEventToDelete] = useState<EventResource | null>(
+        null,
+    );
+    const deleteForm = useForm({ password: '' });
 
     const isArchivedTab = tab === 'archived';
 
@@ -121,6 +130,28 @@ export default function Events({
                 onFinish: () => setEventToArchive(null),
             },
         );
+    };
+
+    const openDelete = (event: EventResource) => {
+        deleteForm.reset();
+        deleteForm.clearErrors();
+        setEventToDelete(event);
+    };
+
+    const confirmDelete = (submitEvent: FormEvent) => {
+        submitEvent.preventDefault();
+
+        if (!eventToDelete) {
+            return;
+        }
+
+        deleteForm.delete(destroy.url(eventToDelete.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setEventToDelete(null);
+                deleteForm.reset();
+            },
+        });
     };
 
     const confirmUnarchive = () => {
@@ -297,6 +328,11 @@ export default function Events({
                                     : 0;
                             const isEventArchived =
                                 Boolean(event.is_archived) || isArchivedTab;
+                            const currentOrgId =
+                                auth.workspace?.id ?? auth.user?.id;
+                            const isOwner =
+                                !event.organization_id ||
+                                event.organization_id === currentOrgId;
 
                             return (
                                 <Card
@@ -468,6 +504,17 @@ export default function Events({
                                                 <Archive className="h-4 w-4" />
                                             </Button>
                                         )}
+                                        {isOwner && (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-9 w-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                                title="Delete event"
+                                                onClick={() => openDelete(event)}
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        )}
                                     </CardFooter>
                                 </Card>
                             );
@@ -575,6 +622,75 @@ export default function Events({
                                 </>
                             );
                         })()}
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={eventToDelete !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setEventToDelete(null);
+                        deleteForm.reset();
+                        deleteForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent className="rounded-2xl sm:max-w-md">
+                    {eventToDelete && (
+                        <form onSubmit={confirmDelete} className="space-y-4">
+                            <DialogHeader>
+                                <DialogTitle>Delete event</DialogTitle>
+                                <DialogDescription className="space-y-2 pt-2 text-left">
+                                    <span>
+                                        Permanently delete &ldquo;
+                                        <strong>{eventToDelete.title}</strong>
+                                        &rdquo;? Registrations, attendance, and
+                                        certificates for this event are removed
+                                        and cannot be restored.
+                                    </span>
+                                </DialogDescription>
+                            </DialogHeader>
+                            <div className="space-y-2">
+                                <Label htmlFor="delete-event-password">
+                                    Confirm with your password
+                                </Label>
+                                <Input
+                                    id="delete-event-password"
+                                    type="password"
+                                    autoComplete="current-password"
+                                    value={deleteForm.data.password}
+                                    onChange={(inputEvent) =>
+                                        deleteForm.setData(
+                                            'password',
+                                            inputEvent.target.value,
+                                        )
+                                    }
+                                    placeholder="Account password"
+                                />
+                                <InputError message={deleteForm.errors.password} />
+                            </div>
+                            <DialogFooter className="gap-2 sm:gap-0">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setEventToDelete(null)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    variant="destructive"
+                                    disabled={
+                                        deleteForm.processing ||
+                                        deleteForm.data.password.trim() === ''
+                                    }
+                                >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    Delete event
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
                 </DialogContent>
             </Dialog>
 

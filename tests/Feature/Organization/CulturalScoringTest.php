@@ -224,3 +224,105 @@ test('siklab limit counts sport memberships and cultural contestants together', 
     expect($entry)->not->toBeNull()
         ->and($entry->students()->pluck('students.id')->all())->toBe([$buhi->id]);
 });
+
+test('quiz bowl scores by round points without judges and ranks by total with tie-break', function () {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    $event = Event::factory()->cultural()->create(['organization_id' => $organization->id]);
+    $cultural = CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Academic Contest / Quiz Bowl',
+    ]);
+    $first = CulturalEntry::create([
+        'cultural_event_id' => $cultural->id,
+        'department' => 'CCS',
+        'contestant_name' => 'CCS Quiz Team',
+    ]);
+    $second = CulturalEntry::create([
+        'cultural_event_id' => $cultural->id,
+        'department' => 'CEA',
+        'contestant_name' => 'CEA Quiz Team',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.cultural.show', [$event, $cultural]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('spec.rounds', 4));
+
+    $rounds = ['Easy' => 5, 'Average' => 3, 'Difficult' => 2, 'Clincher' => 1];
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.quiz-score.store', [$event, $cultural, $first]), [
+            'rounds' => $rounds,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.quiz-score.store', [$event, $cultural, $second]), [
+            'rounds' => $rounds,
+            'tiebreak_points' => 3,
+        ])
+        ->assertRedirect();
+
+    // 5x1 + 3x3 + 2x5 + 1x7 = 31
+    expect($first->fresh()->quiz_scores['points'])->toBe(['Easy' => 5, 'Average' => 9, 'Difficult' => 10, 'Clincher' => 7])
+        ->and((float) $first->fresh()->final_score)->toBe(31.0)
+        ->and((float) $second->fresh()->final_score)->toBe(34.0)
+        ->and($first->scores()->count())->toBe(0);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.finalize', [$event, $cultural]))
+        ->assertRedirect();
+
+    expect($second->fresh()->rank)->toBe(1)
+        ->and($first->fresh()->rank)->toBe(2);
+});
+
+test('quiz bowl rejects more than five correct answers per round and judge scoring', function () {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    $event = Event::factory()->cultural()->create(['organization_id' => $organization->id]);
+    $cultural = CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Academic Contest / Quiz Bowl',
+    ]);
+    $entry = CulturalEntry::create([
+        'cultural_event_id' => $cultural->id,
+        'department' => 'CCS',
+        'contestant_name' => 'CCS Quiz Team',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.quiz-score.store', [$event, $cultural, $entry]), [
+            'rounds' => ['Easy' => 6, 'Average' => 0, 'Difficult' => 0, 'Clincher' => 0],
+        ])
+        ->assertSessionHasErrors('rounds.Easy');
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.scores.store', [$event, $cultural, $entry]), [
+            'judge_name' => 'Judge 1',
+            'criteria_scores' => ['Quiz Score Total' => 80],
+        ])
+        ->assertStatus(422);
+
+    expect($entry->fresh()->quiz_scores)->toBeNull();
+});
+
+test('quiz score endpoint is rejected for contests that are judged', function () {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    $event = Event::factory()->cultural()->create(['organization_id' => $organization->id]);
+    $cultural = CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Pop Solo',
+    ]);
+    $entry = CulturalEntry::create([
+        'cultural_event_id' => $cultural->id,
+        'department' => 'CCS',
+        'contestant_name' => 'Maria',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.quiz-score.store', [$event, $cultural, $entry]), [
+            'rounds' => ['Easy' => 1],
+        ])
+        ->assertStatus(422);
+});
