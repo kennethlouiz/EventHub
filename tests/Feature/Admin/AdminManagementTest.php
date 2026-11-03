@@ -281,18 +281,23 @@ test('admin can view reports with dynamic analytics', function () {
                 ->has('confirmed_registrations')
                 ->has('waitlisted_registrations')
                 ->has('cancelled_registrations')
-                ->has('paid_registrations')
                 ->has('total_check_ins')
-                ->has('distinct_attendees')
-                ->has('avg_participation_rate')
                 ->has('active_orgs_rate')
-                ->has('total_certificates')
                 ->has('total_evaluations')
                 ->has('average_rating')
             )
             ->has('eventsByStatus')
             ->has('eventsByCategory')
-            ->has('registrationGrowth')
+            ->has('registrationGrowth', 6)
+            ->where('growthFilter.range', '6m')
+            ->has('studentGrowth', 6)
+            ->has('registrationsByStatus', 3)
+            ->has('registrationsByDepartment')
+            ->has('topEvents')
+            ->has('competitionOverview')
+            ->has('ratingDistribution', 5)
+            ->has('organizationBreakdown')
+            ->where('studentsByDepartment.0.code', 'CCS')
             ->has('studentsByDepartment')
             ->has('studentsByYearLevel')
             ->has('topOrganizations')
@@ -449,4 +454,53 @@ test('admin can toggle organization suspension', function () {
         ->assertRedirect();
 
     expect($org->fresh()->isSuspended())->toBeFalse();
+});
+
+test('admin reports growth filter supports presets and custom ranges', function () {
+    $admin = Admin::factory()->create();
+    $student = Student::factory()->create(['department' => 'College of Computer Studies (CCS)']);
+    $event = Event::factory()->create();
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+        'registered_at' => now()->subMonths(8),
+    ]);
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.reports', ['growth_range' => '12m']))
+        ->assertInertia(fn ($page) => $page
+            ->has('registrationGrowth', 12)
+            ->where('registrationGrowth.3.total', 1)
+            ->where('registrationsByDepartment.0.code', 'CCS')
+        );
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.reports', ['growth_range' => '3m']))
+        ->assertInertia(fn ($page) => $page
+            ->has('registrationGrowth', 3)
+            ->where('growthFilter.label', 'Last 3 Months')
+        );
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.reports', ['growth_range' => 'custom', 'growth_from' => now()->subMonths(9)->toDateString(), 'growth_to' => now()->subMonths(7)->toDateString()]))
+        ->assertInertia(fn ($page) => $page->has('registrationGrowth', 3));
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.reports', ['growth_range' => 'forever']))
+        ->assertSessionHasErrors('growth_range');
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.reports', ['growth_range' => '12m', 'growth_status' => 'confirmed']))
+        ->assertInertia(fn ($page) => $page->where('growthFilter.status', 'confirmed'));
+});
+
+test('admin can export the reports pdf', function () {
+    $admin = Admin::factory()->create();
+    Student::factory()->create(['department' => 'CCS']);
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.reports.export.pdf', ['growth_range' => '3m']))
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
 });

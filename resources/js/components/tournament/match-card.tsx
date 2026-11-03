@@ -130,6 +130,14 @@ function statusBadge(match: TournamentDisplayMatch, isBye: boolean) {
         );
     }
 
+    if (match.status === 'unscored') {
+        return (
+            <Badge variant="outline" className="gap-1 border-amber-500/40 bg-amber-500/10 text-[10px] font-semibold text-amber-500">
+                Not scored
+            </Badge>
+        );
+    }
+
     if (match.status === 'completed') {
         return (
             <div className="flex items-center gap-1.5">
@@ -273,7 +281,9 @@ export function TournamentMatchCard({
                                 ? 'In Progress'
                                 : isBye
                                   ? 'Advances automatically'
-                                  : formatDateTime(match.scheduled_at)}
+                                  : match.status === 'unscored'
+                                    ? 'Not played'
+                                    : formatDateTime(match.scheduled_at)}
                         </Badge>
                         {match.score_display && match.result_type !== 'forfeit' && (
                             <span className="mt-1 text-[10px] font-mono text-muted-foreground/80 whitespace-nowrap text-center max-w-[130px] truncate" title={match.score_display}>

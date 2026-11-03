@@ -51,6 +51,7 @@ class SportController extends Controller
         $liveMatches = SportMatch::query()
             ->whereIn('sport_event_id', $sportEventIds)
             ->where('status', SportMatch::STATUS_IN_PROGRESS)
+            ->whereHas('sportEvent.event', fn ($query) => $query->where('status', 'ongoing'))
             ->with($matchRelations)
             ->orderBy('scheduled_at')
             ->limit(12)
@@ -59,6 +60,7 @@ class SportController extends Controller
         $upcomingMatches = SportMatch::query()
             ->whereIn('sport_event_id', $sportEventIds)
             ->where('status', SportMatch::STATUS_SCHEDULED)
+            ->whereHas('sportEvent.event', fn ($query) => $query->whereIn('status', ['published', 'ongoing']))
             ->with($matchRelations)
             ->orderBy('scheduled_at')
             ->limit(12)
@@ -139,6 +141,7 @@ class SportController extends Controller
             'upcomingMatches' => $this->matchPayloads($upcomingMatches),
             'recentMatches' => $this->matchPayloads($recentMatches),
             'tournaments' => $tournaments,
+            'eventStats' => $this->eventStats($tournamentModels),
             'overallDepartmentStandings' => $hasGlobalStandings ? $globalDepartmentStandings : null,
             'overallStandingsByEvent' => $overallStandingsByEvent,
             'culturalStandingsByEvent' => $culturalStandingsByEvent,
@@ -158,6 +161,50 @@ class SportController extends Controller
     }
 
     /**
+     * Student-facing status: matches left unfinished after their event ended are "unscored", never "live".
+     */
+    private function displayStatus(SportMatch $match, ?Event $event): string
+    {
+        $eventEnded = in_array($event?->status, ['completed', 'cancelled'], true);
+
+        if ($match->status === SportMatch::STATUS_IN_PROGRESS) {
+            return $eventEnded ? 'unscored' : 'live';
+        }
+
+        if ($match->status === SportMatch::STATUS_SCHEDULED && $eventEnded && $match->home_team_id && $match->away_team_id) {
+            return 'unscored';
+        }
+
+        return $match->status;
+    }
+
+    /**
+     * @param  Collection<int, SportEvent>  $tournamentModels
+     * @return array<int, array{teams_count: int, matches_total: int, matches_completed: int, champions: list<string>}>
+     */
+    private function eventStats(Collection $tournamentModels): array
+    {
+        $stats = [];
+
+        foreach ($tournamentModels->groupBy('event_id') as $eventId => $sportEvents) {
+            $matches = $sportEvents->flatMap(fn (SportEvent $sportEvent) => $sportEvent->matches);
+
+            $stats[(int) $eventId] = [
+                'teams_count' => (int) $sportEvents->sum(fn (SportEvent $sportEvent) => $sportEvent->teams->count()),
+                'matches_total' => $matches->count(),
+                'matches_completed' => $matches->where('status', SportMatch::STATUS_COMPLETED)->count(),
+                'champions' => $sportEvents
+                    ->map(fn (SportEvent $sportEvent) => $sportEvent->champion?->name)
+                    ->filter()
+                    ->values()
+                    ->all(),
+            ];
+        }
+
+        return $stats;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function matchPayload(SportMatch $match): array
@@ -172,6 +219,7 @@ class SportController extends Controller
             'scheduled_at' => AppDateTime::toAppString($match->scheduled_at),
             'venue' => $match->venue,
             'status' => $match->status,
+            'display_status' => $this->displayStatus($match, $event),
             'home_score' => $match->home_score,
             'away_score' => $match->away_score,
             'result_type' => $match->result_type,

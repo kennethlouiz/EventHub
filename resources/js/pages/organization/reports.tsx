@@ -263,7 +263,7 @@ export default function Reports({
                             className="gap-2 rounded-xl shadow-xs"
                         >
                             <a href={`/organization/reports/export.pdf?${new URLSearchParams(exportQuery as Record<string, string>).toString()}`} download>
-                                <FileText className="size-4 text-rose-500" /> Export PDF Dossier
+                                <FileText className="size-4 text-rose-500" /> Export PDF
                             </a>
                         </Button>
                         <Button
@@ -271,7 +271,7 @@ export default function Reports({
                             className="gap-2 rounded-xl shadow-lg shadow-primary/20"
                         >
                             <a href={exportCsv.url({ query: exportQuery })}>
-                                <FileSpreadsheet className="size-4 text-emerald-400" /> Export CSV Spreadsheet
+                                <FileSpreadsheet className="size-4 text-emerald-400" /> Export CSV
                             </a>
                         </Button>
                     </div>

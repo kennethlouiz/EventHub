@@ -4,14 +4,19 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
-use App\Models\Certificate;
+use App\Models\CulturalEntry;
+use App\Models\CulturalEvent;
 use App\Models\EvaluationAnswer;
 use App\Models\EvaluationResponse;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Models\SportEvent;
+use App\Models\SportTeam;
 use App\Models\Student;
+use App\Support\Departments;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -26,11 +31,21 @@ class ReportController extends Controller
     {
         Event::syncLifecycleStatuses();
 
+        $filter = $this->resolveGrowthFilter($request);
+
         return Inertia::render('admin/reports', [
             'summary' => $this->computeSummary(),
             'eventsByStatus' => $this->eventsByStatus(),
             'eventsByCategory' => $this->eventsByCategory(),
-            'registrationGrowth' => $this->registrationGrowth(),
+            'growthFilter' => $filter['meta'],
+            'registrationGrowth' => $this->registrationGrowth($filter),
+            'studentGrowth' => $this->studentGrowth($filter),
+            'registrationsByStatus' => $this->registrationsByStatus(),
+            'registrationsByDepartment' => $this->registrationsByDepartment(),
+            'topEvents' => $this->topEvents(),
+            'competitionOverview' => $this->competitionOverview(),
+            'ratingDistribution' => $this->ratingDistribution(),
+            'organizationBreakdown' => $this->organizationBreakdown(),
             'studentsByDepartment' => $this->studentsByDepartment(),
             'studentsByYearLevel' => $this->studentsByYearLevel(),
             'topOrganizations' => $this->topOrganizations(),
@@ -83,42 +98,271 @@ class ReportController extends Controller
     }
 
     /**
+     * @return array{start: Carbon, end: Carbon, meta: array<string, mixed>}
+     */
+    private function resolveGrowthFilter(Request $request): array
+    {
+        $validated = $request->validate([
+            'growth_range' => ['nullable', 'in:3m,6m,12m,year,all,custom'],
+            'growth_from' => ['nullable', 'date'],
+            'growth_to' => ['nullable', 'date', 'after_or_equal:growth_from'],
+            'growth_status' => ['nullable', 'in:all,confirmed'],
+        ]);
+
+        $range = $validated['growth_range'] ?? '6m';
+        $status = $validated['growth_status'] ?? 'all';
+        $thisMonth = now()->startOfMonth();
+
+        [$start, $end, $label] = match ($range) {
+            '3m' => [$thisMonth->copy()->subMonths(2), $thisMonth->copy(), 'Last 3 Months'],
+            '12m' => [$thisMonth->copy()->subMonths(11), $thisMonth->copy(), 'Last 12 Months'],
+            'year' => [now()->startOfYear(), $thisMonth->copy(), 'This Year'],
+            'all' => [
+                Carbon::parse(
+                    EventRegistration::query()->min('registered_at') ?? $thisMonth->copy()->subMonths(5),
+                )->startOfMonth(),
+                $thisMonth->copy(),
+                'All Time',
+            ],
+            'custom' => [
+                isset($validated['growth_from'])
+                    ? Carbon::parse($validated['growth_from'])->startOfMonth()
+                    : $thisMonth->copy()->subMonths(5),
+                isset($validated['growth_to'])
+                    ? Carbon::parse($validated['growth_to'])->startOfMonth()
+                    : $thisMonth->copy(),
+                'Custom Range',
+            ],
+            default => [$thisMonth->copy()->subMonths(5), $thisMonth->copy(), 'Last 6 Months'],
+        };
+
+        $maxMonths = 36;
+        if ($start->diffInMonths($end) >= $maxMonths) {
+            $start = $end->copy()->subMonths($maxMonths - 1);
+        }
+
+        return [
+            'start' => $start,
+            'end' => $end,
+            'status' => $status,
+            'meta' => [
+                'range' => $range,
+                'label' => $label.($status === 'confirmed' ? ' (confirmed only)' : ''),
+                'from' => $start->format('Y-m-d'),
+                'to' => $end->copy()->endOfMonth()->format('Y-m-d'),
+                'status' => $status,
+                'show_year' => $start->format('Y') !== $end->format('Y'),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array{start: Carbon, end: Carbon, status: string, meta: array<string, mixed>}  $filter
      * @return list<array{label: string, month: string, total: int}>
      */
-    private function registrationGrowth(): array
+    private function registrationGrowth(array $filter): array
     {
-        return Collection::range(5, 0)
-            ->map(function (int $monthsAgo): array {
-                $month = now()->subMonths($monthsAgo)->startOfMonth();
-                $start = $month->copy();
-                $end = $month->copy()->endOfMonth();
+        $query = EventRegistration::query()
+            ->whereBetween('registered_at', [$filter['start']->copy()->startOfMonth(), $filter['end']->copy()->endOfMonth()]);
 
-                return [
-                    'label' => $month->format('M'),
-                    'month' => $month->format('Y-m'),
-                    'total' => EventRegistration::query()
-                        ->whereBetween('registered_at', [$start, $end])
-                        ->count(),
-                ];
-            })
+        if ($filter['status'] === 'confirmed') {
+            $query->where('status', 'registered');
+        }
+
+        return $this->bucketByMonth($filter, $query->pluck('registered_at'));
+    }
+
+    /**
+     * @param  array{start: Carbon, end: Carbon, status: string, meta: array<string, mixed>}  $filter
+     * @return list<array{label: string, month: string, total: int}>
+     */
+    private function studentGrowth(array $filter): array
+    {
+        $dates = Student::query()
+            ->whereBetween('created_at', [$filter['start']->copy()->startOfMonth(), $filter['end']->copy()->endOfMonth()])
+            ->pluck('created_at');
+
+        return $this->bucketByMonth($filter, $dates);
+    }
+
+    /**
+     * @param  array{start: Carbon, end: Carbon, status: string, meta: array<string, mixed>}  $filter
+     * @param  Collection<int, mixed>  $dates
+     * @return list<array{label: string, month: string, total: int}>
+     */
+    private function bucketByMonth(array $filter, Collection $dates): array
+    {
+        $counts = $dates
+            ->map(fn ($date) => Carbon::parse($date)->format('Y-m'))
+            ->countBy();
+
+        $buckets = [];
+        $cursor = $filter['start']->copy()->startOfMonth();
+        $showYear = (bool) $filter['meta']['show_year'];
+
+        while ($cursor->lte($filter['end'])) {
+            $key = $cursor->format('Y-m');
+            $buckets[] = [
+                'label' => $cursor->format($showYear ? "M 'y" : 'M'),
+                'month' => $key,
+                'total' => (int) ($counts[$key] ?? 0),
+            ];
+            $cursor = $cursor->addMonth();
+        }
+
+        return $buckets;
+    }
+
+    /**
+     * @return list<array{status: string, label: string, total: int}>
+     */
+    private function registrationsByStatus(): array
+    {
+        $counts = EventRegistration::query()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        return [
+            ['status' => 'registered', 'label' => 'Confirmed', 'total' => (int) ($counts['registered'] ?? 0)],
+            ['status' => 'waitlisted', 'label' => 'Waitlisted', 'total' => (int) ($counts['waitlisted'] ?? 0)],
+            ['status' => 'cancelled', 'label' => 'Cancelled', 'total' => (int) ($counts['cancelled'] ?? 0)],
+        ];
+    }
+
+    /**
+     * @return list<array{code: string, label: string, total: int}>
+     */
+    private function registrationsByDepartment(): array
+    {
+        $totals = [];
+
+        EventRegistration::query()
+            ->join('students', 'students.id', '=', 'event_registrations.student_id')
+            ->whereNotNull('students.department')
+            ->selectRaw('students.department as department, COUNT(*) as total')
+            ->groupBy('students.department')
+            ->get()
+            ->each(function ($row) use (&$totals): void {
+                $code = Departments::resolveCode((string) $row->department);
+
+                if ($code !== null) {
+                    $totals[$code] = ($totals[$code] ?? 0) + (int) $row->total;
+                }
+            });
+
+        arsort($totals);
+
+        return collect($totals)
+            ->map(fn (int $total, string $code) => [
+                'code' => $code,
+                'label' => Departments::label($code),
+                'total' => $total,
+            ])
             ->values()
             ->all();
     }
 
     /**
-     * @return list<array{department: string, total: int}>
+     * @return list<array{id: int, title: string, organization_name: string, registrations_count: int, max_participants: int|null, fill_rate: float|null}>
+     */
+    private function topEvents(): array
+    {
+        return Event::query()
+            ->with('organization')
+            ->withCount('registrations')
+            ->orderByDesc('registrations_count')
+            ->limit(5)
+            ->get()
+            ->filter(fn (Event $event) => $event->registrations_count > 0)
+            ->map(fn (Event $event): array => [
+                'id' => $event->id,
+                'title' => $event->title,
+                'organization_name' => $event->organization?->acronym ?? $event->organization?->name ?? 'N/A',
+                'registrations_count' => (int) $event->registrations_count,
+                'max_participants' => $event->max_participants,
+                'fill_rate' => $event->max_participants
+                    ? round(($event->registrations_count / $event->max_participants) * 100, 1)
+                    : null,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array{sport_events: int, sport_teams: int, cultural_events: int, cultural_entries: int, finalized_cultural: int}
+     */
+    private function competitionOverview(): array
+    {
+        return [
+            'sport_events' => SportEvent::query()->count(),
+            'sport_teams' => SportTeam::query()->count(),
+            'cultural_events' => CulturalEvent::query()->count(),
+            'cultural_entries' => CulturalEntry::query()->count(),
+            'finalized_cultural' => CulturalEntry::query()->whereNotNull('rank')->distinct()->count('cultural_event_id'),
+        ];
+    }
+
+    /**
+     * @return list<array{rating: int, total: int}>
+     */
+    private function ratingDistribution(): array
+    {
+        $counts = EvaluationAnswer::query()
+            ->whereNotNull('answer_rating')
+            ->selectRaw('answer_rating, COUNT(*) as total')
+            ->groupBy('answer_rating')
+            ->pluck('total', 'answer_rating');
+
+        return collect([5, 4, 3, 2, 1])
+            ->map(fn (int $rating) => ['rating' => $rating, 'total' => (int) ($counts[$rating] ?? 0)])
+            ->all();
+    }
+
+    /**
+     * @return array{statuses: list<array{label: string, total: int}>, affiliations: list<array{label: string, total: int}>}
+     */
+    private function organizationBreakdown(): array
+    {
+        $institutional = Organization::query()->where('affiliation_type', 'institutional')->count();
+
+        return [
+            'statuses' => [
+                ['label' => 'Approved', 'total' => Organization::query()->where('status', 'approved')->count()],
+                ['label' => 'Pending', 'total' => Organization::query()->where('status', 'pending')->count()],
+                ['label' => 'Suspended', 'total' => Organization::query()->whereNotNull('suspended_at')->count()],
+            ],
+            'affiliations' => [
+                ['label' => 'Institutional', 'total' => $institutional],
+                ['label' => 'College / Department', 'total' => Organization::query()->count() - $institutional],
+            ],
+        ];
+    }
+
+    /**
+     * @return list<array{code: string, label: string, total: int}>
      */
     private function studentsByDepartment(): array
     {
-        return Student::query()
+        $totals = [];
+
+        Student::query()
             ->selectRaw('department, COUNT(*) as total')
             ->whereNotNull('department')
             ->groupBy('department')
-            ->orderByDesc('total')
             ->get()
-            ->map(fn ($row) => [
-                'department' => (string) $row->department,
-                'total' => (int) $row->total,
+            ->each(function ($row) use (&$totals): void {
+                $code = Departments::resolveCode((string) $row->department) ?? (string) $row->department;
+                $totals[$code] = ($totals[$code] ?? 0) + (int) $row->total;
+            });
+
+        arsort($totals);
+
+        return collect($totals)
+            ->map(fn (int $total, string $code) => [
+                'code' => $code,
+                'label' => Departments::label($code),
+                'total' => $total,
             ])
             ->values()
             ->all();
@@ -213,13 +457,14 @@ class ReportController extends Controller
     /**
      * Download formatted executive platform PDF report.
      */
-    public function exportPdf(): \Symfony\Component\HttpFoundation\Response
+    public function exportPdf(Request $request): \Symfony\Component\HttpFoundation\Response
     {
         Event::syncLifecycleStatuses();
 
         $summary = $this->computeSummary();
         $eventsByStatus = $this->eventsByStatus();
         $eventsByCategory = $this->eventsByCategory();
+        $filter = $this->resolveGrowthFilter($request);
         $studentsByDepartment = $this->studentsByDepartment();
         $studentsByYearLevel = $this->studentsByYearLevel();
         $topOrganizations = $this->topOrganizations();
@@ -233,6 +478,14 @@ class ReportController extends Controller
             'studentsByYearLevel' => $studentsByYearLevel,
             'topOrganizations' => $topOrganizations,
             'recentEventPerformance' => $recentEventPerformance,
+            'growthFilter' => $filter['meta'],
+            'registrationGrowth' => $this->registrationGrowth($filter),
+            'registrationsByStatus' => $this->registrationsByStatus(),
+            'registrationsByDepartment' => $this->registrationsByDepartment(),
+            'topEvents' => $this->topEvents(),
+            'competitionOverview' => $this->competitionOverview(),
+            'ratingDistribution' => $this->ratingDistribution(),
+            'organizationBreakdown' => $this->organizationBreakdown(),
             'generatedAt' => now(),
         ])->download('cspc-eventhub-admin-report-'.now()->format('Y-m-d').'.pdf');
     }
@@ -246,14 +499,8 @@ class ReportController extends Controller
         $confirmedRegistrations = EventRegistration::query()->where('status', 'registered')->count();
         $waitlistedRegistrations = EventRegistration::query()->where('status', 'waitlisted')->count();
         $cancelledRegistrations = EventRegistration::query()->where('status', 'cancelled')->count();
-        $paidRegistrations = EventRegistration::query()->whereNotNull('fee_paid_at')->count();
 
         $totalAttendances = Attendance::query()->count();
-        $distinctAttendees = Attendance::query()->distinct('student_id')->count('student_id');
-
-        $avgParticipation = $totalRegistrations > 0
-            ? round(($totalAttendances / $totalRegistrations) * 100, 1)
-            : 0.0;
 
         $approvedOrganizations = Organization::query()->where('status', 'approved')->count();
         $pendingOrganizations = Organization::query()->where('status', 'pending')->count();
@@ -267,7 +514,6 @@ class ReportController extends Controller
             ? round(($activeOrganizations / $approvedOrganizations) * 100, 1)
             : 0.0;
 
-        $totalCertificates = Certificate::query()->count();
         $totalEvaluations = EvaluationResponse::query()->count();
         $avgRating = EvaluationAnswer::query()
             ->whereNotNull('answer_rating')
@@ -291,12 +537,8 @@ class ReportController extends Controller
             'confirmed_registrations' => $confirmedRegistrations,
             'waitlisted_registrations' => $waitlistedRegistrations,
             'cancelled_registrations' => $cancelledRegistrations,
-            'paid_registrations' => $paidRegistrations,
             'total_check_ins' => $totalAttendances,
-            'distinct_attendees' => $distinctAttendees,
-            'avg_participation_rate' => $avgParticipation,
             'active_orgs_rate' => $activeOrgsRate,
-            'total_certificates' => $totalCertificates,
             'total_evaluations' => $totalEvaluations,
             'average_rating' => $avgRating !== null ? round((float) $avgRating, 2) : null,
         ];

@@ -190,7 +190,7 @@
             Campus Administration
         </div>
         <div class="brand-title">CSPC EventHub</div>
-        <div class="brand-sub">Platform-Wide Reports &amp; Analytics Dossier</div>
+        <div class="brand-sub">Platform-Wide Reports &amp; Analytics</div>
         <div class="clear"></div>
     </div>
 
@@ -210,24 +210,24 @@
             <td class="kpi-card">
                 <span class="kpi-label">Events Created</span>
                 <span class="kpi-value">{{ number_format($summary['total_events']) }}</span>
-                <span class="kpi-sub">{{ $summary['total_check_ins'] }} Total Check-Ins</span>
+                <span class="kpi-sub">{{ $competitionOverview['sport_events'] + $competitionOverview['cultural_events'] }} Competition Events</span>
             </td>
             <td class="kpi-card highlight">
-                <span class="kpi-label">Average Participation</span>
-                <span class="kpi-value">{{ $summary['avg_participation_rate'] }}%</span>
-                <span class="kpi-sub">{{ $summary['distinct_attendees'] }} Unique Attendees</span>
-            </td>
-        </tr>
-        <tr>
-            <td class="kpi-card">
                 <span class="kpi-label">Total Registrations</span>
                 <span class="kpi-value">{{ number_format($summary['total_registrations']) }}</span>
                 <span class="kpi-sub">{{ $summary['confirmed_registrations'] }} Confirmed · {{ $summary['waitlisted_registrations'] }} Waitlisted</span>
             </td>
+        </tr>
+        <tr>
             <td class="kpi-card">
-                <span class="kpi-label">Certificates Issued</span>
-                <span class="kpi-value">{{ number_format($summary['total_certificates']) }}</span>
-                <span class="kpi-sub">Digital Credentials</span>
+                <span class="kpi-label">Cancelled Registrations</span>
+                <span class="kpi-value">{{ number_format($summary['cancelled_registrations']) }}</span>
+                <span class="kpi-sub">Withdrawn sign-ups</span>
+            </td>
+            <td class="kpi-card">
+                <span class="kpi-label">Profile Completion</span>
+                <span class="kpi-value">{{ $summary['student_profile_completion_rate'] }}%</span>
+                <span class="kpi-sub">Student accounts</span>
             </td>
             <td class="kpi-card">
                 <span class="kpi-label">Evaluations Completed</span>
@@ -255,11 +255,11 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @php $totalStudents = max(1, $summary['total_students']); @endphp
+                        @php $totalStudents = max(1, $summary['total_students']); $deptHex = ['CEA' => '#64748b', 'CHS' => '#a855f7', 'CCS' => '#eab308', 'CTHBM' => '#16a34a', 'CTDE' => '#2563eb', 'CAS' => '#dc2626', 'BUHI' => '#db2777']; @endphp
                         @forelse ($studentsByDepartment as $dept)
                             @php $pct = round(($dept['total'] / $totalStudents) * 100, 1); @endphp
                             <tr>
-                                <td><strong>{{ $dept['department'] }}</strong></td>
+                                <td><span style="display:inline-block;width:8px;height:8px;background:{{ $deptHex[$dept['code']] ?? '#3b82f6' }};"></span> <strong>{{ $dept['label'] }}</strong> ({{ $dept['code'] }})</td>
                                 <td style="text-align: right;">{{ number_format($dept['total']) }}</td>
                                 <td style="text-align: right;">{{ $pct }}%</td>
                             </tr>
@@ -297,10 +297,112 @@
         </tr>
     </table>
 
+    <h2>Registration Growth ({{ $growthFilter['label'] }})</h2>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Month</th>
+                <th style="width: 90px; text-align: right;">Registrations</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($registrationGrowth as $point)
+                <tr>
+                    <td>{{ \Carbon\Carbon::createFromFormat('Y-m', $point['month'])->format('F Y') }}</td>
+                    <td style="text-align: right;">{{ number_format($point['total']) }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+
+    <table class="cols-table">
+        <tr>
+            <td class="col-left">
+                <h2>Registrations by Status</h2>
+                <table class="data-table">
+                    <tbody>
+                        @foreach ($registrationsByStatus as $row)
+                            <tr><td>{{ $row['label'] }}</td><td style="text-align: right;">{{ number_format($row['total']) }}</td></tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </td>
+            <td class="col-right">
+                <h2>Registrations by Department</h2>
+                <table class="data-table">
+                    <tbody>
+                        @forelse ($registrationsByDepartment as $row)
+                            <tr><td>{{ $row['label'] }} ({{ $row['code'] }})</td><td style="text-align: right;">{{ number_format($row['total']) }}</td></tr>
+                        @empty
+                            <tr><td style="text-align: center; color: #94a3b8;">No data.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <table class="cols-table">
+        <tr>
+            <td class="col-left">
+                <h2>Competitions</h2>
+                <table class="data-table">
+                    <tbody>
+                        <tr><td>Sport events</td><td style="text-align: right;">{{ $competitionOverview['sport_events'] }}</td></tr>
+                        <tr><td>Sport teams</td><td style="text-align: right;">{{ $competitionOverview['sport_teams'] }}</td></tr>
+                        <tr><td>Cultural events</td><td style="text-align: right;">{{ $competitionOverview['cultural_events'] }}</td></tr>
+                        <tr><td>Cultural entries</td><td style="text-align: right;">{{ $competitionOverview['cultural_entries'] }}</td></tr>
+                        <tr><td>Finalized cultural contests</td><td style="text-align: right;">{{ $competitionOverview['finalized_cultural'] }}</td></tr>
+                    </tbody>
+                </table>
+            </td>
+            <td class="col-right">
+                <h2>Evaluation Ratings</h2>
+                <table class="data-table">
+                    <tbody>
+                        @foreach ($ratingDistribution as $row)
+                            <tr><td>{{ $row['rating'] }} star</td><td style="text-align: right;">{{ $row['total'] }}</td></tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <h2>Organizations</h2>
+    <table class="data-table">
+        <tbody>
+            @foreach ($organizationBreakdown['statuses'] as $row)
+                <tr><td>{{ $row['label'] }}</td><td style="text-align: right;">{{ $row['total'] }}</td></tr>
+            @endforeach
+            @foreach ($organizationBreakdown['affiliations'] as $row)
+                <tr><td>{{ $row['label'] }}</td><td style="text-align: right;">{{ $row['total'] }}</td></tr>
+            @endforeach
+        </tbody>
+    </table>
+
+    <h2>Top Events by Registrations</h2>
+    <table class="data-table">
+        <thead>
+            <tr><th>Event</th><th>Organizer</th><th style="text-align: right;">Registrations</th><th style="text-align: right;">Fill Rate</th></tr>
+        </thead>
+        <tbody>
+            @forelse ($topEvents as $event)
+                <tr>
+                    <td><strong>{{ $event['title'] }}</strong></td>
+                    <td>{{ $event['organization_name'] }}</td>
+                    <td style="text-align: right;">{{ $event['registrations_count'] }}</td>
+                    <td style="text-align: right;">{{ $event['fill_rate'] !== null ? $event['fill_rate'].'%' : 'No limit' }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="4" style="text-align: center; color: #94a3b8;">No registrations yet.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+
     <div class="page-break"></div>
 
-    <h2>Top Organizations (Output &amp; Engagement)</h2>
-    <table class="data-table">
+    <h2>Top Organizations (Output &amp; Engagement)</h2>    <table class="data-table">
         <thead>
             <tr>
                 <th style="width: 35px;">Rank</th>

@@ -114,12 +114,20 @@ interface TournamentCard {
     standings: SportStandingRow[];
 }
 
+interface EventStats {
+    teams_count: number;
+    matches_total: number;
+    matches_completed: number;
+    champions: string[];
+}
+
 interface SportsProps {
     events: { data: EventResource[] };
     liveMatches: TournamentDisplayMatch[];
     upcomingMatches: TournamentDisplayMatch[];
     recentMatches: TournamentDisplayMatch[];
     tournaments: TournamentCard[];
+    eventStats?: Record<number, EventStats>;
     overallDepartmentStandings?: OverallDepartmentStandings;
     overallStandingsByEvent?: Record<number, OverallDepartmentStandings>;
     culturalStandingsByEvent?: Record<number, CulturalStandings>;
@@ -127,6 +135,44 @@ interface SportsProps {
 
 type EventSection = 'sports' | 'cultural';
 
+type EventPhase = 'ongoing' | 'upcoming' | 'completed';
+
+const PHASE_META: Record<EventPhase, { label: string; badge: string; accent: string; dot: string }> = {
+    ongoing: {
+        label: 'Ongoing',
+        badge: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+        accent: 'from-emerald-500 to-teal-500',
+        dot: 'bg-emerald-500 animate-pulse',
+    },
+    upcoming: {
+        label: 'Upcoming',
+        badge: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30',
+        accent: 'from-blue-500 to-indigo-500',
+        dot: 'bg-blue-500',
+    },
+    completed: {
+        label: 'Completed',
+        badge: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/30',
+        accent: 'from-slate-500 to-slate-700',
+        dot: 'bg-slate-400',
+    },
+};
+
+function eventPhase(event: EventResource): EventPhase {
+    if (isEventCompleted(event)) {
+        return 'completed';
+    }
+
+    if (event.status === 'ongoing') {
+        return 'ongoing';
+    }
+
+    if (event.start_datetime && new Date(event.start_datetime) <= new Date()) {
+        return 'ongoing';
+    }
+
+    return 'upcoming';
+}
 function organizationName(event: EventResource): string {
     return event.organization?.name || 'CSPC Organization';
 }
@@ -201,13 +247,25 @@ export default function Sports({
     liveMatches,
     upcomingMatches,
     recentMatches,
-    tournaments,
+    tournaments: rawTournaments,
+    eventStats,
     overallStandingsByEvent,
     culturalStandingsByEvent,
 }: SportsProps) {
     usePoll(3000, {
         only: ['liveMatches', 'upcomingMatches', 'recentMatches', 'tournaments'],
     });
+
+    const tournaments = useMemo(
+        () =>
+            rawTournaments.map((tournament) => ({
+                ...tournament,
+                matches: tournament.matches.map((match) =>
+                    match.display_status === 'unscored' ? { ...match, status: 'unscored' } : match,
+                ),
+            })),
+        [rawTournaments],
+    );
 
     const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
     const [filter, setFilter] = useState<string>('all');
@@ -244,15 +302,64 @@ export default function Sports({
         return Array.from(types).sort();
     }, [events.data, tournaments, liveMatches, upcomingMatches, recentMatches]);
 
+    const [statusFilter, setStatusFilter] = useState<'all' | EventPhase>('all');
+    const [eventSearch, setEventSearch] = useState('');
+    const [eventSort, setEventSort] = useState<'soonest' | 'newest'>('soonest');
+
+    const typeFilteredEvents = useMemo(() => {
+        const query = eventSearch.trim().toLowerCase();
+
+        return events.data.filter((event) => {
+            if (filter !== 'all' && !competitionTags(event).includes(filter)) {
+                return false;
+            }
+
+            if (query === '') {
+                return true;
+            }
+
+            return (
+                event.title.toLowerCase().includes(query) ||
+                organizationName(event).toLowerCase().includes(query)
+            );
+        });
+    }, [events.data, filter, eventSearch]);
+
+    const statusCounts = useMemo(() => {
+        const counts = { all: typeFilteredEvents.length, ongoing: 0, upcoming: 0, completed: 0 };
+
+        typeFilteredEvents.forEach((event) => {
+            counts[eventPhase(event)] += 1;
+        });
+
+        return counts;
+    }, [typeFilteredEvents]);
+
     const filteredEvents = useMemo(() => {
-        if (filter === 'all') {
-            return events.data;
+        const list = typeFilteredEvents.filter(
+            (event) => statusFilter === 'all' || eventPhase(event) === statusFilter,
+        );
+        const time = (event: EventResource) =>
+            event.start_datetime ? new Date(event.start_datetime).getTime() : 0;
+
+        return [...list].sort((a, b) =>
+            eventSort === 'newest' ? time(b) - time(a) : time(a) - time(b),
+        );
+    }, [typeFilteredEvents, statusFilter, eventSort]);
+
+    const eventSections = useMemo(() => {
+        if (statusFilter !== 'all') {
+            return [{ key: statusFilter, title: null as string | null, events: filteredEvents }];
         }
 
-        return events.data.filter((event) =>
-            competitionTags(event).includes(filter),
-        );
-    }, [events.data, filter]);
+        return (['ongoing', 'upcoming', 'completed'] as EventPhase[])
+            .map((phase) => ({
+                key: phase,
+                title: PHASE_META[phase].label,
+                events: filteredEvents.filter((event) => eventPhase(event) === phase),
+            }))
+            .filter((section) => section.events.length > 0);
+    }, [filteredEvents, statusFilter]);
 
     const selectedEvent = useMemo(
         () => events.data.find((event) => event.id === selectedEventId) ?? null,
@@ -657,6 +764,153 @@ export default function Sports({
             </button>
         );
 
+    const renderEventCard = (event: EventResource) => {
+        const tags = cleanCompetitionTags(event);
+        const hasCultural = (event.cultural_events?.length ?? 0) > 0;
+        const hasSports = (event.sport_events?.length ?? 0) > 0 || Boolean(event.sport_event);
+        const liveCount = eventLiveMatchesCount(event.id);
+        const phase = eventPhase(event);
+        const meta = PHASE_META[phase];
+        const stats = eventStats?.[event.id];
+        const progress =
+            stats && stats.matches_total > 0
+                ? Math.round((stats.matches_completed / stats.matches_total) * 100)
+                : null;
+
+        return (
+            <div
+                key={event.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => openCompetition(event.id)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openCompetition(event.id);
+                    }
+                }}
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card/70 shadow-xs transition-all duration-200 hover:border-primary/50 hover:bg-card hover:shadow-lg cursor-pointer select-none active:scale-[0.99]"
+            >
+                <div className={cn('h-1 w-full bg-gradient-to-r', meta.accent)} />
+                <div className="space-y-3 p-4 sm:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="outline" className={cn('gap-1.5 text-[10px] font-semibold', meta.badge)}>
+                                <span className={cn('size-1.5 rounded-full', meta.dot)} />
+                                {meta.label}
+                            </Badge>
+                            {hasSports && (
+                                <Badge variant="secondary" className="text-[10px] font-semibold">
+                                    Sports
+                                </Badge>
+                            )}
+                            {hasCultural && (
+                                <Badge variant="secondary" className="border-purple-500/20 bg-purple-500/10 text-[10px] font-semibold text-purple-600 dark:text-purple-400">
+                                    <Music2 className="mr-1 size-3" />
+                                    Cultural
+                                </Badge>
+                            )}
+                        </div>
+                        {liveCount > 0 && (
+                            <Badge className="animate-pulse border-none bg-red-500 text-[10px] font-bold uppercase tracking-wider text-white">
+                                {liveCount} Live
+                            </Badge>
+                        )}
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                        <div className="rounded-xl bg-primary/10 p-2.5 text-primary">
+                            <Trophy className="size-5" />
+                        </div>
+                        <div className="min-w-0">
+                            <h4 className="line-clamp-1 text-base font-bold text-foreground transition-colors group-hover:text-primary">
+                                {event.title}
+                            </h4>
+                            <p className="mt-0.5 line-clamp-1 text-xs font-medium text-muted-foreground">
+                                {organizationName(event)}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                            <Calendar className="size-3 shrink-0 text-primary/70" />
+                            <span className="truncate">{formatEventDateRange(event.start_datetime, event.end_datetime)}</span>
+                        </span>
+                        <span className="flex items-center gap-1">
+                            <MapPin className="size-3 shrink-0 text-primary/70" />
+                            <span className="truncate">{event.venue || 'Venue TBA'}</span>
+                        </span>
+                    </div>
+
+                    {stats && (
+                        <div className="grid grid-cols-3 gap-2 rounded-xl border border-border/60 bg-muted/30 p-2.5 text-center">
+                            <div>
+                                <p className="text-sm font-black tabular-nums">{event.sport_events?.length ?? 0}</p>
+                                <p className="text-[10px] text-muted-foreground">Categories</p>
+                            </div>
+                            <div>
+                                <p className="text-sm font-black tabular-nums">{stats.teams_count}</p>
+                                <p className="text-[10px] text-muted-foreground">Teams</p>
+                            </div>
+                            <div>
+                                <p className="text-sm font-black tabular-nums">
+                                    {stats.matches_completed}/{stats.matches_total}
+                                </p>
+                                <p className="text-[10px] text-muted-foreground">Matches played</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {progress !== null && (
+                        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                            <div
+                                className={cn('h-full rounded-full bg-gradient-to-r', meta.accent)}
+                                style={{ width: `${progress}%` }}
+                            />
+                        </div>
+                    )}
+
+                    {phase === 'completed' && stats && stats.champions.length > 0 && (
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                            <Medal className="size-3.5 shrink-0" />
+                            <span className="truncate">
+                                Champion{stats.champions.length > 1 ? 's' : ''}: {stats.champions.slice(0, 2).join(', ')}
+                                {stats.champions.length > 2 ? ` +${stats.champions.length - 2}` : ''}
+                            </span>
+                        </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-1">
+                        {tags.slice(0, 4).map((tag) => (
+                            <span
+                                key={tag}
+                                className="inline-block rounded border border-border/50 bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                            >
+                                {tag}
+                            </span>
+                        ))}
+                        {tags.length > 4 && (
+                            <span className="inline-block rounded bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground/70">
+                                +{tags.length - 4} more
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-border/50 px-4 py-3 text-xs sm:px-5">
+                    <span className="font-medium text-muted-foreground">
+                        {hasCultural && !hasSports ? 'Cultural contests' : 'Brackets, scores & standings'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-primary transition-transform group-hover:translate-x-0.5">
+                        <span>View Details</span>
+                        <ChevronRight className="size-3.5" />
+                    </span>
+                </div>
+            </div>
+        );
+    };
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Sports and Cultural" />
@@ -814,120 +1068,87 @@ export default function Sports({
                         {/* ========================================================= */}
                         {/* ALL COMPETITIONS DIRECTORY (RESPONSIVE GRID)              */}
                         {/* ========================================================= */}
-                        <div className="space-y-4">
+                        <div className="space-y-5">
+                            <div className="space-y-3">
+                                <div className="flex gap-2 overflow-x-auto pb-1">
+                                    {(
+                                        [
+                                            { value: 'all', label: 'All' },
+                                            { value: 'ongoing', label: 'Ongoing' },
+                                            { value: 'upcoming', label: 'Upcoming' },
+                                            { value: 'completed', label: 'Completed' },
+                                        ] as { value: 'all' | EventPhase; label: string }[]
+                                    ).map((chip) => (
+                                        <button
+                                            key={chip.value}
+                                            type="button"
+                                            onClick={() => setStatusFilter(chip.value)}
+                                            className={cn(
+                                                'inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                                                statusFilter === chip.value
+                                                    ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                                                    : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground',
+                                            )}
+                                        >
+                                            {chip.label}
+                                            <span
+                                                className={cn(
+                                                    'rounded-full px-1.5 text-[10px] tabular-nums',
+                                                    statusFilter === chip.value ? 'bg-white/20' : 'bg-muted',
+                                                )}
+                                            >
+                                                {statusCounts[chip.value]}
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="flex flex-col gap-2 sm:flex-row">
+                                    <div className="relative flex-1">
+                                        <Search className="absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                        <Input
+                                            value={eventSearch}
+                                            onChange={(e) => setEventSearch(e.target.value)}
+                                            placeholder="Search competitions or organizations"
+                                            className="h-9 rounded-xl pl-9 text-xs"
+                                        />
+                                    </div>
+                                    <Select value={eventSort} onValueChange={(value) => setEventSort(value as 'soonest' | 'newest')}>
+                                        <SelectTrigger className="h-9 w-full rounded-xl text-xs sm:w-[170px]">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent className="rounded-xl">
+                                            <SelectItem value="soonest">Earliest first</SelectItem>
+                                            <SelectItem value="newest">Latest first</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+
                             {filteredEvents.length === 0 ? (
-                                <div className="flex flex-col items-center justify-center py-12 text-center rounded-2xl border border-dashed border-border bg-card/40 p-6">
+                                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/40 p-6 py-12 text-center">
                                     <Trophy className="mb-3 size-10 text-muted-foreground/40" />
                                     <p className="font-semibold">No competitions found</p>
                                     <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                                        Try clearing or selecting a different competition type in the filter above.
+                                        {statusFilter === 'all'
+                                            ? 'Try clearing the search or selecting a different competition type.'
+                                            : `No ${statusFilter} competitions match your filters. Try another status.`}
                                     </p>
                                 </div>
                             ) : (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {filteredEvents.map((event) => {
-                                        const tags = cleanCompetitionTags(event);
-                                        const hasCultural = (event.cultural_events?.length ?? 0) > 0;
-                                        const hasSports = (event.sport_events?.length ?? 0) > 0 || Boolean(event.sport_event);
-                                        const liveCount = eventLiveMatchesCount(event.id);
-
-                                        return (
-                                            <div
-                                                key={event.id}
-                                                role="button"
-                                                tabIndex={0}
-                                                onClick={() => openCompetition(event.id)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter' || e.key === ' ') {
-                                                        e.preventDefault();
-                                                        openCompetition(event.id);
-                                                    }
-                                                }}
-                                                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card/70 hover:bg-card p-4 sm:p-5 shadow-xs hover:shadow-lg hover:border-primary/50 transition-all duration-200 cursor-pointer select-none active:scale-[0.99]"
-                                            >
-                                                <div className="space-y-3">
-                                                    {/* Top Badges */}
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                                            {hasSports && (
-                                                                <Badge variant="secondary" className="text-[10px] font-semibold">
-                                                                    Sports
-                                                                </Badge>
-                                                            )}
-                                                            {hasCultural && (
-                                                                <Badge variant="secondary" className="text-[10px] font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20">
-                                                                    <Music2 className="mr-1 size-3" />
-                                                                    Cultural
-                                                                </Badge>
-                                                            )}
-                                                            {isEventCompleted(event) && (
-                                                                <Badge className="bg-slate-700 text-white text-[10px]">
-                                                                    Completed
-                                                                </Badge>
-                                                            )}
-                                                        </div>
-
-                                                        {liveCount > 0 && (
-                                                            <Badge className="bg-red-500 text-white text-[10px] font-bold uppercase tracking-wider animate-pulse border-none">
-                                                                {liveCount} Live
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-
-                                                    {/* Title & Organization */}
-                                                    <div>
-                                                        <h4 className="font-bold text-base text-foreground group-hover:text-primary transition-colors line-clamp-1">
-                                                            {event.title}
-                                                        </h4>
-                                                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1 font-medium">
-                                                            {organizationName(event)}
-                                                        </p>
-                                                    </div>
-
-                                                    {/* Date & Venue */}
-                                                    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-                                                        <span className="flex items-center gap-1">
-                                                            <Calendar className="size-3 text-primary/70 shrink-0" />
-                                                            <span className="truncate">{formatEventDateRange(event.start_datetime, event.end_datetime)}</span>
-                                                        </span>
-                                                        <span className="flex items-center gap-1">
-                                                            <MapPin className="size-3 text-primary/70 shrink-0" />
-                                                            <span className="truncate">{event.venue || 'Venue TBA'}</span>
-                                                        </span>
-                                                    </div>
-
-                                                    {/* Cleaned tags */}
-                                                    <div className="flex flex-wrap gap-1 pt-1">
-                                                        {tags.slice(0, 4).map((tag) => (
-                                                            <span
-                                                                key={tag}
-                                                                className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted text-muted-foreground border border-border/50"
-                                                            >
-                                                                {tag}
-                                                            </span>
-                                                        ))}
-                                                        {tags.length > 4 && (
-                                                            <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted/60 text-muted-foreground/70">
-                                                                +{tags.length - 4} more
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                {/* Bottom Action Footer */}
-                                                <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between text-xs">
-                                                    <span className="text-muted-foreground font-medium">
-                                                        {(event.sport_events?.length ?? 0) > 0 ? `${event.sport_events?.length} categories` : 'Overview'}
-                                                    </span>
-                                                    <span className="font-semibold text-primary inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                                                        <span>View Details</span>
-                                                        <ChevronRight className="size-3.5" />
-                                                    </span>
-                                                </div>
+                                eventSections.map((section) => (
+                                    <section key={section.key} className="space-y-3">
+                                        {section.title && (
+                                            <div className="flex items-center gap-2">
+                                                <span className={cn('size-2 rounded-full', PHASE_META[section.key as EventPhase].dot)} />
+                                                <h3 className="text-sm font-bold tracking-tight">{section.title}</h3>
+                                                <span className="text-xs text-muted-foreground">({section.events.length})</span>
                                             </div>
-                                        );
-                                    })}
-                                </div>
+                                        )}
+                                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                            {section.events.map((event) => renderEventCard(event))}
+                                        </div>
+                                    </section>
+                                ))
                             )}
                         </div>
                     </div>
@@ -1157,6 +1378,15 @@ export default function Sports({
                             <CulturalSection
                                 contests={selectedCulturalEvents}
                                 standings={eventCulturalStandings}
+                                officialTally={
+                                    eventDepartmentStandings &&
+                                    eventDepartmentStandings.departments?.length > 1 ? (
+                                        <DepartmentStandingsCard
+                                            standings={eventDepartmentStandings}
+                                            titleOverride={selectedEvent?.title}
+                                        />
+                                    ) : undefined
+                                }
                                 onSelectContest={(contestId) => {
                                     setSelectedCulturalId(contestId);
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1667,6 +1897,9 @@ export default function Sports({
                                             </SelectItem>
                                             <SelectItem value="completed">
                                                 Completed
+                                            </SelectItem>
+                                            <SelectItem value="unscored">
+                                                Not scored
                                             </SelectItem>
                                         </SelectContent>
                                     </Select>

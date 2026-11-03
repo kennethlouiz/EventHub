@@ -96,6 +96,7 @@ export interface SportMatchResource {
     scheduled_at: string | null;
     venue: string | null;
     status: SportMatchStatus | string;
+    display_status?: string;
     home_score: number | null;
     away_score: number | null;
     score_details?: Record<string, any> | null;

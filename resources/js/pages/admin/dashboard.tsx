@@ -1,6 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
 import {
-    Activity,
     ArrowUpRight,
     Award,
     BarChart3,
@@ -325,19 +324,8 @@ export default function AdminDashboard({
                 </div>
 
                 {/* Institutional Highlights Quick Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-card border rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-                        <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
-                            <Activity className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                            <p className="text-xs text-muted-foreground font-medium">Turnout / Attendance</p>
-                            <p className="text-xl font-bold tracking-tight">
-                                {stats.attendance_rate !== undefined ? `${stats.attendance_rate}%` : '0%'}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground/80 truncate">QR Check-in confirmation rate</p>
-                        </div>
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    
 
                     <div className="bg-card border rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
                         <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
@@ -365,18 +353,7 @@ export default function AdminDashboard({
                         </div>
                     </div>
 
-                    <div className="bg-card border rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-                        <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
-                            <CheckCircle className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                            <p className="text-xs text-muted-foreground font-medium">Verified Check-ins</p>
-                            <p className="text-xl font-bold tracking-tight">
-                                {stats.total_check_ins ?? 0}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground/80 truncate">Scanned attendances</p>
-                        </div>
-                    </div>
+                    
                 </div>
 
                 {/* Dashboard Tabs: Overview & Graphs vs Master Event Calendar */}

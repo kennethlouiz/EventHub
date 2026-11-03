@@ -154,6 +154,9 @@ test('student sports page includes live matches and standings from real tourname
     $event = Event::factory()->published()->competition('sports')->create([
         'organization_id' => $organization->id,
         'title' => 'Intramurals',
+        'status' => 'ongoing',
+        'start_datetime' => now()->subDay(),
+        'end_datetime' => now()->addDay(),
     ]);
 
     $sportEvent = SportEvent::factory()->create([
@@ -312,4 +315,43 @@ test('student sports payload exposes cultural results without judge scorecards o
         ->not->toContain('Voice quality')
         ->not->toContain('Internal organizer note')
         ->not->toContain('deduction_details');
+});
+
+test('unfinished matches of an ended event are never live for students', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->competition('sports')->create([
+        'status' => 'completed',
+        'start_datetime' => now()->subDays(3),
+        'end_datetime' => now()->subDay(),
+    ]);
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Basketball',
+    ]);
+    $home = SportTeam::factory()->create(['sport_event_id' => $sportEvent->id]);
+    $away = SportTeam::factory()->create(['sport_event_id' => $sportEvent->id]);
+
+    SportMatch::factory()->inProgress(0, 0)->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+    ]);
+    SportMatch::factory()->create([
+        'sport_event_id' => $sportEvent->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+        'status' => SportMatch::STATUS_SCHEDULED,
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.sports'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('liveMatches', 0)
+            ->has('upcomingMatches', 0)
+            ->has('tournaments.0.matches', 2)
+            ->where('tournaments.0.matches.0.display_status', 'unscored')
+            ->where('tournaments.0.matches.1.display_status', 'unscored')
+            ->where("eventStats.{$event->id}.matches_total", 2)
+        );
 });

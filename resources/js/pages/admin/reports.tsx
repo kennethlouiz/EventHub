@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     BarChart3,
     TrendingUp,
@@ -7,26 +7,25 @@ import {
     Download,
     FileText,
     PieChart,
-    Activity,
     Building2,
     Trophy,
     Medal,
-    Award,
     Star,
-    CheckCircle2,
     Clock,
     Layers,
     GraduationCap,
     ExternalLink,
     AlertCircle,
-    BadgeCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { getDepartmentHexColor } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
+import { reports as adminReports } from '@/routes/admin';
+import { pdf as exportReportPdf } from '@/routes/admin/reports/export';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -41,8 +40,40 @@ interface RegistrationGrowthPoint {
 }
 
 interface DepartmentCount {
-    department: string;
+    code: string;
+    label: string;
     total: number;
+}
+
+interface GrowthFilter {
+    range: string;
+    label: string;
+    from: string;
+    to: string;
+    status: string;
+    show_year: boolean;
+}
+
+interface LabeledCount {
+    label: string;
+    total: number;
+}
+
+interface TopEvent {
+    id: number;
+    title: string;
+    organization_name: string;
+    registrations_count: number;
+    max_participants: number | null;
+    fill_rate: number | null;
+}
+
+interface CompetitionOverview {
+    sport_events: number;
+    sport_teams: number;
+    cultural_events: number;
+    cultural_entries: number;
+    finalized_cultural: number;
 }
 
 interface YearLevelCount {
@@ -95,33 +126,37 @@ interface ReportsProps {
         confirmed_registrations: number;
         waitlisted_registrations: number;
         cancelled_registrations: number;
-        paid_registrations: number;
         total_check_ins: number;
-        distinct_attendees: number;
-        avg_participation_rate: number;
         active_orgs_rate: number;
-        total_certificates: number;
         total_evaluations: number;
         average_rating: number | null;
     };
     eventsByStatus: EventStatusCount[];
     eventsByCategory: EventCategoryCount[];
     registrationGrowth: RegistrationGrowthPoint[];
+    growthFilter: GrowthFilter;
+    studentGrowth: RegistrationGrowthPoint[];
+    registrationsByStatus: { status: string; label: string; total: number }[];
+    registrationsByDepartment: DepartmentCount[];
+    topEvents: TopEvent[];
+    competitionOverview: CompetitionOverview;
+    ratingDistribution: { rating: number; total: number }[];
+    organizationBreakdown: { statuses: LabeledCount[]; affiliations: LabeledCount[] };
     studentsByDepartment: DepartmentCount[];
     studentsByYearLevel: YearLevelCount[];
     topOrganizations: TopOrganization[];
     recentEventPerformance: RecentEventPerformance[];
 }
 
-const DEPT_COLORS = [
-    'bg-blue-500',
-    'bg-purple-500',
-    'bg-emerald-500',
-    'bg-orange-500',
-    'bg-rose-500',
-    'bg-cyan-500',
-    'bg-yellow-500',
-    'bg-indigo-500',
+const YEAR_COLORS = ['bg-blue-500', 'bg-purple-500', 'bg-emerald-500', 'bg-orange-500', 'bg-rose-500', 'bg-cyan-500'];
+
+const GROWTH_RANGES = [
+    { value: '3m', label: 'Last 3 months' },
+    { value: '6m', label: 'Last 6 months' },
+    { value: '12m', label: 'Last 12 months' },
+    { value: 'year', label: 'This year' },
+    { value: 'all', label: 'All time' },
+    { value: 'custom', label: 'Custom range' },
 ];
 
 const CATEGORY_COLORS = [
@@ -145,7 +180,7 @@ function SvgBarChart({ data, maxValue }: { data: RegistrationGrowthPoint[]; maxV
 
     const chartHeight = 210;
     const barCount = data.length;
-    const gapPx = 14;
+    const gapPx = barCount > 14 ? 4 : 14;
     const totalGap = (barCount - 1) * gapPx;
     const viewWidth = 520;
     const barWidth = Math.floor((viewWidth - totalGap) / barCount);
@@ -246,7 +281,7 @@ function SvgBarChart({ data, maxValue }: { data: RegistrationGrowthPoint[]; maxV
                             />
 
                             {/* Value label on top of bar */}
-                            {point.total > 0 && (
+                            {point.total > 0 && barCount <= 14 && (
                                 <text
                                     x={x + barWidth / 2}
                                     y={Math.max(y - 6, 12)}
@@ -292,7 +327,7 @@ function SvgBarChart({ data, maxValue }: { data: RegistrationGrowthPoint[]; maxV
                                 x={x + barWidth / 2}
                                 y={chartHeight + 18}
                                 textAnchor="middle"
-                                fontSize={11}
+                                fontSize={barCount > 14 ? 7 : 11}
                                 fill={isHovered ? '#38bdf8' : 'currentColor'}
                                 fillOpacity={isHovered ? 1 : 0.6}
                                 fontWeight={isHovered ? 700 : 500}
@@ -307,112 +342,142 @@ function SvgBarChart({ data, maxValue }: { data: RegistrationGrowthPoint[]; maxV
     );
 }
 
-function exportCsv(
-    summary: ReportsProps['summary'],
-    growth: RegistrationGrowthPoint[],
-    departments: DepartmentCount[],
-    yearLevels: YearLevelCount[],
-    categories: EventCategoryCount[],
-    orgs: TopOrganization[],
-    events: RecentEventPerformance[],
-) {
+function csvSection(rows: string[][], title: string, header: string[]) {
+    rows.push(['========================================================================================']);
+    rows.push([title]);
+    rows.push(['========================================================================================']);
+    rows.push(header);
+}
+
+function exportCsv(props: ReportsProps) {
+    const {
+        summary,
+        registrationGrowth,
+        growthFilter,
+        studentGrowth,
+        registrationsByStatus,
+        registrationsByDepartment,
+        topEvents,
+        competitionOverview,
+        ratingDistribution,
+        organizationBreakdown,
+        studentsByDepartment,
+        studentsByYearLevel,
+        eventsByCategory,
+        topOrganizations,
+        recentEventPerformance,
+    } = props;
     const rows: string[][] = [];
+    const generated = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
-    // Decorative top header block
-    rows.push(['========================================================================================']);
-    rows.push(['CSPC EVENTHUB - PLATFORM MANAGEMENT INFORMATION SYSTEM']);
-    rows.push(['EXECUTIVE REPORTS & ANALYTICS DOSSIER']);
-    rows.push([`Generated On: ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`]);
-    rows.push(['========================================================================================']);
+    rows.push(['CSPC EVENTHUB - PLATFORM REPORTS & ANALYTICS']);
+    rows.push([`Generated On: ${generated}`]);
     rows.push([]);
 
-    rows.push(['========================================================================================']);
-    rows.push(['1. SYSTEM METRICS & PERFORMANCE OVERVIEW']);
-    rows.push(['========================================================================================']);
-    rows.push(['Core Metric Indicator', 'Value / Count', 'Operational Status / Notes']);
-    rows.push(['Total Students Enrolled', String(summary.total_students), `${summary.student_profile_completion_rate}% Profiles Completed`]);
-    rows.push(['Total Organizations', String(summary.total_organizations), `${summary.approved_organizations} Approved · ${summary.pending_organizations} Pending · ${summary.suspended_organizations} Suspended`]);
-    rows.push(['Active Organizations Rate', `${summary.active_orgs_rate}%`, 'Percentage of approved orgs with published events']);
-    rows.push(['Total Campus Events Created', String(summary.total_events), 'Platform-wide event count']);
-    rows.push(['Total Event Sign-ups', String(summary.total_registrations), `${summary.confirmed_registrations} Confirmed · ${summary.waitlisted_registrations} Waitlisted · ${summary.cancelled_registrations} Cancelled`]);
-    rows.push(['Fee-Confirmed Registrations', String(summary.paid_registrations), 'Transactions marked as paid']);
-    rows.push(['Total Recorded Check-ins', String(summary.total_check_ins), `${summary.distinct_attendees} Unique student participants`]);
-    rows.push(['Platform Attendance Rate', `${summary.avg_participation_rate}%`, 'Average participation across all events']);
-    rows.push(['Digital Certificates Issued', String(summary.total_certificates), 'Credentials generated for attendees']);
-    rows.push(['Feedback Evaluations Submitted', String(summary.total_evaluations), 'Completed feedback questionnaires']);
-    rows.push(['Overall Satisfaction Rating', summary.average_rating !== null ? `${summary.average_rating} / 5.0` : 'No ratings yet', 'Average student satisfaction rating']);
+    csvSection(rows, '1. SYSTEM METRICS OVERVIEW', ['Metric', 'Value / Count', 'Notes']);
+    rows.push(['Total Students', String(summary.total_students), `${summary.student_profile_completion_rate}% profiles completed`]);
+    rows.push(['Total Organizations', String(summary.total_organizations), `${summary.approved_organizations} approved, ${summary.pending_organizations} pending, ${summary.suspended_organizations} suspended`]);
+    rows.push(['Active Organizations Rate', `${summary.active_orgs_rate}%`, 'Approved organizations with events']);
+    rows.push(['Total Events', String(summary.total_events), 'Platform-wide event count']);
+    rows.push(['Total Registrations', String(summary.total_registrations), `${summary.confirmed_registrations} confirmed, ${summary.waitlisted_registrations} waitlisted, ${summary.cancelled_registrations} cancelled`]);
+    rows.push(['Evaluations Submitted', String(summary.total_evaluations), 'Completed feedback forms']);
+    rows.push(['Satisfaction Rating', summary.average_rating !== null ? `${summary.average_rating} / 5.0` : 'No ratings yet', 'Average rating']);
     rows.push([]);
 
-    rows.push(['========================================================================================']);
-    rows.push(['2. REGISTRATION GROWTH TREND (LAST 6 MONTHS)']);
-    rows.push(['========================================================================================']);
-    rows.push(['Month Label', 'Calendar Month', 'Total Registrations']);
-    growth.forEach((p) => rows.push([p.label, p.month, String(p.total)]));
+    csvSection(rows, `2. REGISTRATION GROWTH (${growthFilter.label.toUpperCase()})`, ['Month', 'Calendar Month', 'Registrations']);
+    registrationGrowth.forEach((p) => rows.push([p.label, p.month, String(p.total)]));
     rows.push([]);
 
-    rows.push(['========================================================================================']);
-    rows.push(['3. STUDENT POPULATION BY DEPARTMENT']);
-    rows.push(['========================================================================================']);
-    rows.push(['Department / College', 'Registered Students Count', 'Percentage of Total']);
+    csvSection(rows, `3. NEW STUDENT ACCOUNTS (${growthFilter.range === 'custom' ? `${growthFilter.from} to ${growthFilter.to}` : growthFilter.label.toUpperCase()})`, ['Month', 'Calendar Month', 'New Students']);
+    studentGrowth.forEach((p) => rows.push([p.label, p.month, String(p.total)]));
+    rows.push([]);
+
+    csvSection(rows, '4. REGISTRATIONS BY STATUS', ['Status', 'Total']);
+    registrationsByStatus.forEach((r) => rows.push([r.label, String(r.total)]));
+    rows.push([]);
+
+    csvSection(rows, '5. REGISTRATIONS BY DEPARTMENT', ['Department', 'Code', 'Registrations']);
+    registrationsByDepartment.forEach((r) => rows.push([r.label, r.code, String(r.total)]));
+    rows.push([]);
+
+    csvSection(rows, '6. STUDENTS BY DEPARTMENT', ['Department', 'Code', 'Students', 'Share']);
     const totalStudents = Math.max(1, summary.total_students);
-    departments.forEach((d) => {
-        const pct = Math.round((d.total / totalStudents) * 100);
-        rows.push([d.department, String(d.total), `${pct}%`]);
-    });
+    studentsByDepartment.forEach((d) =>
+        rows.push([d.label, d.code, String(d.total), `${Math.round((d.total / totalStudents) * 100)}%`]),
+    );
     rows.push([]);
 
-    rows.push(['========================================================================================']);
-    rows.push(['4. STUDENT POPULATION BY YEAR LEVEL']);
-    rows.push(['========================================================================================']);
-    rows.push(['Year Level Classification', 'Students Count', 'Percentage of Total']);
-    yearLevels.forEach((y) => {
-        const pct = Math.round((y.total / totalStudents) * 100);
-        const label = y.year_level ? `${y.year_level} Year` : 'Unassigned';
-        rows.push([label, String(y.total), `${pct}%`]);
-    });
+    csvSection(rows, '7. STUDENTS BY YEAR LEVEL', ['Year Level', 'Students', 'Share']);
+    studentsByYearLevel.forEach((y) =>
+        rows.push([
+            y.year_level ? `${y.year_level} Year` : 'Unassigned',
+            String(y.total),
+            `${Math.round((y.total / totalStudents) * 100)}%`,
+        ]),
+    );
     rows.push([]);
 
-    rows.push(['========================================================================================']);
-    rows.push(['5. EVENTS DISTRIBUTION BY CATEGORY']);
-    rows.push(['========================================================================================']);
-    rows.push(['Event Category', 'Total Events Hosted', 'Percentage of Total Events']);
+    csvSection(rows, '8. EVENTS BY CATEGORY', ['Category', 'Events', 'Share']);
     const totalEvents = Math.max(1, summary.total_events);
-    categories.forEach((c) => {
-        const pct = Math.round((c.total / totalEvents) * 100);
-        rows.push([c.category, String(c.total), `${pct}%`]);
-    });
+    eventsByCategory.forEach((c) =>
+        rows.push([c.category, String(c.total), `${Math.round((c.total / totalEvents) * 100)}%`]),
+    );
     rows.push([]);
 
-    rows.push(['========================================================================================']);
-    rows.push(['6. TOP PERFORMING ORGANIZATIONS']);
-    rows.push(['========================================================================================']);
-    rows.push(['Rank', 'Organization Name', 'Total Events Hosted', 'Total Sign-ups Generated']);
-    orgs.forEach((o, i) => rows.push([`#${i + 1}`, o.name, String(o.events_count), String(o.registrations_count)]));
+    csvSection(rows, '9. COMPETITIONS OVERVIEW', ['Item', 'Total']);
+    rows.push(['Sport events', String(competitionOverview.sport_events)]);
+    rows.push(['Sport teams', String(competitionOverview.sport_teams)]);
+    rows.push(['Cultural events', String(competitionOverview.cultural_events)]);
+    rows.push(['Cultural entries', String(competitionOverview.cultural_entries)]);
+    rows.push(['Finalized cultural contests', String(competitionOverview.finalized_cultural)]);
     rows.push([]);
 
-    rows.push(['========================================================================================']);
-    rows.push(['7. RECENT CAMPUS EVENTS PERFORMANCE & ENGAGEMENT']);
-    rows.push(['========================================================================================']);
-    rows.push(['Event ID', 'Event Title', 'Category', 'Host Organization', 'Status', 'Event Schedule', 'Total Sign-ups', 'Confirmed', 'Actual Attendance', 'Turnout Rate (%)']);
-    events.forEach((e) => {
+    csvSection(rows, '10. EVALUATION RATINGS', ['Rating', 'Answers']);
+    ratingDistribution.forEach((r) => rows.push([`${r.rating} star`, String(r.total)]));
+    rows.push([]);
+
+    csvSection(rows, '11. ORGANIZATIONS', ['Group', 'Total']);
+    organizationBreakdown.statuses.forEach((r) => rows.push([r.label, String(r.total)]));
+    organizationBreakdown.affiliations.forEach((r) => rows.push([r.label, String(r.total)]));
+    rows.push([]);
+
+    csvSection(rows, '12. TOP EVENTS BY REGISTRATIONS', ['Event', 'Organizer', 'Registrations', 'Capacity', 'Fill Rate']);
+    topEvents.forEach((e) =>
+        rows.push([
+            e.title,
+            e.organization_name,
+            String(e.registrations_count),
+            e.max_participants !== null ? String(e.max_participants) : 'No limit',
+            e.fill_rate !== null ? `${e.fill_rate}%` : 'N/A',
+        ]),
+    );
+    rows.push([]);
+
+    csvSection(rows, '13. TOP ORGANIZATIONS', ['Rank', 'Organization', 'Events', 'Sign-ups']);
+    topOrganizations.forEach((o, i) =>
+        rows.push([`#${i + 1}`, o.name, String(o.events_count), String(o.registrations_count)]),
+    );
+    rows.push([]);
+
+    csvSection(rows, '14. RECENT EVENT PERFORMANCE', ['Event ID', 'Title', 'Category', 'Organizer', 'Status', 'Schedule', 'Sign-ups', 'Confirmed', 'Attendance', 'Turnout (%)']);
+    recentEventPerformance.forEach((e) =>
         rows.push([
             `#${e.id}`,
             e.title,
             e.category,
             e.organization_name,
             e.status.toUpperCase(),
-            e.start_datetime ? new Date(e.start_datetime).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBA',
+            e.start_datetime
+                ? new Date(e.start_datetime).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                : 'TBA',
             String(e.registrations_count),
             String(e.confirmed_count),
             String(e.attendances_count),
             `${e.attendance_rate}%`,
-        ]);
-    });
+        ]),
+    );
 
-    const csv = rows
-        .map((r) => r.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(','))
-        .join('\n');
-
+    const csv = rows.map((r) => r.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -422,20 +487,85 @@ function exportCsv(
     URL.revokeObjectURL(url);
 }
 
-export default function AdminReports({
-    summary,
-    eventsByStatus,
-    eventsByCategory,
-    registrationGrowth,
-    studentsByDepartment,
-    studentsByYearLevel,
-    topOrganizations,
-    recentEventPerformance,
-}: ReportsProps) {
+function ProgressRow({ label, value, total, color, suffix }: { label: string; value: number; total: number; color: string; suffix?: string }) {
+    const pct = total > 0 ? Math.max(value > 0 ? 4 : 0, Math.round((value / total) * 100)) : 0;
+
+    return (
+        <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold truncate max-w-[240px]">{label}</span>
+                <span className="text-muted-foreground font-bold tabular-nums">
+                    {value}
+                    {suffix}
+                </span>
+            </div>
+            <div className="h-2 rounded-full bg-muted overflow-hidden">
+                <div
+                    className="h-full rounded-full transition-all duration-700"
+                    style={{ width: `${pct}%`, backgroundColor: color }}
+                />
+            </div>
+        </div>
+    );
+}
+
+export default function AdminReports(props: ReportsProps) {
+    const {
+        summary,
+        eventsByStatus,
+        eventsByCategory,
+        registrationGrowth,
+        growthFilter,
+        studentGrowth,
+        registrationsByStatus,
+        registrationsByDepartment,
+        topEvents,
+        ratingDistribution,
+        organizationBreakdown,
+        studentsByDepartment,
+        studentsByYearLevel,
+        topOrganizations,
+        recentEventPerformance,
+    } = props;
+
+    const [customFrom, setCustomFrom] = useState(growthFilter.from);
+    const [customTo, setCustomTo] = useState(growthFilter.to);
+
+    const applyGrowthFilter = (next: { range?: string; status?: string; from?: string; to?: string }) => {
+        const range = next.range ?? growthFilter.range;
+        const query: Record<string, string> = {
+            growth_range: range,
+            growth_status: next.status ?? growthFilter.status,
+        };
+
+        if (range === 'custom') {
+            query.growth_from = next.from ?? customFrom;
+            query.growth_to = next.to ?? customTo;
+        }
+
+        router.get(adminReports.url(), query, {
+            only: ['registrationGrowth', 'studentGrowth', 'growthFilter'],
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
+
+    const pdfQuery: Record<string, string> = { growth_range: growthFilter.range, growth_status: growthFilter.status };
+    if (growthFilter.range === 'custom') {
+        pdfQuery.growth_from = growthFilter.from;
+        pdfQuery.growth_to = growthFilter.to;
+    }
+
     const maxRegistrations = Math.max(...registrationGrowth.map((p) => p.total), 1);
-    const maxDeptTotal = Math.max(...studentsByDepartment.map((d) => d.total), 1);
+    const maxStudentGrowth = Math.max(...studentGrowth.map((p) => p.total), 1);
     const maxCategoryTotal = Math.max(...eventsByCategory.map((c) => c.total), 1);
     const maxYearTotal = Math.max(...studentsByYearLevel.map((y) => y.total), 1);
+    const maxDeptTotal = Math.max(...studentsByDepartment.map((d) => d.total), 1);
+    const maxRegDeptTotal = Math.max(...registrationsByDepartment.map((d) => d.total), 1);
+    const totalRatings = ratingDistribution.reduce((sum, r) => sum + r.total, 0);
+    const growthTotal = registrationGrowth.reduce((sum, p) => sum + p.total, 0);
+    const statusColors: Record<string, string> = { registered: '#10b981', waitlisted: '#f59e0b', cancelled: '#ef4444' };
 
     const primaryMetrics = [
         {
@@ -471,49 +601,21 @@ export default function AdminReports({
             bg: 'bg-orange-500/10',
         },
         {
-            label: 'Attendance Rate',
-            value: `${summary.avg_participation_rate}%`,
-            sub: `${summary.total_check_ins} check-ins recorded`,
-            Icon: Activity,
-            color: 'text-rose-500',
-            bg: 'bg-rose-500/10',
-        },
-        {
-            label: 'Satisfaction Rating',
-            value: summary.average_rating !== null ? `${summary.average_rating} / 5.0` : 'N/A',
-            sub: `${summary.total_evaluations} evaluations submitted`,
-            Icon: Star,
+            label: 'Active Orgs Rate',
+            value: `%`,
+            sub: 'Orgs with published events',
+            Icon: PieChart,
             color: 'text-amber-500',
             bg: 'bg-amber-500/10',
-        },
-    ];
+        },    ];
 
     const secondaryStats = [
         {
-            label: 'Certificates Issued',
-            value: summary.total_certificates,
-            desc: 'Digital certificates generated',
-            Icon: Award,
-        },
-        {
-            label: 'Distinct Attendees',
-            value: summary.distinct_attendees,
-            desc: 'Unique student participants',
-            Icon: BadgeCheck,
-        },
-        {
-            label: 'Paid Registrations',
-            value: summary.paid_registrations,
-            desc: 'Fee confirmed transactions',
-            Icon: CheckCircle2,
-        },
-        {
-            label: 'Active Orgs Rate',
-            value: `${summary.active_orgs_rate}%`,
-            desc: 'Orgs with published events',
-            Icon: PieChart,
-        },
-    ];
+            label: 'Satisfaction Rating',
+            value: summary.average_rating !== null ? ` / 5.0` : 'N/A',
+            desc: ` evaluations submitted`,
+            Icon: Star,
+        },    ];
 
     const getStatusBadge = (status: string) => {
         switch (status) {
@@ -546,36 +648,22 @@ export default function AdminReports({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            asChild
-                            variant="outline"
-                            className="rounded-xl gap-2 shadow-xs"
-                        >
-                            <a href="/admin/reports/export.pdf" download>
-                                <FileText className="h-4 w-4 text-rose-500" /> Export PDF Dossier
+                        <Button asChild variant="outline" className="rounded-xl gap-2 shadow-xs">
+                            <a href={exportReportPdf.url({ query: pdfQuery })} download>
+                                <FileText className="h-4 w-4 text-rose-500" /> Export PDF
                             </a>
                         </Button>
                         <Button
                             className="rounded-xl gap-2 shadow-lg shadow-primary/20"
-                            onClick={() =>
-                                exportCsv(
-                                    summary,
-                                    registrationGrowth,
-                                    studentsByDepartment,
-                                    studentsByYearLevel,
-                                    eventsByCategory,
-                                    topOrganizations,
-                                    recentEventPerformance,
-                                )
-                            }
+                            onClick={() => exportCsv(props)}
                         >
-                            <Download className="h-4 w-4 text-emerald-300" /> Export CSV Spreadsheet
+                            <Download className="h-4 w-4 text-emerald-300" /> Export CSV
                         </Button>
                     </div>
                 </div>
 
                 {/* Primary KPI stat cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                     {primaryMetrics.map((card) => (
                         <Card key={card.label} className="border-border shadow-sm flex flex-col justify-between">
                             <CardContent className="p-4 flex flex-col gap-2">
@@ -598,7 +686,7 @@ export default function AdminReports({
                 </div>
 
                 {/* Secondary Quick Stats */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                     {secondaryStats.map((stat) => (
                         <div key={stat.label} className="bg-card border rounded-2xl p-4 flex items-center gap-3.5 shadow-xs">
                             <div className="p-2.5 rounded-xl bg-muted/60 text-muted-foreground shrink-0">
@@ -615,22 +703,69 @@ export default function AdminReports({
 
                 {/* Charts & Status Breakdown Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    {/* Left 2 cols: Registration Growth & Category Breakdown */}
                     <div className="lg:col-span-2 space-y-6">
-                        {/* Registration Growth SVG Chart */}
+                        {/* Registration Growth */}
                         <Card className="border-border shadow-sm overflow-hidden">
-                            <CardHeader className="bg-muted/30 border-b py-4 flex flex-row items-center justify-between">
-                                <div>
-                                    <CardTitle className="text-sm flex items-center gap-2">
-                                        <TrendingUp className="h-4 w-4 text-primary" /> Registration Growth
-                                    </CardTitle>
-                                    <CardDescription className="text-xs mt-0.5">
-                                        Monthly trend of student event sign-ups across all organizations
-                                    </CardDescription>
+                            <CardHeader className="bg-muted/30 border-b py-4 space-y-3">
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <CardTitle className="text-sm flex items-center gap-2">
+                                            <TrendingUp className="h-4 w-4 text-primary" /> Registration Growth
+                                        </CardTitle>
+                                        <CardDescription className="text-xs mt-0.5">
+                                            {growthFilter.label}: {growthTotal} {growthTotal === 1 ? 'sign-up' : 'sign-ups'} across all organizations
+                                        </CardDescription>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <select
+                                            aria-label="Growth range"
+                                            className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
+                                            value={growthFilter.range}
+                                            onChange={(e) => applyGrowthFilter({ range: e.target.value })}
+                                        >
+                                            {GROWTH_RANGES.map((r) => (
+                                                <option key={r.value} value={r.value}>
+                                                    {r.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <select
+                                            aria-label="Registration status"
+                                            className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
+                                            value={growthFilter.status}
+                                            onChange={(e) => applyGrowthFilter({ status: e.target.value })}
+                                        >
+                                            <option value="all">All registrations</option>
+                                            <option value="confirmed">Confirmed only</option>
+                                        </select>
+                                    </div>
                                 </div>
-                                <Badge variant="outline" className="text-[10px]">
-                                    Last 6 Months
-                                </Badge>
+                                {growthFilter.range === 'custom' && (
+                                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        <input
+                                            type="date"
+                                            aria-label="From date"
+                                            className="h-8 rounded-lg border border-input bg-background px-2"
+                                            value={customFrom}
+                                            onChange={(e) => setCustomFrom(e.target.value)}
+                                        />
+                                        <span className="text-muted-foreground">to</span>
+                                        <input
+                                            type="date"
+                                            aria-label="To date"
+                                            className="h-8 rounded-lg border border-input bg-background px-2"
+                                            value={customTo}
+                                            onChange={(e) => setCustomTo(e.target.value)}
+                                        />
+                                        <Button
+                                            size="sm"
+                                            className="h-8 rounded-lg text-xs"
+                                            onClick={() => applyGrowthFilter({ from: customFrom, to: customTo })}
+                                        >
+                                            Apply
+                                        </Button>
+                                    </div>
+                                )}
                             </CardHeader>
                             <CardContent className="p-6">
                                 {registrationGrowth.some((p) => p.total > 0) ? (
@@ -638,13 +773,29 @@ export default function AdminReports({
                                 ) : (
                                     <div className="flex flex-col items-center justify-center h-40 text-muted-foreground gap-2">
                                         <BarChart3 className="h-10 w-10 opacity-20" />
-                                        <p className="text-sm">No registration data recorded in the last 6 months.</p>
+                                        <p className="text-sm">No registration data recorded for this range.</p>
                                     </div>
                                 )}
                             </CardContent>
                         </Card>
 
-                        {/* Events by Category & Status Pills */}
+                        {/* New Student Accounts */}
+                        <Card className="border-border shadow-sm overflow-hidden">
+                            <CardHeader className="border-b py-3.5">
+                                <CardTitle className="text-sm flex items-center gap-2">
+                                    <Users className="h-4 w-4 text-primary" /> New Student Accounts
+                                </CardTitle>
+                                <CardDescription className="text-xs">Student sign-ups per month ({growthFilter.label})</CardDescription>
+                            </CardHeader>
+                            <CardContent className="p-6">
+                                {studentGrowth.some((p) => p.total > 0) ? (
+                                    <SvgBarChart data={studentGrowth} maxValue={maxStudentGrowth} />
+                                ) : (
+                                    <p className="text-xs text-muted-foreground text-center py-6">No new student accounts in this range.</p>
+                                )}
+                            </CardContent>
+                        </Card>
+
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             {/* Events by Category */}
                             <Card className="border-border shadow-sm">
@@ -695,9 +846,7 @@ export default function AdminReports({
                                         {eventsByStatus.map((st) => (
                                             <div key={st.status} className="bg-muted/40 rounded-xl p-3 border border-border/60">
                                                 <div className="flex items-center justify-between">
-                                                    <span className="text-xs font-medium text-muted-foreground capitalize">
-                                                        {st.label}
-                                                    </span>
+                                                    <span className="text-xs font-medium text-muted-foreground capitalize">{st.label}</span>
                                                     {st.status === 'ongoing' && (
                                                         <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
                                                     )}
@@ -715,9 +864,9 @@ export default function AdminReports({
                         </div>
                     </div>
 
-                    {/* Right col: Top Organizations Leaderboard */}
+                    {/* Right col */}
                     <div className="space-y-6">
-                        <Card className="border-border shadow-sm h-full flex flex-col">
+                        <Card className="border-border shadow-sm flex flex-col">
                             <CardHeader className="border-b py-4">
                                 <CardTitle className="text-md flex items-center gap-2">
                                     <Trophy className="h-5 w-5 text-yellow-500" /> Top Organizations
@@ -762,12 +911,102 @@ export default function AdminReports({
                                 )}
                             </CardContent>
                         </Card>
+
+                        {/* Organizations breakdown */}
+                        <Card className="border-border shadow-sm">
+                            <CardHeader className="border-b py-3.5">
+                                <CardTitle className="text-sm flex items-center gap-2">
+                                    <Building2 className="h-4 w-4 text-primary" /> Organization Mix
+                                </CardTitle>
+                                <CardDescription className="text-xs">By status and affiliation</CardDescription>
+                            </CardHeader>
+                            <CardContent className="p-5 space-y-2">
+                                {[...organizationBreakdown.statuses, ...organizationBreakdown.affiliations].map((row) => (
+                                    <div key={row.label} className="flex items-center justify-between text-xs">
+                                        <span className="text-muted-foreground">{row.label}</span>
+                                        <span className="font-bold tabular-nums">{row.total}</span>
+                                    </div>
+                                ))}
+                            </CardContent>
+                        </Card>
+
+                        {/* Ratings */}
+                        <Card className="border-border shadow-sm">
+                            <CardHeader className="border-b py-3.5">
+                                <CardTitle className="text-sm flex items-center gap-2">
+                                    <Star className="h-4 w-4 text-amber-500" /> Evaluation Ratings
+                                </CardTitle>
+                                <CardDescription className="text-xs">Distribution of rating answers</CardDescription>
+                            </CardHeader>
+                            <CardContent className="p-5 space-y-3">
+                                {totalRatings > 0 ? (
+                                    ratingDistribution.map((r) => (
+                                        <ProgressRow
+                                            key={r.rating}
+                                            label={`${r.rating} star`}
+                                            value={r.total}
+                                            total={totalRatings}
+                                            color="#f59e0b"
+                                        />
+                                    ))
+                                ) : (
+                                    <p className="text-xs text-muted-foreground text-center py-4">No ratings submitted yet.</p>
+                                )}
+                            </CardContent>
+                        </Card>
                     </div>
                 </div>
 
-                {/* Demographics: Department and Year Level Breakdown */}
+                {/* Registrations by status and department */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Students by Department */}
+                    <Card className="border-border shadow-sm">
+                        <CardHeader className="border-b py-4">
+                            <CardTitle className="text-sm flex items-center gap-2">
+                                <FileText className="h-4 w-4 text-primary" /> Registrations by Status
+                            </CardTitle>
+                            <CardDescription>Confirmed, waitlisted and cancelled sign-ups.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-6 space-y-4">
+                            {registrationsByStatus.map((row) => (
+                                <ProgressRow
+                                    key={row.status}
+                                    label={row.label}
+                                    value={row.total}
+                                    total={Math.max(1, summary.total_registrations)}
+                                    color={statusColors[row.status] ?? '#3b82f6'}
+                                    suffix={` (${Math.round((row.total / Math.max(1, summary.total_registrations)) * 100)}%)`}
+                                />
+                            ))}
+                        </CardContent>
+                    </Card>
+
+                    <Card className="border-border shadow-sm">
+                        <CardHeader className="border-b py-4">
+                            <CardTitle className="text-sm flex items-center gap-2">
+                                <Building2 className="h-4 w-4 text-primary" /> Registrations by Department
+                            </CardTitle>
+                            <CardDescription>Which colleges are joining events.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-6 space-y-4">
+                            {registrationsByDepartment.length > 0 ? (
+                                registrationsByDepartment.map((row) => (
+                                    <ProgressRow
+                                        key={row.code}
+                                        label={`${row.code} - ${row.label}`}
+                                        value={row.total}
+                                        total={maxRegDeptTotal}
+                                        color={getDepartmentHexColor(row.code)}
+                                    />
+                                ))
+                            ) : (
+                                <p className="text-sm text-muted-foreground text-center py-6">No registrations yet.</p>
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
+
+                {/* Demographics */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <Card className="border-border shadow-sm">
                         <CardHeader className="border-b py-4">
                             <CardTitle className="text-sm flex items-center gap-2">
@@ -777,33 +1016,22 @@ export default function AdminReports({
                         </CardHeader>
                         <CardContent className="p-6 space-y-4">
                             {studentsByDepartment.length > 0 ? (
-                                studentsByDepartment.map((row, i) => {
-                                    const pct = Math.max(4, Math.round((row.total / maxDeptTotal) * 100));
-                                    const colorClass = DEPT_COLORS[i % DEPT_COLORS.length];
-                                    return (
-                                        <div key={row.department} className="space-y-1.5">
-                                            <div className="flex items-center justify-between text-xs">
-                                                <span className="font-semibold truncate max-w-[240px]">{row.department}</span>
-                                                <span className="text-muted-foreground font-bold tabular-nums">
-                                                    {row.total} ({Math.round((row.total / Math.max(1, summary.total_students)) * 100)}%)
-                                                </span>
-                                            </div>
-                                            <div className="h-2 rounded-full bg-muted overflow-hidden">
-                                                <div
-                                                    className={`h-full rounded-full ${colorClass} transition-all duration-700`}
-                                                    style={{ width: `${pct}%` }}
-                                                />
-                                            </div>
-                                        </div>
-                                    );
-                                })
+                                studentsByDepartment.map((row) => (
+                                    <ProgressRow
+                                        key={row.code}
+                                        label={`${row.label} (${row.code})`}
+                                        value={row.total}
+                                        total={maxDeptTotal}
+                                        color={getDepartmentHexColor(row.code)}
+                                        suffix={` (${Math.round((row.total / Math.max(1, summary.total_students)) * 100)}%)`}
+                                    />
+                                ))
                             ) : (
                                 <p className="text-sm text-muted-foreground text-center py-6">No department data recorded.</p>
                             )}
                         </CardContent>
                     </Card>
 
-                    {/* Students by Year Level */}
                     <Card className="border-border shadow-sm">
                         <CardHeader className="border-b py-4">
                             <CardTitle className="text-sm flex items-center gap-2">
@@ -815,7 +1043,7 @@ export default function AdminReports({
                             {studentsByYearLevel.length > 0 ? (
                                 studentsByYearLevel.map((row, i) => {
                                     const pct = Math.max(4, Math.round((row.total / maxYearTotal) * 100));
-                                    const colorClass = DEPT_COLORS[(i + 3) % DEPT_COLORS.length];
+                                    const colorClass = YEAR_COLORS[i % YEAR_COLORS.length];
                                     const label = row.year_level ? `${row.year_level} Year` : 'Unspecified';
                                     return (
                                         <div key={row.year_level || 'unspecified'} className="space-y-1.5">
@@ -839,7 +1067,38 @@ export default function AdminReports({
                     </Card>
                 </div>
 
-                {/* Recent Event Performance & Engagement Table */}
+                {/* Top events */}
+                <Card className="border-border shadow-sm overflow-hidden">
+                    <CardHeader className="border-b py-4">
+                        <CardTitle className="text-md flex items-center gap-2">
+                            <Trophy className="h-5 w-5 text-yellow-500" /> Top Events by Registrations
+                        </CardTitle>
+                        <CardDescription className="text-xs">Most popular events and their fill rate.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-0 divide-y divide-border/50">
+                        {topEvents.length > 0 ? (
+                            topEvents.map((event, i) => (
+                                <div key={event.id} className="flex items-center gap-4 px-5 py-3.5">
+                                    <span className="text-xs font-black text-muted-foreground w-5">#{i + 1}</span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-semibold truncate">{event.title}</p>
+                                        <p className="text-[11px] text-muted-foreground">{event.organization_name}</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="text-sm font-bold tabular-nums">{event.registrations_count}</p>
+                                        <p className="text-[10px] text-muted-foreground">
+                                            {event.fill_rate !== null ? `${event.fill_rate}% of ${event.max_participants}` : 'No limit'}
+                                        </p>
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                            <p className="p-6 text-sm text-muted-foreground text-center">No registrations recorded yet.</p>
+                        )}
+                    </CardContent>
+                </Card>
+
+                {/* Recent Event Performance */}
                 <Card className="border-border shadow-sm overflow-hidden">
                     <CardHeader className="border-b py-4 flex flex-row items-center justify-between">
                         <div>
@@ -878,9 +1137,7 @@ export default function AdminReports({
                                                     <div className="font-semibold text-foreground truncate">{event.title}</div>
                                                     <div className="text-xs text-muted-foreground capitalize">{event.category}</div>
                                                 </td>
-                                                <td className="px-4 py-4 text-xs font-medium text-foreground">
-                                                    {event.organization_name}
-                                                </td>
+                                                <td className="px-4 py-4 text-xs font-medium text-foreground">{event.organization_name}</td>
                                                 <td className="px-4 py-4">{getStatusBadge(event.status)}</td>
                                                 <td className="px-4 py-4 text-xs text-muted-foreground">
                                                     {event.start_datetime ? (
@@ -895,9 +1152,7 @@ export default function AdminReports({
                                                 </td>
                                                 <td className="px-4 py-4 text-center">
                                                     <div className="font-bold tabular-nums text-foreground">{event.attendances_count}</div>
-                                                    <div className="text-[10px] text-muted-foreground font-semibold">
-                                                        {event.attendance_rate}% rate
-                                                    </div>
+                                                    <div className="text-[10px] text-muted-foreground font-semibold">{event.attendance_rate}% rate</div>
                                                 </td>
                                                 <td className="px-4 py-4 text-right">
                                                     <Link href={`/admin/events/${event.id}`}>

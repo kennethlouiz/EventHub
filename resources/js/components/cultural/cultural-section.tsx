@@ -9,6 +9,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { departmentHex } from '@/components/cultural/department-hex';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -21,12 +22,14 @@ type StatusFilter = 'all' | 'final' | 'pending';
 interface CulturalSectionProps {
     contests: CulturalEventResource[];
     standings?: CulturalStandings;
+    officialTally?: ReactNode;
     onSelectContest: (contestId: number) => void;
 }
 
 export function CulturalSection({
     contests,
     standings,
+    officialTally,
     onSelectContest,
 }: CulturalSectionProps) {
     const [category, setCategory] = useState<string>('all');
@@ -106,6 +109,11 @@ export function CulturalSection({
                 ))}
             </div>
 
+            {officialTally ? (
+                <section id="official-tally" className="scroll-mt-24">
+                    {officialTally}
+                </section>
+            ) : (
             <section
                 id="cultural-tally"
                 className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5"
@@ -183,6 +191,7 @@ export function CulturalSection({
                     </div>
                 )}
             </section>
+            )}
 
             <section className="space-y-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
