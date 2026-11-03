@@ -179,6 +179,30 @@ class SportScoringEngineTest extends TestCase
         $this->assertStringContainsString('Point Gap (PTG)', $summary['formatted']);
     }
 
+    public function test_combat_summary_honours_an_explicit_round_winner(): void
+    {
+        $details = [
+            'rounds' => [
+                ['home' => 4, 'away' => 4, 'is_completed' => true, 'winner' => 'away', 'decided_by' => 'More registered hits'],
+                ['home' => 9, 'away' => 3, 'is_completed' => true, 'winner' => 'away', 'decided_by' => 'Gam-jeom (5 infractions)'],
+            ],
+            'method' => 'Points (PTF)',
+        ];
+
+        $summary = $this->engine->computeSummary('Taekwondo', $details);
+
+        $this->assertSame(0, $summary['home_score']);
+        $this->assertSame(2, $summary['away_score']);
+        $this->assertSame('away', $summary['winner_side']);
+    }
+
+    public function test_combat_round_winner_prefers_explicit_winner_then_points(): void
+    {
+        $this->assertSame('home', SportScoringEngine::combatRoundWinner(['home' => 3, 'away' => 1]));
+        $this->assertSame('away', SportScoringEngine::combatRoundWinner(['home' => 3, 'away' => 1, 'winner' => 'away']));
+        $this->assertNull(SportScoringEngine::combatRoundWinner(['home' => 2, 'away' => 2]));
+    }
+
     public function test_compute_esports_summary(): void
     {
         $details = [

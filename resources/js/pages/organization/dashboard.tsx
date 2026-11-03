@@ -9,7 +9,6 @@ import {
     Calendar,
     ArrowRight,
     Clock,
-    Building2,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { DashboardCard } from '@/components/dashboard-card';
@@ -38,6 +37,7 @@ interface OrganizationDashboardProps {
         active_events: number;
         total_events: number;
         participants: number;
+        department_students?: number;
         concluded_events: number;
     };
     upcomingEvents: { data: EventResource[] };
@@ -141,35 +141,15 @@ export default function OrganizationDashboard({
                                     </span>{' '}
                                     and{' '}
                                     <span className="font-bold text-white">
-                                        {stats.participants} participant
-                                        {stats.participants === 1 ? '' : 's'}
-                                    </span>{' '}
-                                    registered.
+                                        {stats.department_students ?? stats.participants} registered student
+                                        {(stats.department_students ?? stats.participants) === 1 ? '' : 's'}
+                                    </span>
+                                    {auth.user.department ? ` under ${auth.user.department}.` : '.'}
                                 </p>
-                            </div>
-                            <div className="flex flex-wrap gap-3 pt-4">
-                                <Link href="/organization/events/create">
-                                    <Button
-                                        size="lg"
-                                        className="rounded-full bg-blue-600 px-7 font-bold tracking-wide text-white shadow-lg shadow-blue-600/30 hover:bg-blue-500 transition-all"
-                                    >
-                                        Create Event
-                                    </Button>
-                                </Link>
-                                <Link href="/organization/events">
-                                    <Button
-                                        variant="outline"
-                                        size="lg"
-                                        className="rounded-full border-white/20 bg-white/5 font-bold text-white backdrop-blur-sm hover:bg-white/10 hover:text-white"
-                                    >
-                                        <Building2 className="mr-2 size-5" />{' '}
-                                        Manage Events
-                                    </Button>
-                                </Link>
                             </div>
                         </div>
 
-                        <div className="flex w-full shrink-0 flex-col items-center gap-5 rounded-2xl border border-white/10 bg-white/5 p-4 shadow-inner backdrop-blur-md sm:w-auto lg:min-w-[12rem]">
+                        <div className="flex w-full shrink-0 flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/5 p-5 shadow-inner backdrop-blur-md sm:w-auto lg:min-w-[12rem]">
                             <div className="w-full text-center">
                                 <p className="text-2xl font-extrabold tracking-tight text-white tabular-nums sm:text-3xl">
                                     {currentTime
@@ -193,25 +173,6 @@ export default function OrganizationDashboard({
                                     Standard Time
                                 </p>
                             </div>
-
-                            <div className="flex w-full items-center justify-center gap-6 border-t border-white/10 pt-4 text-center">
-                                <div className="space-y-0.5">
-                                    <p className="text-2xl font-extrabold text-white sm:text-3xl">
-                                        {stats.active_events}
-                                    </p>
-                                    <p className="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">
-                                        Active
-                                    </p>
-                                </div>
-                                <div className="space-y-0.5">
-                                    <p className="text-2xl font-extrabold text-white sm:text-3xl">
-                                        {stats.participants}
-                                    </p>
-                                    <p className="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">
-                                        Participants
-                                    </p>
-                                </div>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -225,8 +186,9 @@ export default function OrganizationDashboard({
                         iconClassName={deptColors.className}
                     />
                     <DashboardCard
-                        title="Registered Participants"
-                        value={String(stats.participants)}
+                        title="Registered Students"
+                        description={auth.user.department ? `Under ${auth.user.department}` : 'Under the department'}
+                        value={String(stats.department_students ?? stats.participants)}
                         icon={UserCheck}
                         iconClassName={deptColors.className}
                     />

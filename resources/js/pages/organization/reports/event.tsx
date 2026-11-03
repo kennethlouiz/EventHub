@@ -79,6 +79,11 @@ const MATCH_STATUS_VARIANT: Record<string, string> = {
     cancelled: 'bg-red-500/15 text-red-400',
 };
 
+/** A completed BYE match has an empty slot that is a BYE, not a pending TBD. */
+function emptySlotLabel(match: { status: string; result_type: string | null }): string {
+    return match.status === 'completed' && match.result_type === 'bye' ? 'BYE' : 'TBD';
+}
+
 export default function EventReport({ report }: PageProps) {
     const {
         event,
@@ -894,8 +899,8 @@ function SportSection({
                             {sport.matches.map((match) => (
                                 <TableRow key={match.id}>
                                     <TableCell className="font-medium whitespace-nowrap">
-                                        {match.home_team?.name ?? 'TBD'} vs{' '}
-                                        {match.away_team?.name ?? 'TBD'}
+                                        {match.home_team?.name ?? emptySlotLabel(match)} vs{' '}
+                                        {match.away_team?.name ?? emptySlotLabel(match)}
                                     </TableCell>
                                     <TableCell className="text-center font-bold tabular-nums">
                                         {match.home_score === null ||

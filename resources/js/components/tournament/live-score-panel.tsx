@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { update } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
 import InputError from '@/components/input-error';
+import { isMatchDecided } from '@/components/tournament/scoring/combat-rules';
+import type { CombatScoreDetails } from '@/components/tournament/scoring/combat-rules';
+import { SportScorer } from '@/components/tournament/scoring/sport-scorer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,9 +18,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { SportScorer } from '@/components/tournament/scoring/sport-scorer';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
+import { Input } from '@/components/ui/input';
 import type { SportMatchResource } from '@/types';
 
 interface LiveScorePanelProps {
@@ -132,6 +134,7 @@ export function LiveScorePanel({
     const [confirmReopenMatch, setConfirmReopenMatch] = useState<SportMatchResource | null>(null);
     const [confirmForfeit, setConfirmForfeit] = useState<{ match: SportMatchResource; winnerId: number } | null>(null);
     const [isSubmittingForfeit, setIsSubmittingForfeit] = useState(false);
+    const [confirmFinish, setConfirmFinish] = useState(false);
 
     const form = useForm<{
         home_score: string | number;
@@ -373,8 +376,12 @@ export function LiveScorePanel({
             onSuccess: () => {
                 lastSavedStateRef.current = stateToSave;
                 if (finish) {
+                    setConfirmFinish(false);
                     setEditingId(null);
                 }
+            },
+            onError: () => {
+                setConfirmFinish(false);
             },
         });
     };
@@ -457,15 +464,19 @@ export function LiveScorePanel({
                                     }}
                                 />
                             </ErrorBoundary>
-                            <InputError message={form.errors.home_score || form.errors.away_score} />
+                            <InputError message={form.errors.home_score || form.errors.away_score || form.errors.score_details} />
                         </div>
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/50">
                                 <div className="flex items-center gap-2">
                                     <Button
                                         type="button"
                                         variant="default"
-                                        onClick={() => submit(true)}
-                                        disabled={form.processing}
+                                        onClick={() => setConfirmFinish(true)}
+                                        disabled={
+                                            form.processing ||
+                                            (editingMatch.scoring_profile === 'combat' &&
+                                                !isMatchDecided(form.data.score_details as CombatScoreDetails | null))
+                                        }
                                         className="gap-2 shadow-sm rounded-xl"
                                     >
                                         <Trophy className="size-4" /> Finish Game
@@ -493,6 +504,33 @@ export function LiveScorePanel({
                             </div>
                     </CardContent>
                 </Card>
+
+                <Dialog open={confirmFinish} onOpenChange={(open) => !open && !form.processing && setConfirmFinish(false)}>
+                    <DialogContent className="sm:max-w-md rounded-2xl">
+                        <DialogHeader>
+                            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                                <Trophy className="h-6 w-6" />
+                            </div>
+                            <DialogTitle className="text-center text-lg">Finish this game?</DialogTitle>
+                            <DialogDescription className="text-center text-sm break-words">
+                                <span className="font-semibold text-foreground">
+                                    {editingMatch.home_team?.name} {Number(form.data.home_score) || 0} – {Number(form.data.away_score) || 0}{' '}
+                                    {editingMatch.away_team?.name}
+                                </span>
+                                <br />
+                                The result will be final and the winner will advance. You can re-open scoring later to correct mistakes.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter className="mt-4 gap-2 sm:justify-center">
+                            <Button variant="outline" disabled={form.processing} onClick={() => setConfirmFinish(false)} className="rounded-xl">
+                                Keep Scoring
+                            </Button>
+                            <Button onClick={() => submit(true)} disabled={form.processing} className="gap-2 rounded-xl">
+                                <Trophy className="size-4" /> {form.processing ? 'Saving...' : 'Finish Game'}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             </div>
         );
     }

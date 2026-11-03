@@ -4,15 +4,16 @@ import {
     AlertTriangle,
     ArrowLeft,
     CalendarClock,
-    CheckCircle2,
-    Circle,
     GitBranch,
     Layers,
     LayoutGrid,
+    Lock,
+    LockOpen,
     Radio,
     RotateCcw,
     Scale,
     TableProperties,
+    Timer,
     Trophy,
     Users,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 
+import { lock as lockRoster, unlock as unlockRoster } from '@/actions/App/Http/Controllers/Organization/AthleticsRosterController';
 import {
     index as eventsIndex,
     show,
@@ -39,6 +41,11 @@ import {
     show as tournamentShow,
 } from '@/actions/App/Http/Controllers/Organization/TournamentController';
 import InputError from '@/components/input-error';
+import {
+    AthleticsResultsPanel,
+    type AthleticsDiscipline,
+    type AthleticsResultRecord,
+} from '@/components/tournament/athletics-results-panel';
 import { DepartmentStandingsCard } from '@/components/tournament/department-standings-card';
 import { EliminationBracket } from '@/components/tournament/elimination-bracket';
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
@@ -59,9 +66,6 @@ import { ErrorBoundary } from '@/components/ui/error-boundary';
 import {
     Card,
     CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
 } from '@/components/ui/card';
 import {
     Select,
@@ -111,10 +115,18 @@ interface TournamentPageProps {
     isSubpointSport?: boolean;
     divisions?: string[];
     subpointStandings?: SubpointStandingsData | null;
+    usesAthleticsResults?: boolean;
+    usesRosterLock?: boolean;
+    generatableDivisions?: string[];
+    lockedDisciplines?: Record<string, string>;
+    athleticsDisciplines?: AthleticsDiscipline[];
+    athleticsPlayoffDiscipline?: string;
+    athleticsResults?: AthleticsResultRecord[];
 }
 
 type TournamentTab =
     | 'participants'
+    | 'results'
     | 'schedule'
     | 'live'
     | 'standings'
@@ -159,23 +171,80 @@ export default function TournamentPage({
     isSubpointSport = false,
     divisions = [],
     subpointStandings = null,
+    usesAthleticsResults = false,
+    usesRosterLock = false,
+    generatableDivisions = [],
+    lockedDisciplines = {},
+    athleticsDisciplines = [],
+    athleticsPlayoffDiscipline = 'Tie-break Playoff',
+    athleticsResults = [],
 }: TournamentPageProps) {
     const event = eventProp.data;
     const sportEvent = sportEventProp.data;
     const concluded = isEventCompleted(event);
     const sportRoute = { event: event.id, sportEvent: sportEvent.id! };
-    const [activeTab, setActiveTab] = useState<TournamentTab>('participants');
+    const [activeTab, setActiveTab] = useState<TournamentTab>(
+        usesAthleticsResults && Object.keys(lockedDisciplines).length > 0
+            ? 'results'
+            : usesRosterLock && matches.data.length > 0
+              ? 'bracket'
+              : 'participants',
+    );
+    const [confirmLockRoster, setConfirmLockRoster] = useState(false);
+    const [lockTarget, setLockTarget] = useState<string | null>(null);
+    const lockNoun = usesAthleticsResults ? 'categories' : 'weight classes';
+    const [rosterError, setRosterError] = useState<string | null>(null);
+    const [rosterProcessing, setRosterProcessing] = useState(false);
+
+    const submitRosterLock = (locking: boolean, discipline: string | null) => {
+        const target = {
+            event: event.id,
+            sportEvent: sportEvent.id!,
+        };
+        setRosterError(null);
+        setRosterProcessing(true);
+        const options = {
+            preserveScroll: true,
+            onError: (errors: Record<string, string>) =>
+                setRosterError(errors.roster ?? 'Could not update the roster lock.'),
+            onSuccess: () => {
+                setConfirmLockRoster(false);
+                if (locking) {
+                    setActiveTab('results');
+                }
+            },
+            onFinish: () => setRosterProcessing(false),
+        };
+
+        if (locking) {
+            router.post(lockRoster.url(target), { discipline }, options);
+        } else {
+            router.delete(unlockRoster.url(target), { ...options, data: { discipline } });
+        }
+    };
     const [selectedDivision, setSelectedDivision] = useState<string>('all');
     const fixtureForm = useForm<{ replace: boolean; division?: string | null }>({ replace: false });
     const playoffForm = useForm({});
     const hasFixtures = matches.data.length > 0;
+    const hasMatchesIn = (division: string): boolean =>
+        matches.data.some(
+            (match) =>
+                (match.division ??
+                    match.score_details?.division ??
+                    match.score_details?.discipline) === division,
+        );
+    const selectedDivisionHasMatches = hasMatchesIn(selectedDivision);
+    const replacesFixtures = usesRosterLock
+        ? generatableDivisions.every(hasMatchesIn)
+        : hasFixtures;
     const isRoundRobin = sportEvent.bracket_format === 'round_robin';
     const isElimination =
         sportEvent.bracket_format === 'single_elimination' ||
         sportEvent.bracket_format === 'double_elimination';
     const hasConfiguredPlayoffs =
         isRoundRobin && sportEvent.playoff_format !== 'none';
-    const showBracket = isElimination || hasConfiguredPlayoffs;
+    const showBracket =
+        (isElimination || hasConfiguredPlayoffs) && !usesAthleticsResults;
     const participantPlural =
         participantLabel === 'Individual' ? 'Individuals' : 'Teams';
 
@@ -188,59 +257,6 @@ export default function TournamentPage({
             return matchDiv === selectedDivision;
         });
     }, [matches.data, isSubpointSport, selectedDivision]);
-
-    const initialMatches = matches.data.filter((match) =>
-        ['main', 'round_robin'].includes(match.phase),
-    );
-    const initialComplete =
-        initialMatches.length > 0 &&
-        initialMatches.every((match) => match.status === 'completed');
-    const completedMatches = matches.data.filter(
-        (match) => match.status === 'completed',
-    ).length;
-    const currentStageIndex = sportEvent.champion
-        ? 4
-        : !hasFixtures
-          ? 0
-          : hasConfiguredPlayoffs
-            ? !initialComplete
-                ? 1
-                : !sportEvent.qualification_finalized_at
-                  ? 2
-                  : 3
-            : isElimination
-              ? 3
-              : initialComplete
-                ? 4
-                : 1;
-    const lifecycleStages = [
-        {
-            title: 'Setup',
-            description: `${teams.data.length} ${participantPlural.toLowerCase()}`,
-        },
-        {
-            title: 'Initial competition',
-            description: `${initialMatches.filter((match) => match.status === 'completed').length}/${initialMatches.length} complete`,
-        },
-        {
-            title: 'Qualification review',
-            description: !hasConfiguredPlayoffs
-                ? 'Not required'
-                : sportEvent.qualification_finalized_at
-                  ? 'Seeds finalized'
-                  : 'Organizer confirmation',
-        },
-        {
-            title: 'Playoffs',
-            description: playoffsGenerated
-                ? 'Bracket in progress'
-                : 'Bracket not generated',
-        },
-        {
-            title: 'Champion',
-            description: sportEvent.champion?.name ?? 'To be decided',
-        },
-    ];
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
@@ -352,14 +368,23 @@ export default function TournamentPage({
                                 <Badge variant="secondary">
                                     {teams.data.length} {participantPlural}
                                 </Badge>
-                                <Badge variant="secondary">
-                                    {matches.data.length} Matches
-                                </Badge>
-                                <Badge variant="outline">
-                                    Points: {sportEvent.win_points}/
-                                    {sportEvent.draw_points}/
-                                    {sportEvent.loss_points}
-                                </Badge>
+                                {usesAthleticsResults ? (
+                                    <Badge variant="secondary">
+                                        {new Set(athleticsResults.map((result) => result.discipline)).size}/
+                                        {athleticsDisciplines.length} events recorded
+                                    </Badge>
+                                ) : (
+                                    <>
+                                        <Badge variant="secondary">
+                                            {matches.data.length} Matches
+                                        </Badge>
+                                        <Badge variant="outline">
+                                            Points: {sportEvent.win_points}/
+                                            {sportEvent.draw_points}/
+                                            {sportEvent.loss_points}
+                                        </Badge>
+                                    </>
+                                )}
                             </div>
                                 <div className="flex items-center gap-2">
                                     <h1 className="text-2xl font-bold tracking-tight">
@@ -449,18 +474,22 @@ export default function TournamentPage({
                                 <Button
                                     type="button"
                                     onClick={() =>
-                                        runFixtureGeneration(hasFixtures)
+                                        runFixtureGeneration(replacesFixtures)
                                     }
                                     disabled={fixtureForm.processing}
                                 >
-                                    {hasFixtures ? (
+                                    {replacesFixtures ? (
                                         <RotateCcw className="size-4" />
                                     ) : (
                                         <LayoutGrid className="size-4" />
                                     )}
-                                    {hasFixtures
-                                        ? 'Regenerate matchups'
-                                        : 'Generate matchups'}
+                                    {usesRosterLock
+                                        ? replacesFixtures
+                                            ? 'Regenerate brackets'
+                                            : 'Generate brackets'
+                                        : hasFixtures
+                                          ? 'Regenerate matchups'
+                                          : 'Generate matchups'}
                                 </Button>
                             )}
                             {canGeneratePlayoffs && (
@@ -476,77 +505,6 @@ export default function TournamentPage({
                             )}
                         </div>
                     </div>
-
-                    <Card className="overflow-hidden">
-                        <CardHeader className="border-b bg-muted/20">
-                            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                                <div>
-                                    <CardTitle>Tournament lifecycle</CardTitle>
-                                    <CardDescription>
-                                        Current stage:{' '}
-                                        <span className="font-medium text-foreground">
-                                            {
-                                                lifecycleStages[
-                                                    currentStageIndex
-                                                ].title
-                                            }
-                                        </span>
-                                    </CardDescription>
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                    <Badge variant="secondary">
-                                        {completedMatches}/{matches.data.length}{' '}
-                                        matches complete
-                                    </Badge>
-                                    {sportEvent.champion && (
-                                        <Badge className="bg-amber-500 text-amber-950">
-                                            Champion: {sportEvent.champion.name}
-                                        </Badge>
-                                    )}
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="grid gap-0 p-0 sm:grid-cols-5">
-                            {lifecycleStages.map((stage, index) => {
-                                const isComplete = index < currentStageIndex;
-                                const isCurrent = index === currentStageIndex;
-
-                                return (
-                                    <div
-                                        key={stage.title}
-                                        className={`relative border-b p-4 last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0 ${
-                                            isCurrent
-                                                ? 'bg-primary/5'
-                                                : undefined
-                                        }`}
-                                    >
-                                        <div className="mb-2 flex items-center gap-2">
-                                            {isComplete ? (
-                                                <CheckCircle2 className="size-4 text-emerald-600" />
-                                            ) : (
-                                                <Circle
-                                                    className={`size-4 ${
-                                                        isCurrent
-                                                            ? 'fill-primary text-primary'
-                                                            : 'text-muted-foreground/50'
-                                                    }`}
-                                                />
-                                            )}
-                                            <span className="text-xs font-semibold text-muted-foreground">
-                                                Step {index + 1}
-                                            </span>
-                                        </div>
-                                        <p className="text-sm font-semibold">
-                                            {stage.title}
-                                        </p>
-                                        <p className="mt-1 text-xs text-muted-foreground">
-                                            {stage.description}
-                                        </p>
-                                    </div>
-                                );
-                            })}
-                        </CardContent>
-                    </Card>
 
                     <InputError
                         message={
@@ -583,7 +541,7 @@ export default function TournamentPage({
                             </Card>
                         )}
 
-                    {!canGenerateFixtures && teams.data.length < 2 && (
+                    {!canGenerateFixtures && !usesAthleticsResults && teams.data.length < 2 && (
                         <Card className="border-dashed">
                             <CardContent className="py-4 text-sm text-muted-foreground">
                                 Add at least two{' '}
@@ -593,7 +551,7 @@ export default function TournamentPage({
                         </Card>
                     )}
 
-                    {isSubpointSport && divisions && divisions.length > 0 && (
+                    {isSubpointSport && !usesAthleticsResults && divisions && divisions.length > 0 && (
                         <div className="flex flex-col gap-3 rounded-2xl border bg-card/60 p-4 shadow-xs backdrop-blur-xs">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2">
@@ -605,19 +563,22 @@ export default function TournamentPage({
                                         {divisions.length} {sportEvent.sport_type.toLowerCase().includes('athletics') ? 'Disciplines' : 'Divisions'}
                                     </Badge>
                                 </div>
-                                {canGenerateFixtures && (
+                                {canGenerateFixtures && (!usesRosterLock || (selectedDivision !== 'all' && generatableDivisions.includes(selectedDivision))) && (
                                     <div className="flex items-center gap-2">
                                         <Button
                                             size="sm"
                                             variant="outline"
-                                            onClick={() => runFixtureGeneration(hasFixtures, selectedDivision === 'all' ? null : selectedDivision)}
+                                            onClick={() => runFixtureGeneration(
+                                                usesRosterLock ? selectedDivisionHasMatches : hasFixtures,
+                                                selectedDivision === 'all' ? null : selectedDivision,
+                                            )}
                                             disabled={fixtureForm.processing}
                                             className="text-xs h-8 gap-1.5"
                                         >
                                             <RotateCcw className="size-3.5" />
                                             {selectedDivision === 'all'
                                                 ? (sportEvent.sport_type.toLowerCase().includes('athletics') ? 'Regenerate All Disciplines' : 'Regenerate All Divisions')
-                                                : `Regenerate ${selectedDivision}`}
+                                                : `${usesRosterLock && !selectedDivisionHasMatches ? 'Generate' : 'Regenerate'} ${selectedDivision}`}
                                         </Button>
                                     </div>
                                 )}
@@ -653,6 +614,9 @@ export default function TournamentPage({
                                             }`}
                                         >
                                             <span>{div}</span>
+                                            {usesRosterLock && div in lockedDisciplines && (
+                                                <Lock className="size-3" />
+                                            )}
                                             {divMatches.length > 0 && (
                                                 <span
                                                     className={`text-[10px] px-1 py-0.2 rounded-full ${
@@ -668,6 +632,11 @@ export default function TournamentPage({
                                     );
                                 })}
                             </div>
+                            {usesRosterLock && selectedDivision !== 'all' && !(selectedDivision in lockedDisciplines) && (
+                                <p className="text-xs text-muted-foreground">
+                                    Lock the {selectedDivision} roster on the Roster tab to generate its bracket.
+                                </p>
+                            )}
                         </div>
                     )}
 
@@ -679,14 +648,26 @@ export default function TournamentPage({
                     >
                         <TabsList className="h-auto w-full justify-start overflow-x-auto">
                             <TabsTrigger value="participants">
-                                <Users className="size-4" /> {participantPlural}
+                                <Users className="size-4" />{' '}
+                                {usesRosterLock ? 'Roster' : participantPlural}
                             </TabsTrigger>
-                            <TabsTrigger value="schedule">
-                                <CalendarClock className="size-4" /> Schedule
-                            </TabsTrigger>
-                            <TabsTrigger value="live">
-                                <Radio className="size-4" /> Live Scores
-                            </TabsTrigger>
+                            {usesAthleticsResults && (
+                                <TabsTrigger value="results">
+                                    <Timer className="size-4" /> Results
+                                </TabsTrigger>
+                            )}
+                            {usesAthleticsResults ? null : (
+                                <>
+                                    <TabsTrigger value="schedule">
+                                        <CalendarClock className="size-4" />{' '}
+                                        Schedule
+                                    </TabsTrigger>
+                                    <TabsTrigger value="live">
+                                        <Radio className="size-4" /> Live
+                                        Scores
+                                    </TabsTrigger>
+                                </>
+                            )}
                             {isRoundRobin && (
                                 <TabsTrigger value="standings">
                                     <TableProperties className="size-4" />{' '}
@@ -715,6 +696,67 @@ export default function TournamentPage({
 
                         <TabsContent value="participants" className="mt-6">
                             <ErrorBoundary fallbackTitle="Participants Error">
+                                {usesRosterLock && (
+                                    <div className="mb-4 space-y-3">
+                                        {usesAthleticsResults && (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {['all', ...divisions].map((div) => (
+                                                <button
+                                                    key={div}
+                                                    type="button"
+                                                    onClick={() => setSelectedDivision(div)}
+                                                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                                                        selectedDivision === div
+                                                            ? 'bg-primary text-primary-foreground shadow-xs'
+                                                            : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+                                                    }`}
+                                                >
+                                                    {div === 'all' ? `All Events (${teams.data.length})` : div}
+                                                    {div in lockedDisciplines && <Lock className="ml-1 inline size-3" />}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        )}
+                                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                {selectedDivision === 'all'
+                                                    ? `${Object.keys(lockedDisciplines).length} of ${divisions.length} ${lockNoun} locked. Pick one to lock it on its own, or lock everything that has athletes.`
+                                                    : selectedDivision in lockedDisciplines
+                                                        ? `${selectedDivision} is locked. ${usesAthleticsResults ? 'Its athletes are listed in Results.' : 'Its bracket can now be generated.'} Withdrawals are still allowed.`
+                                                        : `Add every ${selectedDivision} athlete, then lock this ${usesAthleticsResults ? 'category to start recording its results' : 'weight class to generate its bracket'}.`}
+                                            </p>
+                                            {!concluded && (
+                                                selectedDivision !== 'all' && selectedDivision in lockedDisciplines ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        disabled={rosterProcessing}
+                                                        onClick={() => submitRosterLock(false, selectedDivision)}
+                                                    >
+                                                        <LockOpen className="size-4" />
+                                                        Unlock {selectedDivision}
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        disabled={rosterProcessing}
+                                                        onClick={() => {
+                                                            setRosterError(null);
+                                                            setLockTarget(selectedDivision === 'all' ? null : selectedDivision);
+                                                            setConfirmLockRoster(true);
+                                                        }}
+                                                    >
+                                                        <Lock className="size-4" />
+                                                        {selectedDivision === 'all' ? `Lock all ${lockNoun}` : `Lock ${selectedDivision}`}
+                                                    </Button>
+                                                )
+                                            )}
+                                        </div>
+                                        <InputError message={rosterError ?? undefined} />
+                                    </div>
+                                )}
                                 <ParticipantManager
                                     eventId={event.id}
                                     sportEventId={sportEvent.id!}
@@ -724,6 +766,7 @@ export default function TournamentPage({
                                     departmentOptions={departmentOptions}
                                     showDepartmentField={showDepartmentField}
                                     readOnly={concluded}
+                                    lockedDisciplines={usesRosterLock ? Object.keys(lockedDisciplines) : []}
                                     declaredTeams={declaredTeams}
                                     templateLimits={templateLimits}
                                     divisions={divisions}
@@ -732,6 +775,28 @@ export default function TournamentPage({
                                 />
                             </ErrorBoundary>
                         </TabsContent>
+
+                        {usesAthleticsResults && (
+                            <TabsContent value="results" className="mt-6">
+                                <ErrorBoundary fallbackTitle="Athletics Results Error">
+                                    <AthleticsResultsPanel
+                                        eventId={event.id}
+                                        sportEventId={sportEvent.id!}
+                                        teams={teams.data}
+                                        disciplines={athleticsDisciplines}
+                                        playoffDiscipline={athleticsPlayoffDiscipline}
+                                        results={athleticsResults}
+                                        standings={subpointStandings}
+                                        lockedDisciplines={lockedDisciplines}
+                                        onGoToRoster={(discipline) => {
+                                            setSelectedDivision(discipline);
+                                            setActiveTab('participants');
+                                        }}
+                                        readOnly={concluded}
+                                    />
+                                </ErrorBoundary>
+                            </TabsContent>
+                        )}
 
                         <TabsContent value="schedule" className="mt-6">
                             <FixtureSchedule
@@ -747,6 +812,11 @@ export default function TournamentPage({
                                 minimumRestMinutes={
                                     sportEvent.minimum_rest_minutes
                                 }
+                                scheduleStartTime={
+                                    sportEvent.schedule_start_time
+                                }
+                                scheduleEndTime={sportEvent.schedule_end_time}
+                                scheduleVenues={sportEvent.schedule_venues}
                                 readOnly={concluded}
                             />
                         </TabsContent>
@@ -856,7 +926,11 @@ export default function TournamentPage({
                                     sportType={sportEvent.sport_type}
                                     onSelectDivision={(div) => {
                                         setSelectedDivision(div);
-                                        setActiveTab('bracket');
+                                        setActiveTab(
+                                            usesAthleticsResults
+                                                ? 'results'
+                                                : 'bracket',
+                                        );
                                     }}
                                 />
                             </TabsContent>
@@ -880,6 +954,36 @@ export default function TournamentPage({
                         </Link>
                     </Button>
                 </div>
+
+                {/* Modal: Confirm Lock Roster */}
+                <Dialog open={confirmLockRoster} onOpenChange={setConfirmLockRoster}>
+                    <DialogContent className="sm:max-w-md rounded-2xl">
+                        <DialogHeader>
+                            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                                <Lock className="h-6 w-6" />
+                            </div>
+                            <DialogTitle className="text-center text-lg">{lockTarget ? `Lock the ${lockTarget} roster?` : `Lock all ${lockNoun}?`}</DialogTitle>
+                            <DialogDescription className="text-center text-sm">
+                                {lockTarget
+                                    ? `Athletes can no longer be added, edited or removed in ${lockTarget}, and ${usesAthleticsResults ? 'they will appear in its Results' : 'its bracket can be generated'}.`
+                                    : `Every ${lockNoun === 'categories' ? 'category' : 'weight class'} that has athletes will be locked. Empty ones are skipped.`}{' '}
+                                {usesAthleticsResults
+                                    ? 'A category can be unlocked only until its first result is saved.'
+                                    : 'A weight class can be unlocked only until its first match is scored.'}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <InputError message={rosterError ?? undefined} />
+                        <DialogFooter className="mt-4 gap-2 sm:justify-center">
+                            <Button variant="outline" onClick={() => setConfirmLockRoster(false)} className="rounded-xl">
+                                Cancel
+                            </Button>
+                            <Button onClick={() => submitRosterLock(true, lockTarget)} disabled={rosterProcessing} className="rounded-xl gap-2">
+                                <Lock className="size-4" />
+                                {lockTarget ? 'Lock category' : 'Lock all'}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
 
                 {/* Modal: Confirm Replace Fixtures */}
                 <Dialog open={confirmReplaceFixtures} onOpenChange={setConfirmReplaceFixtures}>

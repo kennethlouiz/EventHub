@@ -27,6 +27,7 @@ class SportFixtureGenerator
         }
 
         $teams = $sportEvent->teams()
+            ->with('memberships.student')
             ->withCount('memberships')
             ->orderByRaw('seed is null')
             ->orderBy('seed')
@@ -38,7 +39,17 @@ class SportFixtureGenerator
         }
 
         $sportEvent->loadMissing('event');
-        if ($sportEvent->event?->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025) {
+        if (
+            $sportEvent->event?->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+            && CspcIntramuralsRules::isAthletics($sportEvent->sport_type)
+        ) {
+            throw new InvalidArgumentException('Athletics results are recorded per athlete in the Results tab, not as matchups.');
+        }
+
+        if (
+            $sportEvent->event?->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+            && ! CspcIntramuralsRules::isCombatWeightSport($sportEvent->sport_type)
+        ) {
             $limits = CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type);
             $incompleteTeam = $teams->first(
                 fn (SportTeam $team): bool => $team->memberships_count < $limits['min_players'],
@@ -51,10 +62,14 @@ class SportFixtureGenerator
         }
 
         return DB::transaction(function () use ($sportEvent, $format, $teams, $replaceExisting, $division): Collection {
-            $this->guardInitialRegeneration($sportEvent, $replaceExisting, $division);
-
             $isSubpointSport = $sportEvent->event?->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
                 && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type);
+            $isCombat = $isSubpointSport && CspcIntramuralsRules::isCombatWeightSport($sportEvent->sport_type);
+            $buildMissingOnly = $isCombat && $division === null && ! $replaceExisting;
+
+            if (! $buildMissingOnly) {
+                $this->guardInitialRegeneration($sportEvent, $replaceExisting, $division);
+            }
             $isAthletics = str_contains(strtolower($sportEvent->sport_type), 'athletics');
             $detailKey = $isAthletics ? 'discipline' : 'division';
 
@@ -81,10 +96,38 @@ class SportFixtureGenerator
                     ? [$division]
                     : CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type);
 
+                if ($isCombat) {
+                    $targetDivisions = $this->lockedWeightClasses($sportEvent, $targetDivisions, $division);
+
+                    if ($buildMissingOnly) {
+                        $built = $sportEvent->matches()->get()
+                            ->map(fn (SportMatch $m): ?string => $m->score_details['division'] ?? null)
+                            ->filter()
+                            ->unique()
+                            ->all();
+                        $targetDivisions = array_values(array_diff($targetDivisions, $built));
+
+                        if ($targetDivisions === []) {
+                            throw new InvalidArgumentException('Brackets already exist for every locked weight class. Confirm replacement to regenerate.');
+                        }
+                    }
+                }
+
                 $allDivisionMatches = collect();
                 foreach ($targetDivisions as $div) {
                     $divTeams = $teams->filter(fn (SportTeam $t): bool => str_ends_with(trim($t->name), "({$div})"));
-                    if ($divTeams->count() < 2) {
+
+                    if ($isCombat) {
+                        $divTeams = $divTeams->filter(fn (SportTeam $t): bool => $this->isActiveNamedEntry($t));
+
+                        if ($divTeams->count() < 2) {
+                            if ($division !== null) {
+                                throw new InvalidArgumentException("{$div} needs at least 2 named athletes to form a bracket.");
+                            }
+
+                            continue;
+                        }
+                    } elseif ($divTeams->count() < 2) {
                         $divTeams = $teams;
                     }
                     $teamsToSeed = $divTeams->shuffle()->values();
@@ -96,6 +139,10 @@ class SportFixtureGenerator
                     );
                     $this->advanceCompletedByes($divMatches);
                     $allDivisionMatches = $allDivisionMatches->concat($divMatches);
+                }
+
+                if ($isCombat && $allDivisionMatches->isEmpty()) {
+                    throw new InvalidArgumentException('No locked weight class has at least 2 named athletes yet.');
                 }
 
                 return $allDivisionMatches->map->fresh();
@@ -257,6 +304,46 @@ class SportFixtureGenerator
             foreach (collect([$winnerTarget, $loserTarget])->filter()->unique('id') as $target) {
                 $this->completeReadyBye($target);
             }
+        });
+    }
+
+    /**
+     * Weight classes whose roster is locked, limited to the requested class when one is given.
+     *
+     * @param  list<string>  $divisions
+     * @return list<string>
+     */
+    private function lockedWeightClasses(SportEvent $sportEvent, array $divisions, ?string $requested): array
+    {
+        if ($requested !== null && ! $sportEvent->isDisciplineLocked($requested)) {
+            throw new InvalidArgumentException("Lock the {$requested} roster before generating its bracket.");
+        }
+
+        $locked = array_values(array_filter(
+            $divisions,
+            fn (string $division): bool => $sportEvent->isDisciplineLocked($division),
+        ));
+
+        if ($locked === []) {
+            throw new InvalidArgumentException('Lock at least one weight class roster before generating brackets.');
+        }
+
+        return $locked;
+    }
+
+    /**
+     * A bracket seed is a non-withdrawn entry with at least one named athlete (TBD placeholders do not count).
+     */
+    private function isActiveNamedEntry(SportTeam $team): bool
+    {
+        if ($team->qualification_status === SportTeam::QUALIFICATION_DISQUALIFIED) {
+            return false;
+        }
+
+        return $team->memberships->contains(function ($member): bool {
+            $name = trim((string) ($member->name ?: $member->student?->name));
+
+            return $name !== '' && strtoupper($name) !== 'TBD';
         });
     }
 

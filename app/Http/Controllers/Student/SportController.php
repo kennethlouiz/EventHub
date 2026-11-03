@@ -32,7 +32,7 @@ class SportController extends Controller
                 $query->whereHas('sportEvents')
                     ->orWhereHas('culturalEvents');
             })
-            ->with(['organization', 'collaborators', 'sportEvents', 'culturalEvents.entries.scores'])
+            ->with(['organization', 'collaborators', 'sportEvents', 'culturalEvents.entries'])
             ->orderBy('start_datetime')
             ->get();
 
@@ -117,6 +117,14 @@ class SportController extends Controller
             }
         }
 
+        $culturalStandingsByEvent = [];
+
+        foreach ($events as $event) {
+            if ($event->culturalEvents->isNotEmpty()) {
+                $culturalStandingsByEvent[$event->id] = $deptCalculator->calculateCulturalForEvent($event);
+            }
+        }
+
         $globalDepartmentStandings = $deptCalculator->calculateForSportEvents(
             $tournamentModels,
             null,
@@ -133,6 +141,7 @@ class SportController extends Controller
             'tournaments' => $tournaments,
             'overallDepartmentStandings' => $hasGlobalStandings ? $globalDepartmentStandings : null,
             'overallStandingsByEvent' => $overallStandingsByEvent,
+            'culturalStandingsByEvent' => $culturalStandingsByEvent,
         ]);
     }
 

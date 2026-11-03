@@ -23,6 +23,7 @@ export const ATHLETICS_DISCIPLINES: Record<string, 'time' | 'distance'> = {
     '4x400m Relay': 'time',
     'Shot Put': 'distance',
     Discus: 'distance',
+    Javelin: 'distance',
     'Long Jump': 'distance',
     'Triple Jump': 'distance',
 };

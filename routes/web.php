@@ -12,6 +12,8 @@ use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\HelpController;
+use App\Http\Controllers\Organization\AthleticsResultController as OrganizationAthleticsResultController;
+use App\Http\Controllers\Organization\AthleticsRosterController as OrganizationAthleticsRosterController;
 use App\Http\Controllers\Organization\AttendanceController as OrganizationAttendanceController;
 use App\Http\Controllers\Organization\AttendanceScanController as OrganizationAttendanceScanController;
 use App\Http\Controllers\Organization\AttendanceSessionController as OrganizationAttendanceSessionController;
@@ -275,6 +277,8 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::post('events/{event}/tournament/{sportEvent}/qualification', [OrganizationTournamentController::class, 'finalizeQualification'])->name('events.tournament.qualification.finalize');
         Route::delete('events/{event}/tournament/{sportEvent}/qualification', [OrganizationTournamentController::class, 'resetQualification'])->name('events.tournament.qualification.reset');
         Route::post('events/{event}/tournament/{sportEvent}/generate-playoffs', [OrganizationTournamentController::class, 'generatePlayoffs'])->name('events.tournament.generate-playoffs');
+        Route::patch('events/{event}/tournament/{sportEvent}/schedule-settings', [OrganizationTournamentController::class, 'updateScheduleSettings'])->name('events.tournament.schedule-settings.update');
+        Route::post('events/{event}/tournament/{sportEvent}/auto-schedule', [OrganizationTournamentController::class, 'autoSchedule'])->name('events.tournament.auto-schedule');
         Route::post('events/{event}/tournament/{sportEvent}/teams', [OrganizationSportTeamController::class, 'store'])->name('events.tournament.teams.store');
         Route::patch('events/{event}/tournament/{sportEvent}/teams/{team}', [OrganizationSportTeamController::class, 'update'])->name('events.tournament.teams.update');
         Route::delete('events/{event}/tournament/{sportEvent}/teams/{team}', [OrganizationSportTeamController::class, 'destroy'])->name('events.tournament.teams.destroy');
@@ -282,6 +286,9 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::post('events/{event}/tournament/{sportEvent}/matches', [OrganizationSportMatchController::class, 'store'])->name('events.tournament.matches.store');
         Route::patch('events/{event}/tournament/{sportEvent}/matches/{match}', [OrganizationSportMatchController::class, 'update'])->name('events.tournament.matches.update');
         Route::delete('events/{event}/tournament/{sportEvent}/matches/{match}', [OrganizationSportMatchController::class, 'destroy'])->name('events.tournament.matches.destroy');
+        Route::put('events/{event}/tournament/{sportEvent}/athletics-results', [OrganizationAthleticsResultController::class, 'update'])->name('events.tournament.athletics-results.update');
+        Route::post('events/{event}/tournament/{sportEvent}/roster-lock', [OrganizationAthleticsRosterController::class, 'lock'])->name('events.tournament.roster-lock.store');
+        Route::delete('events/{event}/tournament/{sportEvent}/roster-lock', [OrganizationAthleticsRosterController::class, 'unlock'])->name('events.tournament.roster-lock.destroy');
         Route::post('events/{event}/competition-teams', [OrganizationCompetitionTeamController::class, 'store'])->name('events.competition-teams.store');
         Route::delete('events/{event}/competition-teams/{competitionTeam}', [OrganizationCompetitionTeamController::class, 'destroy'])->name('events.competition-teams.destroy');
         Route::get('events/{event}/cultural/{culturalEvent}', [OrganizationCulturalScoringController::class, 'show'])->name('events.cultural.show');

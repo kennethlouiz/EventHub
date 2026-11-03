@@ -20,6 +20,61 @@ class SportScoringEngine
 
     public const PROFILE_SIMPLE = 'simple';
 
+    /** Rounds a combat athlete must win to take a best-of-three match. */
+    public const COMBAT_ROUNDS_TO_WIN = 2;
+
+    /** Methods that can end a combat match before anyone has won two rounds. */
+    public const COMBAT_EARLY_END_METHODS = [
+        'Knockout (KO)',
+        'Referee Stops Contest (RSC)',
+        'Disqualification (DSQ)',
+        'Withdrawal (WDR)',
+    ];
+
+    /**
+     * How a tied (or overridden) combat round may be decided, per the CSPC guidelines.
+     *
+     * @return list<string>
+     */
+    public static function combatTiebreakOptions(?string $sportType): array
+    {
+        if (str_contains(strtolower((string) $sportType), 'arnis')) {
+            return [
+                'Superiority / aggressiveness',
+                'Major advance technique / artistic delivery',
+                'Injuries',
+                'Referee and judges decision',
+            ];
+        }
+
+        return [
+            'Turning / spinning kick points',
+            'Higher-value techniques',
+            'More registered hits',
+            'Referee and judges decision',
+            'Gam-jeom (5 infractions)',
+        ];
+    }
+
+    /**
+     * Winner of one combat round: an explicitly recorded winner (tie-break or penalty decision) or the higher score.
+     *
+     * @param  array<string, mixed>  $round
+     * @return 'home'|'away'|null
+     */
+    public static function combatRoundWinner(array $round): ?string
+    {
+        $explicit = $round['winner'] ?? null;
+        if (in_array($explicit, ['home', 'away'], true)) {
+            return $explicit;
+        }
+
+        $home = (int) ($round['home'] ?? 0);
+        $away = (int) ($round['away'] ?? 0);
+
+        return $home > $away ? 'home' : ($away > $home ? 'away' : null);
+    }
+
     /**
      * Resolve the scoring profile based on sport name.
      */
@@ -574,9 +629,10 @@ class SportScoringEngine
             $breakdown[] = "R{$rNum}: {$h}-{$a}";
 
             if (! empty($r['is_completed'])) {
-                if ($h > $a) {
+                $roundWinner = self::combatRoundWinner($r);
+                if ($roundWinner === 'home') {
                     $homeRoundsWon++;
-                } elseif ($a > $h) {
+                } elseif ($roundWinner === 'away') {
                     $awayRoundsWon++;
                 }
             }

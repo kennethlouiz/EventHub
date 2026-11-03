@@ -4,6 +4,7 @@ import {
     AtSign,
     ChevronDown,
     ChevronUp,
+    Lock,
     MoreHorizontal,
     Pencil,
     Plus,
@@ -30,7 +31,7 @@ import InputError from '@/components/input-error';
 import { TeamRosterCard } from '@/components/tournament/team-roster-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
@@ -82,6 +83,7 @@ interface ParticipantManagerProps {
     departmentOptions: DepartmentOption[];
     showDepartmentField: boolean;
     readOnly?: boolean;
+    lockedDisciplines?: string[];
     declaredTeams?: Array<{
         id: number;
         name: string;
@@ -109,6 +111,7 @@ export function ParticipantManager({
     departmentOptions,
     showDepartmentField,
     readOnly = false,
+    lockedDisciplines = [],
     declaredTeams = [],
     templateLimits,
     divisions = [],
@@ -118,6 +121,14 @@ export function ParticipantManager({
     const isIndividual = format === 'individual';
     const label = isIndividual ? 'Individual' : 'Team';
     const [editingId, setEditingId] = useState<number | null>(null);
+    const [isFormOpen, setIsFormOpen] = useState(false);
+    const isActiveDivisionLocked =
+        activeDivision !== 'all' && lockedDisciplines.includes(activeDivision);
+    const isTeamLocked = (team: { name: string }): boolean => {
+        const match = /\(([^)]+)\)\s*$/.exec(team.name);
+
+        return match !== null && lockedDisciplines.includes(match[1]);
+    };
     const [selectedDivisionOption, setSelectedDivisionOption] = useState<string>(
         activeDivision && activeDivision !== 'all' && divisions.includes(activeDivision)
             ? activeDivision
@@ -304,6 +315,26 @@ export function ParticipantManager({
         form.clearErrors();
     };
 
+    const closeForm = () => {
+        reset();
+        setIsFormOpen(false);
+    };
+
+    const handleFormOpenChange = (open: boolean) => {
+        if (open) {
+            setIsFormOpen(true);
+
+            return;
+        }
+
+        closeForm();
+    };
+
+    const openAdd = () => {
+        reset();
+        setIsFormOpen(true);
+    };
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
 
@@ -372,7 +403,7 @@ export function ParticipantManager({
             }));
             form.post(update.url({ ...route, team: editingId }), {
                 preserveScroll: true,
-                onSuccess: reset,
+                onSuccess: closeForm,
             });
             return;
         }
@@ -380,11 +411,12 @@ export function ParticipantManager({
         form.transform(() => payload);
         form.post(store.url(route), {
             preserveScroll: true,
-            onSuccess: reset,
+            onSuccess: closeForm,
         });
     };
 
     const edit = (participant: SportTeamResource) => {
+        setIsFormOpen(true);
         setEditingId(participant.id);
         setLogoPreview(null);
         setTeamPlayerInput('');
@@ -509,22 +541,20 @@ export function ParticipantManager({
     }, [isIndividual, activeDivision, participants]);
 
     return (
-        <div
-            className={
-                readOnly
-                    ? 'w-full'
-                    : 'flex flex-col lg:flex-row gap-6 items-start'
-            }
-        >
+        <div className="w-full">
             {!readOnly && (
-                <div className="w-full lg:w-80 xl:w-96 lg:shrink-0">
-                    <Card className="h-fit">
-                        <CardHeader>
-                            <CardTitle>
-                            {editingId ? `Edit ${label}` : `Add ${label}`}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
+                <Dialog open={isFormOpen} onOpenChange={handleFormOpenChange}>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>
+                                {editingId ? `Edit ${label}` : `Add ${label}`}
+                            </DialogTitle>
+                            <DialogDescription>
+                                {editingId
+                                    ? `Update this ${label.toLowerCase()}'s details.`
+                                    : `Register a new ${label.toLowerCase()} for this tournament.`}
+                            </DialogDescription>
+                        </DialogHeader>
                         <form onSubmit={submit} className="space-y-4">
                             {isIndividual ? (
                                 <div className="space-y-4">
@@ -662,6 +692,7 @@ export function ParticipantManager({
                                                         <SelectItem
                                                             key={div}
                                                             value={div}
+                                                            disabled={lockedDisciplines.includes(div)}
                                                         >
                                                             <div className="flex items-center gap-2">
                                                                 <span className="font-medium">
@@ -1693,20 +1724,17 @@ export function ParticipantManager({
                                         ? `Update ${label}`
                                         : `Add ${label}`}
                                 </Button>
-                                {editingId && (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={reset}
-                                    >
-                                        Cancel
-                                    </Button>
-                                )}
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={closeForm}
+                                >
+                                    Cancel
+                                </Button>
                             </div>
                         </form>
-                    </CardContent>
-                </Card>
-                </div>
+                    </DialogContent>
+                </Dialog>
             )}
 
             <div className="min-w-0 flex-1 space-y-4">
@@ -1740,6 +1768,18 @@ export function ParticipantManager({
                     </div>
 
                     <div className="flex items-center gap-2">
+                        {isActiveDivisionLocked && (
+                            <Badge variant="outline" className="gap-1">
+                                <Lock className="size-3" />
+                                Roster locked
+                            </Badge>
+                        )}
+                        {!readOnly && !isActiveDivisionLocked && (
+                            <Button type="button" size="sm" onClick={openAdd}>
+                                <Plus className="size-4" />
+                                Add {label}
+                            </Button>
+                        )}
                         {isIndividual && activeDivision !== 'all' && (
                             <Badge
                                 variant="outline"
@@ -1845,12 +1885,14 @@ export function ParticipantManager({
                                                                 </Button>
                                                             </DropdownMenuTrigger>
                                                             <DropdownMenuContent align="end">
+                                                                {!isTeamLocked(participant) && (
                                                                 <DropdownMenuItem
                                                                     onClick={() => edit(participant)}
                                                                 >
                                                                     <Pencil className="size-4" />
                                                                     Edit {label.toLowerCase()}
                                                                 </DropdownMenuItem>
+                                                                )}
                                                                 {participant.qualification_status !== 'disqualified' && (
                                                                     <DropdownMenuItem
                                                                         onClick={() => setConfirmWithdrawTeam(participant)}
@@ -1859,6 +1901,8 @@ export function ParticipantManager({
                                                                         Withdraw / disqualify
                                                                     </DropdownMenuItem>
                                                                 )}
+                                                                {!isTeamLocked(participant) && (
+                                                                <>
                                                                 <DropdownMenuSeparator />
                                                                 <DropdownMenuItem
                                                                     variant="destructive"
@@ -1867,6 +1911,8 @@ export function ParticipantManager({
                                                                     <Trash2 className="size-4" />
                                                                     Remove {label.toLowerCase()}
                                                                 </DropdownMenuItem>
+                                                                </>
+                                                                )}
                                                             </DropdownMenuContent>
                                                         </DropdownMenu>
                                                     ) : null
@@ -1899,6 +1945,7 @@ export function ParticipantManager({
                                                 </Button>
                                             </DropdownMenuTrigger>
                                             <DropdownMenuContent align="end">
+                                                {!isTeamLocked(participant) && (
                                                 <DropdownMenuItem
                                                     onClick={() =>
                                                         edit(participant)
@@ -1907,6 +1954,7 @@ export function ParticipantManager({
                                                     <Pencil className="size-4" />
                                                     Edit {label.toLowerCase()}
                                                 </DropdownMenuItem>
+                                                )}
                                                 {participant.qualification_status !==
                                                     'disqualified' && (
                                                     <DropdownMenuItem
@@ -1920,6 +1968,8 @@ export function ParticipantManager({
                                                         Withdraw / disqualify
                                                     </DropdownMenuItem>
                                                 )}
+                                                {!isTeamLocked(participant) && (
+                                                <>
                                                 <DropdownMenuSeparator />
                                                 <DropdownMenuItem
                                                     variant="destructive"
@@ -1932,6 +1982,8 @@ export function ParticipantManager({
                                                     <Trash2 className="size-4" />
                                                     Remove {label.toLowerCase()}
                                                 </DropdownMenuItem>
+                                                </>
+                                                )}
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     ) : null

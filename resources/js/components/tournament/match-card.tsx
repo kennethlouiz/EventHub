@@ -8,6 +8,7 @@ import {
     CardFooter,
     CardHeader,
 } from '@/components/ui/card';
+import { createByeResolver } from '@/lib/tournament-byes';
 import { cn } from '@/lib/utils';
 import type { SportMatchResource } from '@/types';
 
@@ -21,7 +22,7 @@ export interface TournamentDisplayMatch extends SportMatchResource {
 }
 
 function getTeamInitials(name: string): string {
-    if (!name || name === 'TBD') return 'TBD';
+    if (!name || name === 'TBD' || name === 'BYE') return name || 'TBD';
     const words = name.trim().split(/\s+/);
     if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
     return words
@@ -32,7 +33,7 @@ function getTeamInitials(name: string): string {
 }
 
 function getTeamGradient(name: string): string {
-    if (!name || name === 'TBD') return 'from-slate-700 via-slate-800 to-slate-900 text-slate-300 border-slate-600/40';
+    if (!name || name === 'TBD' || name === 'BYE') return 'from-slate-700 via-slate-800 to-slate-900 text-slate-300 border-slate-600/40';
 
     let hash = 0;
     for (let i = 0; i < name.length; i++) {
@@ -109,7 +110,15 @@ function formatDateTime(value: string | null): string {
     });
 }
 
-function statusBadge(match: TournamentDisplayMatch) {
+function statusBadge(match: TournamentDisplayMatch, isBye: boolean) {
+    if (isBye) {
+        return (
+            <Badge variant="outline" className="text-[10px] font-bold uppercase tracking-wider">
+                BYE
+            </Badge>
+        );
+    }
+
     if (match.status === 'in_progress') {
         return (
             <Badge
@@ -166,8 +175,10 @@ export function TournamentMatchCard({
     match: TournamentDisplayMatch;
     onClick?: () => void;
 }) {
-    const home = match.home_team?.name ?? 'TBD';
-    const away = match.away_team?.name ?? 'TBD';
+    const resolver = createByeResolver([match]);
+    const isBye = resolver.isBye(match);
+    const home = resolver.participantLabel(match, 'home');
+    const away = resolver.participantLabel(match, 'away');
     const isLive = match.status === 'in_progress';
     const isCompleted = match.status === 'completed';
 
@@ -206,7 +217,7 @@ export function TournamentMatchCard({
                             .filter(Boolean)
                             .join(' · ') || 'Match'}
                     </span>
-                    {statusBadge(match)}
+                    {statusBadge(match, isBye)}
                 </div>
             </CardHeader>
 
@@ -260,7 +271,9 @@ export function TournamentMatchCard({
                         >
                             {isLive
                                 ? 'In Progress'
-                                : formatDateTime(match.scheduled_at)}
+                                : isBye
+                                  ? 'Advances automatically'
+                                  : formatDateTime(match.scheduled_at)}
                         </Badge>
                         {match.score_display && match.result_type !== 'forfeit' && (
                             <span className="mt-1 text-[10px] font-mono text-muted-foreground/80 whitespace-nowrap text-center max-w-[130px] truncate" title={match.score_display}>
@@ -296,7 +309,7 @@ export function TournamentMatchCard({
             <CardFooter className="flex items-center justify-between gap-2 border-t border-border/50 bg-muted/10 px-4 py-2 text-[11px] font-medium text-muted-foreground">
                 <span className="flex items-center gap-1.5 truncate">
                     <MapPin className="size-3.5 text-primary/70 shrink-0" />
-                    <span className="truncate">{match.display_venue ?? match.venue ?? 'Venue TBA'}</span>
+                    <span className="truncate">{isBye ? 'No game' : (match.display_venue ?? match.venue ?? 'Venue TBA')}</span>
                 </span>
                 <span className="capitalize shrink-0 rounded bg-muted px-2 py-0.5 text-[10px]">
                     {match.phase === 'main' || match.phase === 'round_robin'

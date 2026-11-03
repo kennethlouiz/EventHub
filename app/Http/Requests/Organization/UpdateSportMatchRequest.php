@@ -319,12 +319,37 @@ class UpdateSportMatchRequest extends FormRequest
             }
 
             $completedRounds = collect($rounds)->filter(fn (array $round): bool => ! empty($round['is_completed']));
+            $tiebreaks = SportScoringEngine::combatTiebreakOptions($sportEvent->sport_type);
+
+            foreach ($completedRounds as $round) {
+                $home = (int) ($round['home'] ?? 0);
+                $away = (int) ($round['away'] ?? 0);
+                $leader = $home > $away ? 'home' : ($away > $home ? 'away' : null);
+                $winner = SportScoringEngine::combatRoundWinner($round);
+
+                if ($winner === null) {
+                    $validator->errors()->add('score_details', 'A tied round needs a winner: record who won it and how it was decided.');
+
+                    return;
+                }
+
+                if ($winner !== $leader && ! in_array($round['decided_by'] ?? null, $tiebreaks, true)) {
+                    $validator->errors()->add('score_details', 'A round not won on points must say how it was decided.');
+
+                    return;
+                }
+            }
+
+            $method = (string) ($details['method'] ?? '');
+            $roundsToWin = SportScoringEngine::COMBAT_ROUNDS_TO_WIN;
+            $homeRounds = $completedRounds->filter(fn (array $round): bool => SportScoringEngine::combatRoundWinner($round) === 'home')->count();
+            $awayRounds = $completedRounds->filter(fn (array $round): bool => SportScoringEngine::combatRoundWinner($round) === 'away')->count();
+
             if (
-                $completedRounds->contains(
-                    fn (array $round): bool => (int) ($round['home'] ?? 0) === (int) ($round['away'] ?? 0),
-                )
+                ! in_array($method, SportScoringEngine::COMBAT_EARLY_END_METHODS, true)
+                && max($homeRounds, $awayRounds) < $roundsToWin
             ) {
-                $validator->errors()->add('score_details', 'Completed combat rounds require a winner.');
+                $validator->errors()->add('score_details', "A best-of-three match needs one athlete to win {$roundsToWin} rounds before it can be finished.");
             }
         }
 

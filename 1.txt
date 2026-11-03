@@ -1,8 +1,0 @@
-Student side:
-
-Uncaught TypeError: Cannot read properties of undefined (reading 'startTime')
-
-Matches tab: logic bug
-Live scores: should be displayed per game
-
-Duplicates

@@ -146,6 +146,45 @@ class SportFixtureGeneratorTest extends TestCase
     }
 
     #[Test]
+    public function allocator_falls_back_to_the_default_window_and_fill_mode_keeps_existing_times(): void
+    {
+        $event = Event::factory()->competition('sports')->create([
+            'start_datetime' => '2026-09-10 08:00:00',
+            'end_datetime' => '2026-09-10 18:00:00',
+            'venue' => 'Main Gym',
+        ]);
+        $sport = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'bracket_format' => 'round_robin',
+            'schedule_start_time' => null,
+            'schedule_end_time' => null,
+            'schedule_venues' => [],
+            'match_duration_minutes' => 60,
+            'minimum_rest_minutes' => 30,
+        ]);
+        SportTeam::factory()->count(4)->create(['sport_event_id' => $sport->id]);
+        app(SportFixtureGenerator::class)->generate($sport);
+
+        $allocator = app(SportScheduleAllocator::class);
+        $matches = $sport->matches()->orderBy('id')->get();
+        $this->assertSame(6, $allocator->allocate($sport->fresh(['event']), $matches));
+
+        $matches = $sport->matches()->orderBy('id')->get();
+        $this->assertSame(['Main Gym'], $matches->pluck('venue')->unique()->values()->all());
+        $this->assertGreaterThanOrEqual('08:00', $matches->min(fn (SportMatch $match): string => $match->scheduled_at->format('H:i')));
+
+        $kept = $matches[0]->scheduled_at->copy();
+        $matches[1]->update(['scheduled_at' => null, 'venue' => null]);
+
+        $this->assertSame(
+            1,
+            $allocator->allocate($sport->fresh(['event']), $sport->matches()->orderBy('id')->get()),
+        );
+        $this->assertTrue($matches[0]->fresh()->scheduled_at->equalTo($kept));
+        $this->assertNotNull($matches[1]->fresh()->scheduled_at);
+    }
+
+    #[Test]
     public function elimination_generation_builds_the_full_tree_and_advances_byes(): void
     {
         $sport = $this->sport('single_elimination');

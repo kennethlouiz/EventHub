@@ -12,9 +12,12 @@ import {
     destroy,
     update,
 } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
+import InputError from '@/components/input-error';
+import { ScheduleSettingsPanel } from '@/components/tournament/schedule-settings-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { DateTimePicker } from '@/components/ui/date-time-picker';
 import {
     Dialog,
     DialogContent,
@@ -23,12 +26,12 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { DateTimePicker } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
-import InputError from '@/components/input-error';
 import { toDateTimeLocalValue } from '@/lib/event-datetime';
-import type { SportMatchResource, SportTeamResource } from '@/types';
+import { createByeResolver } from '@/lib/tournament-byes';
+import type { ByeResolver } from '@/lib/tournament-byes';
 import { cn } from '@/lib/utils';
+import type { SportMatchResource, SportTeamResource } from '@/types';
 
 function getTeamInitials(name: string): string {
     if (!name || name === 'TBD') return 'TBD';
@@ -116,11 +119,60 @@ interface FixtureScheduleProps {
     defaultVenue: string | null | undefined;
     matchDurationMinutes?: number;
     minimumRestMinutes?: number;
+    scheduleStartTime?: string | null;
+    scheduleEndTime?: string | null;
+    scheduleVenues?: string[];
     readOnly?: boolean;
 }
 
-function matchName(match: SportMatchResource): string {
-    return `${match.home_team?.name ?? 'TBD'} vs ${match.away_team?.name ?? 'TBD'}`;
+function matchName(match: SportMatchResource, resolver: ByeResolver): string {
+    return `${resolver.participantLabel(match, 'home')} vs ${resolver.participantLabel(match, 'away')}`;
+}
+
+function ByeMatchList({
+    matches,
+    resolver,
+}: {
+    matches: SportMatchResource[];
+    resolver: ByeResolver;
+}) {
+    return (
+        <section className="space-y-2">
+            <div className="rounded-md bg-muted/40 px-4 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                BYE · advance automatically
+            </div>
+            <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-card">
+                {matches.map((match) => {
+                    const advancing = match.home_team ?? match.away_team;
+
+                    return (
+                        <div
+                            key={match.id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+                        >
+                            <div className="min-w-0">
+                                <p className="truncate font-semibold">
+                                    {matchName(match, resolver)}
+                                </p>
+                                <p className="text-xs capitalize text-muted-foreground">
+                                    {roundLabel(match)}
+                                    {advancing
+                                        ? ` · ${advancing.name} advances`
+                                        : ' · Advances automatically'}
+                                </p>
+                            </div>
+                            <Badge
+                                variant="outline"
+                                className="font-bold uppercase tracking-wider"
+                            >
+                                BYE
+                            </Badge>
+                        </div>
+                    );
+                })}
+            </div>
+        </section>
+    );
 }
 
 function formatWhen(value: string | null): string {
@@ -174,12 +226,14 @@ function roundLabel(match: SportMatchResource): string {
 export function FixtureSchedule({
     eventId,
     sportEventId,
-    participantLabel,
     participants,
     matches,
     defaultVenue,
     matchDurationMinutes = 60,
     minimumRestMinutes = 0,
+    scheduleStartTime,
+    scheduleEndTime,
+    scheduleVenues,
     readOnly = false,
 }: FixtureScheduleProps) {
     const route = { event: eventId, sportEvent: sportEventId };
@@ -205,7 +259,10 @@ export function FixtureSchedule({
         return Array.from(set);
     }, [defaultVenue, matches]);
 
-    const scheduleGroups = useMemo(() => {
+    const resolver = useMemo(() => createByeResolver(matches), [matches]);
+
+    const { scheduleGroups, byeMatches } = useMemo(() => {
+        const byeList: SportMatchResource[] = [];
         const grouped = new Map<string, SportMatchResource[]>();
         const filtered = matches
             .filter((match) => {
@@ -248,6 +305,12 @@ export function FixtureSchedule({
             });
 
         filtered.forEach((match) => {
+            if (resolver.isBye(match)) {
+                byeList.push(match);
+
+                return;
+            }
+
             const label = match.scheduled_at
                 ? new Date(match.scheduled_at).toLocaleDateString('en-US', {
                       weekday: 'long',
@@ -259,8 +322,16 @@ export function FixtureSchedule({
             grouped.set(label, [...(grouped.get(label) ?? []), match]);
         });
 
-        return Array.from(grouped.entries());
-    }, [matches, stageFilter]);
+        return {
+            scheduleGroups: Array.from(grouped.entries()),
+            byeMatches: byeList,
+        };
+    }, [matches, stageFilter, resolver]);
+
+    const schedulableMatches = useMemo(
+        () => matches.filter((match) => !resolver.isBye(match)),
+        [matches, resolver],
+    );
 
     const warnings = useMemo(() => {
         const result = new Map<number, string[]>();
@@ -395,15 +466,23 @@ export function FixtureSchedule({
     return (
         <div className="space-y-6">
             {!readOnly && (
-                <Card className="border-dashed">
-                    <CardHeader>
-                        <CardTitle>Generated {participantLabel.toLowerCase()} matchups</CardTitle>
-                        <p className="text-sm text-muted-foreground">
-                            Generate Fixtures creates the pairings. Assign the exact
-                            date, time, and venue for each matchup below.
-                        </p>
-                    </CardHeader>
-                </Card>
+                <ScheduleSettingsPanel
+                    eventId={eventId}
+                    sportEventId={sportEventId}
+                    startTime={scheduleStartTime}
+                    endTime={scheduleEndTime}
+                    matchDurationMinutes={matchDurationMinutes}
+                    minimumRestMinutes={minimumRestMinutes}
+                    venues={scheduleVenues}
+                    defaultVenue={defaultVenue}
+                    matchCount={schedulableMatches.length}
+                    unscheduledCount={
+                        schedulableMatches.filter(
+                            (match) =>
+                                match.status === 'scheduled' && !match.scheduled_at,
+                        ).length
+                    }
+                />
             )}
 
             <div className="flex flex-wrap items-center gap-2">
@@ -430,7 +509,7 @@ export function FixtureSchedule({
                 </span>
             </div>
 
-            {scheduleGroups.length === 0 ? (
+            {scheduleGroups.length === 0 && byeMatches.length === 0 ? (
                 <Card>
                     <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
                         <CalendarClock className="size-10 text-muted-foreground/40" />
@@ -457,8 +536,8 @@ export function FixtureSchedule({
                                     const isLive = match.status === 'in_progress';
                                     const isCompleted = match.status === 'completed';
 
-                                    const homeName = match.home_team?.name ?? 'TBD';
-                                    const awayName = match.away_team?.name ?? 'TBD';
+                                    const homeName = resolver.participantLabel(match, 'home');
+                                    const awayName = resolver.participantLabel(match, 'away');
 
                                     return (
                                         <div key={match.id} className="flex items-center justify-between text-sm py-4 px-4 hover:bg-muted/10 transition-colors">
@@ -528,8 +607,8 @@ export function FixtureSchedule({
                                     <CardContent className="space-y-4 pt-6">
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="min-w-0 flex-1">
-                                                <p className="font-semibold line-clamp-2" title={matchName(match)}>
-                                                    {matchName(match)}
+                                                <p className="font-semibold line-clamp-2" title={matchName(match, resolver)}>
+                                                    {matchName(match, resolver)}
                                                 </p>
                                                 <p className="text-sm text-muted-foreground">
                                                     {formatWhen(
@@ -670,6 +749,10 @@ export function FixtureSchedule({
                 ))
             )}
 
+            {byeMatches.length > 0 && (
+                <ByeMatchList matches={byeMatches} resolver={resolver} />
+            )}
+
             {/* Modal: Confirm Delete Match */}
             <Dialog open={Boolean(confirmDeleteMatch)} onOpenChange={(open) => !open && setConfirmDeleteMatch(null)}>
                 <DialogContent className="sm:max-w-md rounded-2xl">
@@ -681,7 +764,7 @@ export function FixtureSchedule({
                         <DialogDescription className="text-center text-sm">
                             Are you sure you want to delete{' '}
                             <span className="font-semibold text-foreground">
-                                {confirmDeleteMatch ? matchName(confirmDeleteMatch) : ''}
+                                {confirmDeleteMatch ? matchName(confirmDeleteMatch, resolver) : ''}
                             </span>? This action cannot be undone.
                         </DialogDescription>
                     </DialogHeader>

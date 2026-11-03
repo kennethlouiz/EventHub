@@ -77,6 +77,7 @@ export interface SportTeamResource {
     member_names?: string[];
     custom_member_names?: string[];
     players?: Array<{
+        membership_id?: number;
         id: number | null;
         name: string;
         avatar?: string | null;
@@ -309,6 +310,7 @@ export interface CulturalEntry {
     deduction_details?: Record<string, unknown> | null;
     final_score?: number | null;
     rank?: number | null;
+    points?: number | null;
     notes?: string | null;
     student_ids?: number[];
     students?: Array<{
@@ -326,7 +328,46 @@ export interface CulturalEventResource {
     cultural_type: string;
     venue?: string | null;
     schedule?: string | null;
+    category?: string | null;
+    participants?: {
+        student?: number;
+        student_coach?: number;
+        faculty_coach?: number;
+    } | null;
+    info?: CulturalContestInfoItem[];
+    points_table?: CulturalPointsRow[];
+    is_finalized?: boolean;
     entries?: CulturalEntry[];
+}
+
+export interface CulturalContestInfoItem {
+    label: string;
+    value: string;
+}
+
+export interface CulturalPointsRow {
+    label: string;
+    points: number;
+}
+
+export interface CulturalDepartmentStanding {
+    department_code: string;
+    team_name: string;
+    accent_color: string | null;
+    points: number;
+    gold_medals: number;
+    silver_medals: number;
+    bronze_medals: number;
+    contests_entered: number;
+    rank: number;
+}
+
+export interface CulturalStandings {
+    event_id: number;
+    contests_total: number;
+    contests_finalized: number;
+    is_partial: boolean;
+    departments: CulturalDepartmentStanding[];
 }
 
 export type OrganizationStatus = 'pending' | 'approved' | 'rejected';
@@ -586,6 +627,23 @@ export interface CertificateResource {
     name_offset_x: number;
     name_font_size: number;
     certificate_size?: string | null;
+}
+
+export interface EventEvaluationAnswerResource {
+    question_id: number;
+    question_text: string | null;
+    type: string | null;
+    answer_text: string | null;
+    answer_rating: number | null;
+}
+
+export interface EventEvaluationSummary {
+    id: number;
+    event_id: number | null;
+    title: string | null;
+    submitted_at: string | null;
+    average_rating: number | null;
+    answers: EventEvaluationAnswerResource[];
 }
 
 export interface PaginationLink {

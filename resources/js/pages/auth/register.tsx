@@ -6,10 +6,8 @@ import {
     Eye,
     EyeOff,
     KeyRound,
-    Mail,
     RefreshCw,
     ShieldAlert,
-    ShieldCheck,
     X,
     GraduationCap,
 } from 'lucide-react';
@@ -260,7 +258,7 @@ export default function Register({
                                 }
                                 autoComplete="organization"
                                 className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                placeholder="e.g. Junior Philippine Computer Society"
+                                placeholder="e.g. CSPC Supreme Student Council"
                             />
                             <InputError message={errors.name} />
                         </div>
@@ -279,7 +277,7 @@ export default function Register({
                                     setData('acronym', event.target.value)
                                 }
                                 className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                placeholder="e.g. JPCS"
+                                placeholder="e.g. CSPC - SSC"
                             />
                             <InputError message={errors.acronym} />
                         </div>
@@ -376,7 +374,7 @@ export default function Register({
                                 placeholder="org@cspc.edu.ph"
                             />
                             <p className="text-xs text-muted-foreground">
-                                We recommend a CSPC address (@cspc.edu.ph) when you have one. Other email addresses are accepted. A verification OTP will be sent.
+                                Use an active email. CSPC Email is recommended. Other email addresses are accepted. A verification OTP will be sent.
                             </p>
                             <InputError message={errors.email} />
                         </div>

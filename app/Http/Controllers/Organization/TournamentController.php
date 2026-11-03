@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\FinalizeSportQualificationRequest;
+use App\Http\Requests\Organization\UpdateSportScheduleSettingsRequest;
 use App\Http\Resources\EventResource;
 use App\Http\Resources\SportEventResource;
 use App\Http\Resources\SportMatchResource;
@@ -147,6 +148,22 @@ class TournamentController extends Controller
         $qualification = $sportEvent->hasPlayoffs()
             ? $qualificationService->preview($sportEvent)
             : null;
+        $usesAthleticsResults = $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+            && CspcIntramuralsRules::isAthletics($sportEvent->sport_type);
+        $usesRosterLock = $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+            && CspcIntramuralsRules::usesRosterLock($sportEvent->sport_type);
+        $usesCombatRosterLock = $usesRosterLock && ! $usesAthleticsResults;
+        $generatableDivisions = $usesCombatRosterLock
+            ? collect(array_keys($sportEvent->lockedDisciplineTimes()))
+                ->filter(fn (string $weightClass): bool => $matches
+                    ->filter(fn (SportMatch $match): bool => ($match->score_details['division'] ?? null) === $weightClass)
+                    ->every(fn (SportMatch $match): bool => $match->home_score === null
+                        && $match->away_score === null
+                        && ($match->status === SportMatch::STATUS_SCHEDULED
+                            || ($match->status === SportMatch::STATUS_COMPLETED && $match->result_type === SportMatch::RESULT_BYE))))
+                ->values()
+                ->all()
+            : [];
         $fixturesReplaceable = $matches->isEmpty() || (
             $sportEvent->qualification_finalized_at === null
             && $sportEvent->champion_team_id === null
@@ -196,10 +213,32 @@ class TournamentController extends Controller
             'subpointStandings' => ($event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025 && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type))
                 ? $deptCalculator->calculateSubpointStandings($sportEvent)
                 : null,
+            'usesAthleticsResults' => $usesAthleticsResults,
+            'usesRosterLock' => $usesRosterLock,
+            'generatableDivisions' => $generatableDivisions,
+            'lockedDisciplines' => (object) $sportEvent->lockedDisciplineTimes(),
+            'athleticsPlayoffDiscipline' => CspcIntramuralsRules::ATHLETICS_PLAYOFF,
+            'athleticsDisciplines' => $usesAthleticsResults
+                ? collect(CspcIntramuralsRules::ATHLETICS_DISCIPLINES)
+                    ->map(fn (string $mode, string $name): array => [
+                        'name' => $name,
+                        'mode' => $mode,
+                        'is_relay' => CspcIntramuralsRules::isRelayDiscipline($name),
+                        'is_optional' => in_array($name, CspcIntramuralsRules::ATHLETICS_OPTIONAL_DISCIPLINES, true),
+                    ])
+                    ->values()
+                    ->all()
+                : [],
+            'athleticsResults' => $usesAthleticsResults
+                ? $sportEvent->athleticsResults()
+                    ->orderBy('id')
+                    ->get(['id', 'discipline', 'sport_team_id', 'sport_team_member_id', 'status', 'place', 'mark'])
+                : [],
             'canGenerateFixtures' => ! $event->hasConcluded()
+                && ! $usesAthleticsResults
                 && in_array($sportEvent->bracket_format, ['round_robin', 'single_elimination', 'double_elimination'], true)
                 && $teams->count() >= 2
-                && $fixturesReplaceable,
+                && ($usesCombatRosterLock ? $generatableDivisions !== [] : $fixturesReplaceable),
             'canGeneratePlayoffs' => ! $event->hasConcluded()
                 && $sportEvent->hasPlayoffs()
                 && $roundRobinComplete
@@ -277,8 +316,6 @@ class TournamentController extends Controller
             'division' => ['sometimes', 'nullable', 'string'],
         ]);
 
-        $scheduled = false;
-
         try {
             $matches = $generator->generate(
                 $sportEvent,
@@ -293,18 +330,18 @@ class TournamentController extends Controller
 
         try {
             $allocator->allocate($sportEvent, $matches);
-            $scheduled = true;
-        } catch (InvalidArgumentException) {
-            // Not enough slots — fixtures remain unscheduled for manual assignment.
+        } catch (InvalidArgumentException $exception) {
+            app(OrganizationContext::class)->stamp($event);
+
+            return back()->with(
+                'toast_warning',
+                "Matchup pairings generated, but scheduling failed: {$exception->getMessage()} Adjust the schedule settings and use Auto-schedule.",
+            );
         }
 
         app(OrganizationContext::class)->stamp($event);
 
-        $toast = $scheduled
-            ? 'Matchup pairings generated and schedules auto-assigned.'
-            : 'Matchup pairings generated. Assign schedules from the Schedule tab.';
-
-        return back()->with('toast_success', $toast);
+        return back()->with('toast_success', 'Matchup pairings generated and schedules auto-assigned.');
     }
 
     public function generatePlayoffs(
@@ -321,8 +358,6 @@ class TournamentController extends Controller
         $this->ensureSportBelongsToEvent($event, $sportEvent);
         $event->abortIfConcluded();
 
-        $scheduled = false;
-
         try {
             $matches = $generator->generatePlayoffs($sportEvent);
         } catch (InvalidArgumentException $exception) {
@@ -333,18 +368,69 @@ class TournamentController extends Controller
 
         try {
             $allocator->allocate($sportEvent, $matches);
-            $scheduled = true;
-        } catch (InvalidArgumentException) {
-            // Not enough slots — playoff fixtures remain unscheduled.
+        } catch (InvalidArgumentException $exception) {
+            app(OrganizationContext::class)->stamp($event);
+
+            return back()->with(
+                'toast_warning',
+                "Playoff bracket generated, but scheduling failed: {$exception->getMessage()} Adjust the schedule settings and use Auto-schedule.",
+            );
         }
 
         app(OrganizationContext::class)->stamp($event);
 
-        $toast = $scheduled
-            ? 'Playoff bracket generated and schedules auto-assigned.'
-            : 'Playoff bracket generated from the standings.';
+        return back()->with('toast_success', 'Playoff bracket generated and schedules auto-assigned.');
+    }
 
-        return back()->with('toast_success', $toast);
+    /**
+     * Save the daily window, match length, rest time and venues used by auto-scheduling.
+     */
+    public function updateScheduleSettings(
+        UpdateSportScheduleSettingsRequest $request,
+        Event $event,
+        SportEvent $sportEvent,
+    ): RedirectResponse {
+        $this->authorizeTournamentMutation($event, $sportEvent);
+
+        $sportEvent->update($request->validated());
+
+        app(OrganizationContext::class)->stamp($event);
+
+        return back()->with('toast_success', 'Schedule settings saved.');
+    }
+
+    /**
+     * Assign dates, times and venues to pending matches using the saved schedule settings.
+     */
+    public function autoSchedule(
+        Request $request,
+        Event $event,
+        SportEvent $sportEvent,
+        SportScheduleAllocator $allocator,
+    ): RedirectResponse {
+        $this->authorizeTournamentMutation($event, $sportEvent);
+
+        $validated = $request->validate([
+            'mode' => ['required', 'in:'.SportScheduleAllocator::MODE_FILL.','.SportScheduleAllocator::MODE_RESET],
+        ]);
+
+        try {
+            $count = $allocator->allocate($sportEvent, $sportEvent->matches()->get(), $validated['mode']);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages([
+                'schedule' => $exception->getMessage(),
+            ]);
+        }
+
+        app(OrganizationContext::class)->stamp($event);
+
+        if ($count === 0) {
+            return back()->with('toast_info', 'No pending matches needed scheduling.');
+        }
+
+        return back()->with('toast_success', $count === 1
+            ? '1 match was scheduled.'
+            : "{$count} matches were scheduled.");
     }
 
     private function ensureSportBelongsToEvent(Event $event, SportEvent $sportEvent): void

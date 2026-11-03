@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\AthleticsResult;
+
 class CspcIntramuralsRules
 {
     /**
@@ -29,9 +31,25 @@ class CspcIntramuralsRules
         '4x400m Relay' => 'time',
         'Shot Put' => 'distance',
         'Discus' => 'distance',
+        'Javelin' => 'distance',
         'Long Jump' => 'distance',
         'Triple Jump' => 'distance',
     ];
+
+    /**
+     * Disciplines that may legitimately go unplayed (Long Jump and Triple Jump are "TBA" in the
+     * proposal, Javelin is not listed but was contested in SIKLAB 2025). The standing is only
+     * flagged partial while one of the remaining core disciplines has no recorded results.
+     *
+     * @var list<string>
+     */
+    public const ATHLETICS_OPTIONAL_DISCIPLINES = ['Javelin', 'Long Jump', 'Triple Jump'];
+
+    /**
+     * Pseudo-discipline used to record a tie-break playoff (General Guidelines item 7).
+     * Its places order tied departments but never award sub-points.
+     */
+    public const ATHLETICS_PLAYOFF = 'Tie-break Playoff';
 
     /**
      * @var list<string>
@@ -274,6 +292,8 @@ class CspcIntramuralsRules
         'participation' => 2,
     ];
 
+    public const MAX_COMBAT_ENTRIES_PER_DEPARTMENT_PER_WEIGHT_CLASS = 1;
+
     public const SUBPOINTS_COMBAT_CATEGORY = [
         'first' => 5,
         'second' => 4,
@@ -295,28 +315,6 @@ class CspcIntramuralsRules
     ];
 
     /**
-     * Official Athletics Events.
-     */
-    public const ATHLETICS_EVENTS = [
-        'track' => [
-            '100m Dash',
-            '200m Dash',
-            '400m Run',
-            '800m Run',
-            '1500m Run',
-            '3000m Run',
-            '4x100m Relay',
-            '4x400m Relay',
-        ],
-        'field' => [
-            'Shot Put', // Men: 7.26kg, Women: 4kg
-            'Discus Throw', // Men: 2.0kg, Women: 1kg
-            'Long Jump',
-            'Triple Jump',
-        ],
-    ];
-
-    /**
      * Get the default format for a sport.
      */
     public static function defaultFormatForSport(string $sportType): string
@@ -331,9 +329,11 @@ class CspcIntramuralsRules
     }
 
     /**
-     * Get general championship points awarded for a given placement.
+     * General championship points table (per placing) for an event, or null when the event has no tier.
+     *
+     * @return array<string, int>|null
      */
-    public static function getGeneralPoints(string $eventName, int $rank): int
+    public static function generalPointsTable(string $eventName): ?array
     {
         $tierName = null;
         foreach (self::EVENT_TIERS as $key => $tier) {
@@ -344,16 +344,28 @@ class CspcIntramuralsRules
         }
 
         if ($tierName === null) {
-            return 0;
+            return null;
         }
 
-        $table = match ($tierName) {
+        return match ($tierName) {
             'TIER_25' => self::TIER_25,
             'TIER_20' => self::TIER_20,
             'TIER_8' => self::TIER_8,
             'TIER_PAGEANT' => self::TIER_PAGEANT,
             default => self::TIER_5,
         };
+    }
+
+    /**
+     * Get general championship points awarded for a given placement.
+     */
+    public static function getGeneralPoints(string $eventName, int $rank): int
+    {
+        $table = self::generalPointsTable($eventName);
+
+        if ($table === null) {
+            return 0;
+        }
 
         return match ($rank) {
             1 => $table['champion'],
@@ -363,6 +375,107 @@ class CspcIntramuralsRules
             5 => $table['fourth_runner_up'] ?? $table['participation'],
             default => $table['participation'],
         };
+    }
+
+    /**
+     * Student-safe description of a cultural contest: category, participants, rule highlights and points table.
+     * Judging criteria, weights and deductions are intentionally excluded.
+     *
+     * @return array{
+     *     category: string|null,
+     *     participants: array<string, int>|null,
+     *     info: list<array{label: string, value: string}>,
+     *     points_table: list<array{label: string, points: int}>
+     * }
+     */
+    public static function culturalContestInfo(string $culturalType): array
+    {
+        $spec = self::culturalEventSpecs()[$culturalType] ?? null;
+
+        $labels = [
+            'duration' => 'Duration',
+            'prep_time' => 'Preparation time',
+            'delivery_time' => 'Delivery time',
+            'word_limit' => 'Word limit',
+            'attire' => 'Attire',
+            'theme' => 'Theme',
+            'subject' => 'Subject',
+            'topics' => 'Topics',
+            'format' => 'Format',
+            'style' => 'Style',
+            'rounds' => 'Rounds',
+            'disciplines' => 'Disciplines',
+            'repertoire' => 'Repertoire',
+            'accompaniment' => 'Accompaniment',
+            'instruments' => 'Instruments',
+            'music' => 'Music',
+            'materials' => 'Materials',
+            'props' => 'Props',
+            'staging' => 'Staging',
+            'venue_rule' => 'Venue rules',
+            'copies' => 'Copies',
+            'mandatory' => 'Mandatory',
+            'stunt_limits' => 'Stunt limits',
+            'prohibited' => 'Restrictions',
+        ];
+
+        $info = [];
+        foreach ($labels as $key => $label) {
+            $value = self::stringifySpecValue($spec[$key] ?? null);
+
+            if ($value !== null) {
+                $info[] = ['label' => $label, 'value' => $value];
+            }
+        }
+
+        $pointLabels = [
+            'champion' => 'Champion',
+            'first_runner_up' => '1st Runner-up',
+            'second_runner_up' => '2nd Runner-up',
+            'third_runner_up' => '3rd Runner-up',
+            'fourth_runner_up' => '4th Runner-up',
+            'participation' => 'Participation',
+        ];
+
+        $pointsTable = [];
+        foreach (self::generalPointsTable($culturalType) ?? [] as $key => $points) {
+            $pointsTable[] = ['label' => $pointLabels[$key] ?? $key, 'points' => $points];
+        }
+
+        return [
+            'category' => $spec['category'] ?? null,
+            'participants' => $spec['participants'] ?? null,
+            'info' => $info,
+            'points_table' => $pointsTable,
+        ];
+    }
+
+    private static function stringifySpecValue(mixed $value): ?string
+    {
+        if (is_bool($value) || $value === null || $value === '' || $value === []) {
+            return null;
+        }
+
+        if (is_scalar($value)) {
+            return (string) $value;
+        }
+
+        if (! is_array($value)) {
+            return null;
+        }
+
+        $parts = [];
+        foreach ($value as $key => $item) {
+            $text = self::stringifySpecValue($item);
+
+            if ($text === null) {
+                continue;
+            }
+
+            $parts[] = is_string($key) ? str_replace('_', ' ', $key).': '.$text : $text;
+        }
+
+        return $parts === [] ? null : implode(is_string(array_key_first($value)) ? '; ' : ', ', $parts);
     }
 
     /**
@@ -1274,6 +1387,39 @@ class CspcIntramuralsRules
         return [];
     }
 
+    /**
+     * Taekwondo and Arnis: individual weight-class brackets whose placings feed department sub-points.
+     */
+    public static function isCombatWeightSport(string $sportType): bool
+    {
+        $lower = strtolower($sportType);
+
+        return str_contains($lower, 'taekwondo') || str_contains($lower, 'arnis');
+    }
+
+    /**
+     * Sports whose participating roster is frozen per category (discipline or weight class) before play.
+     */
+    public static function usesRosterLock(string $sportType): bool
+    {
+        return self::isAthletics($sportType) || self::isCombatWeightSport($sportType);
+    }
+
+    /**
+     * Every official weight class across Taekwondo and Arnis, men and women.
+     *
+     * @return list<string>
+     */
+    public static function allWeightDivisions(): array
+    {
+        return array_values(array_unique([
+            ...self::TAEKWONDO_WEIGHTS_MEN,
+            ...self::TAEKWONDO_WEIGHTS_WOMEN,
+            ...self::ARNIS_WEIGHTS_MEN,
+            ...self::ARNIS_WEIGHTS_WOMEN,
+        ]));
+    }
+
     public static function isSubpointSport(string $sportType): bool
     {
         $lower = strtolower($sportType);
@@ -1327,6 +1473,56 @@ class CspcIntramuralsRules
             2 => self::SUBPOINTS_COMBAT_CATEGORY['second'],
             3 => self::SUBPOINTS_COMBAT_CATEGORY['third'],
             default => self::SUBPOINTS_COMBAT_CATEGORY['participation'],
+        };
+    }
+
+    public static function isAthletics(string $sportType): bool
+    {
+        return str_contains(strtolower($sportType), 'athletics');
+    }
+
+    public static function isRelayDiscipline(string $discipline): bool
+    {
+        return str_contains(strtolower($discipline), 'relay');
+    }
+
+    /**
+     * Disciplines whose results are required before an athletics standing is complete.
+     *
+     * @return list<string>
+     */
+    public static function athleticsCoreDisciplines(): array
+    {
+        return array_values(array_diff(
+            array_keys(self::ATHLETICS_DISCIPLINES),
+            self::ATHLETICS_OPTIONAL_DISCIPLINES,
+        ));
+    }
+
+    /**
+     * Sub-points for one athlete or relay team in one discipline (Proposal Page 13).
+     * Podium places earn 5/4/3 (relay 10/8/6); everyone else who competed earns participation points;
+     * athletes who did not start earn nothing.
+     */
+    public static function athleticsSubpoints(string $discipline, ?int $place, string $status): int
+    {
+        if ($status === AthleticsResult::STATUS_DID_NOT_START) {
+            return 0;
+        }
+
+        $table = self::isRelayDiscipline($discipline)
+            ? self::SUBPOINTS_ATHLETICS_RELAY
+            : self::SUBPOINTS_ATHLETICS_INDIVIDUAL;
+
+        if ($status !== AthleticsResult::STATUS_FINISHED) {
+            return $table['participation'];
+        }
+
+        return match ($place) {
+            1 => $table['first'],
+            2 => $table['second'],
+            3 => $table['third'],
+            default => $table['participation'],
         };
     }
 
@@ -1472,10 +1668,12 @@ class CspcIntramuralsRules
         if (str_contains($lower, 'athletics')) {
             return [
                 'title' => 'Athletics (IAAF / World Athletics & CSPC House Rules)',
-                'format' => 'Single Elimination / Track Heats & Field Finals',
+                'format' => 'Elimination rounds and championship. Every department races together; results are recorded per athlete or relay team.',
                 'athlete_limits' => 'Maximum 3 individual events and 2 relays per athlete. Maximum 2 athletes per individual event per team.',
                 'relays' => 'Maximum 2 runner substitutions in qualifiers.',
-                'unfinished_finals' => 'Rankings based on time trials or semifinals results.',
+                'unfinished_finals' => 'Rankings based on time trials or semifinals results. No points for unplayed events.',
+                'ties' => 'A tie in total sub-points is settled by a playoff (General Guidelines item 7).',
+                'participation' => 'Athletes and relay teams that competed but did not place in the top three earn the participation sub-point.',
                 'overlap_rule' => 'In 3000m run, overlapped runners are removed until only 6 runners remain on track.',
                 'subpoints' => 'Individual: 1st (5 pts), 2nd (4 pts), 3rd (3 pts), Participation (1 pt). Relay: 1st (10 pts), 2nd (8 pts), 3rd (6 pts), Participation (2 pts).',
             ];

@@ -252,3 +252,119 @@ test('athletics results must use an official event and matching measurement', fu
 
     expect($match->fresh()->score_details['discipline'])->toBe('4x100m Relay');
 });
+
+function combatDetails(array $rounds, string $method = 'Points (PTF)'): array
+{
+    return ['division' => '63kg', 'method' => $method, 'rounds' => $rounds];
+}
+
+function completeCombatMatch(object $test, Organization $organization, array $context, array $details)
+{
+    [$event, $sportEvent, $match] = $context;
+
+    return $test->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => $details,
+        ]);
+}
+
+test('a combat match cannot be finished before an athlete wins two rounds', function () {
+    $organization = Organization::factory()->create();
+    $context = createScoringTournament($organization, "Taekwondo (Men's)");
+
+    completeCombatMatch($this, $organization, $context, combatDetails([
+        ['round' => 1, 'home' => 6, 'away' => 2, 'is_completed' => true],
+        ['round' => 2, 'home' => 0, 'away' => 0, 'is_completed' => false],
+    ]))->assertSessionHasErrors('score_details');
+
+    expect($context[2]->fresh()->status)->not->toBe(SportMatch::STATUS_COMPLETED);
+});
+
+test('a combat match finishes once an athlete wins two rounds', function () {
+    $organization = Organization::factory()->create();
+    $context = createScoringTournament($organization, "Taekwondo (Men's)");
+
+    completeCombatMatch($this, $organization, $context, combatDetails([
+        ['round' => 1, 'home' => 6, 'away' => 2, 'is_completed' => true],
+        ['round' => 2, 'home' => 3, 'away' => 7, 'is_completed' => true],
+        ['round' => 3, 'home' => 5, 'away' => 1, 'is_completed' => true],
+    ]))->assertSessionHasNoErrors();
+
+    $fresh = $context[2]->fresh();
+    expect($fresh->status)->toBe(SportMatch::STATUS_COMPLETED)
+        ->and($fresh->home_score)->toBe(2)
+        ->and($fresh->away_score)->toBe(1)
+        ->and($fresh->winnerTeamId())->toBe($context[3]->id);
+});
+
+test('an early-ending method can finish a combat match in round one', function () {
+    $organization = Organization::factory()->create();
+    $context = createScoringTournament($organization, "Taekwondo (Men's)");
+
+    completeCombatMatch($this, $organization, $context, combatDetails([
+        ['round' => 1, 'home' => 0, 'away' => 4, 'is_completed' => true],
+    ], 'Knockout (KO)'))->assertSessionHasNoErrors();
+
+    expect($context[2]->fresh()->winnerTeamId())->toBe($context[4]->id);
+});
+
+test('a tied combat round needs a winner and a recorded tie-break', function () {
+    $organization = Organization::factory()->create();
+    $context = createScoringTournament($organization, "Taekwondo (Men's)");
+
+    $rounds = fn (array $tied): array => [
+        ['round' => 1, 'home' => 5, 'away' => 2, 'is_completed' => true],
+        $tied + ['round' => 2, 'home' => 4, 'away' => 4, 'is_completed' => true],
+        ['round' => 3, 'home' => 0, 'away' => 0, 'is_completed' => false],
+    ];
+
+    completeCombatMatch($this, $organization, $context, combatDetails($rounds([])))
+        ->assertSessionHasErrors('score_details');
+
+    completeCombatMatch($this, $organization, $context, combatDetails($rounds(['winner' => 'home'])))
+        ->assertSessionHasErrors('score_details');
+
+    completeCombatMatch($this, $organization, $context, combatDetails($rounds([
+        'winner' => 'home',
+        'decided_by' => 'Turning / spinning kick points',
+    ])))->assertSessionHasNoErrors();
+
+    expect($context[2]->fresh()->winnerTeamId())->toBe($context[3]->id);
+});
+
+test('a round awarded on gam-jeom can go against the points leader', function () {
+    $organization = Organization::factory()->create();
+    $context = createScoringTournament($organization, "Taekwondo (Men's)");
+
+    completeCombatMatch($this, $organization, $context, combatDetails([
+        ['round' => 1, 'home' => 9, 'away' => 3, 'is_completed' => true, 'winner' => 'away', 'decided_by' => 'Gam-jeom (5 infractions)', 'penalties' => ['home' => ['gamjeom' => 5]]],
+        ['round' => 2, 'home' => 2, 'away' => 6, 'is_completed' => true],
+    ]))->assertSessionHasNoErrors();
+
+    $fresh = $context[2]->fresh();
+    expect($fresh->home_score)->toBe(0)
+        ->and($fresh->away_score)->toBe(2)
+        ->and($fresh->winnerTeamId())->toBe($context[4]->id);
+
+    completeCombatMatch($this, $organization, $context, combatDetails([
+        ['round' => 1, 'home' => 9, 'away' => 3, 'is_completed' => true, 'winner' => 'away'],
+        ['round' => 2, 'home' => 2, 'away' => 6, 'is_completed' => true],
+    ]))->assertSessionHasErrors('score_details');
+});
+
+test('arnis tie-breaks use the arnis decision list', function () {
+    $organization = Organization::factory()->create();
+    $context = createScoringTournament($organization, "Arnis (Men's)");
+
+    $details = fn (string $decidedBy): array => ['division' => '65kg'] + combatDetails([
+        ['round' => 1, 'home' => 3, 'away' => 3, 'is_completed' => true, 'winner' => 'home', 'decided_by' => $decidedBy],
+        ['round' => 2, 'home' => 3, 'away' => 1, 'is_completed' => true],
+    ]);
+
+    completeCombatMatch($this, $organization, $context, $details('Turning / spinning kick points'))
+        ->assertSessionHasErrors('score_details');
+
+    completeCombatMatch($this, $organization, $context, $details('Superiority / aggressiveness'))
+        ->assertSessionHasNoErrors();
+});

@@ -5,6 +5,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { createByeResolver } from '@/lib/tournament-byes';
+import type { ByeResolver } from '@/lib/tournament-byes';
 import type { SportMatchResource, SportTeamResource } from '@/types';
 
 interface EliminationBracketProps {
@@ -220,12 +222,15 @@ function RoundConnector({
 function MatchCard({
     match,
     onScore,
+    resolver,
 }: {
     match: SportMatchResource;
     onScore?: (match: SportMatchResource) => void;
+    resolver: ByeResolver;
 }) {
     const isLive = match.status === 'in_progress';
     const isCompleted = match.status === 'completed';
+    const isBye = resolver.isBye(match);
     const playable =
         match.home_team_id !== null &&
         match.away_team_id !== null &&
@@ -259,6 +264,9 @@ function MatchCard({
                         side === 'home'
                             ? match.home_team_id
                             : match.away_team_id;
+
+                    const slotIsBye = resolver.slotIsBye(match, side);
+                    const participantLabel = resolver.participantLabel(match, side);
 
                     const isWinner =
                         isCompleted &&
@@ -302,11 +310,13 @@ function MatchCard({
                                             ? 'font-bold text-emerald-400 dark:text-emerald-300'
                                             : participant?.name
                                               ? 'font-medium'
-                                              : 'text-muted-foreground/50 italic'
+                                              : slotIsBye
+                                                ? 'text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60'
+                                                : 'text-muted-foreground/50 italic'
                                     }`}
-                                    title={participant?.name ?? 'TBD'}
+                                    title={participantLabel}
                                 >
-                                    {participant?.name ?? 'TBD'}
+                                    {participantLabel}
                                     {participant?.competition_team &&
                                         participant.name !== participant.competition_team.name && (
                                             <span className="ml-1 text-[10px] opacity-75 font-normal">
@@ -350,7 +360,7 @@ function MatchCard({
                     >
                         <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
                             <span className="font-bold text-foreground truncate pr-2">
-                                {match.home_team?.name ?? 'TBD'} vs {match.away_team?.name ?? 'TBD'}
+                                {resolver.participantLabel(match, 'home')} vs {resolver.participantLabel(match, 'away')}
                             </span>
                             <Badge
                                 variant={
@@ -362,19 +372,25 @@ function MatchCard({
                                 }
                                 className="text-[9px] h-4 uppercase font-bold shrink-0"
                             >
-                                {match.status.replace('_', ' ')}
+                                {isBye ? 'BYE' : match.status.replace('_', ' ')}
                             </Badge>
                         </div>
 
                         <div className="space-y-1 text-muted-foreground text-[11px]">
-                            <div className="flex items-center gap-1.5">
-                                <CalendarClock className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
-                                <span>{schedule(match.scheduled_at)}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                <MapPin className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
-                                <span>{match.venue ?? 'Venue TBA'}</span>
-                            </div>
+                            {isBye ? (
+                                <p>No opponent. The other team advances automatically.</p>
+                            ) : (
+                                <>
+                                    <div className="flex items-center gap-1.5">
+                                        <CalendarClock className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
+                                        <span>{schedule(match.scheduled_at)}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                        <MapPin className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
+                                        <span>{match.venue ?? 'Venue TBA'}</span>
+                                    </div>
+                                </>
+                            )}
                             {match.result_type === 'forfeit' && (
                                 <p className="text-amber-500 font-semibold pt-0.5">
                                     Result: Won by forfeit
@@ -420,6 +436,8 @@ export function EliminationBracket({
     matches,
     onScore,
 }: EliminationBracketProps) {
+    const resolver = useMemo(() => createByeResolver(matches), [matches]);
+
     const validMatches = useMemo(() => {
         return matches.filter(
             (match) =>
@@ -622,7 +640,7 @@ export function EliminationBracket({
                                                         <MatchCard
                                                             key={match.id}
                                                             match={match}
-                                                            onScore={onScore}
+                                                            onScore={onScore} resolver={resolver}
                                                         />
                                                     ))}
                                                 </div>
@@ -663,7 +681,7 @@ export function EliminationBracket({
                                                     <MatchCard
                                                         key={match.id}
                                                         match={match}
-                                                        onScore={onScore}
+                                                        onScore={onScore} resolver={resolver}
                                                     />
                                                 ))}
                                             </div>
@@ -719,7 +737,7 @@ export function EliminationBracket({
                                     <div className="flex flex-1 flex-col justify-center gap-4 min-h-[140px]">
                                         {grandFinalMatches.map((match) => (
                                             <div key={match.id} className="space-y-1.5">
-                                                <MatchCard match={match} onScore={onScore} />
+                                                <MatchCard match={match} onScore={onScore} resolver={resolver} />
                                             </div>
                                         ))}
                                     </div>
@@ -788,7 +806,7 @@ export function EliminationBracket({
                                             <MatchCard
                                                 key={match.id}
                                                 match={match}
-                                                onScore={onScore}
+                                                onScore={onScore} resolver={resolver}
                                             />
                                         ))}
                                     </div>
@@ -856,7 +874,7 @@ export function EliminationBracket({
                                         <MatchCard
                                             key={match.id}
                                             match={match}
-                                            onScore={onScore}
+                                            onScore={onScore} resolver={resolver}
                                         />
                                     ))}
                                 </div>
@@ -872,7 +890,7 @@ export function EliminationBracket({
                                         <MatchCard
                                             key={match.id}
                                             match={match}
-                                            onScore={onScore}
+                                            onScore={onScore} resolver={resolver}
                                         />
                                     ))}
                                 </div>

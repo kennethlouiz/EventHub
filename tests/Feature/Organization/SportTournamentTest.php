@@ -350,7 +350,7 @@ test('organization can generate round robin fixtures', function () {
 
     expect($sportEvent->matches()->count())->toBe(6);
     expect($sportEvent->matches()->distinct()->count('round'))->toBe(3);
-    expect($sportEvent->matches()->whereNotNull('scheduled_at')->count())->toBe(0);
+    expect($sportEvent->matches()->whereNotNull('scheduled_at')->count())->toBe(6);
 });
 
 test('organizer can schedule a generated matchup from the schedule tab', function () {
@@ -370,6 +370,7 @@ test('organizer can schedule a generated matchup from the schedule tab', functio
         ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]))
         ->assertRedirect();
 
+    $sportEvent->matches()->update(['scheduled_at' => null, 'venue' => null]);
     $match = $sportEvent->matches()->firstOrFail();
 
     $matchDate = now()->addDay()->format('Y-m-d 10:30:00');
@@ -909,6 +910,201 @@ test('organization automatically schedules fixtures on generation when schedule 
     expect($sportEvent->matches()->whereNotNull('venue')->count())->toBe(6);
 });
 
+function scheduledRoundRobin(Organization $organization, array $sportOverrides = []): array
+{
+    $event = createSportTournament(
+        $organization,
+        array_merge(['schedule_venues' => ['Court A', 'Court B']], $sportOverrides),
+        [
+            'start_datetime' => now()->addDay()->format('Y-m-d 08:00:00'),
+            'end_datetime' => now()->addDays(2)->format('Y-m-d 18:00:00'),
+        ],
+    );
+    $sportEvent = $event->sportEvents->first();
+    SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
+
+    return [$event, $sportEvent];
+}
+
+test('generating fixtures schedules matches with default window when the sport has none configured', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent] = scheduledRoundRobin($organization, ['schedule_venues' => []]);
+
+    expect($sportEvent->schedule_start_time)->toBeNull();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]))
+        ->assertRedirect()
+        ->assertSessionHas('toast_success', 'Matchup pairings generated and schedules auto-assigned.');
+
+    expect($sportEvent->matches()->whereNotNull('scheduled_at')->count())->toBe(6);
+    expect($sportEvent->matches()->get()->every(
+        fn (SportMatch $match): bool => $match->scheduled_at->format('H:i') >= '08:00'
+            && $match->scheduled_at->copy()->addMinutes(60)->format('H:i') <= '18:00'
+    ))->toBeTrue();
+});
+
+test('generating fixtures reports why scheduling failed instead of staying silent', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent] = scheduledRoundRobin($organization, [
+        'schedule_start_time' => '08:00',
+        'schedule_end_time' => '08:30',
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]))
+        ->assertRedirect()
+        ->assertSessionHas('toast_warning', fn (string $message): bool => str_contains($message, 'scheduling failed')
+            && str_contains($message, 'shorter than a 60-minute match'));
+
+    expect($sportEvent->matches()->count())->toBe(6);
+    expect($sportEvent->matches()->whereNotNull('scheduled_at')->count())->toBe(0);
+});
+
+test('auto-schedule in fill mode places only unscheduled matches and keeps manual times', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent] = scheduledRoundRobin($organization);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]));
+
+    $matches = $sportEvent->matches()->orderBy('id')->get();
+    $manualTime = $matches[2]->scheduled_at->copy();
+    $matches[0]->update(['scheduled_at' => null, 'venue' => null]);
+    $matches[1]->update(['scheduled_at' => null, 'venue' => null]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'fill'])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success', '2 matches were scheduled.');
+
+    expect($matches[0]->fresh()->scheduled_at)->not->toBeNull();
+    expect($matches[1]->fresh()->scheduled_at)->not->toBeNull();
+    expect($matches[2]->fresh()->scheduled_at->equalTo($manualTime))->toBeTrue();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'fill'])
+        ->assertSessionHas('toast_info', 'No pending matches needed scheduling.');
+});
+
+test('auto-schedule in reset mode reschedules pending matches but never started or completed ones', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent] = scheduledRoundRobin($organization);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]));
+
+    $matches = $sportEvent->matches()->orderBy('id')->get();
+    $matches[0]->update(['status' => SportMatch::STATUS_COMPLETED]);
+    $matches[1]->update(['status' => SportMatch::STATUS_IN_PROGRESS]);
+    $lockedTimes = [$matches[0]->scheduled_at->copy(), $matches[1]->scheduled_at->copy()];
+    $matches[4]->update(['scheduled_at' => now()->addDays(2)->setTime(17, 0), 'venue' => 'Manual Court']);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'reset'])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success', '4 matches were scheduled.');
+
+    expect($matches[0]->fresh()->scheduled_at->equalTo($lockedTimes[0]))->toBeTrue();
+    expect($matches[1]->fresh()->scheduled_at->equalTo($lockedTimes[1]))->toBeTrue();
+    expect($matches[4]->fresh()->venue)->not->toBe('Manual Court');
+    expect($sportEvent->matches()->whereNull('scheduled_at')->count())->toBe(0);
+});
+
+test('auto-schedule returns the reason and changes nothing when matches cannot fit', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent] = scheduledRoundRobin($organization);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]));
+    $before = $sportEvent->matches()->orderBy('id')->pluck('scheduled_at', 'id')
+        ->map(fn ($time) => $time->toIso8601String())->all();
+
+    $sportEvent->update(['schedule_start_time' => '08:00', 'schedule_end_time' => '09:00', 'schedule_venues' => ['Court A']]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'reset'])
+        ->assertSessionHasErrors('schedule');
+
+    $after = $sportEvent->matches()->orderBy('id')->pluck('scheduled_at', 'id')
+        ->map(fn ($time) => $time->toIso8601String())->all();
+
+    expect($after)->toBe($before);
+});
+
+test('organization can update schedule settings and blank venues are dropped', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent] = scheduledRoundRobin($organization);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.schedule-settings.update', [$event, $sportEvent]), [
+            'schedule_start_time' => '09:00',
+            'schedule_end_time' => '17:00',
+            'match_duration_minutes' => 45,
+            'minimum_rest_minutes' => 20,
+            'schedule_venues' => ['  Court A ', '', 'Court C'],
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success', 'Schedule settings saved.');
+
+    $sportEvent->refresh();
+    expect($sportEvent->schedule_start_time)->toStartWith('09:00')
+        ->and($sportEvent->schedule_end_time)->toStartWith('17:00')
+        ->and($sportEvent->match_duration_minutes)->toBe(45)
+        ->and($sportEvent->minimum_rest_minutes)->toBe(20)
+        ->and($sportEvent->schedule_venues)->toBe(['Court A', 'Court C']);
+});
+
+test('schedule settings reject an end time before the start and invalid values', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent] = scheduledRoundRobin($organization);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.schedule-settings.update', [$event, $sportEvent]), [
+            'schedule_start_time' => '17:00',
+            'schedule_end_time' => '09:00',
+            'match_duration_minutes' => 5,
+            'minimum_rest_minutes' => -1,
+            'schedule_venues' => ['Court A', 'Court A'],
+        ])
+        ->assertSessionHasErrors([
+            'schedule_end_time',
+            'match_duration_minutes',
+            'minimum_rest_minutes',
+            'schedule_venues.0',
+        ]);
+});
+
+test('scheduling actions are blocked for other organizations and concluded events', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent] = scheduledRoundRobin($organization);
+    $payload = [
+        'schedule_start_time' => '09:00',
+        'schedule_end_time' => '17:00',
+        'match_duration_minutes' => 45,
+        'minimum_rest_minutes' => 20,
+    ];
+
+    $this->actingAs(Organization::factory()->create(), 'organization')
+        ->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'fill'])
+        ->assertForbidden();
+    $this->actingAs(Organization::factory()->create(), 'organization')
+        ->patch(route('organization.events.tournament.schedule-settings.update', [$event, $sportEvent]), $payload)
+        ->assertForbidden();
+
+    $event->update([
+        'status' => 'completed',
+        'start_datetime' => now()->subDays(3),
+        'end_datetime' => now()->subDay(),
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'fill'])
+        ->assertForbidden();
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.schedule-settings.update', [$event, $sportEvent]), $payload)
+        ->assertForbidden();
+});
 test('organization can fetch competition details for competition categories modal', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, ['sport_type' => 'Volleyball']);
@@ -974,7 +1170,7 @@ test('organization can open tournament workspace for a subpoint sport with divis
         );
 });
 
-test('organization can generate fixtures across all divisions for subpoint sports', function () {
+test('subpoint sports only generate brackets for locked weight classes', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament(
         $organization,
@@ -985,39 +1181,50 @@ test('organization can generate fixtures across all divisions for subpoint sport
         ['competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025],
     );
     $sportEvent = $event->sportEvents->first();
-    $teams = SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
-    foreach ($teams as $team) {
-        SportTeamMember::create([
-            'sport_team_id' => $team->id,
-            'student_id' => Student::factory()->create()->id,
-            'name' => 'Athlete',
-        ]);
+
+    foreach (['56kg', '62kg'] as $weightClass) {
+        foreach (['CHS', 'CEA', 'CTHBM', 'CBA'] as $department) {
+            $team = SportTeam::factory()->create([
+                'sport_event_id' => $sportEvent->id,
+                'name' => "{$department} ({$weightClass})",
+                'department' => $department,
+            ]);
+            SportTeamMember::create([
+                'sport_team_id' => $team->id,
+                'student_id' => Student::factory()->create()->id,
+                'name' => "{$department} Athlete",
+            ]);
+        }
     }
 
-    $this->actingAs($organization, 'organization')
-        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]))
-        ->assertRedirect();
+    $generate = fn (array $payload = []) => $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]), $payload);
+    $lock = fn (string $weightClass) => $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.roster-lock.store', [$event, $sportEvent]), ['discipline' => $weightClass])
+        ->assertSessionHasNoErrors();
 
-    // 6 divisions x (2 semi + 1 final) = 18 matches
-    expect($sportEvent->matches()->count())->toBe(18);
+    $generate()->assertSessionHasErrors('fixtures');
+    expect($sportEvent->matches()->count())->toBe(0);
 
-    // Matches should be tagged with their division
-    $firstDivisionMatches = $sportEvent->matches()
-        ->get()
-        ->filter(fn ($m) => ($m->score_details['division'] ?? null) === '56kg');
-    expect($firstDivisionMatches->count())->toBe(3);
+    $generate(['division' => '56kg'])->assertSessionHasErrors('fixtures');
 
-    // Can regenerate a specific division
-    $this->actingAs($organization, 'organization')
-        ->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]), [
-            'replace' => true,
-            'division' => '56kg',
-        ])
-        ->assertRedirect();
+    $lock('56kg');
+    $generate()->assertRedirect()->assertSessionHasNoErrors();
 
-    expect($sportEvent->matches()->count())->toBe(18);
+    // 2 semifinals + 1 final, only for the locked class
+    expect($sportEvent->matches()->count())->toBe(3);
+    $divisions = $sportEvent->matches()->get()->map(fn ($m) => $m->score_details['division'] ?? null)->unique()->values()->all();
+    expect($divisions)->toBe(['56kg']);
+
+    $lock('62kg');
+    $generate()->assertSessionHasNoErrors();
+    expect($sportEvent->matches()->count())->toBe(6);
+
+    $generate()->assertSessionHasErrors('fixtures');
+
+    $generate(['replace' => true, 'division' => '56kg'])->assertSessionHasNoErrors();
+    expect($sportEvent->matches()->count())->toBe(6);
 });
-
 test('organization can add and update individual participants with division tags', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, [

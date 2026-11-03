@@ -12,7 +12,6 @@ import {
     Megaphone,
     Music2,
     QrCode,
-    Star,
     Ticket,
     Trophy,
     Users,
@@ -21,12 +20,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { index as certificatesIndex } from '@/actions/App/Http/Controllers/Student/CertificateController';
-import { index as evaluationsIndex } from '@/actions/App/Http/Controllers/Student/EvaluationController';
 import { index as eventsIndex } from '@/actions/App/Http/Controllers/Student/EventController';
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
 import { EventBanner } from '@/components/events/event-banner';
 import { EventQrTicket } from '@/components/events/event-qr-ticket';
+import { MyEventRecords } from '@/components/events/my-event-records';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -71,8 +69,11 @@ import {
 import type {
     AnnouncementResource,
     BreadcrumbItem,
+    CertificateResource,
+    EventEvaluationSummary,
     EventResource,
     OrganizationSummary,
+    ReceiptResource,
     RegistrationQuestionResource,
 } from '@/types';
 
@@ -81,6 +82,9 @@ type AnswerErrors = Record<string, string>;
 
 interface EventDashboardProps {
     event: { data: EventResource };
+    receipt: ReceiptResource | null;
+    evaluation: EventEvaluationSummary | null;
+    certificate: CertificateResource | null;
 }
 
 function organizationName(event: EventResource): string {
@@ -140,6 +144,9 @@ function registrationStatusBadge(event: EventResource) {
 
 export default function EventDashboard({
     event: eventProp,
+    receipt,
+    evaluation,
+    certificate,
 }: EventDashboardProps) {
     const event = eventProp.data;
     const [answers, setAnswers] = useState<AnswerMap>({});
@@ -151,7 +158,7 @@ export default function EventDashboard({
     useEffect(() => {
         const interval = setInterval(() => {
             router.reload({
-                only: ['event'],
+                only: ['event', 'receipt', 'evaluation', 'certificate'],
             });
         }, 3000);
 
@@ -831,32 +838,6 @@ export default function EventDashboard({
                                         </p>
                                     )}
 
-                                    {event.has_pending_evaluation && (
-                                        <Button className="w-full" asChild>
-                                            <Link href={evaluationsIndex.url()}>
-                                                <Star className="mr-2 size-4" />{' '}
-                                                Evaluate this event
-                                            </Link>
-                                        </Button>
-                                    )}
-
-                                    {event.is_evaluated && (
-                                        <Button
-                                            variant="outline"
-                                            className="w-full"
-                                            asChild
-                                        >
-                                            <Link
-                                                href={certificatesIndex.url({
-                                                    query: { event: event.id },
-                                                })}
-                                            >
-                                                <Ticket className="mr-2 size-4" />{' '}
-                                                View Certificate
-                                            </Link>
-                                        </Button>
-                                    )}
-
                                     {event.attendance_required &&
                                         event.my_status === 'upcoming' && (
                                             <>
@@ -917,6 +898,15 @@ export default function EventDashboard({
                                         )}
                                 </CardContent>
                             </Card>
+                        )}
+
+                        {!isAdmin && !isOrg && event.is_registered && (
+                            <MyEventRecords
+                                event={event}
+                                receipt={receipt}
+                                evaluation={evaluation}
+                                certificate={certificate}
+                            />
                         )}
 
                         <Card className="border-border">

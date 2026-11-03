@@ -6,6 +6,7 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\Student;
+use App\Support\CspcIntramuralsRules;
 use App\Support\DeclaredTeamRosterService;
 use App\Support\SportFixtureGenerator;
 
@@ -241,6 +242,8 @@ test('organizer can generate double-elimination fixtures with 7 teams using byes
         'category' => 'competition',
         'competition_kind' => 'sports',
         'status' => 'published',
+        'start_datetime' => now()->addDay()->format('Y-m-d 08:00:00'),
+        'end_datetime' => now()->addDays(3)->format('Y-m-d 18:00:00'),
     ]);
 
     $event->syncDeclaredTeams([
@@ -527,8 +530,20 @@ test('auto-adds declared teams as division participants with TBD players for sub
         expect($team->memberships()->first()->name)->toBe('TBD');
     }
 
-    // Fixture generation succeeds for all divisions without lacking roster errors
-    $matches = app(SportFixtureGenerator::class)->generate($sportEvent);
+    // TBD placeholders are not bracket seeds: nothing can be generated until classes are locked and named
+    expect(fn () => app(SportFixtureGenerator::class)->generate($sportEvent))
+        ->toThrow(InvalidArgumentException::class);
+
+    // Name the athletes and lock every weight class
+    foreach ($sportEvent->teams as $team) {
+        $team->memberships()->first()->update(['name' => "{$team->department} Athlete"]);
+    }
+    $sportEvent->update(['locked_disciplines' => array_fill_keys(
+        CspcIntramuralsRules::TAEKWONDO_WEIGHTS_MEN,
+        now()->toIso8601String(),
+    )]);
+
+    $matches = app(SportFixtureGenerator::class)->generate($sportEvent->fresh());
     expect($matches)->not->toBeEmpty();
     // 6 divisions x (2 semi + 1 final) = 18 matches
     expect($sportEvent->matches()->count())->toBe(18);
@@ -540,6 +555,6 @@ test('auto-adds declared teams as division participants with TBD players for sub
         ->assertInertia(fn ($page) => $page
             ->component('organization/events/tournament')
             ->has('teams.data', 24)
-            ->where('teams.data.0.players.0.is_tbd', true)
+            ->where('teams.data.0.players.0.is_tbd', false)
         );
 });

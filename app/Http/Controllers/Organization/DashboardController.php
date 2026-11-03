@@ -7,6 +7,8 @@ use App\Http\Resources\EventResource;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Models\Student;
+use App\Support\Departments;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -67,11 +69,26 @@ class DashboardController extends Controller
                 'registered_at' => optional($registration->registered_at)->toIso8601String(),
             ]);
 
+        $department = $organization->department;
+        $departmentCode = Departments::resolveCode($department);
+        $departmentStudents = Student::query()
+            ->when($department, function ($query) use ($department, $departmentCode) {
+                $query->where(function ($q) use ($department, $departmentCode) {
+                    $q->where('department', $department);
+                    if ($departmentCode !== null) {
+                        $q->orWhere('department', $departmentCode)
+                            ->orWhere('department', 'like', '%('.$departmentCode.')');
+                    }
+                });
+            })
+            ->count();
+
         return Inertia::render('organization/dashboard', [
             'stats' => [
                 'active_events' => $activeEvents,
                 'total_events' => $eventIds->count(),
                 'participants' => $totalParticipants,
+                'department_students' => $departmentStudents,
                 'concluded_events' => $concludedEvents,
             ],
             'upcomingEvents' => EventResource::collection($upcomingEvents),

@@ -8,12 +8,14 @@ use App\Http\Requests\Organization\UpdateSportTeamRequest;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
+use App\Models\SportMatch;
 use App\Models\SportTeam;
 use App\Models\Student;
 use App\Services\CompetitionRosterAttendanceService;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use App\Support\OrganizationContext;
+use App\Support\SportFixtureGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -23,6 +25,10 @@ class SportTeamController extends Controller
     public function store(StoreSportTeamRequest $request, Event $event, SportEvent $sportEvent): RedirectResponse
     {
         $this->authorizeSport($request, $event, $sportEvent);
+
+        if ($sportEvent->isDisciplineLocked(SportEvent::disciplineOfTeamName((string) $request->input('name')))) {
+            return $this->rosterLockedResponse();
+        }
 
         $validated = $request->validated();
         $attributes = $this->participantAttributes($event, $sportEvent, $validated);
@@ -65,6 +71,13 @@ class SportTeamController extends Controller
         $this->authorizeSport($request, $event, $sportEvent);
         $this->ensureTeamBelongsToSport($sportEvent, $team);
 
+        if (
+            $sportEvent->isDisciplineLocked(SportEvent::disciplineOfTeamName($team->name))
+            || $sportEvent->isDisciplineLocked(SportEvent::disciplineOfTeamName((string) $request->input('name')))
+        ) {
+            return $this->rosterLockedResponse();
+        }
+
         $validated = $request->validated();
 
         $logoPath = $team->logo_path;
@@ -99,6 +112,10 @@ class SportTeamController extends Controller
     {
         $this->authorizeSport($request, $event, $sportEvent);
         $this->ensureTeamBelongsToSport($sportEvent, $team);
+
+        if ($sportEvent->isDisciplineLocked(SportEvent::disciplineOfTeamName($team->name))) {
+            return $this->rosterLockedResponse();
+        }
 
         // Block team deletion if matches exist to prevent corrupting bracket match history
         $hasMatches = $sportEvent->matches()
@@ -147,18 +164,29 @@ class SportTeamController extends Controller
         foreach ($pendingMatches as $match) {
             $opponentId = $match->home_team_id === $team->id ? $match->away_team_id : $match->home_team_id;
 
+            if ($opponentId === null) {
+                continue;
+            }
+
             $match->update([
-                'status' => 'completed',
-                'result_type' => 'forfeit',
-                'winner_team_id' => $opponentId,
-                'home_score' => $match->home_team_id === $team->id ? 0 : 1,
-                'away_score' => $match->away_team_id === $team->id ? 0 : 1,
+                'status' => SportMatch::STATUS_COMPLETED,
+                'result_type' => SportMatch::RESULT_FORFEIT,
+                'awarded_winner_team_id' => $opponentId,
+                'home_score' => null,
+                'away_score' => null,
             ]);
+
+            app(SportFixtureGenerator::class)->advanceWinner($match);
         }
 
         return back()->with('toast_success', $sportEvent->format === 'individual'
             ? 'Individual marked as withdrawn.'
             : 'Team marked as withdrawn.');
+    }
+
+    private function rosterLockedResponse(): RedirectResponse
+    {
+        return back()->with('toast_error', 'This category\'s roster is locked. Unlock it before adding, editing or removing participants.');
     }
 
     private function authorizeSport(Request $request, Event $event, SportEvent $sportEvent): void

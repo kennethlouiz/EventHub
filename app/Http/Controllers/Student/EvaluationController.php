@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Student;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\StoreEvaluationResponseRequest;
 use App\Http\Resources\EvaluationFormResource;
+use App\Http\Resources\EvaluationResponseResource;
 use App\Models\Certificate;
 use App\Models\EvaluationAnswer;
 use App\Models\EvaluationQuestion;
@@ -71,36 +72,7 @@ class EvaluationController extends Controller
             ])
             ->latest('submitted_at')
             ->get()
-            ->map(function (EvaluationResponse $response) {
-                $event = $response->form?->event;
-                $avgRating = $response->answers
-                    ->pluck('answer_rating')
-                    ->filter(fn ($value) => $value !== null)
-                    ->avg();
-
-                return [
-                    'id' => $response->id,
-                    'event_id' => $event?->id,
-                    'title' => $event?->title,
-                    'organization' => $event?->organization?->name,
-                    'department' => $event?->organization?->department,
-                    'banner_image' => PublicStoragePath::toUrl($event?->banner_image),
-                    'venue' => $event?->venue,
-                    'submitted_at' => optional($response->submitted_at)->toIso8601String(),
-                    'average_rating' => $avgRating !== null ? round((float) $avgRating, 1) : null,
-                    'answers' => $response->answers->map(fn (EvaluationAnswer $answer) => [
-                        'question_id' => $answer->evaluation_question_id,
-                        'question_text' => $response->form?->questions
-                            ->firstWhere('id', $answer->evaluation_question_id)
-                            ?->question_text,
-                        'type' => $response->form?->questions
-                            ->firstWhere('id', $answer->evaluation_question_id)
-                            ?->type,
-                        'answer_text' => $answer->answer_text,
-                        'answer_rating' => $answer->answer_rating,
-                    ])->values()->all(),
-                ];
-            })
+            ->map(fn (EvaluationResponse $response) => (new EvaluationResponseResource($response))->resolve())
             ->values()
             ->all();
 

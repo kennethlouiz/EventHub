@@ -51,5 +51,6 @@ test('organization dashboard loads with correct concluded events and stats', fun
             ->where('stats.concluded_events', 3)
             ->where('stats.total_events', 5)
             ->where('stats.participants', 1)
+            ->has('stats.department_students')
         );
 });

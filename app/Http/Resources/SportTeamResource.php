@@ -77,6 +77,7 @@ class SportTeamResource extends JsonResource
             'players' => $this->when(
                 $this->relationLoaded('memberships'),
                 fn () => $this->memberships->map(fn ($m) => [
+                    'membership_id' => $m->id,
                     'id' => $m->student_id,
                     'name' => $m->name ?: $m->student?->name,
                     'avatar' => $m->student?->avatar,

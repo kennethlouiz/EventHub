@@ -313,6 +313,92 @@ class DepartmentStandingsCalculatorTest extends TestCase
         $this->assertSame(0, $rows['CEA']['silver_medals']);
     }
 
+    public function test_cultural_tally_ranks_departments_by_points_and_medals_across_contests(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2026',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+
+        $popSolo = CulturalEvent::factory()->create([
+            'event_id' => $event->id,
+            'cultural_type' => 'Pop Solo',
+        ]);
+        foreach ([['CCS', 1], ['CHS', 2], ['CEA', 3]] as [$department, $rank]) {
+            CulturalEntry::create([
+                'cultural_event_id' => $popSolo->id,
+                'department' => $department,
+                'contestant_name' => $department.' Singer',
+                'rank' => $rank,
+            ]);
+        }
+
+        $pending = CulturalEvent::factory()->create([
+            'event_id' => $event->id,
+            'cultural_type' => 'Kundiman',
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $pending->id,
+            'department' => 'CHS',
+            'contestant_name' => 'CHS Kundiman',
+            'rank' => null,
+        ]);
+
+        $result = (new DepartmentStandingsCalculator)->calculateCulturalForEvent($event);
+        $rows = collect($result['departments'])->keyBy('department_code');
+
+        $this->assertSame(2, $result['contests_total']);
+        $this->assertSame(1, $result['contests_finalized']);
+        $this->assertTrue($result['is_partial']);
+        $this->assertSame(['CCS', 'CHS', 'CEA'], collect($result['departments'])->pluck('department_code')->all());
+        $this->assertSame([1, 2, 3], collect($result['departments'])->pluck('rank')->all());
+        $this->assertSame(5, $rows['CCS']['points']);
+        $this->assertSame(1, $rows['CCS']['gold_medals']);
+        $this->assertSame(4, $rows['CHS']['points']);
+        $this->assertSame(1, $rows['CHS']['silver_medals']);
+        $this->assertSame(2, $rows['CHS']['contests_entered']);
+        $this->assertSame(1, $rows['CEA']['bronze_medals']);
+    }
+
+    public function test_cultural_tally_shares_rank_when_departments_are_fully_tied(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2026',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+
+        foreach (['Pop Solo', 'Kundiman'] as $contestType) {
+            $contest = CulturalEvent::factory()->create([
+                'event_id' => $event->id,
+                'cultural_type' => $contestType,
+            ]);
+            $winner = $contestType === 'Pop Solo' ? 'CCS' : 'CHS';
+            $other = $contestType === 'Pop Solo' ? 'CHS' : 'CCS';
+
+            CulturalEntry::create([
+                'cultural_event_id' => $contest->id,
+                'department' => $winner,
+                'contestant_name' => $winner.' Entry',
+                'rank' => 1,
+            ]);
+            CulturalEntry::create([
+                'cultural_event_id' => $contest->id,
+                'department' => $other,
+                'contestant_name' => $other.' Entry',
+                'rank' => 2,
+            ]);
+        }
+
+        $result = (new DepartmentStandingsCalculator)->calculateCulturalForEvent($event);
+
+        $this->assertFalse($result['is_partial']);
+        $this->assertSame([1, 1], collect($result['departments'])->pluck('rank')->all());
+        $this->assertSame(
+            $result['departments'][0]['points'],
+            $result['departments'][1]['points'],
+        );
+    }
+
     public function test_subpoint_sport_calculates_division_medals_and_rolls_up_into_tier_25_general_points(): void
     {
         $event = Event::factory()->create([
@@ -392,5 +478,66 @@ class DepartmentStandingsCalculatorTest extends TestCase
         $this->assertSame(25, $deptRows['CCS']['total_points']);
         $this->assertSame(20, $deptRows['CHS']['total_points']);
         $this->assertSame(15, $deptRows['CBA']['total_points']);
+    }
+
+    public function test_combat_sub_points_are_rolled_up_into_one_row_per_department_across_weight_classes(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2026',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+        ]);
+
+        $arnis = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'sport_type' => "Arnis (Men's)",
+            'bracket_format' => 'single_elimination',
+        ]);
+
+        $entries = [];
+        foreach (['65kg', '72kg'] as $weightClass) {
+            foreach (['CCS', 'CHS'] as $department) {
+                $entries[$weightClass][$department] = SportTeam::factory()->create([
+                    'sport_event_id' => $arnis->id,
+                    'department' => $department,
+                    'name' => "{$department} ({$weightClass})",
+                ]);
+            }
+        }
+
+        // CCS wins 65kg, CHS wins 72kg: both finish level on 9 sub-points and one gold, one silver each
+        foreach (['65kg' => ['CCS', 'CHS'], '72kg' => ['CHS', 'CCS']] as $weightClass => [$winner, $loser]) {
+            SportMatch::factory()->create([
+                'sport_event_id' => $arnis->id,
+                'round' => 1,
+                'phase' => SportMatch::PHASE_WINNERS_BRACKET,
+                'bracket_key' => "{$weightClass}-W-R1-M1",
+                'status' => SportMatch::STATUS_COMPLETED,
+                'home_team_id' => $entries[$weightClass][$winner]->id,
+                'away_team_id' => $entries[$weightClass][$loser]->id,
+                'home_score' => 2,
+                'away_score' => 0,
+                'winner_to_match_id' => null,
+                'score_details' => ['division' => $weightClass],
+            ]);
+        }
+
+        $standings = (new DepartmentStandingsCalculator)->calculateSubpointStandings($arnis);
+        $rows = collect($standings['department_totals'])->keyBy('department_code');
+
+        $this->assertCount(2, $standings['department_totals']);
+        $this->assertSame(9, $rows['CCS']['subpoints']);
+        $this->assertSame(9, $rows['CHS']['subpoints']);
+        $this->assertSame(['65kg' => 5, '72kg' => 4], $rows['CCS']['division_points']);
+        $this->assertSame(1, $rows['CCS']['gold']);
+        $this->assertSame(1, $rows['CCS']['silver']);
+
+        // Level on every count: shared rank, flagged for a playoff, and general points are given once each
+        $this->assertSame(1, $rows['CCS']['rank']);
+        $this->assertSame(1, $rows['CHS']['rank']);
+        $this->assertTrue($rows['CCS']['playoff_required']);
+        $this->assertSame(25, $rows['CCS']['general_points']);
+
+        $overall = (new DepartmentStandingsCalculator)->calculateForEvent($event);
+        $this->assertSame(25, collect($overall['departments'])->firstWhere('department_code', 'CCS')['total_points']);
     }
 }

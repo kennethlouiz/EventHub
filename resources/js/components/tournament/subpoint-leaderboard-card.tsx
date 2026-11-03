@@ -23,10 +23,28 @@ export interface SubpointDepartmentRow {
     gold: number;
     silver: number;
     bronze: number;
+    competed?: boolean;
+    is_tied?: boolean;
+    playoff_required?: boolean;
+}
+
+export interface SubpointPlacing {
+    result_id?: number;
+    place: number | null;
+    status?: 'finished' | 'dnf' | 'nm' | 'dns';
+    mark?: number | null;
+    athlete: string | null;
+    department_code: string;
+    team_name: string;
+    points: number;
 }
 
 export interface SubpointStandingsData {
     is_subpoint_sport: boolean;
+    is_athletics?: boolean;
+    is_partial?: boolean;
+    recorded_disciplines?: string[];
+    missing_core_disciplines?: string[];
     divisions: string[];
     division_results: Record<
         string,
@@ -35,6 +53,7 @@ export interface SubpointStandingsData {
             second_team_id: number | null;
             third_team_id: number | null;
             points: Record<number, number>;
+            placings?: SubpointPlacing[];
         }
     >;
     department_totals: SubpointDepartmentRow[];
@@ -77,7 +96,7 @@ export function SubpointLeaderboardCard({
                         </div>
                         <p className="text-xs text-muted-foreground leading-relaxed max-w-3xl">
                             {isAthletics
-                                ? 'Individual events award 5, 4, 3, 1 pts; Relays award 10, 8, 6, 2 pts. The department with the most total sub-points wins the event and receives General Points (Champion 25, 1st Runner-Up 20, 2nd Runner-Up 15, Participation 5).'
+                                ? 'Every athlete scores for their department: individual events award 5, 4, 3 and 1 pt for competing; relays award 10, 8, 6 and 2 pts for competing. Unplayed events earn nothing and a tie is settled by a playoff. The department with the most total sub-points wins the event and receives General Points (Champion 25, 1st Runner-Up 20, 2nd Runner-Up 15, Participation 5).'
                                 : 'Each weight division awards 5 (Gold), 4 (Silver), 3 (Bronze), and 1 (Participation) sub-points. The department with the most total sub-points wins the event and receives General Points (Champion 25, 1st Runner-Up 20, 2nd Runner-Up 15, Participation 5).'}
                         </p>
                     </div>
@@ -106,6 +125,7 @@ export function SubpointLeaderboardCard({
                             </CardTitle>
                             <CardDescription className="text-xs">
                                 Real-time aggregate across all {divisions.length} official {isAthletics ? 'disciplines' : 'weight divisions'}.
+                                {data?.is_partial && ' Partial standing: some events have no results yet.'}
                             </CardDescription>
                         </div>
                         <Badge variant="secondary" className="font-mono text-xs">
@@ -206,6 +226,11 @@ export function SubpointLeaderboardCard({
 
                                                 <TableCell className="text-center">
                                                     <div className="inline-flex flex-col items-center">
+                                                        {dept.playoff_required && (
+                                                            <span className="mb-0.5 text-[10px] font-semibold text-amber-600">
+                                                                Tie · playoff needed
+                                                            </span>
+                                                        )}
                                                         <Badge
                                                             className={`font-black text-xs px-2.5 py-0.5 ${
                                                                 isChampion
@@ -218,13 +243,15 @@ export function SubpointLeaderboardCard({
                                                             +{dept.general_points} pts
                                                         </Badge>
                                                         <span className="text-[10px] text-muted-foreground mt-0.5">
-                                                            {dept.rank === 1
-                                                                ? 'Champion'
-                                                                : dept.rank === 2
-                                                                  ? '1st Runner-Up'
-                                                                  : dept.rank === 3
-                                                                    ? '2nd Runner-Up'
-                                                                    : 'Participation'}
+                                                            {dept.competed === false
+                                                                ? 'Did not compete'
+                                                                : dept.rank === 1
+                                                                  ? 'Champion'
+                                                                  : dept.rank === 2
+                                                                    ? '1st Runner-Up'
+                                                                    : dept.rank === 3
+                                                                      ? '2nd Runner-Up'
+                                                                      : 'Participation'}
                                                         </span>
                                                     </div>
                                                 </TableCell>
@@ -279,7 +306,9 @@ export function SubpointLeaderboardCard({
                         {isAthletics ? 'Disciplines Podium Winners' : 'Weight Divisions Podium Winners'}
                     </CardTitle>
                     <CardDescription className="text-xs">
-                        Click on any category to filter the tournament bracket and schedule.
+                        {isAthletics
+                            ? 'Click on any event to record or edit its results.'
+                            : 'Click on any category to filter the tournament bracket and schedule.'}
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -300,9 +329,26 @@ export function SubpointLeaderboardCard({
                                     <div className="flex items-center justify-between w-full border-b border-border/50 pb-1">
                                         <span className="font-bold text-foreground truncate">{div}</span>
                                         <Badge variant="outline" className="text-[10px] font-mono px-1">
-                                            {firstTeam ? 'Completed' : 'Pending'}
+                                            {firstTeam ? 'Completed' : isAthletics ? 'Unplayed' : 'Pending'}
                                         </Badge>
                                     </div>
+                                    {(res?.placings ?? []).some((p) => (p.status ?? 'finished') === 'finished' && p.place !== null && p.place <= 3) ? (
+                                        <div className="space-y-0.5 pt-0.5">
+                                            {(res?.placings ?? [])
+                                                .filter((p) => (p.status ?? 'finished') === 'finished' && p.place !== null && p.place <= 3)
+                                                .map((p) => (
+                                                    <div key={p.result_id ?? `${div}-${p.place}-${p.department_code}`} className="flex items-center justify-between gap-2 text-muted-foreground">
+                                                        <span>{p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : '🥉'}</span>
+                                                        <span className="truncate font-semibold text-foreground">
+                                                            {p.athlete ?? p.team_name}{' '}
+                                                            <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                                                {p.department_code}
+                                                            </span>
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    ) : (
                                     <div className="space-y-0.5 pt-0.5">
                                         <div className="flex items-center justify-between text-muted-foreground">
                                             <span>🥇 1st:</span>
@@ -323,6 +369,7 @@ export function SubpointLeaderboardCard({
                                             </span>
                                         </div>
                                     </div>
+                                    )}
                                 </button>
                             );
                         })}

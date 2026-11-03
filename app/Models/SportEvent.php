@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CspcIntramuralsRules;
 use Database\Factories\SportEventFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -54,6 +55,7 @@ class SportEvent extends Model
         'minimum_rest_minutes',
         'schedule_venues',
         'qualification_finalized_at',
+        'locked_disciplines',
         'champion_team_id',
     ];
 
@@ -74,6 +76,7 @@ class SportEvent extends Model
             'match_duration_minutes' => 'integer',
             'minimum_rest_minutes' => 'integer',
             'qualification_finalized_at' => 'datetime',
+            'locked_disciplines' => 'array',
             'champion_team_id' => 'integer',
         ];
     }
@@ -91,6 +94,43 @@ class SportEvent extends Model
     public function matches(): HasMany
     {
         return $this->hasMany(SportMatch::class);
+    }
+
+    public function athleticsResults(): HasMany
+    {
+        return $this->hasMany(AthleticsResult::class);
+    }
+
+    /**
+     * Athletics categories whose participating roster is frozen, keyed to the lock time (ISO 8601).
+     *
+     * @return array<string, string>
+     */
+    public function lockedDisciplineTimes(): array
+    {
+        return $this->locked_disciplines ?? [];
+    }
+
+    public function isDisciplineLocked(?string $discipline): bool
+    {
+        return $discipline !== null && array_key_exists($discipline, $this->lockedDisciplineTimes());
+    }
+
+    /**
+     * The lockable category ("100m", "63kg") a team entry belongs to, read from the "Name (100m)" suffix.
+     */
+    public static function disciplineOfTeamName(string $teamName): ?string
+    {
+        if (preg_match('/\(([^)]+)\)\s*$/', $teamName, $matches) !== 1) {
+            return null;
+        }
+
+        $category = $matches[1];
+
+        return array_key_exists($category, CspcIntramuralsRules::ATHLETICS_DISCIPLINES)
+            || in_array($category, CspcIntramuralsRules::allWeightDivisions(), true)
+            ? $category
+            : null;
     }
 
     public function champion(): BelongsTo

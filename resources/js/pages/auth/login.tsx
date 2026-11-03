@@ -216,9 +216,9 @@ export default function Login({ canRegister, canResetPassword = true, turnstileE
                 {/* Registration link for campus organizations */}
                 {canRegister && (
                     <div className="text-center text-xs text-muted-foreground pt-1 border-t border-border/50">
-                        Representing a student club or organization?{' '}
+                       Have a student club or organization?{' '}
                         <TextLink href="/register" tabIndex={5} className="font-semibold text-primary underline underline-offset-4">
-                            Register Organization →
+                            Register Organization
                         </TextLink>
                     </div>
                 )}

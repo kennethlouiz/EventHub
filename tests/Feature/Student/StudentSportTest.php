@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
+use App\Models\CulturalScore;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
@@ -235,4 +237,79 @@ test('student sports page includes live matches and standings from real tourname
             ->where('tournaments.0.standings.0.wins', 1)
             ->where('tournaments.0.standings.0.points', 3)
         );
+});
+
+test('student sports payload exposes cultural results without judge scorecards or criteria', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->competition('cultural')->create();
+
+    $finalized = CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Pop Solo',
+    ]);
+    $winner = CulturalEntry::create([
+        'cultural_event_id' => $finalized->id,
+        'department' => 'CCS',
+        'contestant_name' => 'CCS Singer',
+        'final_score' => 92.5,
+        'rank' => 1,
+        'deductions' => 1,
+        'notes' => 'Internal organizer note',
+    ]);
+    CulturalEntry::create([
+        'cultural_event_id' => $finalized->id,
+        'department' => 'CHS',
+        'contestant_name' => 'CHS Singer',
+        'final_score' => 88,
+        'rank' => 2,
+    ]);
+    CulturalScore::create([
+        'cultural_entry_id' => $winner->id,
+        'judge_name' => 'Judge Secret',
+        'criteria_scores' => ['Voice quality' => 45],
+        'subtotal' => 93.5,
+        'deductions' => 1,
+        'total_score' => 92.5,
+    ]);
+
+    $pending = CulturalEvent::factory()->create([
+        'event_id' => $event->id,
+        'cultural_type' => 'Kundiman',
+    ]);
+    CulturalEntry::create([
+        'cultural_event_id' => $pending->id,
+        'department' => 'CEA',
+        'contestant_name' => 'CEA Singer',
+        'rank' => null,
+    ]);
+
+    $response = $this->actingAs($student, 'student')
+        ->get(route('student.sports'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/sports')
+            ->has('events.data.0.cultural_events', 2)
+            ->where('events.data.0.cultural_events.1.cultural_type', 'Pop Solo')
+            ->where('events.data.0.cultural_events.1.category', 'Musical')
+            ->where('events.data.0.cultural_events.1.is_finalized', true)
+            ->where('events.data.0.cultural_events.1.entries.0.rank', 1)
+            ->where('events.data.0.cultural_events.1.entries.0.points', 5)
+            ->where('events.data.0.cultural_events.1.entries.1.points', 4)
+            ->has('events.data.0.cultural_events.1.points_table')
+            ->where('events.data.0.cultural_events.0.is_finalized', false)
+            ->where('events.data.0.cultural_events.0.entries.0.points', null)
+            ->where("culturalStandingsByEvent.{$event->id}.contests_total", 2)
+            ->where("culturalStandingsByEvent.{$event->id}.contests_finalized", 1)
+            ->where("culturalStandingsByEvent.{$event->id}.departments.0.department_code", 'CCS')
+            ->where("culturalStandingsByEvent.{$event->id}.departments.0.points", 5)
+        );
+
+    $payload = json_encode($response->viewData('page')['props']['events']);
+
+    expect($payload)
+        ->not->toContain('Judge Secret')
+        ->not->toContain('criteria_scores')
+        ->not->toContain('Voice quality')
+        ->not->toContain('Internal organizer note')
+        ->not->toContain('deduction_details');
 });

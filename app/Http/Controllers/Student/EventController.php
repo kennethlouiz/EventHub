@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\CertificateResource;
+use App\Http\Resources\EvaluationResponseResource;
 use App\Http\Resources\EventResource;
+use App\Http\Resources\ReceiptResource;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Student;
@@ -215,9 +218,50 @@ class EventController extends Controller
             };
         }
 
+        $records = $registration !== null && $student !== null
+            ? $this->participationRecords($student, $event, $registration)
+            : ['receipt' => null, 'evaluation' => null, 'certificate' => null];
+
         return Inertia::render('student/events/show', [
             'event' => new EventResource($event),
+            ...$records,
         ]);
+    }
+
+    /**
+     * Receipt, submitted evaluation and certificate the student holds for an event.
+     *
+     * @return array{receipt: array<string, mixed>|null, evaluation: array<string, mixed>|null, certificate: array<string, mixed>|null}
+     */
+    private function participationRecords(Student $student, Event $event, EventRegistration $registration): array
+    {
+        $receipt = null;
+
+        if ($registration->fee_paid_at !== null && (float) $event->fee > 0) {
+            $registration->setRelation('event', $event);
+            $receipt = (new ReceiptResource($registration))->resolve();
+        }
+
+        $evaluation = $student->evaluationResponses()
+            ->whereHas('form', fn ($query) => $query->where('event_id', $event->id))
+            ->with(['form.event.organization:id,name,department', 'form.questions', 'answers'])
+            ->latest('submitted_at')
+            ->first();
+
+        $certificate = $student->certificates()
+            ->where('event_id', $event->id)
+            ->with(['event.organization', 'student:id,name'])
+            ->first();
+
+        return [
+            'receipt' => $receipt,
+            'evaluation' => $evaluation === null
+                ? null
+                : (new EvaluationResponseResource($evaluation))->resolve(),
+            'certificate' => $certificate === null
+                ? null
+                : (new CertificateResource($certificate))->resolve(),
+        ];
     }
 
     /**

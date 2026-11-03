@@ -222,15 +222,15 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
     Athletics: {
         title: 'Athletics (IAAF / World Athletics & CSPC House Rules)',
         format: 'single_elimination',
-        formatLabel: 'Track Heats & Field Finals',
+        formatLabel: 'Elimination rounds & championship (results per athlete)',
         duration:
-            'Track: 100m, 200m, 400m, 800m, 1500m, 3000m, 4x100m, 4x400m. Field: Shot Put, Discus, Long Jump, Triple Jump.',
+            'Track: 100m, 200m, 400m, 800m, 1500m, 3000m, 4x100m, 4x400m. Field: Shot Put, Discus, Javelin, Long Jump, Triple Jump.',
         substitutions:
             'Max 3 individual events + 2 relays per athlete. Max 2 athletes per individual event. Relays: max 2 substitutions.',
         defaultingRule:
             'In 3000m run, overlapped runners are removed until only 6 runners remain.',
         subPointsRule:
-            'Individual: 1st (5 pts), 2nd (4 pts), 3rd (3 pts), Participation (1 pt). Relay: 1st (10 pts), 2nd (8 pts), 3rd (6 pts), Participation (2 pts).',
+            'Individual: 1st (5 pts), 2nd (4 pts), 3rd (3 pts), Participation (1 pt for each athlete who competed). Relay: 1st (10 pts), 2nd (8 pts), 3rd (6 pts), Participation (2 pts). Unplayed events earn no points; ties are settled by a playoff.',
         generalTier: 'TIER_25',
     },
     'Mobile Legends': {
