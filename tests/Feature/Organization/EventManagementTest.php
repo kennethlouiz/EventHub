@@ -418,6 +418,62 @@ test('organization event banner is stored as a relative path', function () {
         );
 });
 
+test('organization can store an avif event banner', function () {
+    Storage::fake('public');
+
+    $organization = Organization::factory()->create();
+    $path = tempnam(sys_get_temp_dir(), 'avif');
+    file_put_contents($path, "\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1");
+    $banner = new UploadedFile($path, 'banner.avif', 'application/octet-stream', null, true);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.store'), [
+            'title' => 'AVIF Banner Event',
+            'category' => 'workshop',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'banner_image' => $banner,
+        ])
+        ->assertRedirect(route('organization.events.index'))
+        ->assertSessionDoesntHaveErrors();
+
+    $event = Event::query()->where('title', 'AVIF Banner Event')->first();
+
+    expect($event)->not->toBeNull()
+        ->and($event->banner_image)->toStartWith('event-banners/');
+
+    Storage::disk('public')->assertExists($event->banner_image);
+});
+
+test('organization event banner rejects a file that is not an image', function () {
+    Storage::fake('public');
+
+    $organization = Organization::factory()->create();
+    $path = tempnam(sys_get_temp_dir(), 'txt');
+    file_put_contents($path, 'not an image');
+    $banner = new UploadedFile($path, 'banner.jpg', 'image/jpeg', null, true);
+
+    $this->actingAs($organization, 'organization')
+        ->from(route('organization.events.create'))
+        ->post(route('organization.events.store'), [
+            'title' => 'Text Banner Event',
+            'category' => 'workshop',
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'banner_image' => $banner,
+        ])
+        ->assertRedirect(route('organization.events.create'))
+        ->assertSessionHasErrors('banner_image');
+
+    expect(Event::query()->where('title', 'Text Banner Event')->exists())->toBeFalse();
+});
+
 test('non-competition create ignores leftover sport form defaults', function () {
     $organization = Organization::factory()->create();
 

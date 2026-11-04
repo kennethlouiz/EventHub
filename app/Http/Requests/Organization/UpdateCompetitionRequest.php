@@ -5,6 +5,7 @@ namespace App\Http\Requests\Organization;
 use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\Event;
 use App\Models\SportEvent;
+use App\Rules\ImageUpload;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
@@ -76,7 +77,7 @@ class UpdateCompetitionRequest extends FormRequest
             'fee_exempted_departments.*' => ['string', Rule::in(Departments::CODES)],
             'fee_exempted_programs' => ['nullable', 'array'],
             'fee_exempted_programs.*' => ['string', Rule::in(CourseCatalog::allProgramCodes())],
-            'banner_image' => ['nullable', 'image', 'max:4096'],
+            'banner_image' => ['nullable', new ImageUpload, 'max:4096'],
             'collaborator_ids' => ['sometimes', 'array', 'max:20'],
             'collaborator_ids.*' => [
                 'integer',
