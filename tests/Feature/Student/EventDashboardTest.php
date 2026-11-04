@@ -11,6 +11,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Support\AppDateTime;
 
 test('student can view a published event dashboard', function () {
     $student = Student::factory()->create();
@@ -117,8 +118,9 @@ test('dashboard reports evaluation state for completed attended events', functio
 
 test('registered student sees receipt, evaluation and certificate for the event', function () {
     $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
     $event = Event::factory()->completed()->create([
-        'organization_id' => Organization::factory()->create()->id,
+        'organization_id' => $organization->id,
         'fee' => 150.00,
     ]);
     $registration = EventRegistration::factory()->feePaid()->create([
@@ -149,6 +151,11 @@ test('registered student sees receipt, evaluation and certificate for the event'
             ->component('student/events/show')
             ->where('receipt.receipt_number', sprintf('EH-%06d', $registration->id))
             ->where('receipt.fee', 150)
+            ->where('receipt.event.title', $event->title)
+            ->where('receipt.event.venue', $event->venue)
+            ->where('receipt.event.start_datetime', AppDateTime::toAppString($event->start_datetime))
+            ->where('receipt.event.organization.name', $organization->name)
+            ->missing('receipt.event.data')
             ->where('evaluation.id', $response->id)
             ->where('evaluation.average_rating', 4)
             ->where('evaluation.answers.0.question_text', 'Overall rating?')

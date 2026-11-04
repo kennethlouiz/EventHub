@@ -24,7 +24,10 @@ class ReceiptResource extends JsonResource
             'fee' => $this->event->fee !== null ? (float) $this->event->fee : null,
             'paid_at' => optional($this->fee_paid_at)->toIso8601String(),
             'registered_at' => optional($this->registered_at)->toIso8601String(),
-            'event' => new EventResource($this->whenLoaded('event')),
+            'event' => $this->when(
+                $this->relationLoaded('event'),
+                fn () => (new EventResource($this->event))->resolve(),
+            ),
         ];
     }
 }
