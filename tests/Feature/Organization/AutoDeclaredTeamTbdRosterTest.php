@@ -6,6 +6,7 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\Student;
+use App\Support\BadmintonTeamTieConverter;
 use App\Support\CspcIntramuralsRules;
 use App\Support\DeclaredTeamRosterService;
 use App\Support\SportFixtureGenerator;
@@ -423,7 +424,14 @@ test('sds sports have separate bracketing and independent roster limits for sing
     // 1. Create Singles Event
     $singlesEvent = SportEvent::factory()->create([
         'event_id' => $event->id,
-        'sport_type' => "Badminton (Men's Singles)",
+        'sport_type' => "Badminton (Men's Singles A)",
+        'format' => 'team',
+        'bracket_format' => 'double_elimination',
+    ]);
+
+    $singlesBEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => "Badminton (Men's Singles B)",
         'format' => 'team',
         'bracket_format' => 'double_elimination',
     ]);
@@ -436,13 +444,20 @@ test('sds sports have separate bracketing and independent roster limits for sing
         'bracket_format' => 'double_elimination',
     ]);
 
-    // Provision teams for both
+    // Provision teams for each bracket
     DeclaredTeamRosterService::provisionTeamsForSport($singlesEvent);
+    DeclaredTeamRosterService::provisionTeamsForSport($singlesBEvent);
     DeclaredTeamRosterService::provisionTeamsForSport($doublesEvent);
 
-    // Assert Singles has 1 TBD player per department
+    // Assert each singles bracket has 1 TBD player per department
     expect($singlesEvent->teams()->count())->toBe(4);
     foreach ($singlesEvent->teams as $team) {
+        expect($team->memberships()->count())->toBe(1);
+        expect($team->memberships()->first()->name)->toBe('TBD');
+    }
+
+    expect($singlesBEvent->teams()->count())->toBe(4);
+    foreach ($singlesBEvent->teams as $team) {
         expect($team->memberships()->count())->toBe(1);
         expect($team->memberships()->first()->name)->toBe('TBD');
     }
@@ -456,20 +471,25 @@ test('sds sports have separate bracketing and independent roster limits for sing
 
     // Generate independent brackets
     $singlesMatches = app(SportFixtureGenerator::class)->generate($singlesEvent);
+    $singlesBMatches = app(SportFixtureGenerator::class)->generate($singlesBEvent);
     $doublesMatches = app(SportFixtureGenerator::class)->generate($doublesEvent);
 
     expect($singlesMatches)->not->toBeEmpty();
+    expect($singlesBMatches)->not->toBeEmpty();
     expect($doublesMatches)->not->toBeEmpty();
 
     // Verify match IDs are mutually disjoint and correctly scoped
     $singlesMatchIds = collect($singlesMatches)->pluck('id')->all();
+    $singlesBMatchIds = collect($singlesBMatches)->pluck('id')->all();
     $doublesMatchIds = collect($doublesMatches)->pluck('id')->all();
-    $intersection = array_intersect($singlesMatchIds, $doublesMatchIds);
-    expect($intersection)->toBeEmpty();
+    expect(array_intersect($singlesMatchIds, $singlesBMatchIds))->toBeEmpty()
+        ->and(array_intersect($singlesMatchIds, $doublesMatchIds))->toBeEmpty()
+        ->and(array_intersect($singlesBMatchIds, $doublesMatchIds))->toBeEmpty();
 
-    // Both events should have their own distinct matches in the database
-    expect($singlesEvent->matches()->count())->toBe(count($singlesMatches));
-    expect($doublesEvent->matches()->count())->toBe(count($doublesMatches));
+    // Each event should have its own distinct matches in the database
+    expect($singlesEvent->matches()->count())->toBe(count($singlesMatches))
+        ->and($singlesBEvent->matches()->count())->toBe(count($singlesBMatches))
+        ->and($doublesEvent->matches()->count())->toBe(count($doublesMatches));
 
     // Organization can view both tournament pages independently
     $this->actingAs($organization, 'organization')
@@ -477,7 +497,7 @@ test('sds sports have separate bracketing and independent roster limits for sing
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('organization/events/tournament')
-            ->where('sportEvent.data.sport_type', "Badminton (Men's Singles)")
+            ->where('sportEvent.data.sport_type', "Badminton (Men's Singles A)")
             ->has('teams.data', 4)
             ->where('teams.data.0.players', fn ($players) => count($players) === 1)
         );
@@ -491,6 +511,125 @@ test('sds sports have separate bracketing and independent roster limits for sing
             ->has('teams.data', 4)
             ->where('teams.data.0.players', fn ($players) => count($players) === 2)
         );
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $singlesBEvent]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('organization/events/tournament')
+            ->where('sportEvent.data.sport_type', "Badminton (Men's Singles B)")
+            ->has('teams.data', 4)
+            ->where('teams.data.0.players', fn ($players) => count($players) === 1)
+        );
+});
+
+test('combined singles events are renamed to singles A and gain a singles B roster', function () {
+    $organization = Organization::factory()->create();
+
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+        'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+    ]);
+
+    $event->syncDeclaredTeams([
+        ['name' => 'College of Computer Studies', 'code' => 'CCS'],
+        ['name' => 'College of Engineering and Architecture', 'code' => 'CEA'],
+    ]);
+
+    $legacy = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => "Badminton (Men's Singles)",
+        'format' => 'team',
+        'bracket_format' => 'double_elimination',
+        'champion_team_id' => null,
+    ]);
+    DeclaredTeamRosterService::provisionTeamsForSport($legacy);
+
+    $migration = require database_path('migrations/2026_11_04_072149_split_sds_singles_into_a_and_b.php');
+    $migration->up();
+    $migration->up();
+
+    $legacy->refresh();
+    $singlesB = SportEvent::query()
+        ->where('event_id', $event->id)
+        ->where('sport_type', "Badminton (Men's Singles B)")
+        ->get();
+
+    expect($legacy->sport_type)->toBe("Badminton (Men's Singles A)")
+        ->and($legacy->teams()->count())->toBe(2)
+        ->and($singlesB)->toHaveCount(1)
+        ->and($singlesB->first()->teams()->count())->toBe(2)
+        ->and($singlesB->first()->teams()->first()->memberships()->count())->toBe(1)
+        ->and($singlesB->first()->champion_team_id)->toBeNull();
+});
+
+test('badminton team events get four labeled roster slots', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+        'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+    ]);
+    $event->syncDeclaredTeams([
+        ['name' => 'College of Computer Studies', 'code' => 'CCS'],
+    ]);
+
+    $sportEvent = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => "Badminton (Men's)",
+        'format' => 'team',
+        'bracket_format' => 'double_elimination',
+    ]);
+    DeclaredTeamRosterService::provisionTeamsForSport($sportEvent);
+
+    $roles = $sportEvent->teams()->first()->memberships()->orderBy('id')->pluck('lineup_role')->all();
+
+    expect($roles)->toBe(['singles_a', 'singles_b', 'doubles', 'doubles']);
+});
+
+test('empty split badminton events collapse into one event per gender', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+        'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+    ]);
+    $event->syncDeclaredTeams([
+        ['name' => 'College of Computer Studies', 'code' => 'CCS'],
+    ]);
+
+    $played = SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => "Badminton (Men's Doubles)",
+        'format' => 'team',
+        'bracket_format' => 'double_elimination',
+    ]);
+    SportMatch::factory()->create(['sport_event_id' => $played->id]);
+    SportEvent::factory()->create([
+        'event_id' => $event->id,
+        'sport_type' => "Badminton (Men's Singles A)",
+        'format' => 'team',
+        'bracket_format' => 'double_elimination',
+    ]);
+
+    BadmintonTeamTieConverter::collapseEmptySplitEvents();
+
+    $types = $event->sportEvents()->pluck('sport_type')->all();
+
+    expect($types)->toContain("Badminton (Men's)", "Badminton (Women's)", "Badminton (Men's Doubles)")
+        ->and($types)->not->toContain("Badminton (Men's Singles A)");
+
+    $lineup = $event->sportEvents()->where('sport_type', "Badminton (Men's)")->first()
+        ->teams()->first()->memberships()->orderBy('id')->pluck('lineup_role')->all();
+
+    expect($lineup)->toBe(['singles_a', 'singles_b', 'doubles', 'doubles']);
 });
 
 test('auto-adds declared teams as division participants with TBD players for subpoint sports', function () {

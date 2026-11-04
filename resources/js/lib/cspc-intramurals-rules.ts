@@ -125,7 +125,7 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         format: 'double_elimination',
         formatLabel: 'Double Elimination',
         orderOfPlay:
-            'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules.',
+            'The order of play is Singles, Doubles, Singles. Two singles entries and one doubles pair, 4 players per department. The department that wins 2 rubbers wins the match, and the remaining rubber is not played.',
         scoringRules:
             '21-point best-of-3 rally point system. At 20-all, must lead by 2. At 29-all, first to 30 points wins.',
         substitutions:
@@ -139,9 +139,9 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         format: 'double_elimination',
         formatLabel: 'Double Elimination',
         orderOfPlay:
-            'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules. Each win merits 1 point.',
+            'The order of play is Singles, Doubles, Singles. Two singles entries and one doubles pair, 4 players per department. The department that wins 2 rubbers wins the match, and the remaining rubber is not played.',
         scoringRules:
-            'First to 11 points wins set. First team to score 2 sets wins match (best of 3).',
+            'First to 11 points wins a set, and a side must lead by 2. First to 2 sets wins the rubber.',
         materialsOrRepertoire: 'Players must bring their own racquet/paddle.',
         defaultingRule:
             'Forfeited if not in court 5 minutes after previous match.',
@@ -165,9 +165,9 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         format: 'double_elimination',
         formatLabel: 'Double Elimination',
         orderOfPlay:
-            'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules.',
+            'The order of play is Singles, Doubles, Singles. Two singles entries and one doubles pair, 4 players per department. The department that wins 2 rubbers wins the match, and the remaining rubber is not played.',
         scoringRules:
-            'Straight Eight (8) games format, No Advantage, No Tie-Break Set. First to score 8 games wins.',
+            'Straight eight games, no advantage and no tie-break. First to 8 games wins the rubber.',
         timeouts:
             "Deciding Point Receiver's Choice at 40-all: receiver chooses service court; next point wins game.",
         defaultingRule:
@@ -257,6 +257,82 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         generalTier: 'TIER_20',
     },
 };
+
+const TAEKWONDO_WEIGHTS_MEN = ['63kg', '68kg', '73kg', '79kg', '85kg', '86kg & above'];
+const TAEKWONDO_WEIGHTS_WOMEN = ['53kg', '57kg', '62kg', '67kg', '73kg', '74kg & above'];
+const ARNIS_WEIGHTS_MEN = ['65kg', '72kg', '80kg', '89kg', '99kg', '100kg & above'];
+const ARNIS_WEIGHTS_WOMEN = ['56kg', '62kg', '69kg', '77kg', '86kg', '87kg & above'];
+const ATHLETICS_EVENTS = [
+    '100m',
+    '200m',
+    '400m',
+    '800m',
+    '1500m',
+    '3000m',
+    '4x100m Relay',
+    '4x400m Relay',
+    'Shot Put',
+    'Discus',
+    'Javelin',
+    'Long Jump',
+    'Triple Jump',
+];
+
+export function isCategorizedIndividualSport(sportType: string): boolean {
+    const lower = sportType.toLowerCase();
+
+    return (
+        lower.includes('arnis') ||
+        lower.includes('taekwondo') ||
+        lower.includes('athletics')
+    );
+}
+
+export function categoryNoun(sportType: string): 'weight class' | 'event' {
+    return sportType.toLowerCase().includes('athletics') ? 'event' : 'weight class';
+}
+
+/**
+ * Official order for Arnis and Taekwondo weight classes, and Athletics events.
+ */
+export function divisionsForSport(sportType: string): string[] {
+    const lower = sportType.toLowerCase();
+    const women = lower.includes('women');
+
+    if (lower.includes('taekwondo')) {
+        if (women) {
+            return TAEKWONDO_WEIGHTS_WOMEN;
+        }
+        if (lower.includes('men')) {
+            return TAEKWONDO_WEIGHTS_MEN;
+        }
+
+        return [...TAEKWONDO_WEIGHTS_MEN, ...TAEKWONDO_WEIGHTS_WOMEN];
+    }
+
+    if (lower.includes('arnis')) {
+        if (women) {
+            return ARNIS_WEIGHTS_WOMEN;
+        }
+        if (lower.includes('men')) {
+            return ARNIS_WEIGHTS_MEN;
+        }
+
+        return [...ARNIS_WEIGHTS_MEN, ...ARNIS_WEIGHTS_WOMEN];
+    }
+
+    if (lower.includes('athletics')) {
+        return ATHLETICS_EVENTS;
+    }
+
+    return [];
+}
+
+export function participantCategory(name: string): string | null {
+    const match = name.match(/\s*\(([^)]+)\)\s*$/);
+
+    return match?.[1] ?? null;
+}
 
 export function getSportRules(sportType: string): SportRuleDetails {
     const lower = sportType.toLowerCase();

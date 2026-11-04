@@ -4,6 +4,7 @@ use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
+use App\Models\SportMatch;
 use App\Support\EventCompetitionSections;
 use App\Support\Venues;
 
@@ -574,4 +575,51 @@ test('organization cannot edit another organizations competition', function () {
         ->assertForbidden();
 
     expect($event->fresh()->title)->not->toBe('Hijacked');
+});
+
+test('SIKLAB ruleset accepts each competition mode and provisions only the chosen side', function (string $kind, bool $sports, bool $cultural) {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.sports.store'), [
+            'title' => 'SIKLAB '.$kind,
+            'category' => 'competition',
+            'competition_kind' => $kind,
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addDay()->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'sports' => [],
+            'culturals' => [],
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('organization.sports'));
+
+    $event = Event::query()->where('title', 'SIKLAB '.$kind)->firstOrFail();
+
+    expect($event->competition_kind)->toBe($kind)
+        ->and($event->sportEvents()->exists())->toBe($sports)
+        ->and($event->culturalEvents()->exists())->toBe($cultural);
+})->with([
+    'sports only' => ['sports', true, false],
+    'cultural only' => ['cultural', false, true],
+    'sports and cultural' => ['sports_and_cultural', true, true],
+]);
+
+test('competition mode cannot be narrowed when the removed side has matches', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->competition('sports_and_cultural')->published()->create(['organization_id' => $organization->id]);
+    $sport = SportEvent::factory()->create(['event_id' => $event->id, 'sport_type' => "Volleyball (Men's)", 'format' => 'team']);
+    SportMatch::factory()->create(['sport_event_id' => $sport->id]);
+    CulturalEvent::factory()->create(['event_id' => $event->id, 'cultural_type' => 'Band']);
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.sports.update', $event), competitionUpdatePayload($event, [
+            'competition_kind' => 'cultural',
+        ]))
+        ->assertSessionHasErrors('competition_kind');
+
+    expect($event->sportEvents()->count())->toBe(1);
 });

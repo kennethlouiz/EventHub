@@ -9,9 +9,7 @@ use App\Http\Resources\StudentResource;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
-use App\Models\Student;
 use App\Notifications\PaymentUpdatedNotification;
-use App\Support\Departments;
 use App\Support\OrganizationContext;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -37,20 +35,7 @@ class ParticipantController extends Controller
             ->get();
 
         $selectedEvent = $this->resolveSelectedEvent($events, $request->integer('event'));
-        $department = $organization->department;
-        $departmentCode = Departments::resolveCode($department);
-        $organizationStudents = Student::query()
-            ->where(function ($query) use ($department, $departmentCode) {
-                $query->where('department', $department);
-
-                if ($departmentCode !== null) {
-                    $query
-                        ->orWhere('department', $departmentCode)
-                        ->orWhere('department', 'like', '%('.$departmentCode.')');
-                }
-            })
-            ->orderBy('name')
-            ->get();
+        $organizationStudents = $organization->departmentStudentsQuery()?->orderBy('name')->get() ?? collect();
 
         $participants = collect();
 
@@ -61,6 +46,7 @@ class ParticipantController extends Controller
         return Inertia::render('organization/participants', [
             'events' => EventResource::collection($events),
             'organizationDepartment' => $organization->department,
+            'isInstitutional' => $organization->isInstitutional(),
             'organizationStudents' => StudentResource::collection($organizationStudents),
             'selectedEventId' => $selectedEvent?->id,
             'participants' => ParticipantResource::collection($participants),

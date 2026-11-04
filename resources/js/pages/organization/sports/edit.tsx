@@ -312,10 +312,6 @@ export default function EditCompetition({
                                                 'competition_ruleset',
                                                 'cspc_intramurals_2025',
                                             );
-                                            setData(
-                                                'competition_kind',
-                                                'sports_and_cultural',
-                                            );
                                         }}
                                         className={`rounded-xl border-2 p-4 text-left transition-colors ${
                                             data.competition_ruleset ===

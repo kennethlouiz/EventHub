@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
@@ -17,6 +16,7 @@ import {
     Users,
     X,
 } from 'lucide-react';
+import { useState } from 'react';
 
 import {
     create,
@@ -447,10 +447,6 @@ export default function CreateCompetition({
                                             'competition_ruleset',
                                             'cspc_intramurals_2025',
                                         );
-                                        setData(
-                                            'competition_kind',
-                                            'sports_and_cultural',
-                                        );
                                     }}
                                     className={`rounded-xl border-2 p-4 text-left transition-colors ${
                                         data.competition_ruleset ===
@@ -492,9 +488,10 @@ export default function CreateCompetition({
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        setData('competition_kind', 'sports')
-                                    }
+                                    onClick={() => {
+                                        setData('competition_kind', 'sports');
+                                        setTemplateTab('all');
+                                    }}
                                     className={`relative flex cursor-pointer flex-col rounded-xl border-2 p-4 text-left transition-all ${
                                         data.competition_kind === 'sports'
                                             ? 'border-primary bg-primary/10 shadow-sm'
@@ -521,9 +518,10 @@ export default function CreateCompetition({
 
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        setData('competition_kind', 'cultural')
-                                    }
+                                    onClick={() => {
+                                        setData('competition_kind', 'cultural');
+                                        setTemplateTab('all');
+                                    }}
                                     className={`relative flex cursor-pointer flex-col rounded-xl border-2 p-4 text-left transition-all ${
                                         data.competition_kind === 'cultural'
                                             ? 'border-primary bg-primary/10 shadow-sm'
@@ -551,12 +549,13 @@ export default function CreateCompetition({
 
                                 <button
                                     type="button"
-                                    onClick={() =>
+                                    onClick={() => {
                                         setData(
                                             'competition_kind',
                                             'sports_and_cultural',
-                                        )
-                                    }
+                                        );
+                                        setTemplateTab('all');
+                                    }}
                                     className={`relative flex cursor-pointer flex-col rounded-xl border-2 p-4 text-left transition-all ${
                                         data.competition_kind ===
                                             'sports_and_cultural'

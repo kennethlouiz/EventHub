@@ -144,16 +144,6 @@ class StoreCompetitionRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if (
-                    $this->input('competition_ruleset') === Event::RULESET_CSPC_INTRAMURALS_2025
-                    && $this->input('competition_kind') !== 'sports_and_cultural'
-                ) {
-                    $validator->errors()->add(
-                        'competition_kind',
-                        'The SIKLAB 2025 ruleset requires both sports and cultural events.',
-                    );
-                }
-
                 if (! $validator->errors()->has('venue') && ! $validator->errors()->has('start_datetime') && ! $validator->errors()->has('end_datetime')) {
                     $conflict = app(EventVenueConflictValidator::class)->check(
                         $this->input('venue'),

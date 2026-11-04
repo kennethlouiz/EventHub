@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\Departments;
 use Database\Factories\OrganizationFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -115,6 +116,34 @@ class Organization extends Authenticatable implements MustVerifyEmail
     public function isInstitutional(): bool
     {
         return $this->affiliation_type === self::AFFILIATION_INSTITUTIONAL;
+    }
+
+    /**
+     * Students that belong to this organization's department, or null when the
+     * organization has no department (institutional or unassigned).
+     *
+     * @return Builder<Student>|null
+     */
+    public function departmentStudentsQuery(): ?Builder
+    {
+        $department = $this->department;
+
+        if ($this->isInstitutional() || $department === null || trim($department) === '') {
+            return null;
+        }
+
+        $departmentCode = Departments::resolveCode($department);
+
+        return Student::query()
+            ->whereNotNull('profile_completed_at')
+            ->where(function (Builder $query) use ($department, $departmentCode): void {
+                $query->where('department', $department);
+
+                if ($departmentCode !== null) {
+                    $query->orWhere('department', $departmentCode)
+                        ->orWhere('department', 'like', '%('.$departmentCode.')');
+                }
+            });
     }
 
     public function affiliationLabel(): string

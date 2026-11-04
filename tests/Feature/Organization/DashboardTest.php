@@ -54,3 +54,59 @@ test('organization dashboard loads with correct concluded events and stats', fun
             ->has('stats.department_students')
         );
 });
+
+test('institutional organizations get participant based data instead of department students', function () {
+    $organization = Organization::factory()->institutional()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $organization->id]);
+    $joined = Student::factory()->create(['department' => 'CCS']);
+    Student::factory()->count(3)->create(['department' => 'CEA']);
+    Student::factory()->incompleteProfile()->create(['department' => null]);
+
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $joined->id,
+        'status' => 'registered',
+    ]);
+
+    expect($organization->departmentStudentsQuery())->toBeNull();
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('stats.is_institutional', true)
+            ->where('stats.department_students', null)
+            ->where('stats.unique_participants', 1)
+        );
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.participants'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('isInstitutional', true)
+            ->has('organizationStudents.data', 0)
+        );
+});
+
+test('college organizations only count department students with completed profiles', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS', 'affiliation_type' => 'college']);
+    Student::factory()->count(2)->create(['department' => 'College of Computer Studies (CCS)']);
+    Student::factory()->create(['department' => 'CCS']);
+    Student::factory()->incompleteProfile()->create(['department' => 'CCS']);
+    Student::factory()->incompleteProfile()->create(['department' => null]);
+    Student::factory()->create(['department' => 'CEA']);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('stats.is_institutional', false)
+            ->where('stats.department_students', 3)
+        );
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.participants'))
+        ->assertInertia(fn ($page) => $page
+            ->where('isInstitutional', false)
+            ->has('organizationStudents.data', 3)
+        );
+});

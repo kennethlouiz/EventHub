@@ -160,6 +160,40 @@ function statusBadge(match: TournamentDisplayMatch, isBye: boolean) {
     );
 }
 
+const RUBBER_LABELS: Record<string, string> = {
+    singles_a: 'Singles A',
+    doubles: 'Doubles',
+    singles_b: 'Singles B',
+};
+
+function RubberLines({ match }: { match: TournamentDisplayMatch }) {
+    const rubbers = match.score_details?.rubbers;
+    if (!Array.isArray(rubbers) || rubbers.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="mt-4 grid gap-1 border-t border-border/50 pt-3">
+            {rubbers.map((rubber: { role?: string; status?: string; games?: Array<{ home?: number; away?: number; is_completed?: boolean }> }, index: number) => {
+                const label = RUBBER_LABELS[rubber.role ?? ''] ?? `Rubber ${index + 1}`;
+                const games = (rubber.games ?? []).filter((game) => game.is_completed);
+                const score = games.length
+                    ? games.map((game) => `${game.home ?? 0}-${game.away ?? 0}`).join(', ')
+                    : null;
+
+                return (
+                    <div key={`${rubber.role ?? index}`} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-medium text-muted-foreground">{label}</span>
+                        <span className="font-mono text-foreground">
+                            {rubber.status === 'not_played' ? 'Game did not proceed' : (score ?? '—')}
+                        </span>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 function participantScore(
     match: TournamentDisplayMatch,
     side: 'home' | 'away',
@@ -314,6 +348,7 @@ export function TournamentMatchCard({
                             )}
                     </div>
                 </div>
+                <RubberLines match={match} />
             </CardContent>
 
             <CardFooter className="flex items-center justify-between gap-2 border-t border-border/50 bg-muted/10 px-4 py-2 text-[11px] font-medium text-muted-foreground">

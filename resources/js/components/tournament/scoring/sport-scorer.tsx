@@ -3,11 +3,11 @@ import React, { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { BadmintonTableTennisScorer } from './badminton-table-tennis-scorer';
 import { AthleticsScorer } from './athletics-scorer';
+import { BadmintonTableTennisScorer } from './badminton-table-tennis-scorer';
 import { BasketballScorer } from './basketball-scorer';
-import { CombatScorer } from './combat-scorer';
 import { ChessScorer } from './chess-scorer';
+import { CombatScorer } from './combat-scorer';
 import { EsportsScorer } from './esports-scorer';
 import { TennisScorer } from './tennis-scorer';
 import { VolleyballScorer } from './volleyball-scorer';
@@ -48,6 +48,15 @@ export function SportScorer({
         const lower = type.toLowerCase();
         if (lower.includes('volleyball')) return 'volleyball';
         if (lower.includes('basketball')) return 'basketball';
+        if (
+            (lower.includes('badminton') ||
+                lower.includes('table tennis') ||
+                lower.includes('lawn tennis')) &&
+            !lower.includes('singles') &&
+            !lower.includes('doubles')
+        ) {
+            return 'team_tie';
+        }
         if (
             lower.includes('badminton') ||
             lower.includes('table tennis') ||
@@ -91,7 +100,11 @@ export function SportScorer({
             );
         }
 
-        if (profile === 'set_based' || profile === 'racket') {
+        if (
+            profile === 'team_tie' ||
+            profile === 'set_based' ||
+            profile === 'racket'
+        ) {
             return (
                 <BadmintonTableTennisScorer
                     homeName={homeName}
@@ -233,7 +246,7 @@ export function SportScorer({
     );
 
     return (
-        <div className="space-y-4">
+        <div className="w-full min-w-0 space-y-4">
             {/* Mode Switcher */}
             <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">

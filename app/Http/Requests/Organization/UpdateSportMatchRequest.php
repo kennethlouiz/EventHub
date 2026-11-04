@@ -244,6 +244,12 @@ class UpdateSportMatchRequest extends FormRequest
         $profile = $engine->resolveProfile($sportEvent->sport_type);
         $lower = strtolower($sportEvent->sport_type);
 
+        if ($profile === SportScoringEngine::PROFILE_TEAM_TIE) {
+            $this->validateTeamTie($validator, $sportEvent->sport_type, $details);
+
+            return;
+        }
+
         if ($profile === SportScoringEngine::PROFILE_SET_BASED) {
             $sets = $details['sets'] ?? null;
             if (! is_array($sets) || count($sets) > 3) {
@@ -363,5 +369,150 @@ class UpdateSportMatchRequest extends FormRequest
                 $validator->errors()->add('score_details', 'Athletics results require an official event, two positive non-tied marks, and the matching measurement mode.');
             }
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     */
+    private function validateTeamTie(Validator $validator, string $sportType, array $details): void
+    {
+        $rubbers = $details['rubbers'] ?? null;
+        $expected = ['singles_a', 'doubles', 'singles_b'];
+        $gamesToWin = str_contains(strtolower($sportType), 'lawn tennis') ? 1 : 2;
+
+        if (! is_array($rubbers) || count($rubbers) !== 3) {
+            $validator->errors()->add('score_details', 'This match has three rubbers: Singles, Doubles, then Singles.');
+
+            return;
+        }
+
+        $homeRubbers = 0;
+        $awayRubbers = 0;
+        $decided = false;
+
+        foreach ($rubbers as $index => $rubber) {
+            if (! is_array($rubber) || ($rubber['role'] ?? null) !== $expected[$index]) {
+                $validator->errors()->add('score_details', 'Play the rubbers in order: Singles, Doubles, then Singles.');
+
+                return;
+            }
+
+            $status = $rubber['status'] ?? 'played';
+
+            if ($decided) {
+                if ($status !== 'not_played') {
+                    $validator->errors()->add('score_details', 'The remaining rubber is not played once a department has won 2.');
+                }
+
+                continue;
+            }
+
+            if ($status === 'not_played') {
+                $validator->errors()->add('score_details', 'Play the rubbers in order. The last rubber is required when the match is tied 1-1.');
+
+                return;
+            }
+
+            $winner = $this->teamTieRubberWinner($validator, $sportType, $rubber['games'] ?? [], $gamesToWin);
+            if ($winner === null) {
+                return;
+            }
+
+            if ($winner === 'home') {
+                $homeRubbers++;
+            } else {
+                $awayRubbers++;
+            }
+
+            $decided = $homeRubbers >= 2 || $awayRubbers >= 2;
+        }
+
+        if (! $decided) {
+            $validator->errors()->add('score_details', 'One department must win 2 rubbers before the match can be finished.');
+        }
+    }
+
+    private function teamTieRubberWinner(Validator $validator, string $sportType, mixed $games, int $gamesToWin): ?string
+    {
+        $maxGames = $gamesToWin === 1 ? 1 : 3;
+
+        if (! is_array($games) || count($games) > $maxGames) {
+            $validator->errors()->add('score_details', $gamesToWin === 1
+                ? 'Each lawn tennis rubber is one set.'
+                : 'Each rubber is a best of 3 games.');
+
+            return null;
+        }
+
+        $homeGames = 0;
+        $awayGames = 0;
+
+        foreach ($games as $game) {
+            if (! is_array($game)) {
+                break;
+            }
+
+            if ($homeGames >= $gamesToWin || $awayGames >= $gamesToWin) {
+                $validator->errors()->add('score_details', 'A rubber stops once it has a winner.');
+
+                return null;
+            }
+
+            $home = (int) ($game['home'] ?? 0);
+            $away = (int) ($game['away'] ?? 0);
+
+            if (! empty($game['is_completed']) && ! $this->isLegalTeamTieGame($sportType, $home, $away)) {
+                $validator->errors()->add('score_details', 'A completed game contains an invalid final score.');
+
+                return null;
+            }
+
+            if (empty($game['is_completed']) || ! $this->isLegalTeamTieGame($sportType, $home, $away)) {
+                break;
+            }
+
+            if ($home > $away) {
+                $homeGames++;
+            } else {
+                $awayGames++;
+            }
+        }
+
+        if ($homeGames >= $gamesToWin) {
+            return 'home';
+        }
+
+        if ($awayGames >= $gamesToWin) {
+            return 'away';
+        }
+
+        $validator->errors()->add('score_details', 'Each played rubber needs a winner.');
+
+        return null;
+    }
+
+    private function isLegalTeamTieGame(string $sportType, int $home, int $away): bool
+    {
+        $lower = strtolower($sportType);
+        $leader = max($home, $away);
+        $trailer = min($home, $away);
+
+        if ($home === $away) {
+            return false;
+        }
+
+        if (str_contains($lower, 'lawn tennis')) {
+            return $leader === 8;
+        }
+
+        if (str_contains($lower, 'table tennis')) {
+            return $leader >= 11 && ($leader - $trailer) >= 2;
+        }
+
+        if ($leader < 21 || $leader > 30) {
+            return false;
+        }
+
+        return $leader === 30 || ($leader - $trailer) >= 2;
     }
 }

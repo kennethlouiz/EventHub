@@ -84,6 +84,7 @@ class SportTeamResource extends JsonResource
                     'student_number' => $m->student?->student_number,
                     'is_account' => $m->student_id !== null,
                     'is_tbd' => $m->student_id === null && strtoupper((string) ($m->name ?? '')) === 'TBD',
+                    'lineup_role' => $m->lineup_role,
                 ])->filter(fn ($p) => ! empty($p['name']))->values()->all(),
             ),
             'is_my_team' => $this->when(

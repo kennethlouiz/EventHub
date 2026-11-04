@@ -100,31 +100,210 @@ test('basketball match calculates total points accumulated from quarter scores',
         ->and($fresh->scoreDisplay())->toContain('86 - 82 (Q1: 22-18, Q2: 20-22, Q3: 24-21, Q4: 20-21)');
 });
 
-test('badminton match calculates games won from 21-point game rules', function () {
-    $organization = Organization::factory()->create();
-    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, "Badminton (Women's)");
+/**
+ * @return array{role: string, status: string, games: list<array<string, mixed>>}
+ */
+function badmintonRubber(string $role, ?string $winner = null): array
+{
+    if ($winner === null) {
+        return ['role' => $role, 'status' => 'not_played', 'games' => []];
+    }
 
-    $scoreDetails = [
-        'sets' => [
-            ['set_number' => 1, 'home' => 21, 'away' => 18, 'is_completed' => true],
-            ['set_number' => 2, 'home' => 21, 'away' => 19, 'is_completed' => true],
+    $games = $winner === 'home'
+        ? [
+            ['set_number' => 1, 'home' => 21, 'away' => 15, 'is_completed' => true],
+            ['set_number' => 2, 'home' => 21, 'away' => 18, 'is_completed' => true],
+        ]
+        : [
+            ['set_number' => 1, 'home' => 15, 'away' => 21, 'is_completed' => true],
+            ['set_number' => 2, 'home' => 18, 'away' => 21, 'is_completed' => true],
+        ];
+
+    return ['role' => $role, 'status' => 'played', 'games' => $games];
+}
+
+test('badminton team tie ends 2-0 and skips the last rubber', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home] = createScoringTournament($organization, "Badminton (Women's)");
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'rubbers' => [
+                    badmintonRubber('singles_a', 'home'),
+                    badmintonRubber('doubles', 'home'),
+                    badmintonRubber('singles_b'),
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $fresh = $match->fresh();
+    expect($fresh->home_score)->toBe(2)
+        ->and($fresh->away_score)->toBe(0)
+        ->and($fresh->winnerTeamId())->toBe($home->id)
+        ->and($fresh->scoreDisplay())->toBe('2 - 0 (Singles A, Doubles)');
+});
+
+test('badminton team tie requires the third rubber when the match is 1-1', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match] = createScoringTournament($organization, "Badminton (Men's)");
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'rubbers' => [
+                    badmintonRubber('singles_a', 'home'),
+                    badmintonRubber('doubles', 'away'),
+                    badmintonRubber('singles_b'),
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors('score_details');
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'rubbers' => [
+                    badmintonRubber('singles_a', 'home'),
+                    badmintonRubber('doubles', 'away'),
+                    badmintonRubber('singles_b', 'home'),
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    expect($match->fresh()->home_score)->toBe(2)
+        ->and($match->fresh()->away_score)->toBe(1);
+});
+
+test('badminton team tie does not count a later game when the first is 21-20', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match] = createScoringTournament($organization, "Badminton (Men's)");
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'rubbers' => [
+                    [
+                        'role' => 'singles_a',
+                        'status' => 'played',
+                        'games' => [
+                            ['set_number' => 1, 'home' => 21, 'away' => 20, 'is_completed' => false],
+                            ['set_number' => 2, 'home' => 21, 'away' => 17, 'is_completed' => true],
+                            ['set_number' => 3, 'home' => 21, 'away' => 15, 'is_completed' => true],
+                        ],
+                    ],
+                    badmintonRubber('doubles', 'home'),
+                    badmintonRubber('singles_b'),
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors('score_details');
+});
+
+test('badminton team tie rejects an illegal rally score', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match] = createScoringTournament($organization, "Badminton (Men's)");
+    $rubber = badmintonRubber('singles_a', 'home');
+    $rubber['games'][0] = ['set_number' => 1, 'home' => 21, 'away' => 20, 'is_completed' => true];
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'rubbers' => [
+                    $rubber,
+                    badmintonRubber('doubles', 'home'),
+                    badmintonRubber('singles_b'),
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors('score_details');
+});
+
+test('table tennis team tie ends 2-0 and rejects a one-point set', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home] = createScoringTournament($organization, "Table Tennis (Men's)");
+
+    $won = fn (string $role, ?string $winner = 'home'): array => [
+        'role' => $role,
+        'status' => $winner === null ? 'not_played' : 'played',
+        'games' => $winner === null ? [] : [
+            ['set_number' => 1, 'home' => $winner === 'home' ? 11 : 6, 'away' => $winner === 'home' ? 6 : 11, 'is_completed' => true],
+            ['set_number' => 2, 'home' => $winner === 'home' ? 11 : 8, 'away' => $winner === 'home' ? 8 : 11, 'is_completed' => true],
         ],
     ];
 
-    $response = $this->actingAs($organization, 'organization')
+    $this->actingAs($organization, 'organization')
         ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
             'status' => SportMatch::STATUS_COMPLETED,
-            'score_details' => $scoreDetails,
-        ]);
+            'score_details' => [
+                'rubbers' => [
+                    $won('singles_a'),
+                    $won('doubles'),
+                    $won('singles_b', null),
+                ],
+            ],
+        ])
+        ->assertRedirect();
 
-    $response->assertRedirect();
+    expect($match->fresh()->home_score)->toBe(2)
+        ->and($match->fresh()->away_score)->toBe(0)
+        ->and($match->fresh()->winnerTeamId())->toBe($home->id);
 
-    $fresh = $match->fresh();
-    expect($fresh->status)->toBe(SportMatch::STATUS_COMPLETED)
-        ->and($fresh->home_score)->toBe(2)
-        ->and($fresh->away_score)->toBe(0)
-        ->and($fresh->winnerTeamId())->toBe($home->id)
-        ->and($fresh->scoreDisplay())->toBe('2 - 0 (21-18, 21-19)');
+    $illegal = $won('singles_a');
+    $illegal['games'][0] = ['set_number' => 1, 'home' => 11, 'away' => 10, 'is_completed' => true];
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'rubbers' => [
+                    $illegal,
+                    $won('doubles'),
+                    $won('singles_b', null),
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors('score_details');
+});
+
+test('lawn tennis team tie scores each rubber as first to eight games', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home] = createScoringTournament($organization, "Lawn Tennis (Women's)");
+
+    $set = fn (string $role, ?string $winner = 'home'): array => [
+        'role' => $role,
+        'status' => $winner === null ? 'not_played' : 'played',
+        'games' => $winner === null ? [] : [[
+            'set_number' => 1,
+            'home' => $winner === 'home' ? 8 : 5,
+            'away' => $winner === 'home' ? 5 : 8,
+            'is_completed' => true,
+        ]],
+    ];
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'rubbers' => [
+                    $set('singles_a', 'home'),
+                    $set('doubles', 'away'),
+                    $set('singles_b', 'home'),
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    expect($match->fresh()->home_score)->toBe(2)
+        ->and($match->fresh()->away_score)->toBe(1)
+        ->and($match->fresh()->winnerTeamId())->toBe($home->id);
 });
 
 test('chess match accurately records checkmate and draw agreement', function () {

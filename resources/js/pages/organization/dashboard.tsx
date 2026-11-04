@@ -37,7 +37,9 @@ interface OrganizationDashboardProps {
         active_events: number;
         total_events: number;
         participants: number;
-        department_students?: number;
+        department_students?: number | null;
+        unique_participants?: number;
+        is_institutional?: boolean;
         concluded_events: number;
     };
     upcomingEvents: { data: EventResource[] };
@@ -79,6 +81,15 @@ export default function OrganizationDashboard({
     recentParticipants,
 }: OrganizationDashboardProps) {
     const { auth } = usePage().props;
+
+    const isInstitutional = Boolean(stats.is_institutional);
+    const studentCount = isInstitutional
+        ? (stats.unique_participants ?? 0)
+        : (stats.department_students ?? stats.participants);
+    const studentCountLabel = isInstitutional
+        ? `participant${studentCount === 1 ? '' : 's'} across your events`
+        : `registered student${studentCount === 1 ? '' : 's'}`;
+    const studentCountSuffix = !isInstitutional && auth.user.department ? ` under ${auth.user.department}.` : '.';
     const deptColors = getDepartmentColors(auth.user.department);
     const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -141,10 +152,9 @@ export default function OrganizationDashboard({
                                     </span>{' '}
                                     and{' '}
                                     <span className="font-bold text-white">
-                                        {stats.department_students ?? stats.participants} registered student
-                                        {(stats.department_students ?? stats.participants) === 1 ? '' : 's'}
+                                        {studentCount} {studentCountLabel}
                                     </span>
-                                    {auth.user.department ? ` under ${auth.user.department}.` : '.'}
+                                    {studentCountSuffix}
                                 </p>
                             </div>
                         </div>
@@ -186,9 +196,15 @@ export default function OrganizationDashboard({
                         iconClassName={deptColors.className}
                     />
                     <DashboardCard
-                        title="Registered Students"
-                        description={auth.user.department ? `Under ${auth.user.department}` : 'Under the department'}
-                        value={String(stats.department_students ?? stats.participants)}
+                        title={isInstitutional ? 'Unique Participants' : 'Registered Students'}
+                        description={
+                            isInstitutional
+                                ? 'Across your events'
+                                : auth.user.department
+                                  ? `Under ${auth.user.department}`
+                                  : 'Under the department'
+                        }
+                        value={String(studentCount)}
                         icon={UserCheck}
                         iconClassName={deptColors.className}
                     />

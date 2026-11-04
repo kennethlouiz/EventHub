@@ -14,6 +14,7 @@ class SportTeamMember extends Model
         'sport_team_id',
         'student_id',
         'name',
+        'lineup_role',
     ];
 
     public function team(): BelongsTo

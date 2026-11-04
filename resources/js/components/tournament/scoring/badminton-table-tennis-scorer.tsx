@@ -5,6 +5,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import {
+    BadmintonTeamTieScorer,
+    isSdsTeamTie,
+} from './badminton-team-tie-scorer';
 
 export interface RacketGame {
     set_number: number;
@@ -31,6 +35,38 @@ interface RacketScorerProps {
 }
 
 export function BadmintonTableTennisScorer({
+    homeName,
+    awayName,
+    sportType,
+    scoreDetails,
+    onChange,
+}: RacketScorerProps) {
+    if (isSdsTeamTie(sportType)) {
+        return (
+            <BadmintonTeamTieScorer
+                homeName={homeName}
+                awayName={awayName}
+                sportType={sportType}
+                scoreDetails={scoreDetails as never}
+                onChange={(details, homeSummary, awaySummary) =>
+                    onChange(details as never, homeSummary, awaySummary)
+                }
+            />
+        );
+    }
+
+    return (
+        <RacketSetScorer
+            homeName={homeName}
+            awayName={awayName}
+            sportType={sportType}
+            scoreDetails={scoreDetails}
+            onChange={onChange}
+        />
+    );
+}
+
+function RacketSetScorer({
     homeName,
     awayName,
     sportType,

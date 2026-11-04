@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { update } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
 import InputError from '@/components/input-error';
+import { isSdsTeamTie, isTeamTieDecided } from '@/components/tournament/scoring/badminton-team-tie-scorer';
+import type { TeamTieScoreDetails } from '@/components/tournament/scoring/badminton-team-tie-scorer';
 import { isMatchDecided } from '@/components/tournament/scoring/combat-rules';
 import type { CombatScoreDetails } from '@/components/tournament/scoring/combat-rules';
 import { SportScorer } from '@/components/tournament/scoring/sport-scorer';
@@ -19,7 +21,6 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
-import { Input } from '@/components/ui/input';
 import type { SportMatchResource } from '@/types';
 
 interface LiveScorePanelProps {
@@ -405,6 +406,14 @@ export function LiveScorePanel({
 
     // If an individual match is actively being edited
     if (editingId !== null && editingMatch) {
+        const teamTieSport = editingMatch.sport_type || sportType;
+        const awaitingTeamTie =
+            (editingMatch.scoring_profile === 'team_tie' || isSdsTeamTie(teamTieSport)) &&
+            !isTeamTieDecided(
+                teamTieSport,
+                form.data.score_details as TeamTieScoreDetails | null,
+            );
+
         return (
             <div className="max-w-2xl mx-auto w-full space-y-4">
                 <div className="flex items-center justify-between">
@@ -434,8 +443,8 @@ export function LiveScorePanel({
                             </p>
                         </div>
                     </CardHeader>
-                    <CardContent className="space-y-6 pt-2">
-                        <div className="space-y-6">
+                    <CardContent className="min-w-0 space-y-6 pt-2">
+                        <div className="min-w-0 space-y-6">
                             <ErrorBoundary fallbackTitle="Scoring Interface Error">
                                 <SportScorer
                                     homeName={editingMatch.home_team?.name ?? 'Home'}
@@ -474,6 +483,7 @@ export function LiveScorePanel({
                                         onClick={() => setConfirmFinish(true)}
                                         disabled={
                                             form.processing ||
+                                            awaitingTeamTie ||
                                             (editingMatch.scoring_profile === 'combat' &&
                                                 !isMatchDecided(form.data.score_details as CombatScoreDetails | null))
                                         }
@@ -490,12 +500,16 @@ export function LiveScorePanel({
                                         Close Editor
                                     </Button>
                                 </div>
-                                <div className="text-xs">
+                                <div className="min-w-0 text-xs">
                                     {form.processing ? (
                                         <span className="text-muted-foreground animate-pulse">Saving score...</span>
                                     ) : form.recentlySuccessful ? (
                                         <span className="text-green-600 font-medium flex items-center gap-1">
                                             <CheckCircle2 className="size-3.5" /> Auto-saved
+                                        </span>
+                                    ) : awaitingTeamTie ? (
+                                        <span className="text-muted-foreground">
+                                            Finish is available once one department wins 2 rubbers.
                                         </span>
                                     ) : (
                                         <span className="text-muted-foreground/70">Auto-saves as you type</span>

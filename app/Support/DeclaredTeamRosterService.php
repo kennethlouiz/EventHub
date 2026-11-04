@@ -7,6 +7,7 @@ use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportTeam;
+use App\Models\SportTeamMember;
 
 class DeclaredTeamRosterService
 {
@@ -84,9 +85,116 @@ class DeclaredTeamRosterService
                 $team->update(['name' => $declaredTeam->name]);
             }
 
+            if (CspcIntramuralsRules::isSdsTeamTie($sportEvent->sport_type)) {
+                static::assignBadmintonLineup($team);
+
+                continue;
+            }
+
             // Ensure at least min_players slots exist (using TBD placeholders)
             static::ensureTbdRosterSlots($team, $minPlayers);
         }
+    }
+
+    /**
+     * Give a badminton department its Singles A, Singles B, and Doubles slots.
+     * Named players keep the role they already held.
+     *
+     * @param  iterable<int, SportTeamMember>|null  $previous
+     */
+    public static function assignBadmintonLineup(SportTeam $team, ?iterable $previous = null): void
+    {
+        $roleByStudent = [];
+        $roleByName = [];
+
+        foreach ($previous ?? [] as $member) {
+            $role = $member->lineup_role ?? null;
+            if (! is_string($role) || $role === '') {
+                continue;
+            }
+
+            if ($member->student_id !== null) {
+                $roleByStudent[(int) $member->student_id] = $role;
+            } elseif (is_string($member->name) && strtoupper($member->name) !== 'TBD') {
+                $roleByName[$member->name] = $role;
+            }
+        }
+
+        /** @var array<string, int> $claimed */
+        $claimed = [];
+        $members = $team->memberships()->orderBy('id')->get();
+
+        foreach ($members as $member) {
+            $role = null;
+            if ($member->student_id !== null && isset($roleByStudent[(int) $member->student_id])) {
+                $role = $roleByStudent[(int) $member->student_id];
+            } elseif (is_string($member->name) && isset($roleByName[$member->name])) {
+                $role = $roleByName[$member->name];
+            }
+
+            if ($role !== null && static::badmintonRoleAvailable($role, $claimed)) {
+                $member->update(['lineup_role' => $role]);
+                $claimed[$role] = ($claimed[$role] ?? 0) + 1;
+
+                continue;
+            }
+
+            $member->update(['lineup_role' => null]);
+        }
+
+        foreach ($team->memberships()->orderBy('id')->get() as $member) {
+            if ($member->lineup_role !== null) {
+                continue;
+            }
+
+            $role = static::nextBadmintonRole($claimed);
+            if ($role === null) {
+                break;
+            }
+
+            $member->update(['lineup_role' => $role]);
+            $claimed[$role] = ($claimed[$role] ?? 0) + 1;
+        }
+
+        while (($role = static::nextBadmintonRole($claimed)) !== null) {
+            $team->memberships()->create([
+                'student_id' => null,
+                'name' => 'TBD',
+                'lineup_role' => $role,
+            ]);
+            $claimed[$role] = ($claimed[$role] ?? 0) + 1;
+        }
+    }
+
+    /**
+     * @param  array<string, int>  $claimed
+     */
+    private static function badmintonRoleAvailable(string $role, array $claimed): bool
+    {
+        $limit = $role === 'doubles' ? 2 : 1;
+
+        return ($claimed[$role] ?? 0) < $limit
+            && in_array($role, ['singles_a', 'singles_b', 'doubles'], true);
+    }
+
+    /**
+     * @param  array<string, int>  $claimed
+     */
+    private static function nextBadmintonRole(array $claimed): ?string
+    {
+        if (($claimed['singles_a'] ?? 0) < 1) {
+            return 'singles_a';
+        }
+
+        if (($claimed['singles_b'] ?? 0) < 1) {
+            return 'singles_b';
+        }
+
+        if (($claimed['doubles'] ?? 0) < 2) {
+            return 'doubles';
+        }
+
+        return null;
     }
 
     /**

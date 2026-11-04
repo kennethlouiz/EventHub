@@ -98,24 +98,36 @@ class CspcIntramuralsRules
         "Badminton (Men's)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Badminton (Women's)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Badminton (Men's Singles)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Badminton (Men's Singles A)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Badminton (Men's Singles B)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Badminton (Men's Doubles)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Badminton (Women's Singles)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Badminton (Women's Singles A)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Badminton (Women's Singles B)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Badminton (Women's Doubles)" => self::FORMAT_DOUBLE_ELIMINATION,
         'Badminton (Mixed Doubles)' => self::FORMAT_DOUBLE_ELIMINATION,
         'Table Tennis' => self::FORMAT_DOUBLE_ELIMINATION,
         "Table Tennis (Men's)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Table Tennis (Women's)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Table Tennis (Men's Singles)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Table Tennis (Men's Singles A)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Table Tennis (Men's Singles B)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Table Tennis (Men's Doubles)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Table Tennis (Women's Singles)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Table Tennis (Women's Singles A)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Table Tennis (Women's Singles B)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Table Tennis (Women's Doubles)" => self::FORMAT_DOUBLE_ELIMINATION,
         'Table Tennis (Mixed Doubles)' => self::FORMAT_DOUBLE_ELIMINATION,
         'Lawn Tennis' => self::FORMAT_DOUBLE_ELIMINATION,
         "Lawn Tennis (Men's)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Lawn Tennis (Women's)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Lawn Tennis (Men's Singles)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Lawn Tennis (Men's Singles A)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Lawn Tennis (Men's Singles B)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Lawn Tennis (Men's Doubles)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Lawn Tennis (Women's Singles)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Lawn Tennis (Women's Singles A)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Lawn Tennis (Women's Singles B)" => self::FORMAT_DOUBLE_ELIMINATION,
         "Lawn Tennis (Women's Doubles)" => self::FORMAT_DOUBLE_ELIMINATION,
         'Chess' => self::FORMAT_ROUND_ROBIN,
         "Chess (Men's)" => self::FORMAT_ROUND_ROBIN,
@@ -198,8 +210,12 @@ class CspcIntramuralsRules
         "Badminton (Men's)" => 'TIER_20',
         "Badminton (Women's)" => 'TIER_20',
         "Badminton (Men's Singles)" => 'TIER_20',
+        "Badminton (Men's Singles A)" => 'TIER_20',
+        "Badminton (Men's Singles B)" => 'TIER_20',
         "Badminton (Men's Doubles)" => 'TIER_20',
         "Badminton (Women's Singles)" => 'TIER_20',
+        "Badminton (Women's Singles A)" => 'TIER_20',
+        "Badminton (Women's Singles B)" => 'TIER_20',
         "Badminton (Women's Doubles)" => 'TIER_20',
         'Badminton (Mixed Doubles)' => 'TIER_20',
         'Sepak Takraw' => 'TIER_20',
@@ -208,8 +224,12 @@ class CspcIntramuralsRules
         "Table Tennis (Men's)" => 'TIER_20',
         "Table Tennis (Women's)" => 'TIER_20',
         "Table Tennis (Men's Singles)" => 'TIER_20',
+        "Table Tennis (Men's Singles A)" => 'TIER_20',
+        "Table Tennis (Men's Singles B)" => 'TIER_20',
         "Table Tennis (Men's Doubles)" => 'TIER_20',
         "Table Tennis (Women's Singles)" => 'TIER_20',
+        "Table Tennis (Women's Singles A)" => 'TIER_20',
+        "Table Tennis (Women's Singles B)" => 'TIER_20',
         "Table Tennis (Women's Doubles)" => 'TIER_20',
         'Table Tennis (Mixed Doubles)' => 'TIER_20',
         'Hip Hop Dance' => 'TIER_20',
@@ -231,8 +251,12 @@ class CspcIntramuralsRules
         "Lawn Tennis (Men's)" => 'TIER_20',
         "Lawn Tennis (Women's)" => 'TIER_20',
         "Lawn Tennis (Men's Singles)" => 'TIER_20',
+        "Lawn Tennis (Men's Singles A)" => 'TIER_20',
+        "Lawn Tennis (Men's Singles B)" => 'TIER_20',
         "Lawn Tennis (Men's Doubles)" => 'TIER_20',
         "Lawn Tennis (Women's Singles)" => 'TIER_20',
+        "Lawn Tennis (Women's Singles A)" => 'TIER_20',
+        "Lawn Tennis (Women's Singles B)" => 'TIER_20',
         "Lawn Tennis (Women's Doubles)" => 'TIER_20',
         'Quiz Bowl-Academic Contest' => 'TIER_20',
         'Academic Contest / Quiz Bowl' => 'TIER_20',
@@ -554,187 +578,83 @@ class CspcIntramuralsRules
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Takraw Court',
             ],
-            // Badminton
+            // Badminton: one team tie per gender (Singles, Doubles, Singles)
             [
-                'sport_type' => "Badminton (Men's Singles)",
+                'sport_type' => "Badminton (Men's)",
                 'format' => 'team',
                 'bracket_format' => 'double_elimination',
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 45,
-                'min_players' => 1,
-                'max_players' => 2,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Gymnasium',
             ],
             [
-                'sport_type' => "Badminton (Men's Doubles)",
+                'sport_type' => "Badminton (Women's)",
                 'format' => 'team',
                 'bracket_format' => 'double_elimination',
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 45,
-                'min_players' => 2,
-                'max_players' => 3,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Gymnasium',
             ],
+            // Table Tennis: one team tie per gender
             [
-                'sport_type' => "Badminton (Women's Singles)",
-                'format' => 'team',
-                'bracket_format' => 'double_elimination',
-                'has_third_place_match' => false,
-                'allow_draws' => false,
-                'match_duration_minutes' => 45,
-                'min_players' => 1,
-                'max_players' => 2,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'CSPC Gymnasium',
-            ],
-            [
-                'sport_type' => "Badminton (Women's Doubles)",
-                'format' => 'team',
-                'bracket_format' => 'double_elimination',
-                'has_third_place_match' => false,
-                'allow_draws' => false,
-                'match_duration_minutes' => 45,
-                'min_players' => 2,
-                'max_players' => 3,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'CSPC Gymnasium',
-            ],
-            [
-                'sport_type' => 'Badminton (Mixed Doubles)',
-                'format' => 'team',
-                'bracket_format' => 'double_elimination',
-                'has_third_place_match' => false,
-                'allow_draws' => false,
-                'match_duration_minutes' => 45,
-                'min_players' => 2,
-                'max_players' => 3,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'CSPC Gymnasium',
-            ],
-            // Table Tennis
-            [
-                'sport_type' => "Table Tennis (Men's Singles)",
+                'sport_type' => "Table Tennis (Men's)",
                 'format' => 'team',
                 'bracket_format' => 'double_elimination',
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 30,
-                'min_players' => 1,
-                'max_players' => 2,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Duran Hall',
             ],
             [
-                'sport_type' => "Table Tennis (Men's Doubles)",
+                'sport_type' => "Table Tennis (Women's)",
                 'format' => 'team',
                 'bracket_format' => 'double_elimination',
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 30,
-                'min_players' => 2,
-                'max_players' => 3,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'CSPC Duran Hall',
             ],
+            // Lawn Tennis: one team tie per gender
             [
-                'sport_type' => "Table Tennis (Women's Singles)",
-                'format' => 'team',
-                'bracket_format' => 'double_elimination',
-                'has_third_place_match' => false,
-                'allow_draws' => false,
-                'match_duration_minutes' => 30,
-                'min_players' => 1,
-                'max_players' => 2,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'CSPC Duran Hall',
-            ],
-            [
-                'sport_type' => "Table Tennis (Women's Doubles)",
-                'format' => 'team',
-                'bracket_format' => 'double_elimination',
-                'has_third_place_match' => false,
-                'allow_draws' => false,
-                'match_duration_minutes' => 30,
-                'min_players' => 2,
-                'max_players' => 3,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'CSPC Duran Hall',
-            ],
-            [
-                'sport_type' => 'Table Tennis (Mixed Doubles)',
-                'format' => 'team',
-                'bracket_format' => 'double_elimination',
-                'has_third_place_match' => false,
-                'allow_draws' => false,
-                'match_duration_minutes' => 30,
-                'min_players' => 2,
-                'max_players' => 3,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'CSPC Duran Hall',
-            ],
-            // Lawn Tennis
-            [
-                'sport_type' => "Lawn Tennis (Men's Singles)",
+                'sport_type' => "Lawn Tennis (Men's)",
                 'format' => 'team',
                 'bracket_format' => 'double_elimination',
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 60,
-                'min_players' => 1,
-                'max_players' => 2,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'NCPS',
             ],
             [
-                'sport_type' => "Lawn Tennis (Men's Doubles)",
+                'sport_type' => "Lawn Tennis (Women's)",
                 'format' => 'team',
                 'bracket_format' => 'double_elimination',
                 'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 60,
-                'min_players' => 2,
-                'max_players' => 3,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'NCPS',
-            ],
-            [
-                'sport_type' => "Lawn Tennis (Women's Singles)",
-                'format' => 'team',
-                'bracket_format' => 'double_elimination',
-                'has_third_place_match' => false,
-                'allow_draws' => false,
-                'match_duration_minutes' => 60,
-                'min_players' => 1,
-                'max_players' => 2,
-                'student_coaches' => 1,
-                'faculty_coaches' => 2,
-                'default_venue' => 'NCPS',
-            ],
-            [
-                'sport_type' => "Lawn Tennis (Women's Doubles)",
-                'format' => 'team',
-                'bracket_format' => 'double_elimination',
-                'has_third_place_match' => false,
-                'allow_draws' => false,
-                'match_duration_minutes' => 60,
-                'min_players' => 2,
-                'max_players' => 3,
+                'min_players' => 4,
+                'max_players' => 4,
                 'student_coaches' => 1,
                 'faculty_coaches' => 2,
                 'default_venue' => 'NCPS',
@@ -1481,6 +1401,21 @@ class CspcIntramuralsRules
         return str_contains(strtolower($sportType), 'athletics');
     }
 
+    /**
+     * A department racket match: Singles, Doubles, then Singles.
+     */
+    public static function isSdsTeamTie(string $sportType): bool
+    {
+        $lower = strtolower($sportType);
+        $family = str_contains($lower, 'badminton')
+            || str_contains($lower, 'table tennis')
+            || str_contains($lower, 'lawn tennis');
+
+        return $family
+            && ! str_contains($lower, 'singles')
+            && ! str_contains($lower, 'doubles');
+    }
+
     public static function isRelayDiscipline(string $discipline): bool
     {
         return str_contains(strtolower($discipline), 'relay');
@@ -1566,15 +1501,17 @@ class CspcIntramuralsRules
             return [
                 'title' => 'Badminton'.$subTitle.' (BWF & CSPC House Rules)',
                 'format' => 'Double Elimination',
-                'order_of_play' => 'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules.',
-                'scoring' => '21-point rally point system, best of 3 games. At 20-all, must lead by 2. At 29-all, first to 30 points wins.',
-                'entries' => $isSingles
-                    ? '1 singles entrant (plus optional reserve) per participating department.'
-                    : ($isDoubles
-                        ? '1 doubles pair (2 players plus optional reserve) per participating department.'
-                        : '2 entries for singles, 1 entry for doubles per participating department (4 boys, 4 girls).'),
+                'order_of_play' => self::isSdsTeamTie($sportType)
+                    ? 'The order of play is Singles, Doubles, Singles. The department that wins 2 rubbers wins the match, and the remaining rubber is not played.'
+                    : 'Singles and Doubles are contested as separate events.',
+                'scoring' => '21-point rally point system, best of 3 games. At 20-all, a side must lead by 2. At 29-all, the 30th point wins.',
+                'entries' => self::isSdsTeamTie($sportType)
+                    ? 'Two singles entries and one doubles pair. Each department enters 4 players.'
+                    : ($isSingles
+                        ? '1 singles entrant (plus optional reserve) per participating department.'
+                        : '1 doubles pair (2 players plus optional reserve) per participating department.'),
                 'substitutions' => 'No substitution allowed, especially after the draw of lots.',
-                'succession' => 'Players must be in venue at all times. Forfeit if not in court 5 minutes after previous match.',
+                'succession' => 'Players must be in the venue at all times. Forfeit if not in court 5 minutes after the previous match.',
             ];
         }
 
@@ -1586,13 +1523,15 @@ class CspcIntramuralsRules
             return [
                 'title' => 'Table Tennis'.$subTitle.' (PATTA & CSPC House Rules)',
                 'format' => 'Double Elimination',
-                'order_of_play' => 'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules. Each win merits a point.',
-                'scoring' => 'First to 11 points wins set. First team to score 2 sets wins game.',
-                'entries' => $isSingles
-                    ? '1 singles entrant per participating department.'
-                    : ($isDoubles
-                        ? '1 doubles pair per participating department.'
-                        : 'Separate Singles and Doubles brackets per department.'),
+                'order_of_play' => self::isSdsTeamTie($sportType)
+                    ? 'The order of play is Singles, Doubles, Singles. The department that wins 2 rubbers wins the match, and the remaining rubber is not played.'
+                    : 'Singles and Doubles are contested as separate events.',
+                'scoring' => 'First to 11 points wins a set, and a side must lead by 2. First to 2 sets wins the rubber.',
+                'entries' => self::isSdsTeamTie($sportType)
+                    ? 'Two singles entries and one doubles pair. Each department enters 4 players.'
+                    : ($isSingles
+                        ? '1 singles entrant per participating department.'
+                        : '1 doubles pair per participating department.'),
                 'equipment' => 'Players must bring their own racquet/paddle.',
                 'default_rule' => 'Player forfeited if not in playing court 5 minutes after previous match concludes.',
             ];
@@ -1618,13 +1557,15 @@ class CspcIntramuralsRules
             return [
                 'title' => 'Lawn Tennis'.$subTitle.' (CSPC House Rules)',
                 'format' => 'Double Elimination',
-                'order_of_play' => 'Singles and Doubles are contested in separate double-elimination brackets following SDS format rules.',
-                'scoring' => 'Straight Eight (8) games format, No Advantage, No Tie-Break Set. First to 8 games wins game, set, and match.',
-                'entries' => $isSingles
-                    ? '1 singles entrant per participating department.'
-                    : ($isDoubles
-                        ? '1 doubles pair per participating department.'
-                        : 'Separate Singles and Doubles brackets per department.'),
+                'order_of_play' => self::isSdsTeamTie($sportType)
+                    ? 'The order of play is Singles, Doubles, Singles. The department that wins 2 rubbers wins the match, and the remaining rubber is not played.'
+                    : 'Singles and Doubles are contested as separate events.',
+                'scoring' => 'Straight eight games, no advantage and no tie-break. First to 8 games wins the rubber.',
+                'entries' => self::isSdsTeamTie($sportType)
+                    ? 'Two singles entries and one doubles pair. Each department enters 4 players.'
+                    : ($isSingles
+                        ? '1 singles entrant per participating department.'
+                        : '1 doubles pair per participating department.'),
                 'deuce_rule' => 'Deciding Point Receiver\'s Choice at 40-all: receiver chooses service court; next point wins game.',
                 'defaulting' => 'Succession of games: 15 minutes plus 5 minutes grace period (20 minutes total defaulting time).',
             ];

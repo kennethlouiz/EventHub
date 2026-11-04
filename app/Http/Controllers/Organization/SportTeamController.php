@@ -13,6 +13,7 @@ use App\Models\SportTeam;
 use App\Models\Student;
 use App\Services\CompetitionRosterAttendanceService;
 use App\Support\CspcIntramuralsRules;
+use App\Support\DeclaredTeamRosterService;
 use App\Support\Departments;
 use App\Support\OrganizationContext;
 use App\Support\SportFixtureGenerator;
@@ -256,6 +257,7 @@ class SportTeamController extends Controller
             ->pluck('student_id')
             ->map(fn ($id): int => (int) $id)
             ->all();
+        $previousLineup = $team->memberships()->get();
 
         $team->memberships()->delete();
 
@@ -302,9 +304,17 @@ class SportTeamController extends Controller
                 }
             }
 
+            if (CspcIntramuralsRules::isSdsTeamTie($sportEvent->sport_type)) {
+                DeclaredTeamRosterService::assignBadmintonLineup($team, $previousLineup);
+            }
+
             // In team competitions, ensure the roster maintains minimum slots using TBD placeholders
             $event = $sportEvent->event ?? Event::find($sportEvent->event_id);
-            if ($event && ($event->competitionTeams()->exists() || $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025)) {
+            if (
+                ! CspcIntramuralsRules::isSdsTeamTie($sportEvent->sport_type)
+                && $event
+                && ($event->competitionTeams()->exists() || $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025)
+            ) {
                 $limits = CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type);
                 $minPlayers = max(1, (int) ($limits['min_players'] ?? 5));
                 $currentCount = $team->memberships()->count();

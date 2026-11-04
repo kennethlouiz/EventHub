@@ -2,9 +2,13 @@
 
 namespace App\Support\SportScoring;
 
+use App\Support\CspcIntramuralsRules;
+
 class SportScoringEngine
 {
     public const PROFILE_SET_BASED = 'set_based';
+
+    public const PROFILE_TEAM_TIE = 'team_tie';
 
     public const PROFILE_TENNIS = 'tennis';
 
@@ -86,6 +90,10 @@ class SportScoringEngine
 
         $lower = strtolower($sportType);
 
+        if (CspcIntramuralsRules::isSdsTeamTie($sportType)) {
+            return self::PROFILE_TEAM_TIE;
+        }
+
         if (str_contains($lower, 'volleyball') ||
             str_contains($lower, 'badminton') ||
             str_contains($lower, 'table tennis') ||
@@ -146,6 +154,18 @@ class SportScoringEngine
         ];
 
         switch ($profile) {
+            case self::PROFILE_TEAM_TIE:
+                return array_merge($base, [
+                    'unit_name' => 'Rubber',
+                    'rubbers' => ['singles_a', 'doubles', 'singles_b'],
+                    'target_rubbers' => 2,
+                    'target_sets' => 2,
+                    'max_sets' => 3,
+                    'regular_set_points' => 21,
+                    'cap' => 30,
+                    'allow_draw' => false,
+                ]);
+
             case self::PROFILE_SET_BASED:
                 if (str_contains($lower, 'volleyball')) {
                     return array_merge($base, [
@@ -324,6 +344,9 @@ class SportScoringEngine
         $profile = $this->resolveProfile($sportType);
 
         switch ($profile) {
+            case self::PROFILE_TEAM_TIE:
+                return $this->computeTeamTieSummary($sportType, $scoreDetails);
+
             case self::PROFILE_SET_BASED:
                 return $this->computeSetBasedSummary($scoreDetails);
 
@@ -360,6 +383,94 @@ class SportScoringEngine
                     'formatted' => $home !== null && $away !== null ? "{$home} - {$away}" : null,
                 ];
         }
+    }
+
+    /**
+     * Rubber wins for a department racket match. Order is Singles, Doubles, Singles.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     */
+    private function computeTeamTieSummary(?string $sportType, array $details): array
+    {
+        $gamesToWin = str_contains(strtolower((string) $sportType), 'lawn tennis') ? 1 : 2;
+        $homeRubbers = 0;
+        $awayRubbers = 0;
+        $labels = [
+            'singles_a' => 'Singles A',
+            'doubles' => 'Doubles',
+            'singles_b' => 'Singles B',
+        ];
+        $played = [];
+
+        foreach ($details['rubbers'] ?? [] as $rubber) {
+            if (($rubber['status'] ?? 'played') === 'not_played') {
+                continue;
+            }
+
+            $winner = $this->rubberWinner(is_array($rubber['games'] ?? null) ? $rubber['games'] : [], $gamesToWin);
+            if ($winner === 'home') {
+                $homeRubbers++;
+            } elseif ($winner === 'away') {
+                $awayRubbers++;
+            }
+
+            $role = (string) ($rubber['role'] ?? '');
+            if ($winner !== null) {
+                $played[] = $labels[$role] ?? $role;
+            }
+        }
+
+        $winnerSide = null;
+        if ($homeRubbers > $awayRubbers) {
+            $winnerSide = 'home';
+        } elseif ($awayRubbers > $homeRubbers) {
+            $winnerSide = 'away';
+        } elseif ($homeRubbers > 0 || $awayRubbers > 0) {
+            $winnerSide = 'draw';
+        }
+
+        $suffix = $played !== [] ? ' ('.implode(', ', $played).')' : '';
+
+        return [
+            'home_score' => $homeRubbers,
+            'away_score' => $awayRubbers,
+            'winner_side' => $winnerSide,
+            'formatted' => "{$homeRubbers} - {$awayRubbers}{$suffix}",
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $games
+     */
+    private function rubberWinner(array $games, int $gamesToWin = 2): ?string
+    {
+        $home = 0;
+        $away = 0;
+
+        foreach ($games as $game) {
+            if (empty($game['is_completed'])) {
+                continue;
+            }
+
+            $gameHome = (int) ($game['home'] ?? 0);
+            $gameAway = (int) ($game['away'] ?? 0);
+            if ($gameHome > $gameAway) {
+                $home++;
+            } elseif ($gameAway > $gameHome) {
+                $away++;
+            }
+        }
+
+        if ($home >= $gamesToWin && $home > $away) {
+            return 'home';
+        }
+
+        if ($away >= $gamesToWin && $away > $home) {
+            return 'away';
+        }
+
+        return null;
     }
 
     /**

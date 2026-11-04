@@ -159,15 +159,7 @@ class UpdateCompetitionRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if (
-                    $this->input('competition_ruleset') === Event::RULESET_CSPC_INTRAMURALS_2025
-                    && $this->input('competition_kind') !== 'sports_and_cultural'
-                ) {
-                    $validator->errors()->add(
-                        'competition_kind',
-                        'The SIKLAB 2025 ruleset requires both sports and cultural events.',
-                    );
-                }
+                $this->validateModeNarrowing($validator);
 
                 if (! $validator->errors()->has('venue') && ! $validator->errors()->has('start_datetime') && ! $validator->errors()->has('end_datetime')) {
                     $event = $this->route('event');
@@ -242,6 +234,53 @@ class UpdateCompetitionRequest extends FormRequest
         $event = $this->route('event');
 
         return $event instanceof Event && $event->hasConcluded();
+    }
+
+    /**
+     * Block removing the sports or cultural side of a competition that already holds results or rosters.
+     */
+    private function validateModeNarrowing(Validator $validator): void
+    {
+        $event = $this->route('event');
+
+        if (! $event instanceof Event) {
+            return;
+        }
+
+        $kind = $this->input('competition_kind');
+
+        if (! EventCompetitionSections::includesSports('competition', $kind)) {
+            $hasSportData = $event->sportEvents()
+                ->where(fn ($query) => $query
+                    ->whereHas('matches')
+                    ->orWhereHas('teams.memberships'))
+                ->exists();
+
+            if ($hasSportData) {
+                $validator->errors()->add(
+                    'competition_kind',
+                    'Sports cannot be removed because matches or rosters already exist. Remove that data first.',
+                );
+            }
+        }
+
+        if (! EventCompetitionSections::includesCultural('competition', $kind)) {
+            $hasCulturalData = $event->culturalEvents()
+                ->whereHas('entries', fn ($query) => $query
+                    ->where(fn ($inner) => $inner
+                        ->whereHas('scores')
+                        ->orWhereHas('students')
+                        ->orWhereNotNull('rank')
+                        ->orWhereNotNull('quiz_scores')))
+                ->exists();
+
+            if ($hasCulturalData) {
+                $validator->errors()->add(
+                    'competition_kind',
+                    'Cultural events cannot be removed because entries or results already exist. Remove that data first.',
+                );
+            }
+        }
     }
 
     /**

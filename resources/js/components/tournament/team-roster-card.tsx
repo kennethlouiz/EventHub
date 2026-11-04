@@ -9,6 +9,13 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { SportTeamResource } from '@/types';
 
+function lineupLabel(role?: string | null): string | null {
+    if (role === 'singles_a') return 'Singles A';
+    if (role === 'singles_b') return 'Singles B';
+    if (role === 'doubles') return 'Doubles';
+    return null;
+}
+
 interface TeamRosterCardProps {
     team: SportTeamResource;
     actions?: ReactNode;
@@ -172,6 +179,15 @@ export function TeamRosterCard({
                                         >
                                             {isTbd ? 'TBD' : player.name}
                                         </span>
+
+                                        {lineupLabel(player.lineup_role) && (
+                                            <Badge
+                                                variant="outline"
+                                                className="border-primary/40 bg-primary/10 text-[10px] font-bold text-primary"
+                                            >
+                                                {lineupLabel(player.lineup_role)}
+                                            </Badge>
+                                        )}
 
                                         {isTbd ? (
                                             <Badge

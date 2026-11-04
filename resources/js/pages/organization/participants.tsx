@@ -53,6 +53,7 @@ interface ParticipantsProps {
     events: { data: EventResource[] };
     organizationDepartment: string | null;
     organizationStudents: { data: StudentSummary[] };
+    isInstitutional?: boolean;
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -74,10 +75,13 @@ export default function Participants({
     events,
     organizationDepartment,
     organizationStudents,
+    isInstitutional = false,
 }: ParticipantsProps) {
     const [search, setSearch] = useState('');
     const [courseFilter, setCourseFilter] = useState('all');
-    const [view, setView] = useState<'students' | 'events'>('students');
+    const [view, setView] = useState<'students' | 'events'>(
+        isInstitutional ? 'events' : 'students',
+    );
 
     // DataTables state
     const [pageSize, setPageSize] = useState<number>(10);
@@ -301,8 +305,9 @@ export default function Participants({
                         Participants
                     </h2>
                     <p className="text-muted-foreground">
-                        Browse students in your department or open an event to
-                        manage its participants.
+                        {isInstitutional
+                            ? 'Open an event to manage its participants.'
+                            : 'Browse students in your department or open an event to manage its participants.'}
                     </p>
                 </div>
 
@@ -310,7 +315,9 @@ export default function Participants({
                     {[
                         ['students', 'Department students'],
                         ['events', 'Event participants'],
-                    ].map(([value, label]) => (
+                    ]
+                        .filter(([value]) => !isInstitutional || value !== 'students')
+                        .map(([value, label]) => (
                         <button
                             key={value}
                             type="button"

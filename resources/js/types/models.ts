@@ -84,6 +84,7 @@ export interface SportTeamResource {
         student_number?: string | null;
         is_account: boolean;
         is_tbd?: boolean;
+        lineup_role?: string | null;
     }>;
     is_my_team?: boolean;
     last_actor?: LastActor;

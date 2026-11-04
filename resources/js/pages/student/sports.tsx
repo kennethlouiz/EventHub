@@ -66,6 +66,12 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
+import {
+    categoryNoun,
+    divisionsForSport,
+    isCategorizedIndividualSport,
+    participantCategory,
+} from '@/lib/cspc-intramurals-rules';
 import { formatEventDateRange } from '@/lib/event-datetime';
 import { isEventCompleted } from '@/lib/event-registration';
 import { cn } from '@/lib/utils';
@@ -635,6 +641,41 @@ export default function Sports({
                 first.name.localeCompare(second.name),
         );
     }, [displayedTournaments]);
+
+    const categorizedTeamGroups = useMemo(() => {
+        const sportType = displayedTournaments[0]?.sport_type ?? '';
+        if (!isCategorizedIndividualSport(sportType)) {
+            return null;
+        }
+
+        const official = divisionsForSport(sportType);
+        const buckets = new Map<string, SportTeamResource[]>();
+        const extras: string[] = [];
+
+        selectedCompetitionTeams.forEach((team) => {
+            const category = participantCategory(team.name) ?? 'Other';
+            if (!buckets.has(category)) {
+                buckets.set(category, []);
+                if (!official.includes(category)) {
+                    extras.push(category);
+                }
+            }
+            buckets.get(category)?.push(team);
+        });
+
+        const order = [
+            ...official.filter((division) => buckets.has(division)),
+            ...extras.sort((first, second) => first.localeCompare(second)),
+        ];
+
+        return {
+            noun: categoryNoun(sportType),
+            groups: order.map((label) => ({
+                label,
+                teams: buckets.get(label) ?? [],
+            })),
+        };
+    }, [displayedTournaments, selectedCompetitionTeams]);
 
     const eliminationTournaments = useMemo(
         () =>
@@ -1797,16 +1838,52 @@ export default function Sports({
                                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                                     <Users className="size-4 text-muted-foreground" />
                                     Teams
+                                    {categorizedTeamGroups && (
+                                        <span className="text-xs font-medium text-muted-foreground">
+                                            by {categorizedTeamGroups.noun}
+                                        </span>
+                                    )}
                                 </div>
-                                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                                    {selectedCompetitionTeams.map((team) => (
-                                        <TeamRosterCard
-                                            key={team.id}
-                                            team={team}
-                                            highlighted={team.is_my_team}
-                                        />
-                                    ))}
-                                </div>
+                                {categorizedTeamGroups ? (
+                                    <div className="space-y-6">
+                                        {categorizedTeamGroups.groups.map((group) => (
+                                            <div key={group.label} className="space-y-2.5">
+                                                <div className="flex items-center gap-2 border-b border-border/60 pb-2">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary"
+                                                    >
+                                                        {group.label}
+                                                    </Badge>
+                                                    <span className="text-xs font-medium text-muted-foreground">
+                                                        {group.teams.length}{' '}
+                                                        {group.teams.length === 1 ? 'athlete' : 'athletes'}
+                                                    </span>
+                                                </div>
+                                                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                                    {group.teams.map((team) => (
+                                                        <TeamRosterCard
+                                                            key={team.id}
+                                                            team={team}
+                                                            highlighted={team.is_my_team}
+                                                            defaultOpen={false}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                        {selectedCompetitionTeams.map((team) => (
+                                            <TeamRosterCard
+                                                key={team.id}
+                                                team={team}
+                                                highlighted={team.is_my_team}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
                             </section>
                         )}
 
