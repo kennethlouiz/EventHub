@@ -7,7 +7,11 @@ export type EventStatus =
 
 export type EventCategory = 'academic' | 'seminar' | 'workshop' | 'competition';
 
-export type CompetitionKind = 'sports' | 'cultural' | 'sports_and_cultural';
+export type CompetitionKind =
+    | 'sports'
+    | 'cultural'
+    | 'sports_and_cultural'
+    | 'custom';
 
 export type CompetitionRuleset = 'cspc_intramurals_2025';
 
@@ -336,6 +340,9 @@ export interface CulturalEventResource {
     cultural_type: string;
     venue?: string | null;
     schedule?: string | null;
+    max_slots?: number | null;
+    rules_guidelines?: string | null;
+    rubrics?: CulturalCriterion[] | null;
     category?: string | null;
     participants?: {
         student?: number;

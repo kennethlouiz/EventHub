@@ -14,6 +14,11 @@ class EventCompetitionSections
      */
     private const CULTURAL_KINDS = ['cultural', 'sports_and_cultural'];
 
+    /**
+     * @var list<string>
+     */
+    private const CUSTOM_KINDS = ['custom'];
+
     public static function includesSports(?string $category, ?string $kind): bool
     {
         return $category === 'competition'
@@ -26,6 +31,13 @@ class EventCompetitionSections
         return $category === 'competition'
             && $kind !== null
             && in_array($kind, self::CULTURAL_KINDS, true);
+    }
+
+    public static function includesCustom(?string $category, ?string $kind): bool
+    {
+        return $category === 'competition'
+            && $kind !== null
+            && in_array($kind, self::CUSTOM_KINDS, true);
     }
 
     /**

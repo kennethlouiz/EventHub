@@ -519,18 +519,71 @@ export default function EventDashboard({
                                                 cultural.id ??
                                                 cultural.cultural_type
                                             }
-                                            className="rounded-lg border border-border bg-muted/30 p-3 text-sm"
+                                            className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-sm"
                                         >
-                                            <p className="flex items-center gap-2 font-semibold">
-                                                <Music2 className="size-4 text-primary" />
-                                                {cultural.cultural_type}
-                                            </p>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="flex items-center gap-2 font-semibold">
+                                                    <Music2 className="size-4 text-primary" />
+                                                    {cultural.cultural_type}
+                                                </p>
+                                                {cultural.max_slots != null && (
+                                                    <Badge
+                                                        variant="secondary"
+                                                        className="text-[11px]"
+                                                    >
+                                                        {cultural.max_slots}{' '}
+                                                        {cultural.max_slots === 1
+                                                            ? 'slot'
+                                                            : 'slots'}{' '}
+                                                        allotted
+                                                    </Badge>
+                                                )}
+                                            </div>
                                             <p className="text-muted-foreground">
                                                 {cultural.venue ?? 'Venue TBA'}
                                                 {cultural.schedule
                                                     ? ` · ${formatEventDate(cultural.schedule)}`
                                                     : ''}
                                             </p>
+                                            {cultural.rules_guidelines && (
+                                                <div className="rounded-md border border-border/60 bg-background/60 p-2 text-xs">
+                                                    <p className="font-semibold text-foreground">
+                                                        Rules &amp; Guidelines
+                                                    </p>
+                                                    <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">
+                                                        {cultural.rules_guidelines}
+                                                    </p>
+                                                </div>
+                                            )}
+                                            {cultural.rubrics &&
+                                                cultural.rubrics.length > 0 && (
+                                                    <div className="space-y-1 pt-0.5">
+                                                        <p className="text-xs font-semibold text-foreground">
+                                                            Rubrics
+                                                        </p>
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {cultural.rubrics.map(
+                                                                (criterion) => (
+                                                                    <span
+                                                                        key={
+                                                                            criterion.name
+                                                                        }
+                                                                        className="rounded border border-border/70 bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                                                                    >
+                                                                        {
+                                                                            criterion.name
+                                                                        }{' '}
+                                                                        (
+                                                                        {
+                                                                            criterion.weight
+                                                                        }
+                                                                        %)
+                                                                    </span>
+                                                                ),
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                )}
                                         </div>
                                     ))}
                                 </CardContent>

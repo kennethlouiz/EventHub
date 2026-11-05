@@ -57,7 +57,7 @@ export default function CreateEvent({
             registration_deadline: '',
             max_participants: '',
             is_featured: false,
-            attendance_required: true,
+            attendance_required: false,
             has_fee: false,
             fee: '',
             fee_exempted_departments: [],

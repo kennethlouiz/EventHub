@@ -25,6 +25,7 @@ import {
 } from '@/actions/App/Http/Controllers/Organization/SportController';
 import AlertError from '@/components/alert-error';
 import { EventCreationConfirmationModal } from '@/components/events/event-creation-confirmation-modal';
+import { EventFormCustomCategoriesSection } from '@/components/events/event-form-custom-categories-section';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
 import { Badge } from '@/components/ui/badge';
@@ -40,7 +41,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DEPARTMENT_HEX_COLORS } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
-import { stripInactiveFormFields } from '@/lib/event-form-sections';
+import {
+    createEmptyCustomCategoryEntry,
+    stripInactiveFormFields,
+} from '@/lib/event-form-sections';
 import type { BreadcrumbItem, OrganizationSummary } from '@/types';
 
 interface OfficialSportTemplate {
@@ -176,6 +180,9 @@ export default function CreateCompetition({
 
     const [templateTab, setTemplateTab] = useState<'all' | 'sports' | 'cultural'>('all');
     const [templateSearch, setTemplateSearch] = useState('');
+    const [rulesetSelection, setRulesetSelection] = useState<
+        'siklab' | 'custom' | null
+    >(null);
 
     const handleStartEdit = (index: number) => {
         const team = declaredTeams[index];
@@ -272,8 +279,8 @@ export default function CreateCompetition({
             title: '',
             description: '',
             category: 'competition',
-            competition_kind: 'sports_and_cultural',
-            competition_ruleset: 'cspc_intramurals_2025',
+            competition_kind: '',
+            competition_ruleset: '',
             is_published: false,
             venue: '',
             start_datetime: '',
@@ -281,7 +288,7 @@ export default function CreateCompetition({
             registration_deadline: '',
             max_participants: '',
             is_featured: false,
-            attendance_required: true,
+            attendance_required: false,
             has_fee: false,
             fee: '',
             fee_exempted_departments: [],
@@ -327,14 +334,20 @@ export default function CreateCompetition({
             fee_exempted_programs: stripped.has_fee
                 ? (stripped.fee_exempted_programs ?? [])
                 : [],
-            declared_teams: declaredTeams.map((t) => ({
-                name: t.name,
-                code: t.code || null,
-                color: t.color || '#3b82f6',
-                department: t.department || null,
-            })),
+            declared_teams:
+                formData.competition_kind === 'custom'
+                    ? []
+                    : declaredTeams.map((t) => ({
+                          name: t.name,
+                          code: t.code || null,
+                          color: t.color || '#3b82f6',
+                          department: t.department || null,
+                      })),
             sports: [],
-            culturals: [],
+            culturals:
+                formData.competition_kind === 'custom'
+                    ? stripped.culturals
+                    : [],
         };
     });
 
@@ -443,14 +456,21 @@ export default function CreateCompetition({
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setData(
-                                            'competition_ruleset',
-                                            'cspc_intramurals_2025',
-                                        );
+                                        setRulesetSelection('siklab');
+                                        setDataMany({
+                                            competition_ruleset:
+                                                'cspc_intramurals_2025',
+                                            ...(data.competition_kind ===
+                                            'custom'
+                                                ? {
+                                                      competition_kind: '',
+                                                      culturals: [],
+                                                  }
+                                                : {}),
+                                        });
                                     }}
-                                    className={`rounded-xl border-2 p-4 text-left transition-colors ${
-                                        data.competition_ruleset ===
-                                        'cspc_intramurals_2025'
+                                    className={`cursor-pointer rounded-xl border-2 p-4 text-left transition-colors ${
+                                        rulesetSelection === 'siklab'
                                             ? 'border-primary bg-primary/10'
                                             : 'border-border/70 hover:bg-muted/30'
                                     }`}
@@ -466,11 +486,12 @@ export default function CreateCompetition({
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        setData('competition_ruleset', '')
-                                    }
-                                    className={`rounded-xl border-2 p-4 text-left transition-colors ${
-                                        data.competition_ruleset === ''
+                                    onClick={() => {
+                                        setRulesetSelection('custom');
+                                        setData('competition_ruleset', '');
+                                    }}
+                                    className={`cursor-pointer rounded-xl border-2 p-4 text-left transition-colors ${
+                                        rulesetSelection === 'custom'
                                             ? 'border-primary bg-primary/10'
                                             : 'border-border/70 hover:bg-muted/30'
                                     }`}
@@ -485,7 +506,7 @@ export default function CreateCompetition({
                                     </span>
                                 </button>
                             </div>
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -581,9 +602,50 @@ export default function CreateCompetition({
                                         Full Intramurals package with both sports and cultural competition suites.
                                     </span>
                                 </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setRulesetSelection('custom');
+                                        setDataMany({
+                                            competition_kind: 'custom',
+                                            competition_ruleset: '',
+                                            culturals:
+                                                data.culturals.length > 0
+                                                    ? data.culturals
+                                                    : [
+                                                          createEmptyCustomCategoryEntry(),
+                                                      ],
+                                        });
+                                        setTemplateTab('all');
+                                    }}
+                                    className={`relative flex cursor-pointer flex-col rounded-xl border-2 p-4 text-left transition-all ${
+                                        data.competition_kind === 'custom'
+                                            ? 'border-primary bg-primary/10 shadow-sm'
+                                            : 'border-border/70 hover:border-border hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <div className="mb-2 flex items-center justify-between">
+                                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
+                                            <Compass className="h-5 w-5" />
+                                        </div>
+                                        {data.competition_kind === 'custom' && (
+                                            <div className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                                                <Check className="h-3.5 w-3.5 stroke-[3]" />
+                                            </div>
+                                        )}
+                                    </div>
+                                    <span className="font-semibold text-foreground">
+                                        Custom Categories
+                                    </span>
+                                    <span className="mt-1 text-xs text-muted-foreground">
+                                        Free-form categories (e.g., Programming, CTF, AI) with allotted slots, rules &amp; rubrics.
+                                    </span>
+                                </button>
                             </div>
 
-                            {/* Templates Included Live Summary */}
+                            {/* Templates Included Live Summary (shown once a competition mode is selected) */}
+                            {data.competition_kind !== '' && (
                             <div className="space-y-4 rounded-xl border border-border/80 bg-background/50 p-4 md:p-5 shadow-sm">
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                     <div className="space-y-1">
@@ -797,24 +859,40 @@ export default function CreateCompetition({
                                         </div>
                                     </>
                                 ) : (
-                                    <div className="flex items-start gap-3 rounded-xl border border-dashed border-border/80 bg-muted/20 p-4 text-xs text-muted-foreground">
-                                        <Compass className="h-5 w-5 shrink-0 text-muted-foreground mt-0.5" />
-                                        <div>
-                                            <span className="font-semibold text-foreground block">
-                                                Custom Competition Mode
-                                            </span>
-                                            <span>
-                                                No SIKLAB templates will be auto-generated. You will have full flexibility to define and organize individual events, schedules, and custom scoring brackets after creating this competition.
-                                            </span>
+                                    <div className="space-y-4">
+                                        <div className="flex items-start gap-3 rounded-xl border border-dashed border-border/80 bg-muted/20 p-4 text-xs text-muted-foreground">
+                                            <Compass className="h-5 w-5 shrink-0 text-muted-foreground mt-0.5" />
+                                            <div>
+                                                <span className="font-semibold text-foreground block">
+                                                    Custom Competition Mode
+                                                </span>
+                                                <span>
+                                                    {data.competition_kind ===
+                                                    'custom'
+                                                        ? 'Define your free-form competition categories, allotted participant slots, rules & guidelines, and judging rubrics below.'
+                                                        : 'No SIKLAB templates will be auto-generated. You will have full flexibility to define and organize individual events, schedules, and custom scoring brackets after creating this competition.'}
+                                                </span>
+                                            </div>
                                         </div>
+
+                                        {data.competition_kind === 'custom' && (
+                                            <EventFormCustomCategoriesSection
+                                                data={data}
+                                                setData={setData}
+                                                errors={errors}
+                                                venues={venues}
+                                            />
+                                        )}
                                     </div>
                                 )}
                             </div>
+                            )}
                         </CardContent>
                     </Card>
 
-                    {/* STEP 2: Declare Teams First */}
-                    <Card className="border-amber-500/20 bg-gradient-to-b from-amber-500/5 via-background to-background">
+                    {/* STEP 2: Declare Teams First (hidden for Custom Categories mode) */}
+                    {data.competition_kind !== 'custom' && (
+                        <Card className="border-amber-500/20 bg-gradient-to-b from-amber-500/5 via-background to-background">
                         <CardHeader>
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="flex items-center gap-2">
@@ -1140,13 +1218,14 @@ export default function CreateCompetition({
                             </div>
                         </CardContent>
                     </Card>
+                    )}
 
-                    {/* STEP 3: Basic Event Details */}
+                    {/* STEP 2/3: Basic Event Details */}
                     <Card>
                         <CardHeader>
                             <div className="flex items-center gap-2">
                                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                                    3
+                                    {data.competition_kind === 'custom' ? 2 : 3}
                                 </span>
                                 <CardTitle>Event Information</CardTitle>
                             </div>
@@ -1180,17 +1259,16 @@ export default function CreateCompetition({
                         </CardContent>
                     </Card>
 
-                    <div className="flex items-center justify-between border-t border-border pt-6">
+                    <div className="flex flex-col gap-4 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                            <Info className="h-4 w-4 text-primary" />
+                            <Info className="h-4 w-4 shrink-0 text-primary" />
                             <span>
-                                On submit, CSPC EventHub will automatically
-                                provision official sports/cultural event
-                                templates with rules and bracket engines
-                                attached.
+                                {data.competition_kind === 'custom'
+                                    ? 'On submit, CSPC EventHub will create your custom competition categories with their allotted slots, rules, and judging rubrics.'
+                                    : 'On submit, CSPC EventHub will automatically provision official sports/cultural event templates with rules and bracket engines attached.'}
                             </span>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center justify-end gap-3">
                             <Button type="button" variant="outline" asChild>
                                 <Link href={sportsIndex.url()}>Cancel</Link>
                             </Button>

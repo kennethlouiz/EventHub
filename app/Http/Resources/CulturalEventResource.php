@@ -26,16 +26,57 @@ class CulturalEventResource extends JsonResource
             && $this->entries->isNotEmpty()
             && $this->entries->contains(fn (CulturalEntry $entry): bool => $entry->rank !== null);
 
+        $hasCustomConfig = $this->max_slots !== null
+            || ($this->rules_guidelines !== null && trim($this->rules_guidelines) !== '')
+            || ! empty($this->rubrics);
+
+        $participants = $hasCustomConfig
+            ? ($this->max_slots !== null ? [
+                'student' => (int) $this->max_slots,
+                'student_coach' => 0,
+                'faculty_coach' => 0,
+            ] : null)
+            : $contestInfo['participants'];
+
+        $info = $contestInfo['info'];
+        if ($hasCustomConfig) {
+            $info = [];
+            if ($this->max_slots !== null) {
+                $info[] = [
+                    'label' => 'Allotted Slots',
+                    'value' => "{$this->max_slots} slot(s) allotted",
+                ];
+            }
+            if ($this->rules_guidelines !== null && trim($this->rules_guidelines) !== '') {
+                $info[] = [
+                    'label' => 'Rules & Guidelines',
+                    'value' => $this->rules_guidelines,
+                ];
+            }
+            if (! empty($this->rubrics) && is_array($this->rubrics)) {
+                $rubricSummary = collect($this->rubrics)
+                    ->map(fn (array $r): string => ($r['name'] ?? '').' ('.($r['weight'] ?? 0).'%)')
+                    ->implode(' · ');
+                $info[] = [
+                    'label' => 'Rubrics / Judging Criteria',
+                    'value' => $rubricSummary,
+                ];
+            }
+        }
+
         return [
             'id' => $this->id,
             'event_id' => $this->event_id,
             'cultural_type' => $this->cultural_type,
             'venue' => $this->venue,
             'schedule' => $this->schedule,
-            'category' => $contestInfo['category'],
-            'participants' => $contestInfo['participants'],
-            'info' => $contestInfo['info'],
-            'points_table' => $contestInfo['points_table'],
+            'max_slots' => $this->max_slots,
+            'rules_guidelines' => $this->rules_guidelines,
+            'rubrics' => $this->rubrics ?? [],
+            'category' => $hasCustomConfig ? 'Custom Category' : $contestInfo['category'],
+            'participants' => $participants,
+            'info' => $info,
+            'points_table' => $hasCustomConfig ? [] : $contestInfo['points_table'],
             'is_finalized' => $isFinalized,
             'entries' => $this->whenLoaded('entries', fn () => $this->entries->map(fn (CulturalEntry $entry): array => [
                 'id' => $entry->id,

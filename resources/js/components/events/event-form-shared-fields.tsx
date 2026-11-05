@@ -17,7 +17,6 @@ import { EventFormDepartmentSection } from '@/components/events/event-form-depar
 import { EventFormFeeExemptionSection } from '@/components/events/event-form-fee-exemption-section';
 import { VenueSelect } from '@/components/events/venue-select';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import { DateTimePicker, resolveDateTime } from '@/components/ui/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -86,6 +85,11 @@ export function EventFormSharedFields({
     const context = resolveFormContext(data.category, data.competition_kind);
 
     const [venueConflictWarning, setVenueConflictWarning] = useState<string | null>(null);
+    const [hasSelectedFee, setHasSelectedFee] = useState(
+        () => !isCreate || data.has_fee,
+    );
+    const isFreeSelected = hasSelectedFee && !data.has_fee;
+    const isPaidSelected = hasSelectedFee && data.has_fee;
 
     useEffect(() => {
         const venue = data.venue?.trim();
@@ -417,6 +421,7 @@ export function EventFormSharedFields({
                     setDataMany={setDataMany}
                     errors={errors}
                     departments={departments}
+                    isCreate={isCreate}
                 />
             )}
 
@@ -442,6 +447,7 @@ export function EventFormSharedFields({
                             disabled={rescheduleOnly}
                             onClick={() => {
                                 if (!rescheduleOnly) {
+                                    setHasSelectedFee(true);
                                     setData('has_fee', false);
                                     setData('fee', '');
                                     setData('fee_exempted_departments', []);
@@ -449,14 +455,14 @@ export function EventFormSharedFields({
                                 }
                             }}
                             className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all cursor-pointer ${
-                                !data.has_fee
+                                isFreeSelected
                                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                                     : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
                             }`}
                         >
                             <div
                                 className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
-                                    !data.has_fee
+                                    isFreeSelected
                                         ? 'bg-primary text-primary-foreground'
                                         : 'bg-muted text-muted-foreground'
                                 }`}
@@ -466,7 +472,7 @@ export function EventFormSharedFields({
                             <div className="space-y-0.5">
                                 <div className="flex items-center gap-2">
                                     <span className="text-sm font-semibold text-foreground">Free Event</span>
-                                    {!data.has_fee && (
+                                    {isFreeSelected && (
                                         <Badge variant="secondary" className="h-5 text-[10px] font-semibold">
                                             Selected
                                         </Badge>
@@ -483,18 +489,19 @@ export function EventFormSharedFields({
                             disabled={rescheduleOnly}
                             onClick={() => {
                                 if (!rescheduleOnly) {
+                                    setHasSelectedFee(true);
                                     setData('has_fee', true);
                                 }
                             }}
                             className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all cursor-pointer ${
-                                data.has_fee
+                                isPaidSelected
                                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                                     : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
                             }`}
                         >
                             <div
                                 className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
-                                    data.has_fee
+                                    isPaidSelected
                                         ? 'bg-primary text-primary-foreground'
                                         : 'bg-muted text-muted-foreground'
                                 }`}
@@ -504,7 +511,7 @@ export function EventFormSharedFields({
                             <div className="space-y-0.5">
                                 <div className="flex items-center gap-2">
                                     <span className="text-sm font-semibold text-foreground">Paid Event</span>
-                                    {data.has_fee && (
+                                    {isPaidSelected && (
                                         <Badge variant="secondary" className="h-5 text-[10px] font-semibold">
                                             Selected
                                         </Badge>
@@ -583,74 +590,143 @@ export function EventFormSharedFields({
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {/* Attendance Tracking Card */}
-                    <label
-                        htmlFor="attendance_required"
-                        className="flex items-start gap-3 rounded-lg border border-border/80 bg-card p-3.5 transition-all hover:bg-muted/20 cursor-pointer"
+                    <button
+                        type="button"
+                        disabled={rescheduleOnly}
+                        onClick={() => {
+                            if (!rescheduleOnly) {
+                                setData(
+                                    'attendance_required',
+                                    !data.attendance_required,
+                                );
+                            }
+                        }}
+                        className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all cursor-pointer ${
+                            data.attendance_required
+                                ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
+                        }`}
                     >
-                        <Checkbox
-                            id="attendance_required"
-                            checked={data.attendance_required}
-                            disabled={rescheduleOnly}
-                            onCheckedChange={(checked) => setData('attendance_required', checked === true)}
-                            className="mt-0.5"
-                        />
-                        <div className="space-y-1">
-                            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                                <QrCode className="h-4 w-4 text-primary" />
-                                QR Attendance
-                            </span>
+                        <div
+                            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
+                                data.attendance_required
+                                    ? 'bg-primary text-primary-foreground'
+                                    : 'bg-muted text-muted-foreground'
+                            }`}
+                        >
+                            <QrCode className="h-4 w-4" />
+                        </div>
+                        <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                                <span className="text-sm font-semibold text-foreground">
+                                    QR Attendance
+                                </span>
+                                {data.attendance_required && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="h-5 text-[10px] font-semibold"
+                                    >
+                                        Selected
+                                    </Badge>
+                                )}
+                            </div>
                             <p className="text-xs text-muted-foreground leading-relaxed">
-                                Students receive a QR ticket to scan at the venue for attendance tracking.
+                                Students receive a QR ticket to scan at the
+                                venue for attendance tracking.
                             </p>
                         </div>
-                    </label>
+                    </button>
 
                     {/* Publish Status Card */}
-                    <label
-                        htmlFor="is_published"
-                        className="flex items-start gap-3 rounded-lg border border-border/80 bg-card p-3.5 transition-all hover:bg-muted/20 cursor-pointer"
+                    <button
+                        type="button"
+                        disabled={rescheduleOnly}
+                        onClick={() => {
+                            if (!rescheduleOnly) {
+                                setData('is_published', !data.is_published);
+                            }
+                        }}
+                        className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all cursor-pointer ${
+                            data.is_published
+                                ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
+                        }`}
                     >
-                        <Checkbox
-                            id="is_published"
-                            checked={data.is_published}
-                            disabled={rescheduleOnly}
-                            onCheckedChange={(checked) => setData('is_published', checked === true)}
-                            className="mt-0.5"
-                        />
-                        <div className="space-y-1">
-                            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                                <Globe className="h-4 w-4 text-primary" />
-                                Publish Immediately
-                            </span>
+                        <div
+                            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
+                                data.is_published
+                                    ? 'bg-primary text-primary-foreground'
+                                    : 'bg-muted text-muted-foreground'
+                            }`}
+                        >
+                            <Globe className="h-4 w-4" />
+                        </div>
+                        <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                                <span className="text-sm font-semibold text-foreground">
+                                    Publish Immediately
+                                </span>
+                                {data.is_published && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="h-5 text-[10px] font-semibold"
+                                    >
+                                        Selected
+                                    </Badge>
+                                )}
+                            </div>
                             <p className="text-xs text-muted-foreground leading-relaxed">
-                                Make event visible to students now. Uncheck to keep as an unlisted draft.
+                                Make event visible to students now. Leave
+                                unselected to keep as an unlisted draft.
                             </p>
                             <FieldError message={errors.is_published} />
                         </div>
-                    </label>
+                    </button>
 
                     {/* Feature Event Card */}
-                    <label
-                        htmlFor="is_featured"
-                        className="flex items-start gap-3 rounded-lg border border-border/80 bg-card p-3.5 transition-all hover:bg-muted/20 cursor-pointer sm:col-span-2 lg:col-span-1"
+                    <button
+                        type="button"
+                        disabled={rescheduleOnly}
+                        onClick={() => {
+                            if (!rescheduleOnly) {
+                                setData('is_featured', !data.is_featured);
+                            }
+                        }}
+                        className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all cursor-pointer sm:col-span-2 lg:col-span-1 ${
+                            data.is_featured
+                                ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
+                        }`}
                     >
-                        <Checkbox
-                            id="is_featured"
-                            checked={data.is_featured}
-                            disabled={rescheduleOnly}
-                            onCheckedChange={(checked) => setData('is_featured', checked === true)}
-                            className="mt-0.5"
-                        />
-                        <div className="space-y-1">
-                            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                                <Star className="h-4 w-4 text-amber-500" />
-                                Feature on Dashboard
-                            </span>
+                        <div
+                            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
+                                data.is_featured
+                                    ? 'bg-primary text-primary-foreground'
+                                    : 'bg-muted text-muted-foreground'
+                            }`}
+                        >
+                            <Star className="h-4 w-4" />
+                        </div>
+                        <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                                <span className="text-sm font-semibold text-foreground">
+                                    Feature on Dashboard
+                                </span>
+                                {data.is_featured && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="h-5 text-[10px] font-semibold"
+                                    >
+                                        Selected
+                                    </Badge>
+                                )}
+                            </div>
                             <p className="text-xs text-muted-foreground leading-relaxed">
-                                Spotlights this event on the student home feed for maximum engagement.
+                                Spotlights this event on the student home feed
+                                for maximum engagement.
                             </p>
                         </div>
-                    </label>
+                    </button>
                 </div>
             </div>
         </div>

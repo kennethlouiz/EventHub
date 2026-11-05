@@ -1,6 +1,11 @@
 import type { CompetitionKind, SportEventFormat } from '@/types/models';
 
-export type EventFormSection = 'sports' | 'cultural';
+export type EventFormSection = 'sports' | 'cultural' | 'custom';
+
+export interface EventFormRubricCriterion {
+    name: string;
+    weight: string;
+}
 
 export interface EventFormSportEntry {
     id: number | null;
@@ -30,6 +35,9 @@ export interface EventFormCulturalEntry {
     cultural_type: string;
     venue: string;
     schedule: string;
+    max_slots?: string;
+    rules_guidelines?: string;
+    rubrics?: EventFormRubricCriterion[];
 }
 
 export interface EventFormData {
@@ -73,6 +81,7 @@ export interface EventFormContext {
 
 const SPORTS_KINDS: CompetitionKind[] = ['sports', 'sports_and_cultural'];
 const CULTURAL_KINDS: CompetitionKind[] = ['cultural', 'sports_and_cultural'];
+const CUSTOM_KINDS: CompetitionKind[] = ['custom'];
 
 export function createEmptySportEntry(sportType = ''): EventFormSportEntry {
     return {
@@ -113,6 +122,27 @@ export function createEmptyCulturalEntry(
         cultural_type: culturalType,
         venue: '',
         schedule: '',
+        max_slots: '',
+        rules_guidelines: '',
+        rubrics: [],
+    };
+}
+
+export function createEmptyCustomCategoryEntry(
+    categoryName = '',
+): EventFormCulturalEntry {
+    return {
+        id: null,
+        cultural_type: categoryName,
+        venue: '',
+        schedule: '',
+        max_slots: '10',
+        rules_guidelines: '',
+        rubrics: [
+            { name: 'Technical Execution & Accuracy', weight: '50' },
+            { name: 'Completeness & Functionality', weight: '30' },
+            { name: 'Presentation & Documentation', weight: '20' },
+        ],
     };
 }
 
@@ -136,6 +166,16 @@ export function includesCulturalSection(
     );
 }
 
+export function includesCustomSection(
+    category: string,
+    competitionKind: string,
+): boolean {
+    return (
+        category === 'competition' &&
+        CUSTOM_KINDS.includes(competitionKind as CompetitionKind)
+    );
+}
+
 export function resolveFormContext(
     category: string,
     competitionKind: string,
@@ -148,6 +188,9 @@ export function resolveFormContext(
                 : []),
             ...(includesCulturalSection(category, competitionKind)
                 ? (['cultural'] as const)
+                : []),
+            ...(includesCustomSection(category, competitionKind)
+                ? (['custom'] as const)
                 : []),
         ],
     };
@@ -163,7 +206,10 @@ export function clearInactiveSectionFields(
         patch.sports = [];
     }
 
-    if (!context.visibleSections.includes('cultural')) {
+    if (
+        !context.visibleSections.includes('cultural') &&
+        !context.visibleSections.includes('custom')
+    ) {
         patch.culturals = [];
     }
 
@@ -230,8 +276,24 @@ export function stripInactiveFormFields(
         }));
     }
 
-    if (!context.visibleSections.includes('cultural')) {
+    if (
+        !context.visibleSections.includes('cultural') &&
+        !context.visibleSections.includes('custom')
+    ) {
         delete payload.culturals;
+    } else if (context.visibleSections.includes('custom')) {
+        payload.culturals = data.culturals.map((cultural) => ({
+            id: cultural.id,
+            cultural_type: cultural.cultural_type,
+            venue: cultural.venue || null,
+            schedule: cultural.schedule || null,
+            max_slots: cultural.max_slots ? Number(cultural.max_slots) : null,
+            rules_guidelines: cultural.rules_guidelines || '',
+            rubrics: (cultural.rubrics ?? []).map((r) => ({
+                name: r.name,
+                weight: r.weight !== '' ? Number(r.weight) : 0,
+            })),
+        }));
     } else {
         payload.culturals = data.culturals.map((cultural) => ({
             id: cultural.id,
@@ -260,8 +322,10 @@ export function fieldsToClearOnContextChange(
     }
 
     if (
-        previousContext.visibleSections.includes('cultural') &&
-        !nextContext.visibleSections.includes('cultural')
+        (previousContext.visibleSections.includes('cultural') ||
+            previousContext.visibleSections.includes('custom')) &&
+        !nextContext.visibleSections.includes('cultural') &&
+        !nextContext.visibleSections.includes('custom')
     ) {
         patch.culturals = [];
     }
@@ -278,6 +342,13 @@ export function fieldsToClearOnContextChange(
         nextContext.visibleSections.includes('cultural')
     ) {
         patch.culturals = [createEmptyCulturalEntry(defaultCulturalType)];
+    }
+
+    if (
+        !previousContext.visibleSections.includes('custom') &&
+        nextContext.visibleSections.includes('custom')
+    ) {
+        patch.culturals = [createEmptyCustomCategoryEntry()];
     }
 
     if (!nextContext.showCompetitionType) {

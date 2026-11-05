@@ -21,7 +21,21 @@ class CulturalEvent extends Model
         'cultural_type',
         'venue',
         'schedule',
+        'max_slots',
+        'rules_guidelines',
+        'rubrics',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'max_slots' => 'integer',
+            'rubrics' => 'array',
+        ];
+    }
 
     public function event(): BelongsTo
     {

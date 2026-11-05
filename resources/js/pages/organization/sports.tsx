@@ -229,7 +229,7 @@ export default function Sports({
                     description: c.description,
                     status: c.status,
                     venue: 'CSPC Auditorium',
-                    competition_kind: 'cultural',
+                    competition_kind: c.competition_kind || 'cultural',
                     start_datetime: c.start_datetime,
                     end_datetime: c.end_datetime,
                     declared_teams: [],
@@ -463,6 +463,14 @@ export default function Sports({
                                                                 Cultural Only
                                                             </Badge>
                                                         )}
+                                                        {event.competition_kind === 'custom' && (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                                                            >
+                                                                Custom Categories
+                                                            </Badge>
+                                                        )}
                                                     </div>
                                                     <CardTitle
                                                         onClick={() => {
@@ -540,7 +548,11 @@ export default function Sports({
                                                     </p>
                                                 </div>
                                                 <div className="rounded-xl border border-border/70 bg-card p-2">
-                                                    <p className="text-[10px] text-muted-foreground uppercase font-medium">Cultural</p>
+                                                    <p className="text-[10px] text-muted-foreground uppercase font-medium">
+                                                        {event.competition_kind === 'custom'
+                                                            ? 'Categories'
+                                                            : 'Cultural'}
+                                                    </p>
                                                     <p className="text-base font-bold text-purple-600 dark:text-purple-400">
                                                         {event.cultural_events.length}
                                                     </p>

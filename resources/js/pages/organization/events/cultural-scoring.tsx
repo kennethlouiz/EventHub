@@ -113,6 +113,7 @@ interface CulturalScoringPageProps {
         venue_rule?: string;
         general_tier?: string;
         max_score?: number;
+        rules_guidelines?: string | null;
         confirmation_required?: string;
         topics?: string;
         rounds?: Array<{
@@ -543,7 +544,14 @@ export default function CulturalScoringPage({
 
     const eligibleStudents = useMemo(() => {
         const dept = entryForm.data.department;
-        const list = registeredStudents.filter((s) => s.department === dept);
+        const matchingDept = registeredStudents.filter(
+            (s) => s.department === dept,
+        );
+        const list =
+            matchingDept.length > 0 ||
+            registeredStudents.some((s) => s.department === dept)
+                ? matchingDept
+                : registeredStudents;
         if (!studentSearchQuery.trim()) return list;
         const q = studentSearchQuery.toLowerCase().trim();
         return list.filter(
@@ -713,7 +721,9 @@ export default function CulturalScoringPage({
                                     </span>
                                 </CardTitle>
                                 <CardDescription className="text-xs sm:text-sm">
-                                    Transcribed directly from the approved 2025 CSPC Intramurals Proposal (SIKLAB 2025).
+                                    {spec.rules_guidelines
+                                        ? 'Custom competition rules, guidelines, and judging rubrics configured by the organizer.'
+                                        : 'Transcribed directly from the approved 2025 CSPC Intramurals Proposal (SIKLAB 2025).'}
                                 </CardDescription>
                             </div>
                             {!isQuizBowl && (
@@ -942,6 +952,21 @@ export default function CulturalScoringPage({
                                             </span>
                                             <span className="text-muted-foreground leading-relaxed block">
                                                 {spec.topics}
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Custom Rules & Guidelines */}
+                                {spec.rules_guidelines && (
+                                    <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-card/90 p-4 shadow-2xs sm:col-span-2 lg:col-span-3">
+                                        <FileText className="size-4.5 shrink-0 text-primary mt-0.5" />
+                                        <div className="space-y-1 min-w-0">
+                                            <span className="font-bold text-foreground block text-xs">
+                                                Rules &amp; Guidelines
+                                            </span>
+                                            <span className="text-muted-foreground leading-relaxed whitespace-pre-wrap block">
+                                                {spec.rules_guidelines}
                                             </span>
                                         </div>
                                     </div>

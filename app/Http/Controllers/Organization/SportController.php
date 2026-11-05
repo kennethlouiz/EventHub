@@ -72,7 +72,7 @@ class SportController extends Controller
         $culturalCompetitions = Event::query()
             ->accessibleTo($organization)
             ->where('category', 'competition')
-            ->where('competition_kind', 'cultural')
+            ->whereIn('competition_kind', ['cultural', 'custom'])
             ->with('culturalEvents')
             ->latest('start_datetime')
             ->get()
@@ -86,6 +86,9 @@ class SportController extends Controller
                 'cultural_events' => $event->culturalEvents->map(fn ($ce) => [
                     'id' => $ce->id,
                     'cultural_type' => $ce->cultural_type,
+                    'max_slots' => $ce->max_slots,
+                    'rules_guidelines' => $ce->rules_guidelines,
+                    'rubrics' => $ce->rubrics ?? [],
                 ])->values()->all(),
                 'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                 'end_datetime' => AppDateTime::toAppString($event->end_datetime),
@@ -144,6 +147,9 @@ class SportController extends Controller
                     'cultural_type' => $ce->cultural_type,
                     'venue' => $ce->venue,
                     'schedule' => $ce->schedule,
+                    'max_slots' => $ce->max_slots,
+                    'rules_guidelines' => $ce->rules_guidelines,
+                    'rubrics' => $ce->rubrics ?? [],
                     'entries_count' => (int) ($ce->entries_count ?? 0),
                 ])->values()->all(),
                 'stats' => [
@@ -376,6 +382,9 @@ class SportController extends Controller
                 'cultural_type' => $ce->cultural_type,
                 'venue' => $ce->venue,
                 'schedule' => $ce->schedule,
+                'max_slots' => $ce->max_slots,
+                'rules_guidelines' => $ce->rules_guidelines,
+                'rubrics' => $ce->rubrics ?? [],
                 'entries_count' => (int) ($ce->entries_count ?? 0),
             ])->values()->all(),
             'stats' => [

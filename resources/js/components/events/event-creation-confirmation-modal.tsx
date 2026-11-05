@@ -252,45 +252,79 @@ export function EventCreationConfirmationModal({
                                 </div>
                             )}
 
-                            {/* Declared Participating Teams */}
-                            <div className="space-y-1.5 pt-1">
-                                <div className="flex items-center justify-between text-xs">
-                                    <span className="font-medium text-foreground">
-                                        Declared Participating Teams:
-                                    </span>
-                                    <Badge variant="outline" className="text-[10px] font-mono">
-                                        {declaredTeams.length} {declaredTeams.length === 1 ? 'Team' : 'Teams'}
-                                    </Badge>
-                                </div>
-
-                                {declaredTeams.length === 0 ? (
-                                    <p className="text-xs text-amber-600 dark:text-amber-400 italic">
-                                        No official teams declared yet. You will need to add teams later to schedule matches.
-                                    </p>
-                                ) : (
+                            {/* Declared Participating Teams or Custom Categories Summary */}
+                            {data.competition_kind === 'custom' ? (
+                                <div className="space-y-1.5 pt-1">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <span className="font-medium text-foreground">
+                                            Configured Competition Categories:
+                                        </span>
+                                        <Badge variant="outline" className="text-[10px] font-mono">
+                                            {data.culturals.length}{' '}
+                                            {data.culturals.length === 1
+                                                ? 'Category'
+                                                : 'Categories'}
+                                        </Badge>
+                                    </div>
                                     <div className="flex flex-wrap gap-1.5">
-                                        {declaredTeams.map((team, idx) => (
+                                        {data.culturals.map((cat, idx) => (
                                             <span
-                                                key={`${team.name}-${idx}`}
+                                                key={idx}
                                                 className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground"
                                             >
-                                                <span
-                                                    className="h-2 w-2 rounded-full shrink-0"
-                                                    style={{
-                                                        backgroundColor: team.color || '#3b82f6',
-                                                    }}
-                                                />
-                                                <span>{team.name}</span>
-                                                {team.code && (
+                                                <span>
+                                                    {cat.cultural_type.trim() ||
+                                                        `Category #${idx + 1}`}
+                                                </span>
+                                                {cat.max_slots && (
                                                     <span className="font-mono text-[10px] text-muted-foreground">
-                                                        ({team.code})
+                                                        ({cat.max_slots} slots)
                                                     </span>
                                                 )}
                                             </span>
                                         ))}
                                     </div>
-                                )}
-                            </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-1.5 pt-1">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <span className="font-medium text-foreground">
+                                            Declared Participating Teams:
+                                        </span>
+                                        <Badge variant="outline" className="text-[10px] font-mono">
+                                            {declaredTeams.length} {declaredTeams.length === 1 ? 'Team' : 'Teams'}
+                                        </Badge>
+                                    </div>
+
+                                    {declaredTeams.length === 0 ? (
+                                        <p className="text-xs text-amber-600 dark:text-amber-400 italic">
+                                            No official teams declared yet. You will need to add teams later to schedule matches.
+                                        </p>
+                                    ) : (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {declaredTeams.map((team, idx) => (
+                                                <span
+                                                    key={`${team.name}-${idx}`}
+                                                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground"
+                                                >
+                                                    <span
+                                                        className="h-2 w-2 rounded-full shrink-0"
+                                                        style={{
+                                                            backgroundColor: team.color || '#3b82f6',
+                                                        }}
+                                                    />
+                                                    <span>{team.name}</span>
+                                                    {team.code && (
+                                                        <span className="font-mono text-[10px] text-muted-foreground">
+                                                            ({team.code})
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     )}
 

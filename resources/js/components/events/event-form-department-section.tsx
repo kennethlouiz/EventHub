@@ -1,5 +1,5 @@
 import { Check, Globe, Info, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ interface EventFormDepartmentSectionProps {
     setDataMany?: (patch: Partial<EventFormData>) => void;
     errors: Partial<Record<keyof EventFormData, string>>;
     departments: DepartmentOption[];
+    isCreate?: boolean;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -43,12 +44,20 @@ export function EventFormDepartmentSection({
     setDataMany,
     errors,
     departments,
+    isCreate = false,
 }: EventFormDepartmentSectionProps) {
     const isExclusive = data.restrict_departments;
     const selectedDepartments = data.allowed_departments || [];
     const selectedPrograms = data.allowed_programs || [];
+    const [hasSelectedExclusivity, setHasSelectedExclusivity] = useState(
+        () => !isCreate || data.restrict_departments,
+    );
+
+    const isOpenSelected = hasSelectedExclusivity && !isExclusive;
+    const isExclusiveSelected = hasSelectedExclusivity && isExclusive;
 
     const handleExclusivityToggle = (exclusive: boolean) => {
+        setHasSelectedExclusivity(true);
         if (setDataMany) {
             setDataMany({
                 restrict_departments: exclusive,
@@ -233,15 +242,15 @@ export function EventFormDepartmentSection({
                 <button
                     type="button"
                     onClick={() => handleExclusivityToggle(false)}
-                    className={`flex items-start gap-3 rounded-lg border p-3.5 text-left transition-all ${
-                        !isExclusive
+                    className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-left transition-all ${
+                        isOpenSelected
                             ? 'border-primary bg-primary/5 ring-1 ring-primary'
                             : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
                     }`}
                 >
                     <div
                         className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
-                            !isExclusive
+                            isOpenSelected
                                 ? 'bg-primary text-primary-foreground'
                                 : 'bg-muted text-muted-foreground'
                         }`}
@@ -253,12 +262,12 @@ export function EventFormDepartmentSection({
                             <span className="text-sm font-semibold text-foreground">
                                 Open to All Students
                             </span>
-                            {!isExclusive && (
+                            {isOpenSelected && (
                                 <Badge
                                     variant="secondary"
                                     className="h-5 text-[10px] font-semibold"
                                 >
-                                    Active
+                                    Selected
                                 </Badge>
                             )}
                         </div>
@@ -272,15 +281,15 @@ export function EventFormDepartmentSection({
                 <button
                     type="button"
                     onClick={() => handleExclusivityToggle(true)}
-                    className={`flex items-start gap-3 rounded-lg border p-3.5 text-left transition-all ${
-                        isExclusive
+                    className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-left transition-all ${
+                        isExclusiveSelected
                             ? 'border-primary bg-primary/5 ring-1 ring-primary'
                             : 'border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40'
                     }`}
                 >
                     <div
                         className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
-                            isExclusive
+                            isExclusiveSelected
                                 ? 'bg-primary text-primary-foreground'
                                 : 'bg-muted text-muted-foreground'
                         }`}
@@ -292,12 +301,12 @@ export function EventFormDepartmentSection({
                             <span className="text-sm font-semibold text-foreground">
                                 Exclusive Event
                             </span>
-                            {isExclusive && (
+                            {isExclusiveSelected && (
                                 <Badge
-                                    variant="default"
+                                    variant="secondary"
                                     className="h-5 text-[10px] font-semibold"
                                 >
-                                    Restricted
+                                    Selected
                                 </Badge>
                             )}
                         </div>
@@ -540,7 +549,8 @@ export function EventFormDepartmentSection({
                 </div>
             )}
 
-            {/* Audience Summary Box */}
+            {/* Audience Summary Box (shown once an option is selected) */}
+            {hasSelectedExclusivity && (
             <div
                 className={`flex items-start gap-3 rounded-lg border p-3.5 text-xs ${
                     isExclusive && selectedDepartments.length === 0
@@ -574,6 +584,7 @@ export function EventFormDepartmentSection({
                     )}
                 </div>
             </div>
+            )}
         </div>
     );
 }

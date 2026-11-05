@@ -30,6 +30,9 @@ class EventPersistence
             $data['competition_ruleset'] = null;
         } else {
             $data['registration_deadline'] = null;
+            if (($data['competition_kind'] ?? null) === 'custom') {
+                $data['competition_ruleset'] = null;
+            }
         }
 
         unset($data['restrict_departments']);
@@ -225,10 +228,11 @@ class EventPersistence
      */
     public static function syncCulturalEvents(Event $event, array $validated): void
     {
-        $includesCultural = EventCompetitionSections::includesCultural(
-            $validated['category'] ?? null,
-            $validated['competition_kind'] ?? null,
-        );
+        $category = $validated['category'] ?? null;
+        $competitionKind = $validated['competition_kind'] ?? null;
+
+        $includesCultural = EventCompetitionSections::includesCultural($category, $competitionKind)
+            || EventCompetitionSections::includesCustom($category, $competitionKind);
 
         if (! $includesCultural) {
             $event->culturalEvents()->delete();
@@ -239,10 +243,25 @@ class EventPersistence
         $keptIds = [];
 
         foreach (array_values($validated['culturals'] ?? []) as $culturalData) {
+            $rubrics = null;
+            if (! empty($culturalData['rubrics']) && is_array($culturalData['rubrics'])) {
+                $rubrics = array_values(array_map(fn (array $rubric) => [
+                    'name' => trim((string) ($rubric['name'] ?? '')),
+                    'weight' => (float) ($rubric['weight'] ?? 0),
+                ], $culturalData['rubrics']));
+            }
+
             $attributes = [
-                'cultural_type' => $culturalData['cultural_type'],
+                'cultural_type' => trim((string) $culturalData['cultural_type']),
                 'venue' => $culturalData['venue'] ?? null,
                 'schedule' => $culturalData['schedule'] ?? null,
+                'max_slots' => isset($culturalData['max_slots']) && $culturalData['max_slots'] !== ''
+                    ? (int) $culturalData['max_slots']
+                    : null,
+                'rules_guidelines' => isset($culturalData['rules_guidelines']) && trim((string) $culturalData['rules_guidelines']) !== ''
+                    ? trim((string) $culturalData['rules_guidelines'])
+                    : null,
+                'rubrics' => $rubrics,
             ];
 
             $existingId = $culturalData['id'] ?? null;

@@ -46,18 +46,7 @@ class CulturalScoringController extends Controller
             'entries.competitionTeam',
         ]);
 
-        $allSpecs = CspcIntramuralsRules::culturalEventSpecs();
-        $spec = $allSpecs[$culturalEvent->cultural_type] ?? [
-            'category' => 'Cultural',
-            'general_tier' => null,
-            'criteria' => [
-                ['name' => 'Performance & Execution', 'weight' => 50],
-                ['name' => 'Creativity & Interpretation', 'weight' => 30],
-                ['name' => 'Overall Appeal', 'weight' => 20],
-            ],
-            'deductions' => [],
-            'confirmation_required' => 'No approved SIKLAB rubric is available for this event type.',
-        ];
+        $spec = $this->resolveSpec($event, $culturalEvent);
         $spec['max_score'] = collect($spec['criteria'])->sum('weight');
 
         $deptCodes = collect($event->allowed_departments ?: Departments::CODES);
@@ -85,6 +74,9 @@ class CulturalScoringController extends Controller
                 'cultural_type' => $culturalEvent->cultural_type,
                 'venue' => $culturalEvent->venue,
                 'schedule' => $culturalEvent->schedule,
+                'max_slots' => $culturalEvent->max_slots,
+                'rules_guidelines' => $culturalEvent->rules_guidelines,
+                'rubrics' => $culturalEvent->rubrics ?? [],
                 'entries' => $culturalEvent->entries->map(fn (CulturalEntry $entry) => [
                     'id' => $entry->id,
                     'competition_team_id' => $entry->competition_team_id,
@@ -188,6 +180,12 @@ class CulturalScoringController extends Controller
                 ->first();
         }
 
+        if ($culturalEvent->max_slots !== null && count($studentIds) > $culturalEvent->max_slots) {
+            throw ValidationException::withMessages([
+                'student_ids' => "This category allows at most {$culturalEvent->max_slots} participant slot(s).",
+            ]);
+        }
+
         if ($studentIds !== []) {
             $registeredIds = $event->registrations()
                 ->active()
@@ -201,15 +199,17 @@ class CulturalScoringController extends Controller
                 ]);
             }
 
-            $mismatched = Student::query()
-                ->whereKey($studentIds)
-                ->where('department', '!=', $validated['department'])
-                ->pluck('id');
+            if (in_array($validated['department'], Departments::CODES, true)) {
+                $mismatched = Student::query()
+                    ->whereKey($studentIds)
+                    ->where('department', '!=', $validated['department'])
+                    ->pluck('id');
 
-            if ($mismatched->isNotEmpty()) {
-                throw ValidationException::withMessages([
-                    'student_ids' => 'Selected students must belong to the entry department.',
-                ]);
+                if ($mismatched->isNotEmpty()) {
+                    throw ValidationException::withMessages([
+                        'student_ids' => 'Selected students must belong to the entry department.',
+                    ]);
+                }
             }
 
             $alreadyEntered = CulturalEntry::query()
@@ -303,7 +303,9 @@ class CulturalScoringController extends Controller
             404,
         );
 
-        $spec = CspcIntramuralsRules::culturalEventSpecs()[$culturalEvent->cultural_type] ?? null;
+        $spec = ! empty($culturalEvent->rubrics)
+            ? $this->resolveSpec($event, $culturalEvent)
+            : (CspcIntramuralsRules::culturalEventSpecs()[$culturalEvent->cultural_type] ?? null);
         abort_if($spec === null || empty($spec['criteria']), 422, 'No confirmed scoring rubric is available for this event.');
         abort_if(! empty($spec['rounds']), 422, 'This contest is scored by round, not by judges.');
         $criteria = collect($spec['criteria'])->keyBy('name');
@@ -493,5 +495,56 @@ class CulturalScoringController extends Controller
             * (float) ($rules['stunt_level_violation_penalty'] ?? 0);
 
         return $deductions;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function resolveSpec(Event $event, CulturalEvent $culturalEvent): array
+    {
+        $hasCustomConfig = ! empty($culturalEvent->rubrics)
+            || $culturalEvent->max_slots !== null
+            || ($culturalEvent->rules_guidelines !== null && trim($culturalEvent->rules_guidelines) !== '');
+
+        if ($hasCustomConfig) {
+            $criteria = ! empty($culturalEvent->rubrics) && is_array($culturalEvent->rubrics)
+                ? array_values(array_map(fn (array $rubric): array => [
+                    'name' => (string) ($rubric['name'] ?? ''),
+                    'weight' => (float) ($rubric['weight'] ?? 0),
+                ], $culturalEvent->rubrics))
+                : [
+                    ['name' => 'Performance & Execution', 'weight' => 50],
+                    ['name' => 'Creativity & Interpretation', 'weight' => 30],
+                    ['name' => 'Overall Appeal', 'weight' => 20],
+                ];
+
+            return [
+                'category' => $event->competition_kind === 'custom' ? 'Custom Category' : 'Cultural',
+                'general_tier' => null,
+                'participants' => $culturalEvent->max_slots !== null ? [
+                    'student' => (int) $culturalEvent->max_slots,
+                    'min_student' => 1,
+                    'student_coach' => 0,
+                    'faculty_coach' => 0,
+                ] : null,
+                'rules_guidelines' => $culturalEvent->rules_guidelines,
+                'criteria' => $criteria,
+                'deductions' => [],
+            ];
+        }
+
+        $allSpecs = CspcIntramuralsRules::culturalEventSpecs();
+
+        return $allSpecs[$culturalEvent->cultural_type] ?? [
+            'category' => $event->competition_kind === 'custom' ? 'Custom Category' : 'Cultural',
+            'general_tier' => null,
+            'criteria' => [
+                ['name' => 'Performance & Execution', 'weight' => 50],
+                ['name' => 'Creativity & Interpretation', 'weight' => 30],
+                ['name' => 'Overall Appeal', 'weight' => 20],
+            ],
+            'deductions' => [],
+            'confirmation_required' => 'No approved SIKLAB rubric is available for this event type.',
+        ];
     }
 }

@@ -409,7 +409,11 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                 <div className="flex items-center justify-between">
                                     <CardTitle className="flex items-center gap-2">
                                         <Sparkles className="size-5 text-purple-500" />
-                                        <span>Cultural Contests</span>
+                                        <span>
+                                            {event.competition_kind === 'custom'
+                                                ? 'Competition Categories'
+                                                : 'Cultural Contests'}
+                                        </span>
                                     </CardTitle>
                                     <Badge variant="outline" className="text-xs">
                                         {(event.cultural_events?.length ?? 0) || 1} Categories
@@ -437,8 +441,21 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                                         variant="outline"
                                                         className="text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30 font-semibold uppercase"
                                                     >
-                                                        Cultural Event
+                                                        {event.competition_kind === 'custom'
+                                                            ? 'Custom Category'
+                                                            : 'Cultural Event'}
                                                     </Badge>
+                                                    {cultural.max_slots != null && (
+                                                        <Badge
+                                                            variant="secondary"
+                                                            className="text-[10px] font-semibold"
+                                                        >
+                                                            {cultural.max_slots}{' '}
+                                                            {cultural.max_slots === 1
+                                                                ? 'slot'
+                                                                : 'slots'}
+                                                        </Badge>
+                                                    )}
                                                 </div>
                                                 <h4 className="text-base font-bold text-foreground">
                                                     {cultural.cultural_type}
@@ -457,6 +474,35 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                                         </div>
                                                     )}
                                                 </div>
+                                                {cultural.rules_guidelines && (
+                                                    <p className="line-clamp-3 text-xs whitespace-pre-wrap text-muted-foreground pt-1">
+                                                        {cultural.rules_guidelines}
+                                                    </p>
+                                                )}
+                                                {cultural.rubrics &&
+                                                    cultural.rubrics.length > 0 && (
+                                                        <div className="flex flex-wrap gap-1 pt-1">
+                                                            {cultural.rubrics.map(
+                                                                (criterion) => (
+                                                                    <span
+                                                                        key={
+                                                                            criterion.name
+                                                                        }
+                                                                        className="rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                                                                    >
+                                                                        {
+                                                                            criterion.name
+                                                                        }{' '}
+                                                                        (
+                                                                        {
+                                                                            criterion.weight
+                                                                        }
+                                                                        %)
+                                                                    </span>
+                                                                ),
+                                                            )}
+                                                        </div>
+                                                    )}
                                             </div>
 
                                             {cultural.id && (

@@ -16,6 +16,7 @@ import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout'
 import { toDateTimeLocalValue } from '@/lib/event-datetime';
 import {
     createEmptyCulturalEntry,
+    createEmptyCustomCategoryEntry,
     createEmptySportEntry,
     stripInactiveFormFields,
 } from '@/lib/event-form-sections';
@@ -214,6 +215,18 @@ export default function EditCompetition({
                           cultural_type: cultural.cultural_type,
                           venue: cultural.venue ?? '',
                           schedule: cultural.schedule ?? '',
+                          max_slots:
+                              cultural.max_slots != null
+                                  ? String(cultural.max_slots)
+                                  : '',
+                          rules_guidelines: cultural.rules_guidelines ?? '',
+                          rubrics:
+                              cultural.rubrics && cultural.rubrics.length > 0
+                                  ? cultural.rubrics.map((r) => ({
+                                        name: r.name,
+                                        weight: String(r.weight),
+                                    }))
+                                  : [{ name: '', weight: '100' }],
                       }))
                     : current.cultural_event
                       ? [
@@ -223,9 +236,34 @@ export default function EditCompetition({
                                     current.cultural_event.cultural_type,
                                 venue: current.cultural_event.venue ?? '',
                                 schedule: current.cultural_event.schedule ?? '',
+                                max_slots:
+                                    current.cultural_event.max_slots != null
+                                        ? String(
+                                              current.cultural_event.max_slots,
+                                          )
+                                        : '',
+                                rules_guidelines:
+                                    current.cultural_event.rules_guidelines ??
+                                    '',
+                                rubrics:
+                                    current.cultural_event.rubrics &&
+                                    current.cultural_event.rubrics.length > 0
+                                        ? current.cultural_event.rubrics.map(
+                                              (r) => ({
+                                                  name: r.name,
+                                                  weight: String(r.weight),
+                                              }),
+                                          )
+                                        : [{ name: '', weight: '100' }],
                             },
                         ]
-                      : [createEmptyCulturalEntry(culturalTypes[0] ?? '')],
+                      : [
+                            current.competition_kind === 'custom'
+                                ? createEmptyCustomCategoryEntry()
+                                : createEmptyCulturalEntry(
+                                      culturalTypes[0] ?? '',
+                                  ),
+                        ],
             restrict_departments: current.is_open_to_all_departments === false,
             allowed_departments: current.allowed_departments ?? [],
             allowed_programs: current.allowed_programs ?? [],
@@ -303,7 +341,8 @@ export default function EditCompetition({
                                     )}
                                 />
                             )}
-                            {!concluded && (
+                            {!concluded &&
+                                data.competition_kind !== 'custom' && (
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <button
                                         type="button"

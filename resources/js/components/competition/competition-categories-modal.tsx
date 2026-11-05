@@ -44,6 +44,9 @@ export interface CulturalSubEvent {
     cultural_type: string;
     venue?: string | null;
     schedule?: string | null;
+    max_slots?: number | null;
+    rules_guidelines?: string | null;
+    rubrics?: Array<{ name: string; weight: number }> | null;
     entries_count: number;
 }
 
@@ -211,7 +214,10 @@ export function CompetitionCategoriesModal({
                                             className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-2 pb-3 pt-2 text-sm font-semibold flex items-center gap-2"
                                         >
                                             <Music2 className="size-4 text-purple-500" />
-                                            Cultural Competitions ({competition.cultural_events.length})
+                                            {competition.competition_kind === 'custom'
+                                                ? 'Competition Categories'
+                                                : 'Cultural Competitions'}{' '}
+                                            ({competition.cultural_events.length})
                                         </TabsTrigger>
                                     )}
                                     {competition.declared_teams.length > 0 && (
@@ -377,13 +383,22 @@ export function CompetitionCategoriesModal({
                                                                     className="text-[10px] font-bold uppercase tracking-wider bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30"
                                                                 >
                                                                     <Sparkles className="size-2.5 mr-1" />
-                                                                    Cultural Contest
+                                                                    {competition.competition_kind === 'custom'
+                                                                        ? 'Custom Category'
+                                                                        : 'Cultural Contest'}
                                                                 </Badge>
-                                                                {ce.entries_count !== undefined && (
-                                                                    <span className="text-[11px] text-muted-foreground font-medium">
-                                                                        {ce.entries_count} {ce.entries_count === 1 ? 'entry' : 'entries'}
-                                                                    </span>
-                                                                )}
+                                                                <div className="flex items-center gap-2">
+                                                                    {ce.max_slots != null && (
+                                                                        <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                                                            {ce.max_slots} {ce.max_slots === 1 ? 'slot' : 'slots'}
+                                                                        </span>
+                                                                    )}
+                                                                    {ce.entries_count !== undefined && (
+                                                                        <span className="text-[11px] text-muted-foreground font-medium">
+                                                                            {ce.entries_count} {ce.entries_count === 1 ? 'entry' : 'entries'}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </div>
 
                                                             <h4 className="font-bold text-sm text-foreground group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors line-clamp-2">
@@ -401,6 +416,14 @@ export function CompetitionCategoriesModal({
                                                                     <p className="flex items-center gap-1.5 truncate">
                                                                         <CalendarClock className="size-3 text-primary/70 shrink-0" />
                                                                         <span className="truncate">{ce.schedule}</span>
+                                                                    </p>
+                                                                )}
+                                                                {ce.rubrics && ce.rubrics.length > 0 && (
+                                                                    <p className="flex items-center gap-1.5 truncate">
+                                                                        <Scale className="size-3 text-primary/70 shrink-0" />
+                                                                        <span className="truncate">
+                                                                            {ce.rubrics.length} rubric {ce.rubrics.length === 1 ? 'criterion' : 'criteria'}
+                                                                        </span>
                                                                     </p>
                                                                 )}
                                                             </div>
@@ -459,7 +482,9 @@ export function CompetitionCategoriesModal({
                         {/* Modal Footer */}
                         <div className="border-t border-border/70 p-4 sm:p-5 bg-muted/20 flex flex-wrap items-center justify-between gap-3">
                             <span className="text-xs text-muted-foreground">
-                                {competition.sports.length} sports &amp; {competition.cultural_events.length} cultural categories
+                                {competition.competition_kind === 'custom'
+                                    ? `${competition.cultural_events.length} custom categories`
+                                    : `${competition.sports.length} sports & ${competition.cultural_events.length} cultural categories`}
                             </span>
                             <div className="flex items-center gap-2">
                                 {competition.sports.length > 0 && (

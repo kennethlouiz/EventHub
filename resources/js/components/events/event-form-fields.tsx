@@ -1,4 +1,5 @@
 import { EventFormCulturalSection } from '@/components/events/event-form-cultural-section';
+import { EventFormCustomCategoriesSection } from '@/components/events/event-form-custom-categories-section';
 import { EventFormSharedFields } from '@/components/events/event-form-shared-fields';
 import { EventFormSportsSection } from '@/components/events/event-form-sports-section';
 import type { EventFormData } from '@/lib/event-form-sections';
@@ -106,6 +107,15 @@ export function EventFormFields({
                     setData={setData}
                     errors={errors}
                     culturalTypes={culturalTypes}
+                    venues={venues}
+                />
+            )}
+
+            {!rescheduleOnly && !hideCustomEventSections && visibleSections.includes('custom') && (
+                <EventFormCustomCategoriesSection
+                    data={data}
+                    setData={setData}
+                    errors={errors}
                     venues={venues}
                 />
             )}

@@ -30,7 +30,7 @@ class StoreEventRequest extends FormRequest
      *
      * @var list<string>
      */
-    public const COMPETITION_KINDS = ['sports', 'cultural', 'sports_and_cultural'];
+    public const COMPETITION_KINDS = ['sports', 'cultural', 'sports_and_cultural', 'custom'];
 
     /**
      * Human-readable labels for competition kinds.
@@ -41,6 +41,7 @@ class StoreEventRequest extends FormRequest
         'sports' => 'Sports',
         'cultural' => 'Cultural',
         'sports_and_cultural' => 'Sports & Cultural',
+        'custom' => 'Custom Categories',
     ];
 
     /**

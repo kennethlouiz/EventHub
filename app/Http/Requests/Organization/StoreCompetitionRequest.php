@@ -29,6 +29,10 @@ class StoreCompetitionRequest extends FormRequest
         $input = EventCompetitionSections::stripInactiveInput($this->all());
         unset($input['registration_deadline']);
 
+        if (($input['competition_kind'] ?? null) === 'custom') {
+            $input['competition_ruleset'] = null;
+        }
+
         $this->replace($input);
     }
 
@@ -40,6 +44,7 @@ class StoreCompetitionRequest extends FormRequest
         $competitionKind = $this->input('competition_kind');
         $includesSports = EventCompetitionSections::includesSports('competition', $competitionKind);
         $includesCultural = EventCompetitionSections::includesCultural('competition', $competitionKind);
+        $includesCustom = EventCompetitionSections::includesCustom('competition', $competitionKind);
 
         $rules = [
             'title' => ['required', 'string', 'max:255'],
@@ -133,6 +138,26 @@ class StoreCompetitionRequest extends FormRequest
             $rules['culturals.*.cultural_type'] = ['required', 'string', Rule::in(StoreEventRequest::allCulturalTypes()), 'distinct'];
             $rules['culturals.*.venue'] = ['nullable', 'string', 'max:255'];
             $rules['culturals.*.schedule'] = ['nullable', 'string', 'max:5000'];
+        }
+
+        if ($includesCustom) {
+            $rules['culturals'] = ['required', 'array', 'min:1', 'max:50'];
+            $rules['culturals.*.id'] = ['nullable', 'integer'];
+            $rules['culturals.*.cultural_type'] = ['required', 'string', 'max:255', 'distinct'];
+            $rules['culturals.*.max_slots'] = ['required', 'integer', 'min:1', 'max:500'];
+            $rules['culturals.*.rules_guidelines'] = ['required', 'string', 'max:10000'];
+            $rules['culturals.*.rubrics'] = ['required', 'array', 'min:1', 'max:20'];
+            $rules['culturals.*.rubrics.*.name'] = ['required', 'string', 'max:255'];
+            $rules['culturals.*.rubrics.*.weight'] = ['required', 'numeric', 'min:1', 'max:100'];
+            $rules['culturals.*.venue'] = ['nullable', 'string', 'max:255'];
+            $rules['culturals.*.schedule'] = ['nullable', 'string', 'max:5000'];
+
+            $culturals = $this->input('culturals');
+            if (is_array($culturals)) {
+                foreach ($culturals as $index => $cultural) {
+                    $rules["culturals.{$index}.rubrics.*.name"] = ['required', 'string', 'max:255', 'distinct'];
+                }
+            }
         }
 
         return $rules;
