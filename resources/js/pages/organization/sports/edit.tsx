@@ -1,4 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
+import { Check, Medal, Scale, Trophy } from 'lucide-react';
 
 import { show } from '@/actions/App/Http/Controllers/Organization/EventController';
 import {
@@ -80,6 +81,7 @@ export default function EditCompetition({
             competition_kind:
                 current.competition_kind ?? competitionKinds[0] ?? 'sports',
             competition_ruleset: current.competition_ruleset ?? '',
+            overall_scoring_mode: current.overall_scoring_mode ?? '',
             is_published: ['published', 'ongoing', 'completed'].includes(
                 current.status ?? 'draft',
             ),
@@ -343,6 +345,7 @@ export default function EditCompetition({
                             )}
                             {!concluded &&
                                 data.competition_kind !== 'custom' && (
+                                <div className="space-y-4">
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <button
                                         type="button"
@@ -386,6 +389,79 @@ export default function EditCompetition({
                                             of SIKLAB-specific rules.
                                         </span>
                                     </button>
+                                </div>
+
+                                <div className="space-y-2 rounded-xl border border-border/80 bg-background/50 p-4">
+                                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                                        <Scale className="h-4 w-4 text-amber-500" />
+                                        <span>Overall Competition Scoring System</span>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setData(
+                                                    'overall_scoring_mode',
+                                                    'placement',
+                                                )
+                                            }
+                                            className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-left transition-all ${
+                                                data.overall_scoring_mode ===
+                                                'placement'
+                                                    ? 'border-primary bg-primary/10'
+                                                    : 'border-border/70 hover:bg-muted/30'
+                                            }`}
+                                        >
+                                            <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-xs font-semibold">
+                                                        Placement-Based (Points)
+                                                    </span>
+                                                    {data.overall_scoring_mode ===
+                                                        'placement' && (
+                                                        <Check className="h-3.5 w-3.5 text-primary" />
+                                                    )}
+                                                </div>
+                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                    Ranks overall standings by accumulated placement points.
+                                                </p>
+                                            </div>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setData(
+                                                    'overall_scoring_mode',
+                                                    'medals',
+                                                )
+                                            }
+                                            className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-left transition-all ${
+                                                data.overall_scoring_mode ===
+                                                'medals'
+                                                    ? 'border-primary bg-primary/10'
+                                                    : 'border-border/70 hover:bg-muted/30'
+                                            }`}
+                                        >
+                                            <Medal className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-xs font-semibold">
+                                                        By Medals (Gold / Silver / Bronze)
+                                                    </span>
+                                                    {data.overall_scoring_mode ===
+                                                        'medals' && (
+                                                        <Check className="h-3.5 w-3.5 text-primary" />
+                                                    )}
+                                                </div>
+                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                    Ranks overall standings by Gold, Silver, and Bronze medals.
+                                                </p>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </div>
                                 </div>
                             )}
                             <EventFormFields

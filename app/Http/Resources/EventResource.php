@@ -31,6 +31,7 @@ class EventResource extends JsonResource
             'category' => $this->category,
             'competition_kind' => $this->competition_kind,
             'competition_ruleset' => $this->competition_ruleset,
+            'overall_scoring_mode' => $this->overall_scoring_mode,
             'category_label' => $this->category === 'competition' && $this->competition_kind
                 ? (StoreEventRequest::COMPETITION_KIND_LABELS[$this->competition_kind] ?? 'Competition')
                 : ucfirst($this->category),

@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\SportEvent;
 use App\Rules\ImageUpload;
 use App\Support\CourseCatalog;
+use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
 use App\Support\EventVenueConflictValidator;
@@ -31,6 +32,8 @@ class StoreCompetitionRequest extends FormRequest
 
         if (($input['competition_kind'] ?? null) === 'custom') {
             $input['competition_ruleset'] = null;
+            $input['overall_scoring_mode'] = null;
+            unset($input['selected_sports'], $input['selected_culturals'], $input['enforce_template_selection']);
         }
 
         $this->replace($input);
@@ -45,6 +48,7 @@ class StoreCompetitionRequest extends FormRequest
         $includesSports = EventCompetitionSections::includesSports('competition', $competitionKind);
         $includesCultural = EventCompetitionSections::includesCultural('competition', $competitionKind);
         $includesCustom = EventCompetitionSections::includesCustom('competition', $competitionKind);
+        $isSiklab = $this->input('competition_ruleset') === Event::RULESET_CSPC_INTRAMURALS_2025;
 
         $rules = [
             'title' => ['required', 'string', 'max:255'],
@@ -52,6 +56,8 @@ class StoreCompetitionRequest extends FormRequest
             'category' => ['required', 'string', Rule::in(['competition'])],
             'competition_kind' => ['required', Rule::in(StoreEventRequest::COMPETITION_KINDS)],
             'competition_ruleset' => ['nullable', 'string', Rule::in(Event::COMPETITION_RULESETS)],
+            'overall_scoring_mode' => ['nullable', 'string', Rule::in(Event::OVERALL_SCORING_MODES)],
+            'enforce_template_selection' => ['sometimes', 'boolean'],
             'venue' => ['nullable', 'string', 'max:255'],
             'location_url' => ['nullable', 'url', 'max:2048'],
             'start_datetime' => ['required', 'date', 'after_or_equal:'.now()->subMinutes(5)->toDateTimeString()],
@@ -101,6 +107,16 @@ class StoreCompetitionRequest extends FormRequest
         $rules['declared_teams.*'] = ['nullable'];
 
         if ($includesSports) {
+            $officialSportTypes = array_column(CspcIntramuralsRules::getOfficialSportsTemplates(), 'sport_type');
+            $requireSelectedSports = $isSiklab && ($this->has('selected_sports') || $this->boolean('enforce_template_selection'));
+            $rules['selected_sports'] = [
+                $requireSelectedSports ? 'required' : 'nullable',
+                'array',
+                ...($requireSelectedSports ? ['min:1'] : []),
+                'max:50',
+            ];
+            $rules['selected_sports.*'] = ['required', 'string', 'distinct', Rule::in($officialSportTypes)];
+
             $rules['sports'] = ['nullable', 'array', 'max:50'];
             $rules['sports.*.id'] = ['nullable', 'integer'];
             $rules['sports.*.sport_type'] = ['required', 'string', Rule::in(StoreEventRequest::allSportTypes()), 'distinct'];
@@ -133,6 +149,16 @@ class StoreCompetitionRequest extends FormRequest
         }
 
         if ($includesCultural) {
+            $officialCulturalTypes = array_column(CspcIntramuralsRules::getOfficialCulturalTemplates(), 'cultural_type');
+            $requireSelectedCulturals = $isSiklab && ($this->has('selected_culturals') || $this->boolean('enforce_template_selection'));
+            $rules['selected_culturals'] = [
+                $requireSelectedCulturals ? 'required' : 'nullable',
+                'array',
+                ...($requireSelectedCulturals ? ['min:1'] : []),
+                'max:50',
+            ];
+            $rules['selected_culturals.*'] = ['required', 'string', 'distinct', Rule::in($officialCulturalTypes)];
+
             $rules['culturals'] = ['nullable', 'array', 'max:50'];
             $rules['culturals.*.id'] = ['nullable', 'integer'];
             $rules['culturals.*.cultural_type'] = ['required', 'string', Rule::in(StoreEventRequest::allCulturalTypes()), 'distinct'];

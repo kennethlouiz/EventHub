@@ -28,16 +28,21 @@ class EventPersistence
         if (($data['category'] ?? null) !== 'competition') {
             $data['competition_kind'] = null;
             $data['competition_ruleset'] = null;
+            $data['overall_scoring_mode'] = null;
         } else {
             $data['registration_deadline'] = null;
             if (($data['competition_kind'] ?? null) === 'custom') {
                 $data['competition_ruleset'] = null;
+                $data['overall_scoring_mode'] = null;
             }
         }
 
         unset($data['restrict_departments']);
         unset($data['collaborator_ids']);
         unset($data['is_published']);
+        unset($data['selected_sports']);
+        unset($data['selected_culturals']);
+        unset($data['enforce_template_selection']);
 
         if (empty($data['allowed_departments'])) {
             $data['allowed_departments'] = null;
@@ -305,7 +310,18 @@ class EventPersistence
         self::syncCulturalEvents($event, $validated);
 
         if ($event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025) {
-            $event->provisionOfficialTemplates($validated['competition_kind'] ?? $event->competition_kind);
+            $selectedSports = isset($validated['selected_sports']) && is_array($validated['selected_sports'])
+                ? array_values($validated['selected_sports'])
+                : null;
+            $selectedCulturals = isset($validated['selected_culturals']) && is_array($validated['selected_culturals'])
+                ? array_values($validated['selected_culturals'])
+                : null;
+
+            $event->provisionOfficialTemplates(
+                $validated['competition_kind'] ?? $event->competition_kind,
+                $selectedSports,
+                $selectedCulturals,
+            );
         }
 
         app(DeclaredTeamRosterService::class)->provisionForEvent($event);

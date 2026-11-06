@@ -123,11 +123,18 @@ export function CulturalSection({
                         <Medal className="size-4 text-amber-500" />
                         Cultural department tally
                     </h3>
-                    {standings?.is_partial && finalizedCount > 0 && (
-                        <Badge variant="outline" className="text-[10px]">
-                            Partial · {finalizedCount} of {contests.length} contests
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="secondary" className="text-[10px]">
+                            {standings?.overall_scoring_mode === 'medals'
+                                ? 'Ranked by Medals'
+                                : 'Ranked by Placement Points'}
                         </Badge>
-                    )}
+                        {standings?.is_partial && finalizedCount > 0 && (
+                            <Badge variant="outline" className="text-[10px]">
+                                Partial · {finalizedCount} of {contests.length} contests
+                            </Badge>
+                        )}
+                    </div>
                 </div>
 
                 {finalizedCount === 0 ? (

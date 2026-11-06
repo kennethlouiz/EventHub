@@ -46,6 +46,9 @@ export interface EventFormData {
     category: string;
     competition_kind: string;
     competition_ruleset: string;
+    overall_scoring_mode?: string;
+    selected_sports?: string[];
+    selected_culturals?: string[];
     is_published: boolean;
     venue: string;
     location_url?: string;

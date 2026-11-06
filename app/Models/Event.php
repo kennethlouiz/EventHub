@@ -35,6 +35,15 @@ class Event extends Model
         self::RULESET_CSPC_INTRAMURALS_2025,
     ];
 
+    public const SCORING_MODE_PLACEMENT = 'placement';
+
+    public const SCORING_MODE_MEDALS = 'medals';
+
+    public const OVERALL_SCORING_MODES = [
+        self::SCORING_MODE_PLACEMENT,
+        self::SCORING_MODE_MEDALS,
+    ];
+
     /**
      * @var list<string>
      */
@@ -46,6 +55,7 @@ class Event extends Model
         'category',
         'competition_kind',
         'competition_ruleset',
+        'overall_scoring_mode',
         'venue',
         'location_url',
         'start_datetime',
@@ -252,10 +262,16 @@ class Event extends Model
     }
 
     /**
-     * Provision official templates according to competition kind.
+     * Provision official templates according to competition kind and optional selected subsets.
+     *
+     * @param  list<string>|null  $selectedSports
+     * @param  list<string>|null  $selectedCulturals
      */
-    public function provisionOfficialTemplates(?string $competitionKind = null): void
-    {
+    public function provisionOfficialTemplates(
+        ?string $competitionKind = null,
+        ?array $selectedSports = null,
+        ?array $selectedCulturals = null,
+    ): void {
         if ($this->competition_ruleset !== self::RULESET_CSPC_INTRAMURALS_2025) {
             return;
         }
@@ -269,7 +285,14 @@ class Event extends Model
         $includesCultural = in_array($kind, ['cultural', 'sports_and_cultural'], true);
 
         if ($includesSports) {
+            $existingSports = $this->sportEvents()->pluck('sport_type')->all();
+            $allowedSports = $selectedSports ?? ($existingSports !== [] ? $existingSports : null);
+
             foreach (CspcIntramuralsRules::getOfficialSportsTemplates() as $tpl) {
+                if ($allowedSports !== null && ! in_array($tpl['sport_type'], $allowedSports, true)) {
+                    continue;
+                }
+
                 $this->sportEvents()->updateOrCreate(
                     ['sport_type' => $tpl['sport_type']],
                     [
@@ -282,16 +305,37 @@ class Event extends Model
                     ]
                 );
             }
+
+            if ($selectedSports !== null) {
+                $this->sportEvents()
+                    ->whereNotIn('sport_type', $selectedSports)
+                    ->whereDoesntHave('matches')
+                    ->delete();
+            }
         }
 
         if ($includesCultural) {
+            $existingCulturals = $this->culturalEvents()->pluck('cultural_type')->all();
+            $allowedCulturals = $selectedCulturals ?? ($existingCulturals !== [] ? $existingCulturals : null);
+
             foreach (CspcIntramuralsRules::getOfficialCulturalTemplates() as $tpl) {
+                if ($allowedCulturals !== null && ! in_array($tpl['cultural_type'], $allowedCulturals, true)) {
+                    continue;
+                }
+
                 $this->culturalEvents()->updateOrCreate(
                     ['cultural_type' => $tpl['cultural_type']],
                     [
                         'venue' => $tpl['default_venue'] ?? null,
                     ]
                 );
+            }
+
+            if ($selectedCulturals !== null) {
+                $this->culturalEvents()
+                    ->whereNotIn('cultural_type', $selectedCulturals)
+                    ->whereDoesntHave('entries')
+                    ->delete();
             }
         }
 

@@ -15,6 +15,8 @@ export type CompetitionKind =
 
 export type CompetitionRuleset = 'cspc_intramurals_2025';
 
+export type OverallScoringMode = 'placement' | 'medals';
+
 export type RegistrationStatus = 'registered' | 'waitlisted' | 'cancelled';
 
 export type SportEventFormat = 'individual' | 'team';
@@ -187,6 +189,7 @@ export interface OverallDepartmentStandings {
     event_id?: number | null;
     event_title?: string | null;
     is_intramurals?: boolean;
+    overall_scoring_mode?: OverallScoringMode | null;
     is_partial?: boolean;
     last_updated: string;
     total_sports: number;
@@ -379,6 +382,7 @@ export interface CulturalDepartmentStanding {
 
 export interface CulturalStandings {
     event_id: number;
+    overall_scoring_mode?: OverallScoringMode | null;
     contests_total: number;
     contests_finalized: number;
     is_partial: boolean;
@@ -398,6 +402,7 @@ export interface EventResource {
     category: EventCategory | string;
     competition_kind?: CompetitionKind | null;
     competition_ruleset?: CompetitionRuleset | null;
+    overall_scoring_mode?: OverallScoringMode | null;
     category_label?: string;
     venue: string | null;
     location_url: string | null;

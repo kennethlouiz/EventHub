@@ -540,4 +540,79 @@ class DepartmentStandingsCalculatorTest extends TestCase
         $overall = (new DepartmentStandingsCalculator)->calculateForEvent($event);
         $this->assertSame(25, collect($overall['departments'])->firstWhere('department_code', 'CCS')['total_points']);
     }
+
+    public function test_overall_scoring_mode_medals_ranks_by_gold_silver_bronze_before_placement_points(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB Medal Tally 2025',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+            'overall_scoring_mode' => Event::SCORING_MODE_MEDALS,
+        ]);
+
+        // CCS wins 1 Gold in Pop Solo (Tier 5 -> 5 pts) + Participation in Basketball & Volleyball (5 + 5 = 10 pts) => Total: 15 pts, 1 Gold
+        // CHS wins 0 Gold, 2 Silvers in Basketball & Volleyball (Tier 25 -> 20 + 20 = 40 pts) => Total: 40 pts, 0 Gold, 2 Silver
+        // CEA wins 1 Gold in Basketball (25 pts) and 1 Gold in Volleyball (25 pts) => Total: 50 pts, 2 Gold
+        foreach (["Basketball (Men's)", "Volleyball (Men's)"] as $sportType) {
+            $sport = SportEvent::factory()->create([
+                'event_id' => $event->id,
+                'sport_type' => $sportType,
+                'bracket_format' => 'single_elimination',
+            ]);
+
+            $cea = SportTeam::factory()->create([
+                'sport_event_id' => $sport->id,
+                'name' => 'CEA',
+                'department' => 'CEA',
+            ]);
+            $chs = SportTeam::factory()->create([
+                'sport_event_id' => $sport->id,
+                'name' => 'CHS',
+                'department' => 'CHS',
+            ]);
+            SportTeam::factory()->create([
+                'sport_event_id' => $sport->id,
+                'name' => 'CCS',
+                'department' => 'CCS',
+            ]);
+
+            SportMatch::factory()->create([
+                'sport_event_id' => $sport->id,
+                'phase' => SportMatch::PHASE_MAIN,
+                'round' => 1,
+                'status' => SportMatch::STATUS_COMPLETED,
+                'home_team_id' => $cea->id,
+                'away_team_id' => $chs->id,
+                'home_score' => 80,
+                'away_score' => 70,
+                'winner_to_match_id' => null,
+            ]);
+
+            $sport->update(['champion_team_id' => $cea->id]);
+        }
+
+        $popSolo = CulturalEvent::factory()->create([
+            'event_id' => $event->id,
+            'cultural_type' => 'Pop Solo',
+        ]);
+        CulturalEntry::create([
+            'cultural_event_id' => $popSolo->id,
+            'department' => 'CCS',
+            'contestant_name' => 'CCS Soloist',
+            'rank' => 1,
+        ]);
+
+        $calculator = new DepartmentStandingsCalculator;
+
+        // 1. In Medals mode: CEA (2 Gold, 50 pts) > CCS (1 Gold, 15 pts) > CHS (0 Gold, 2 Silver, 40 pts)
+        $medalsResult = $calculator->calculateForEvent($event);
+        $this->assertSame(Event::SCORING_MODE_MEDALS, $medalsResult['overall_scoring_mode']);
+        $this->assertSame(['CEA', 'CCS', 'CHS'], array_column($medalsResult['departments'], 'department_code'));
+        $this->assertSame([1, 2, 3], array_column($medalsResult['departments'], 'rank'));
+
+        // 2. In Placement mode: CEA (50 pts) > CHS (40 pts) > CCS (15 pts)
+        $event->update(['overall_scoring_mode' => Event::SCORING_MODE_PLACEMENT]);
+        $placementResult = $calculator->calculateForEvent($event->fresh());
+        $this->assertSame(Event::SCORING_MODE_PLACEMENT, $placementResult['overall_scoring_mode']);
+        $this->assertSame(['CEA', 'CHS', 'CCS'], array_column($placementResult['departments'], 'department_code'));
+    }
 }

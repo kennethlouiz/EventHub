@@ -214,7 +214,7 @@ export function EventCreationConfirmationModal({
                                 <span>Competition Architecture</span>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                                 <div>
                                     <span className="text-muted-foreground block text-[11px]">
                                         Ruleset & Guidelines:
@@ -233,6 +233,18 @@ export function EventCreationConfirmationModal({
                                         {data.competition_kind.replaceAll('_', ' ')}
                                     </span>
                                 </div>
+                                {data.competition_kind !== 'custom' && (
+                                    <div>
+                                        <span className="text-muted-foreground block text-[11px]">
+                                            Overall Scoring:
+                                        </span>
+                                        <span className="font-semibold text-foreground">
+                                            {data.overall_scoring_mode === 'medals'
+                                                ? 'By Medals (Gold / Silver / Bronze)'
+                                                : 'Placement-Based (Points)'}
+                                        </span>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Provisioned Templates Summary */}
@@ -240,14 +252,14 @@ export function EventCreationConfirmationModal({
                                 <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 text-xs">
                                     <div className="flex items-center gap-1.5 font-medium text-foreground">
                                         <Layers className="h-3.5 w-3.5 text-primary" />
-                                        <span>Auto-Provisioned Templates:</span>
+                                        <span>Selected SIKLAB Categories:</span>
                                     </div>
                                     <p className="mt-1 text-[11px] text-muted-foreground">
                                         {isSports && isCultural
-                                            ? `${officialSportsTemplatesCount} Sports + ${officialCulturalTemplatesCount} Cultural events pre-provisioned with approved official rules & rosters.`
+                                            ? `${officialSportsTemplatesCount} Sports + ${officialCulturalTemplatesCount} Cultural categories selected to be provisioned with approved official rules & rosters.`
                                             : isSports
-                                              ? `${officialSportsTemplatesCount} Sports events pre-provisioned.`
-                                              : `${officialCulturalTemplatesCount} Cultural events pre-provisioned.`}
+                                              ? `${officialSportsTemplatesCount} Sports categories selected to be provisioned.`
+                                              : `${officialCulturalTemplatesCount} Cultural categories selected to be provisioned.`}
                                     </p>
                                 </div>
                             )}

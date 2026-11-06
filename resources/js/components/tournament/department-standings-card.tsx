@@ -1,5 +1,5 @@
 import { Trophy, Flame, ChevronUp, Minus, Medal, Info, Shield, List } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,8 +11,15 @@ interface Props {
 }
 
 export function DepartmentStandingsCard({ standings, titleOverride }: Props) {
-    const [viewMode, setViewMode] = useState<'points' | 'medals' | 'breakdown'>('points');
+    const isMedalMode = standings?.overall_scoring_mode === 'medals';
+    const [viewMode, setViewMode] = useState<'points' | 'medals' | 'breakdown'>(
+        isMedalMode ? 'medals' : 'points',
+    );
     const [expandedDepartment, setExpandedDepartment] = useState<string | null>(null);
+
+    useEffect(() => {
+        setViewMode(standings?.overall_scoring_mode === 'medals' ? 'medals' : 'points');
+    }, [standings?.event_id, standings?.overall_scoring_mode]);
 
     const title = titleOverride || standings.event_title || 'TEAM STANDINGS';
 
@@ -196,7 +203,7 @@ export function DepartmentStandingsCard({ standings, titleOverride }: Props) {
                                     </div>
                                     <p className="text-xs text-slate-300/80 font-medium">
                                         {standings.is_intramurals
-                                            ? `${dept.sports_breakdown?.length ?? 0} competition entries · Placement-based scoring`
+                                            ? `${dept.sports_breakdown?.length ?? 0} competition entries · ${isMedalMode ? 'Medal-based scoring' : 'Placement-based scoring'}`
                                             : `${dept.wins} Wins · ${dept.losses} Losses · ${dept.draws} Draws (${dept.played} games)`}
                                     </p>
                                 </div>

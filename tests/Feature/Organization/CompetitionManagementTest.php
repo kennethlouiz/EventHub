@@ -623,3 +623,68 @@ test('competition mode cannot be narrowed when the removed side has matches', fu
 
     expect($event->sportEvents()->count())->toBe(1);
 });
+
+test('organization can select specific SIKLAB categories and overall scoring mode', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.sports.store'), [
+            'title' => 'Selective SIKLAB 2025',
+            'category' => 'competition',
+            'competition_kind' => 'sports_and_cultural',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+            'overall_scoring_mode' => Event::SCORING_MODE_MEDALS,
+            'enforce_template_selection' => '1',
+            'selected_sports' => [
+                "Basketball (Men's)",
+                "Chess (Women's)",
+            ],
+            'selected_culturals' => [
+                'Pop Solo',
+                'Hip Hop Dance',
+            ],
+            'status' => 'published',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addDays(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+            'sports' => [],
+            'culturals' => [],
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('organization.sports'));
+
+    $event = Event::query()->where('title', 'Selective SIKLAB 2025')->firstOrFail();
+
+    expect($event->competition_ruleset)->toBe(Event::RULESET_CSPC_INTRAMURALS_2025)
+        ->and($event->overall_scoring_mode)->toBe(Event::SCORING_MODE_MEDALS)
+        ->and($event->sportEvents()->pluck('sport_type')->all())->toEqualCanonicalizing([
+            "Basketball (Men's)",
+            "Chess (Women's)",
+        ])
+        ->and($event->culturalEvents()->pluck('cultural_type')->all())->toEqualCanonicalizing([
+            'Pop Solo',
+            'Hip Hop Dance',
+        ]);
+});
+
+test('SIKLAB ruleset requires at least one selected category when template selection is enforced', function () {
+    $organization = Organization::factory()->create();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.sports.store'), [
+            'title' => 'Empty Selection SIKLAB',
+            'category' => 'competition',
+            'competition_kind' => 'sports_and_cultural',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+            'enforce_template_selection' => '1',
+            'selected_sports' => [],
+            'selected_culturals' => [],
+            'status' => 'draft',
+            'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'end_datetime' => now()->addWeek()->addDays(2)->format('Y-m-d H:i:s'),
+            'is_featured' => '0',
+            'attendance_required' => '1',
+        ])
+        ->assertSessionHasErrors(['selected_sports', 'selected_culturals']);
+});

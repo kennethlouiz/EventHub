@@ -172,12 +172,16 @@ class DepartmentStandingsCalculator
 
         $allowedDepartments = $event->allowed_departments ?? [];
         $isIntramurals = empty($allowedDepartments) || count($allowedDepartments) > 1;
+        $scoringMode = $event->overall_scoring_mode === Event::SCORING_MODE_MEDALS
+            ? Event::SCORING_MODE_MEDALS
+            : Event::SCORING_MODE_PLACEMENT;
 
         $result = $this->calculateForSportEvents(
             $event->sportEvents,
             $event->id,
             $event->title,
             $isIntramurals,
+            $scoringMode,
         );
 
         if (count($result['departments']) < 2) {
@@ -339,6 +343,24 @@ class DepartmentStandingsCalculator
             }
         }
 
+        $scoringMode = $event->overall_scoring_mode === Event::SCORING_MODE_MEDALS
+            ? Event::SCORING_MODE_MEDALS
+            : Event::SCORING_MODE_PLACEMENT;
+
+        $sortCriteria = $scoringMode === Event::SCORING_MODE_MEDALS
+            ? [
+                ['gold_medals', 'desc'],
+                ['silver_medals', 'desc'],
+                ['bronze_medals', 'desc'],
+                ['total_points', 'desc'],
+            ]
+            : [
+                ['total_points', 'desc'],
+                ['gold_medals', 'desc'],
+                ['silver_medals', 'desc'],
+                ['bronze_medals', 'desc'],
+            ];
+
         $departments = collect($departmentRows)
             ->map(function (array $row): array {
                 $row['total_points'] = $row['placement_points'];
@@ -346,12 +368,7 @@ class DepartmentStandingsCalculator
 
                 return $row;
             })
-            ->sortBy([
-                ['total_points', 'desc'],
-                ['gold_medals', 'desc'],
-                ['silver_medals', 'desc'],
-                ['bronze_medals', 'desc'],
-            ])
+            ->sortBy($sortCriteria)
             ->values()
             ->map(function (array $row, int $index): array {
                 $row['rank'] = $index + 1;
@@ -365,6 +382,7 @@ class DepartmentStandingsCalculator
             'event_id' => $event->id,
             'event_title' => $event->title,
             'is_intramurals' => true,
+            'overall_scoring_mode' => $scoringMode,
             'is_partial' => $athleticsPartial
                 || $event->sportEvents->contains(fn (SportEvent $sportEvent): bool => ! $this->sportPlacementsAreFinalized($sportEvent))
                 || $event->culturalEvents->contains(fn (CulturalEvent $culturalEvent): bool => ! $this->culturalPlacementsAreFinalized($culturalEvent)),
@@ -438,14 +456,28 @@ class DepartmentStandingsCalculator
             }
         }
 
-        $sorted = collect($rows)
-            ->sortBy([
+        $scoringMode = $event->overall_scoring_mode === Event::SCORING_MODE_MEDALS
+            ? Event::SCORING_MODE_MEDALS
+            : Event::SCORING_MODE_PLACEMENT;
+
+        $sortCriteria = $scoringMode === Event::SCORING_MODE_MEDALS
+            ? [
+                ['gold_medals', 'desc'],
+                ['silver_medals', 'desc'],
+                ['bronze_medals', 'desc'],
+                ['points', 'desc'],
+                ['team_name', 'asc'],
+            ]
+            : [
                 ['points', 'desc'],
                 ['gold_medals', 'desc'],
                 ['silver_medals', 'desc'],
                 ['bronze_medals', 'desc'],
                 ['team_name', 'asc'],
-            ])
+            ];
+
+        $sorted = collect($rows)
+            ->sortBy($sortCriteria)
             ->values();
 
         $previous = null;
@@ -463,6 +495,7 @@ class DepartmentStandingsCalculator
 
         return [
             'event_id' => $event->id,
+            'overall_scoring_mode' => $scoringMode,
             'contests_total' => $event->culturalEvents->count(),
             'contests_finalized' => $contestsFinalized,
             'is_partial' => $contestsFinalized < $event->culturalEvents->count(),
@@ -907,6 +940,7 @@ class DepartmentStandingsCalculator
         ?int $eventId = null,
         ?string $eventTitle = null,
         bool $isIntramurals = true,
+        string $overallScoringMode = Event::SCORING_MODE_PLACEMENT,
     ): array {
         /** @var array<string, array<string, mixed>> $deptMap */
         $deptMap = [];
@@ -928,6 +962,7 @@ class DepartmentStandingsCalculator
 
             // Map team ID to standing row
             $teamStandings = collect($subStandings)->keyBy('team_id');
+            $placements = $this->officialSportPlacements($sportEvent);
 
             foreach ($sportEvent->teams as $team) {
                 $deptKey = $this->resolveDepartmentKey($team, $isIntramurals);
@@ -960,10 +995,14 @@ class DepartmentStandingsCalculator
                     ];
                 }
 
+                $placementRank = $placements[$team->id] ?? null;
+
                 // Check for Champion / Runner-up medals & official general points
                 if ($sportEvent->champion_team_id !== null && $sportEvent->champion_team_id === $team->id) {
                     $row['gold_medals']++;
                     $row['placement_points'] += CspcIntramuralsRules::getGeneralPoints($sportEvent->sport_type, 1);
+                } elseif ($placementRank !== null) {
+                    $this->incrementMedal($row, $placementRank);
                 }
 
                 unset($row);
@@ -978,7 +1017,19 @@ class DepartmentStandingsCalculator
 
             return $dept;
         })
-            ->sort(function (array $a, array $b): int {
+            ->sort(function (array $a, array $b) use ($overallScoringMode): int {
+                if ($overallScoringMode === Event::SCORING_MODE_MEDALS) {
+                    if ($a['gold_medals'] !== $b['gold_medals']) {
+                        return $b['gold_medals'] <=> $a['gold_medals'];
+                    }
+                    if ($a['silver_medals'] !== $b['silver_medals']) {
+                        return $b['silver_medals'] <=> $a['silver_medals'];
+                    }
+                    if ($a['bronze_medals'] !== $b['bronze_medals']) {
+                        return $b['bronze_medals'] <=> $a['bronze_medals'];
+                    }
+                }
+
                 if ($a['total_points'] !== $b['total_points']) {
                     return $b['total_points'] <=> $a['total_points'];
                 }
@@ -1005,6 +1056,7 @@ class DepartmentStandingsCalculator
             'event_id' => $eventId,
             'event_title' => $eventTitle,
             'is_intramurals' => $isIntramurals,
+            'overall_scoring_mode' => $overallScoringMode,
             'last_updated' => now()->format('F j, Y (g:i a)'),
             'total_sports' => $sportEvents->count(),
             'departments' => $rankedDepartments,

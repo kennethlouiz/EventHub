@@ -6,9 +6,11 @@ import {
     Compass,
     Info,
     Layers,
+    Medal,
     Pencil,
     Plus,
     RotateCcw,
+    Scale,
     Search,
     Sparkles,
     Trash2,
@@ -281,6 +283,9 @@ export default function CreateCompetition({
             category: 'competition',
             competition_kind: '',
             competition_ruleset: '',
+            overall_scoring_mode: '',
+            selected_sports: [],
+            selected_culturals: [],
             is_published: false,
             venue: '',
             start_datetime: '',
@@ -314,10 +319,31 @@ export default function CreateCompetition({
 
     transform((formData) => {
         const stripped = stripInactiveFormFields(formData);
+        const includesSportsMode =
+            formData.competition_kind === 'sports' ||
+            formData.competition_kind === 'sports_and_cultural';
+        const includesCulturalMode =
+            formData.competition_kind === 'cultural' ||
+            formData.competition_kind === 'sports_and_cultural';
+        const isSiklabRuleset =
+            formData.competition_ruleset === 'cspc_intramurals_2025';
 
         return {
             ...stripped,
             category: 'competition',
+            overall_scoring_mode:
+                formData.competition_kind === 'custom'
+                    ? ''
+                    : (formData.overall_scoring_mode ?? ''),
+            enforce_template_selection: isSiklabRuleset ? '1' : '0',
+            selected_sports:
+                isSiklabRuleset && includesSportsMode
+                    ? (formData.selected_sports ?? [])
+                    : undefined,
+            selected_culturals:
+                isSiklabRuleset && includesCulturalMode
+                    ? (formData.selected_culturals ?? [])
+                    : undefined,
             is_featured: stripped.is_featured ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',
@@ -350,6 +376,77 @@ export default function CreateCompetition({
                     : [],
         };
     });
+
+    const selectedSports = data.selected_sports ?? [];
+    const selectedCulturals = data.selected_culturals ?? [];
+
+    const toggleSportTemplate = (sportType: string) => {
+        const exists = selectedSports.includes(sportType);
+        setData(
+            'selected_sports',
+            exists
+                ? selectedSports.filter((item) => item !== sportType)
+                : [...selectedSports, sportType],
+        );
+    };
+
+    const toggleCulturalTemplate = (culturalType: string) => {
+        const exists = selectedCulturals.includes(culturalType);
+        setData(
+            'selected_culturals',
+            exists
+                ? selectedCulturals.filter((item) => item !== culturalType)
+                : [...selectedCulturals, culturalType],
+        );
+    };
+
+    const selectAllSports = () => {
+        setData(
+            'selected_sports',
+            officialSportsTemplates.map((t) => t.sport_type),
+        );
+    };
+
+    const clearAllSports = () => {
+        setData('selected_sports', []);
+    };
+
+    const selectAllCulturals = () => {
+        setData(
+            'selected_culturals',
+            officialCulturalTemplates.map((t) => t.cultural_type),
+        );
+    };
+
+    const clearAllCulturals = () => {
+        setData('selected_culturals', []);
+    };
+
+    const selectAllActiveTemplates = () => {
+        setDataMany({
+            ...(isSports
+                ? {
+                      selected_sports: officialSportsTemplates.map(
+                          (t) => t.sport_type,
+                      ),
+                  }
+                : {}),
+            ...(isCultural
+                ? {
+                      selected_culturals: officialCulturalTemplates.map(
+                          (t) => t.cultural_type,
+                      ),
+                  }
+                : {}),
+        });
+    };
+
+    const clearAllActiveTemplates = () => {
+        setDataMany({
+            ...(isSports ? { selected_sports: [] } : {}),
+            ...(isCultural ? { selected_culturals: [] } : {}),
+        });
+    };
 
     const handleFormSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -610,6 +707,9 @@ export default function CreateCompetition({
                                         setDataMany({
                                             competition_kind: 'custom',
                                             competition_ruleset: '',
+                                            overall_scoring_mode: '',
+                                            selected_sports: [],
+                                            selected_culturals: [],
                                             culturals:
                                                 data.culturals.length > 0
                                                     ? data.culturals
@@ -644,7 +744,101 @@ export default function CreateCompetition({
                                 </button>
                             </div>
 
-                            {/* Templates Included Live Summary (shown once a competition mode is selected) */}
+                            {/* Overall Competition Scoring System (for Sports / Cultural modes) */}
+                            {data.competition_kind !== '' &&
+                                data.competition_kind !== 'custom' && (
+                                    <div className="space-y-3 rounded-xl border border-border/80 bg-background/50 p-4 md:p-5 shadow-sm">
+                                        <div className="space-y-1">
+                                            <div className="flex items-center gap-2">
+                                                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                                    <Scale className="h-4 w-4" />
+                                                </span>
+                                                <h4 className="text-sm font-semibold text-foreground">
+                                                    Overall Competition Scoring System
+                                                </h4>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                                Choose how overall department or team standings are ranked across all categories in this competition.
+                                            </p>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setData(
+                                                        'overall_scoring_mode',
+                                                        'placement',
+                                                    )
+                                                }
+                                                className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3.5 text-left transition-all ${
+                                                    data.overall_scoring_mode ===
+                                                    'placement'
+                                                        ? 'border-primary bg-primary/10 shadow-xs'
+                                                        : 'border-border/70 hover:border-border hover:bg-muted/30'
+                                                }`}
+                                            >
+                                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500">
+                                                    <Trophy className="h-4 w-4" />
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-sm font-semibold text-foreground">
+                                                            Placement-Based (Points)
+                                                        </span>
+                                                        {data.overall_scoring_mode ===
+                                                            'placement' && (
+                                                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                                                                <Check className="h-3.5 w-3.5 stroke-[3]" />
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        Ranks overall teams by accumulated placement points (Champion, 1st/2nd Runner-Up, Participation), with medals as tie-breaker.
+                                                    </p>
+                                                </div>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setData(
+                                                        'overall_scoring_mode',
+                                                        'medals',
+                                                    )
+                                                }
+                                                className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3.5 text-left transition-all ${
+                                                    data.overall_scoring_mode ===
+                                                    'medals'
+                                                        ? 'border-primary bg-primary/10 shadow-xs'
+                                                        : 'border-border/70 hover:border-border hover:bg-muted/30'
+                                                }`}
+                                            >
+                                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
+                                                    <Medal className="h-4 w-4" />
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-sm font-semibold text-foreground">
+                                                            By Medals (Gold / Silver / Bronze)
+                                                        </span>
+                                                        {data.overall_scoring_mode ===
+                                                            'medals' && (
+                                                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                                                                <Check className="h-3.5 w-3.5 stroke-[3]" />
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        Ranks overall teams Olympic-style by Gold medals won first, followed by Silver medals, Bronze medals, and points as tie-breaker.
+                                                    </p>
+                                                </div>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                            {/* Templates Selection / Custom Categories Summary (shown once a competition mode is selected) */}
                             {data.competition_kind !== '' && (
                             <div className="space-y-4 rounded-xl border border-border/80 bg-background/50 p-4 md:p-5 shadow-sm">
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -654,7 +848,9 @@ export default function CreateCompetition({
                                                 <CheckCircle2 className="h-4 w-4" />
                                             </span>
                                             <h4 className="text-sm font-semibold text-foreground">
-                                                Automatically Included Templates
+                                                {data.competition_ruleset === ''
+                                                    ? 'Competition Setup'
+                                                    : 'Select SIKLAB Event Categories'}
                                             </h4>
                                             <Badge
                                                 variant="outline"
@@ -663,63 +859,92 @@ export default function CreateCompetition({
                                                 {data.competition_ruleset === ''
                                                     ? 'Custom setup'
                                                     : isSports && isCultural
-                                                      ? `${officialSportsTemplates.length} Sports + ${officialCulturalTemplates.length} Cultural`
+                                                      ? `${selectedSports.length}/${officialSportsTemplates.length} Sports + ${selectedCulturals.length}/${officialCulturalTemplates.length} Cultural Selected`
                                                       : isSports
-                                                        ? `${officialSportsTemplates.length} Sports`
-                                                        : `${officialCulturalTemplates.length} Cultural`}
+                                                        ? `${selectedSports.length} of ${officialSportsTemplates.length} Sports Selected`
+                                                        : `${selectedCulturals.length} of ${officialCulturalTemplates.length} Cultural Selected`}
                                             </Badge>
                                         </div>
                                         <p className="text-xs text-muted-foreground">
                                             {data.competition_ruleset === ''
                                                 ? 'No SIKLAB templates will be injected. You can configure individual sports or cultural events freely.'
-                                                : 'Approved sports and cultural templates with official rosters, brackets, and scoring criteria.'}
+                                                : 'Choose only the official SIKLAB sports and/or cultural categories you want to include in this competition.'}
                                         </p>
                                     </div>
 
-                                    {/* Tabs Filter (if both sports & cultural active and ruleset selected) */}
-                                    {data.competition_ruleset !== '' && isSports && isCultural && (
-                                        <div className="inline-flex rounded-lg border border-border bg-muted/30 p-1 text-xs">
-                                            <button
-                                                type="button"
-                                                onClick={() => setTemplateTab('all')}
-                                                className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
-                                                    templateTab === 'all'
-                                                        ? 'bg-background text-foreground shadow-xs'
-                                                        : 'text-muted-foreground hover:text-foreground'
-                                                }`}
-                                            >
-                                                All ({totalAvailableTemplates})
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setTemplateTab('sports')}
-                                                className={`inline-flex items-center gap-1.5 cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
-                                                    templateTab === 'sports'
-                                                        ? 'bg-background text-foreground shadow-xs'
-                                                        : 'text-muted-foreground hover:text-foreground'
-                                                }`}
-                                            >
-                                                <Trophy className="h-3.5 w-3.5 text-blue-500" />
-                                                Sports ({officialSportsTemplates.length})
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setTemplateTab('cultural')}
-                                                className={`inline-flex items-center gap-1.5 cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
-                                                    templateTab === 'cultural'
-                                                        ? 'bg-background text-foreground shadow-xs'
-                                                        : 'text-muted-foreground hover:text-foreground'
-                                                }`}
-                                            >
-                                                <Sparkles className="h-3.5 w-3.5 text-purple-500" />
-                                                Cultural ({officialCulturalTemplates.length})
-                                            </button>
+                                    {data.competition_ruleset !== '' && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/20 p-1 text-xs">
+                                                <button
+                                                    type="button"
+                                                    onClick={selectAllActiveTemplates}
+                                                    className="cursor-pointer rounded-md px-2.5 py-1 font-medium text-primary transition-colors hover:bg-primary/10"
+                                                >
+                                                    Select All
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={clearAllActiveTemplates}
+                                                    className="cursor-pointer rounded-md px-2.5 py-1 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                >
+                                                    Clear
+                                                </button>
+                                            </div>
+
+                                            {/* Tabs Filter (if both sports & cultural active and ruleset selected) */}
+                                            {isSports && isCultural && (
+                                                <div className="inline-flex rounded-lg border border-border bg-muted/30 p-1 text-xs">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setTemplateTab('all')}
+                                                        className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                                            templateTab === 'all'
+                                                                ? 'bg-background text-foreground shadow-xs'
+                                                                : 'text-muted-foreground hover:text-foreground'
+                                                        }`}
+                                                    >
+                                                        All ({totalAvailableTemplates})
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setTemplateTab('sports')}
+                                                        className={`inline-flex items-center gap-1.5 cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                                            templateTab === 'sports'
+                                                                ? 'bg-background text-foreground shadow-xs'
+                                                                : 'text-muted-foreground hover:text-foreground'
+                                                        }`}
+                                                    >
+                                                        <Trophy className="h-3.5 w-3.5 text-blue-500" />
+                                                        Sports ({selectedSports.length}/{officialSportsTemplates.length})
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setTemplateTab('cultural')}
+                                                        className={`inline-flex items-center gap-1.5 cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                                            templateTab === 'cultural'
+                                                                ? 'bg-background text-foreground shadow-xs'
+                                                                : 'text-muted-foreground hover:text-foreground'
+                                                        }`}
+                                                    >
+                                                        <Sparkles className="h-3.5 w-3.5 text-purple-500" />
+                                                        Cultural ({selectedCulturals.length}/{officialCulturalTemplates.length})
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                     )}
                                 </div>
 
                                 {data.competition_ruleset !== '' ? (
                                     <>
+                                        {(errors.selected_sports ||
+                                            errors.selected_culturals) && (
+                                            <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                                                {errors.selected_sports ||
+                                                    errors.selected_culturals}
+                                            </div>
+                                        )}
+
                                         {/* Search Bar */}
                                         <div className="relative">
                                             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -727,7 +952,7 @@ export default function CreateCompetition({
                                                 type="text"
                                                 value={templateSearch}
                                                 onChange={(e) => setTemplateSearch(e.target.value)}
-                                                placeholder="Search included templates (e.g. Basketball, Vocal Solo, Badminton, Chess)..."
+                                                placeholder="Search SIKLAB categories to add (e.g. Basketball, Vocal Solo, Badminton, Chess)..."
                                                 className="h-9 pl-9 pr-8 text-xs bg-background/80"
                                             />
                                             {templateSearch && (
@@ -755,51 +980,88 @@ export default function CreateCompetition({
                                                 </button>
                                             </div>
                                         ) : (
-                                            <div className="max-h-64 overflow-y-auto pr-1 space-y-3.5">
+                                            <div className="max-h-80 overflow-y-auto pr-1 space-y-4">
                                                 {/* Sports Group */}
                                                 {visibleSportsTemplates.length > 0 && (
                                                     <div>
-                                                        {templateTab === 'all' && isCultural && (
-                                                            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                                                        <div className="mb-2 flex items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
                                                                 <Trophy className="h-3.5 w-3.5" />
-                                                                <span>Sports Events ({visibleSportsTemplates.length})</span>
+                                                                <span>
+                                                                    Sports Events ({selectedSports.length} of {officialSportsTemplates.length} selected)
+                                                                </span>
                                                             </div>
-                                                        )}
-                                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                                                            {visibleSportsTemplates.map((template) => (
-                                                                <div
-                                                                    key={template.sport_type}
-                                                                    className="group relative flex flex-col justify-between rounded-xl border border-blue-500/20 bg-blue-500/5 p-2.5 transition-all hover:border-blue-500/40 hover:bg-blue-500/10"
+                                                            <div className="flex items-center gap-2 text-[11px]">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={selectAllSports}
+                                                                    className="cursor-pointer font-medium text-blue-600 hover:underline dark:text-blue-400"
                                                                 >
-                                                                    <div className="flex items-start gap-2">
-                                                                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                                                                            <Trophy className="h-3 w-3" />
-                                                                        </span>
-                                                                        <div className="min-w-0 flex-1">
-                                                                            <span
-                                                                                className="block truncate text-xs font-semibold text-foreground"
-                                                                                title={template.sport_type}
-                                                                            >
-                                                                                {template.sport_type}
+                                                                    Select all sports
+                                                                </button>
+                                                                <span className="text-muted-foreground">·</span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={clearAllSports}
+                                                                    className="cursor-pointer text-muted-foreground hover:text-foreground hover:underline"
+                                                                >
+                                                                    Clear
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                                                            {visibleSportsTemplates.map((template) => {
+                                                                const isSelected = selectedSports.includes(template.sport_type);
+                                                                return (
+                                                                    <button
+                                                                        key={template.sport_type}
+                                                                        type="button"
+                                                                        onClick={() => toggleSportTemplate(template.sport_type)}
+                                                                        className={`group relative flex cursor-pointer flex-col justify-between rounded-xl border p-2.5 text-left transition-all ${
+                                                                            isSelected
+                                                                                ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/30 shadow-xs'
+                                                                                : 'border-border/70 bg-background/60 opacity-80 hover:opacity-100 hover:border-blue-500/40 hover:bg-blue-500/5'
+                                                                        }`}
+                                                                    >
+                                                                        <div className="flex items-start gap-2">
+                                                                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                                                                                <Trophy className="h-3 w-3" />
                                                                             </span>
-                                                                            <span className="text-[10px] text-muted-foreground capitalize">
-                                                                                {template.format} format
+                                                                            <div className="min-w-0 flex-1">
+                                                                                <span
+                                                                                    className="block truncate text-xs font-semibold text-foreground"
+                                                                                    title={template.sport_type}
+                                                                                >
+                                                                                    {template.sport_type}
+                                                                                </span>
+                                                                                <span className="text-[10px] text-muted-foreground capitalize">
+                                                                                    {template.format} format
+                                                                                </span>
+                                                                            </div>
+                                                                            <span
+                                                                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                                                                    isSelected
+                                                                                        ? 'border-blue-600 bg-blue-600 text-white'
+                                                                                        : 'border-muted-foreground/40 bg-background'
+                                                                                }`}
+                                                                            >
+                                                                                {isSelected && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                                                                             </span>
                                                                         </div>
-                                                                    </div>
-                                                                    <div className="mt-2 flex items-center justify-between border-t border-blue-500/10 pt-1.5 text-[10px] text-blue-700 dark:text-blue-300">
-                                                                        <span className="flex items-center gap-1">
-                                                                            <Users className="h-3 w-3 opacity-70" />
-                                                                            {template.min_players === template.max_players
-                                                                                ? `${template.min_players}p`
-                                                                                : `${template.min_players}–${template.max_players}p`}
-                                                                        </span>
-                                                                        <span className="font-mono text-[9px] uppercase opacity-75">
-                                                                            {template.bracket_format.replace('_', ' ')}
-                                                                        </span>
-                                                                    </div>
-                                                                </div>
-                                                            ))}
+                                                                        <div className="mt-2 flex items-center justify-between border-t border-blue-500/10 pt-1.5 text-[10px] text-blue-700 dark:text-blue-300">
+                                                                            <span className="flex items-center gap-1">
+                                                                                <Users className="h-3 w-3 opacity-70" />
+                                                                                {template.min_players === template.max_players
+                                                                                    ? `${template.min_players}p`
+                                                                                    : `${template.min_players}–${template.max_players}p`}
+                                                                            </span>
+                                                                            <span className="font-mono text-[9px] uppercase opacity-75">
+                                                                                {template.bracket_format.replace('_', ' ')}
+                                                                            </span>
+                                                                        </div>
+                                                                    </button>
+                                                                );
+                                                            })}
                                                         </div>
                                                     </div>
                                                 )}
@@ -807,42 +1069,79 @@ export default function CreateCompetition({
                                                 {/* Cultural Group */}
                                                 {visibleCulturalTemplates.length > 0 && (
                                                     <div>
-                                                        {templateTab === 'all' && isSports && (
-                                                            <div className="mb-2 mt-3 flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400">
+                                                        <div className="mb-2 mt-2 flex items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400">
                                                                 <Sparkles className="h-3.5 w-3.5" />
-                                                                <span>Cultural & Special Events ({visibleCulturalTemplates.length})</span>
+                                                                <span>
+                                                                    Cultural &amp; Special Events ({selectedCulturals.length} of {officialCulturalTemplates.length} selected)
+                                                                </span>
                                                             </div>
-                                                        )}
-                                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                                                            {visibleCulturalTemplates.map((template) => (
-                                                                <div
-                                                                    key={template.cultural_type}
-                                                                    className="group relative flex flex-col justify-between rounded-xl border border-purple-500/20 bg-purple-500/5 p-2.5 transition-all hover:border-purple-500/40 hover:bg-purple-500/10"
+                                                            <div className="flex items-center gap-2 text-[11px]">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={selectAllCulturals}
+                                                                    className="cursor-pointer font-medium text-purple-600 hover:underline dark:text-purple-400"
                                                                 >
-                                                                    <div className="flex items-start gap-2">
-                                                                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                                                                            <Sparkles className="h-3.5 w-3.5" />
-                                                                        </span>
-                                                                        <div className="min-w-0 flex-1">
-                                                                            <span
-                                                                                className="block truncate text-xs font-semibold text-foreground"
-                                                                                title={template.cultural_type}
-                                                                            >
-                                                                                {template.cultural_type}
+                                                                    Select all cultural
+                                                                </button>
+                                                                <span className="text-muted-foreground">·</span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={clearAllCulturals}
+                                                                    className="cursor-pointer text-muted-foreground hover:text-foreground hover:underline"
+                                                                >
+                                                                    Clear
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                                                            {visibleCulturalTemplates.map((template) => {
+                                                                const isSelected = selectedCulturals.includes(template.cultural_type);
+                                                                return (
+                                                                    <button
+                                                                        key={template.cultural_type}
+                                                                        type="button"
+                                                                        onClick={() => toggleCulturalTemplate(template.cultural_type)}
+                                                                        className={`group relative flex cursor-pointer flex-col justify-between rounded-xl border p-2.5 text-left transition-all ${
+                                                                            isSelected
+                                                                                ? 'border-purple-500 bg-purple-500/10 ring-1 ring-purple-500/30 shadow-xs'
+                                                                                : 'border-border/70 bg-background/60 opacity-80 hover:opacity-100 hover:border-purple-500/40 hover:bg-purple-500/5'
+                                                                        }`}
+                                                                    >
+                                                                        <div className="flex items-start gap-2">
+                                                                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400">
+                                                                                <Sparkles className="h-3.5 w-3.5" />
                                                                             </span>
-                                                                            <span className="text-[10px] text-muted-foreground">
-                                                                                {template.category || 'Cultural Event'}
+                                                                            <div className="min-w-0 flex-1">
+                                                                                <span
+                                                                                    className="block truncate text-xs font-semibold text-foreground"
+                                                                                    title={template.cultural_type}
+                                                                                >
+                                                                                    {template.cultural_type}
+                                                                                </span>
+                                                                                <span className="text-[10px] text-muted-foreground">
+                                                                                    {template.category || 'Cultural Event'}
+                                                                                </span>
+                                                                            </div>
+                                                                            <span
+                                                                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                                                                    isSelected
+                                                                                        ? 'border-purple-600 bg-purple-600 text-white'
+                                                                                        : 'border-muted-foreground/40 bg-background'
+                                                                                }`}
+                                                                            >
+                                                                                {isSelected && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                                                                             </span>
                                                                         </div>
-                                                                    </div>
-                                                                    <div className="mt-2 flex items-center justify-between border-t border-purple-500/10 pt-1.5 text-[10px] text-purple-700 dark:text-purple-300">
-                                                                        <span>{template.criteria_count} criteria</span>
-                                                                        <span className="rounded bg-purple-500/10 px-1 py-0.5 text-[9px] uppercase">
-                                                                            {template.scoring_scale}
-                                                                        </span>
-                                                                    </div>
-                                                                </div>
-                                                            ))}
+                                                                        <div className="mt-2 flex items-center justify-between border-t border-purple-500/10 pt-1.5 text-[10px] text-purple-700 dark:text-purple-300">
+                                                                            <span>{template.criteria_count} criteria</span>
+                                                                            <span className="rounded bg-purple-500/10 px-1 py-0.5 text-[9px] uppercase">
+                                                                                {template.scoring_scale}
+                                                                            </span>
+                                                                        </div>
+                                                                    </button>
+                                                                );
+                                                            })}
                                                         </div>
                                                     </div>
                                                 )}
@@ -851,10 +1150,10 @@ export default function CreateCompetition({
 
                                         <div className="flex items-center justify-between border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
                                             <span>
-                                                Showing {totalVisibleTemplates} of {totalAvailableTemplates} included templates
+                                                Selected {(isSports ? selectedSports.length : 0) + (isCultural ? selectedCulturals.length : 0)} of {totalAvailableTemplates} available SIKLAB categories
                                             </span>
                                             <span className="font-medium text-primary">
-                                                SIKLAB 2025 Intramurals Package
+                                                SIKLAB 2025 Official Rules
                                             </span>
                                         </div>
                                     </>
@@ -1296,8 +1595,8 @@ export default function CreateCompetition({
                     organizations={organizations}
                     isCompetition
                     declaredTeams={declaredTeams}
-                    officialSportsTemplatesCount={officialSportsTemplates.length}
-                    officialCulturalTemplatesCount={officialCulturalTemplates.length}
+                    officialSportsTemplatesCount={selectedSports.length}
+                    officialCulturalTemplatesCount={selectedCulturals.length}
                 />
             </div>
         </AppLayout>
