@@ -261,10 +261,13 @@ class SportScoringEngine
                         'Checkmate',
                         'Resignation',
                         'Time Out',
+                        'Illegal Move',
+                        'Default / Walkover',
                         'Stalemate',
                         'Draw Agreement',
                         'Threefold Repetition',
                         '50-Move Rule',
+                        'Insufficient Material',
                     ],
                     'allow_draw' => true,
                 ]);
@@ -625,40 +628,99 @@ class SportScoringEngine
     }
 
     /**
+     * Extract exact board-level points and W/D/L counts for multi-board Chess matches.
+     *
+     * @param  array<string, mixed>|null  $details
+     * @return array{
+     *     home: float,
+     *     away: float,
+     *     home_wins: int,
+     *     away_wins: int,
+     *     draws: int,
+     *     pending: int,
+     *     total_boards: int
+     * }|null
+     */
+    public static function chessBoardPoints(?array $details): ?array
+    {
+        if (empty($details['boards']) || ! is_array($details['boards'])) {
+            return null;
+        }
+
+        $homeWins = 0;
+        $awayWins = 0;
+        $draws = 0;
+        $pending = 0;
+        $homePoints = 0.0;
+        $awayPoints = 0.0;
+
+        foreach ($details['boards'] as $board) {
+            if (! is_array($board)) {
+                $pending++;
+
+                continue;
+            }
+
+            $res = $board['result'] ?? 'pending';
+            if ($res === '1-0') {
+                $homeWins++;
+                $homePoints += 1.0;
+            } elseif ($res === '0-1') {
+                $awayWins++;
+                $awayPoints += 1.0;
+            } elseif ($res === '0.5-0.5') {
+                $draws++;
+                $homePoints += 0.5;
+                $awayPoints += 0.5;
+            } else {
+                $pending++;
+            }
+        }
+
+        return [
+            'home' => $homePoints,
+            'away' => $awayPoints,
+            'home_wins' => $homeWins,
+            'away_wins' => $awayWins,
+            'draws' => $draws,
+            'pending' => $pending,
+            'total_boards' => count($details['boards']),
+        ];
+    }
+
+    /**
      * Compute Chess match result.
      *
      * @param  array<string, mixed>  $details
-     * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
+     * @return array{
+     *     home_score: int,
+     *     away_score: int,
+     *     home_board_points?: float,
+     *     away_board_points?: float,
+     *     winner_side: 'home'|'away'|'draw'|null,
+     *     formatted: string
+     * }
      */
     private function computeChessSummary(array $details): array
     {
-        if (! empty($details['boards']) && is_array($details['boards'])) {
-            $homeBoardWins = 0;
-            $awayBoardWins = 0;
-            $draws = 0;
-            $homePoints = 0.0;
-            $awayPoints = 0.0;
+        $boardSummary = self::chessBoardPoints($details);
+        if ($boardSummary !== null) {
+            $homePoints = $boardSummary['home'];
+            $awayPoints = $boardSummary['away'];
             $boardSummaries = [];
 
             foreach ($details['boards'] as $idx => $board) {
-                $bNum = $board['board'] ?? ($idx + 1);
-                $res = $board['result'] ?? 'pending';
-                if ($res === 'pending') {
+                if (! is_array($board)) {
                     continue;
                 }
 
+                $bNum = $board['board'] ?? ($idx + 1);
+                $res = $board['result'] ?? 'pending';
                 if ($res === '1-0') {
-                    $homeBoardWins++;
-                    $homePoints += 1.0;
                     $boardSummaries[] = "B{$bNum}: 1-0";
                 } elseif ($res === '0-1') {
-                    $awayBoardWins++;
-                    $awayPoints += 1.0;
                     $boardSummaries[] = "B{$bNum}: 0-1";
                 } elseif ($res === '0.5-0.5') {
-                    $draws++;
-                    $homePoints += 0.5;
-                    $awayPoints += 0.5;
                     $boardSummaries[] = "B{$bNum}: ½-½";
                 }
             }
@@ -680,6 +742,8 @@ class SportScoringEngine
             return [
                 'home_score' => (int) round($homePoints),
                 'away_score' => (int) round($awayPoints),
+                'home_board_points' => $homePoints,
+                'away_board_points' => $awayPoints,
                 'winner_side' => $winnerSide,
                 'formatted' => $formatted,
             ];

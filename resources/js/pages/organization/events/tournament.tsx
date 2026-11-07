@@ -265,8 +265,10 @@ export default function TournamentPage({
         { title: sportEvent.sport_type, href: tournamentShow.url(sportRoute) },
     ];
 
-    const [confirmReplaceFixtures, setConfirmReplaceFixtures] = useState(false);
-    const [pendingReplaceDivision, setPendingReplaceDivision] = useState<string | null>(null);
+    const [pendingFixtureAction, setPendingFixtureAction] = useState<{
+        replace: boolean;
+        targetDivision: string | null;
+    } | null>(null);
 
     const executeFixtureGeneration = (replace: boolean, targetDivision?: string | null) => {
         const payload: { replace: boolean; division?: string } = { replace };
@@ -283,12 +285,19 @@ export default function TournamentPage({
     };
 
     const runFixtureGeneration = (replace: boolean, targetDivision?: string | null) => {
-        if (replace) {
-            setPendingReplaceDivision(targetDivision ?? null);
-            setConfirmReplaceFixtures(true);
+        setPendingFixtureAction({
+            replace,
+            targetDivision: targetDivision ?? null,
+        });
+    };
+
+    const handleConfirmFixtureGeneration = () => {
+        if (!pendingFixtureAction) {
             return;
         }
-        executeFixtureGeneration(false, targetDivision);
+        const { replace, targetDivision } = pendingFixtureAction;
+        setPendingFixtureAction(null);
+        executeFixtureGeneration(replace, targetDivision);
     };
 
     const switchSport = (value: string) => {
@@ -760,6 +769,7 @@ export default function TournamentPage({
                                 <ParticipantManager
                                     eventId={event.id}
                                     sportEventId={sportEvent.id!}
+                                    sportType={sportEvent.sport_type}
                                     format={sportEvent.format}
                                     participants={teams.data}
                                     registeredStudents={registeredStudents}
@@ -828,6 +838,7 @@ export default function TournamentPage({
                                     sportEventId={sportEvent.id!}
                                     matches={filteredMatches}
                                     sportType={sportEvent.sport_type}
+                                    format={sportEvent.format}
                                     readOnly={concluded}
                                 />
                             </ErrorBoundary>
@@ -837,6 +848,7 @@ export default function TournamentPage({
                             <TabsContent value="standings" className="mt-6">
                                 <StandingsTable
                                     standings={standings}
+                                    sportType={sportEvent.sport_type}
                                     participantLabel={participantLabel}
                                     eventId={event.id}
                                     sportEventId={sportEvent.id}
@@ -985,24 +997,94 @@ export default function TournamentPage({
                     </DialogContent>
                 </Dialog>
 
-                {/* Modal: Confirm Replace Fixtures */}
-                <Dialog open={confirmReplaceFixtures} onOpenChange={setConfirmReplaceFixtures}>
+                {/* Modal: Confirm Generate/Regenerate Matchups */}
+                <Dialog
+                    open={pendingFixtureAction !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setPendingFixtureAction(null);
+                        }
+                    }}
+                >
                     <DialogContent className="sm:max-w-md rounded-2xl">
                         <DialogHeader>
-                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-500 mb-2">
-                                <AlertTriangle className="h-6 w-6" />
+                            <div
+                                className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full mb-2 ${
+                                    pendingFixtureAction?.replace
+                                        ? 'bg-amber-500/10 text-amber-500'
+                                        : 'bg-primary/10 text-primary'
+                                }`}
+                            >
+                                {pendingFixtureAction?.replace ? (
+                                    <AlertTriangle className="h-6 w-6" />
+                                ) : (
+                                    <LayoutGrid className="h-6 w-6" />
+                                )}
                             </div>
-                            <DialogTitle className="text-center text-lg">Regenerate Fixtures?</DialogTitle>
+                            <DialogTitle className="text-center text-lg">
+                                {pendingFixtureAction?.replace
+                                    ? usesRosterLock
+                                        ? 'Regenerate Brackets?'
+                                        : 'Regenerate Matchups?'
+                                    : usesRosterLock
+                                      ? 'Generate Brackets?'
+                                      : 'Generate Matchups?'}
+                            </DialogTitle>
                             <DialogDescription className="text-center text-sm">
-                                Replace the untouched initial fixtures for <span className="font-semibold text-foreground">{sportEvent.sport_type}{pendingReplaceDivision ? ` (${pendingReplaceDivision})` : ''}</span>? This will overwrite the existing schedule.
+                                {pendingFixtureAction?.replace ? (
+                                    <>
+                                        Replace the untouched initial fixtures for{' '}
+                                        <span className="font-semibold text-foreground">
+                                            {sportEvent.sport_type}
+                                            {pendingFixtureAction.targetDivision
+                                                ? ` (${pendingFixtureAction.targetDivision})`
+                                                : ''}
+                                        </span>
+                                        ? This will overwrite the existing schedule.
+                                    </>
+                                ) : (
+                                    <>
+                                        Generate official matchups and tournament fixtures for{' '}
+                                        <span className="font-semibold text-foreground">
+                                            {sportEvent.sport_type}
+                                            {pendingFixtureAction?.targetDivision
+                                                ? ` (${pendingFixtureAction.targetDivision})`
+                                                : ''}
+                                        </span>
+                                        ? Participating teams and athletes will be seeded and scheduled into their matches.
+                                    </>
+                                )}
                             </DialogDescription>
                         </DialogHeader>
                         <DialogFooter className="sm:justify-center gap-2 mt-4">
-                            <Button variant="outline" onClick={() => setConfirmReplaceFixtures(false)} className="rounded-xl">
+                            <Button
+                                variant="outline"
+                                onClick={() => setPendingFixtureAction(null)}
+                                className="rounded-xl cursor-pointer"
+                            >
                                 Cancel
                             </Button>
-                            <Button onClick={() => { setConfirmReplaceFixtures(false); executeFixtureGeneration(true, pendingReplaceDivision); }} className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl gap-2">
-                                Regenerate Fixtures
+                            <Button
+                                onClick={handleConfirmFixtureGeneration}
+                                disabled={fixtureForm.processing}
+                                className={`rounded-xl gap-2 cursor-pointer ${
+                                    pendingFixtureAction?.replace
+                                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                                        : ''
+                                }`}
+                            >
+                                {pendingFixtureAction?.replace ? (
+                                    <RotateCcw className="size-4" />
+                                ) : (
+                                    <LayoutGrid className="size-4" />
+                                )}
+                                {pendingFixtureAction?.replace
+                                    ? usesRosterLock
+                                        ? 'Regenerate Brackets'
+                                        : 'Regenerate Matchups'
+                                    : usesRosterLock
+                                      ? 'Generate Brackets'
+                                      : 'Generate Matchups'}
                             </Button>
                         </DialogFooter>
                     </DialogContent>

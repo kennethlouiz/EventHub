@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { AthleticsScorer } from './athletics-scorer';
 import { BadmintonTableTennisScorer } from './badminton-table-tennis-scorer';
 import { BasketballScorer } from './basketball-scorer';
-import { ChessScorer } from './chess-scorer';
+import { ChessScorer, type ChessBoardPlayerOption } from './chess-scorer';
 import { CombatScorer } from './combat-scorer';
 import { EsportsScorer } from './esports-scorer';
 import { TennisScorer } from './tennis-scorer';
@@ -17,6 +17,9 @@ interface SportScorerProps {
     awayName: string;
     sportType?: string | null;
     scoringProfile?: string | null;
+    isTeamEvent?: boolean;
+    homePlayers?: ChessBoardPlayerOption[];
+    awayPlayers?: ChessBoardPlayerOption[];
     division?: string | null;
     scoreDetails?: Record<string, any> | null;
     homeScore: number;
@@ -33,6 +36,9 @@ export function SportScorer({
     awayName,
     sportType,
     scoringProfile,
+    isTeamEvent = true,
+    homePlayers,
+    awayPlayers,
     division,
     scoreDetails,
     homeScore,
@@ -136,6 +142,9 @@ export function SportScorer({
                 <ChessScorer
                     homeName={homeName}
                     awayName={awayName}
+                    isTeamEvent={isTeamEvent}
+                    homePlayers={homePlayers}
+                    awayPlayers={awayPlayers}
                     scoreDetails={scoreDetails as any}
                     onChange={(details, hScore, aScore) => {
                         onChange(hScore, aScore, details);
@@ -257,26 +266,28 @@ export function SportScorer({
                     </strong>
                 </span>
 
-                <div className="flex items-center gap-1 rounded-xl border border-border/50 bg-muted/40 p-0.5 text-xs">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={mode === 'sport' ? 'default' : 'ghost'}
-                        onClick={() => setMode('sport')}
-                        className="h-7 gap-1 rounded-lg px-2.5 text-xs"
-                    >
-                        <SlidersHorizontal className="size-3" /> Sport Scorer
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={mode === 'manual' ? 'default' : 'ghost'}
-                        onClick={() => setMode('manual')}
-                        className="h-7 gap-1 rounded-lg px-2.5 text-xs"
-                    >
-                        <Edit3 className="size-3" /> Direct Score
-                    </Button>
-                </div>
+                {!(profile === 'chess' && isTeamEvent) && (
+                    <div className="flex items-center gap-1 rounded-xl border border-border/50 bg-muted/40 p-0.5 text-xs">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={mode === 'sport' ? 'default' : 'ghost'}
+                            onClick={() => setMode('sport')}
+                            className="h-7 gap-1 rounded-lg px-2.5 text-xs"
+                        >
+                            <SlidersHorizontal className="size-3" /> Sport Scorer
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={mode === 'manual' ? 'default' : 'ghost'}
+                            onClick={() => setMode('manual')}
+                            className="h-7 gap-1 rounded-lg px-2.5 text-xs"
+                        >
+                            <Edit3 className="size-3" /> Direct Score
+                        </Button>
+                    </div>
+                )}
             </div>
 
             {mode === 'sport'

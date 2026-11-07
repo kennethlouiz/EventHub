@@ -21,13 +21,21 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
-import type { SportMatchResource } from '@/types';
+import {
+    extractChessSidePoints,
+    formatChessPoints,
+    formatMatchSideScore,
+    hasPendingChessBoards,
+    isChessSport,
+} from '@/lib/chess-scoring';
+import type { SportEventFormat, SportMatchResource } from '@/types';
 
 interface LiveScorePanelProps {
     eventId: number;
     sportEventId: number;
     matches: SportMatchResource[];
     sportType?: string | null;
+    format?: SportEventFormat;
     readOnly?: boolean;
 }
 
@@ -127,6 +135,7 @@ export function LiveScorePanel({
     sportEventId,
     matches,
     sportType,
+    format = 'team',
     readOnly = false,
 }: LiveScorePanelProps) {
     const route = { event: eventId, sportEvent: sportEventId };
@@ -407,12 +416,45 @@ export function LiveScorePanel({
     // If an individual match is actively being edited
     if (editingId !== null && editingMatch) {
         const teamTieSport = editingMatch.sport_type || sportType;
+        const isTeamEvent = format !== 'individual';
+        const isChessEditing = isChessSport(
+            editingMatch.sport_type || sportType,
+            editingMatch.scoring_profile,
+        );
+        const awaitingChessBoards =
+            isChessEditing &&
+            hasPendingChessBoards(
+                form.data.score_details as Record<string, unknown> | null,
+                isTeamEvent,
+            );
         const awaitingTeamTie =
             (editingMatch.scoring_profile === 'team_tie' || isSdsTeamTie(teamTieSport)) &&
             !isTeamTieDecided(
                 teamTieSport,
                 form.data.score_details as TeamTieScoreDetails | null,
             );
+        const homeChessPts = isChessEditing
+            ? extractChessSidePoints(
+                  form.data.score_details as Record<string, unknown> | null,
+                  'home',
+                  true,
+              )
+            : null;
+        const awayChessPts = isChessEditing
+            ? extractChessSidePoints(
+                  form.data.score_details as Record<string, unknown> | null,
+                  'away',
+                  true,
+              )
+            : null;
+        const finishHomeDisplay =
+            homeChessPts !== null
+                ? formatChessPoints(homeChessPts)
+                : Number(form.data.home_score) || 0;
+        const finishAwayDisplay =
+            awayChessPts !== null
+                ? formatChessPoints(awayChessPts)
+                : Number(form.data.away_score) || 0;
 
         return (
             <div className="max-w-2xl mx-auto w-full space-y-4">
@@ -451,6 +493,9 @@ export function LiveScorePanel({
                                     awayName={editingMatch.away_team?.name ?? 'Away'}
                                     sportType={editingMatch.sport_type || sportType}
                                     scoringProfile={editingMatch.scoring_profile}
+                                    isTeamEvent={isTeamEvent}
+                                    homePlayers={editingMatch.home_team?.players}
+                                    awayPlayers={editingMatch.away_team?.players}
                                     division={
                                         editingMatch.division ??
                                         editingMatch.score_details?.division ??
@@ -484,6 +529,7 @@ export function LiveScorePanel({
                                         disabled={
                                             form.processing ||
                                             awaitingTeamTie ||
+                                            awaitingChessBoards ||
                                             (editingMatch.scoring_profile === 'combat' &&
                                                 !isMatchDecided(form.data.score_details as CombatScoreDetails | null))
                                         }
@@ -507,6 +553,12 @@ export function LiveScorePanel({
                                         <span className="text-green-600 font-medium flex items-center gap-1">
                                             <CheckCircle2 className="size-3.5" /> Auto-saved
                                         </span>
+                                    ) : awaitingChessBoards ? (
+                                        <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                            {isTeamEvent
+                                                ? 'Score all 4 boards before finishing this match.'
+                                                : 'Select a game outcome before finishing this match.'}
+                                        </span>
                                     ) : awaitingTeamTie ? (
                                         <span className="text-muted-foreground">
                                             Finish is available once one department wins 2 rubbers.
@@ -528,7 +580,7 @@ export function LiveScorePanel({
                             <DialogTitle className="text-center text-lg">Finish this game?</DialogTitle>
                             <DialogDescription className="text-center text-sm break-words">
                                 <span className="font-semibold text-foreground">
-                                    {editingMatch.home_team?.name} {Number(form.data.home_score) || 0} – {Number(form.data.away_score) || 0}{' '}
+                                    {editingMatch.home_team?.name} {finishHomeDisplay} – {finishAwayDisplay}{' '}
                                     {editingMatch.away_team?.name}
                                 </span>
                                 <br />
@@ -687,11 +739,11 @@ export function LiveScorePanel({
                                                         </p>
                                                     </div>
                                                     <p className="text-3xl md:text-4xl font-black mt-1 tracking-tight tabular-nums">
-                                                        {match.result_type === 'forfeit'
-                                                            ? match.winner_team_id === match.home_team_id
-                                                                ? 'W'
-                                                                : '—'
-                                                            : (match.home_score ?? 0)}
+                                                        {formatMatchSideScore(
+                                                            { ...match, sport_type: match.sport_type || sportType },
+                                                            'home',
+                                                            0,
+                                                        )}
                                                     </p>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center shrink-0 px-1 sm:px-2">
@@ -708,11 +760,11 @@ export function LiveScorePanel({
                                                         </p>
                                                     </div>
                                                     <p className="text-3xl md:text-4xl font-black mt-1 tracking-tight tabular-nums">
-                                                        {match.result_type === 'forfeit'
-                                                            ? match.winner_team_id === match.away_team_id
-                                                                ? 'W'
-                                                                : '—'
-                                                            : (match.away_score ?? 0)}
+                                                        {formatMatchSideScore(
+                                                            { ...match, sport_type: match.sport_type || sportType },
+                                                            'away',
+                                                            0,
+                                                        )}
                                                     </p>
                                                 </div>
                                             </div>

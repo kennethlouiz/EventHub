@@ -41,6 +41,7 @@ import {
 import { RatingDistribution } from '@/components/reports/rating-distribution';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { formatMatchSideScore } from '@/lib/chess-scoring';
 import {
     Card,
     CardContent,
@@ -906,7 +907,7 @@ function SportSection({
                                         {match.home_score === null ||
                                         match.away_score === null
                                             ? '—'
-                                            : `${match.home_score} : ${match.away_score}`}
+                                            : `${formatMatchSideScore({ ...match, home_team_id: match.home_team?.id ?? null, away_team_id: match.away_team?.id ?? null, sport_type: sport.sport_type }, 'home', 0)} : ${formatMatchSideScore({ ...match, home_team_id: match.home_team?.id ?? null, away_team_id: match.away_team?.id ?? null, sport_type: sport.sport_type }, 'away', 0)}`}
                                     </TableCell>
                                     <TableCell className="text-xs text-muted-foreground">
                                         {[

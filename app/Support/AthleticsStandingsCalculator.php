@@ -39,7 +39,7 @@ class AthleticsStandingsCalculator
      */
     public function calculate(SportEvent $sportEvent): array
     {
-        $sportEvent->loadMissing(['teams', 'athleticsResults.team', 'athleticsResults.member.student']);
+        $sportEvent->loadMissing(['teams.competitionTeam', 'athleticsResults.team.competitionTeam', 'athleticsResults.member.student']);
 
         $disciplines = array_keys(CspcIntramuralsRules::ATHLETICS_DISCIPLINES);
         $departments = $this->departmentRows($sportEvent->teams);
@@ -132,6 +132,12 @@ class AthleticsStandingsCalculator
      */
     public static function departmentKey(SportTeam $team): string
     {
+        if ($team->competition_team_id && ($team->competitionTeam ?? null)) {
+            $code = $team->competitionTeam->code ?: ($team->competitionTeam->department ?: $team->competitionTeam->name);
+
+            return Departments::resolveCode($code) ?? strtoupper(trim($code));
+        }
+
         $department = trim((string) $team->department);
         if ($department !== '') {
             return Departments::resolveCode($department) ?? strtoupper($department);
@@ -154,7 +160,10 @@ class AthleticsStandingsCalculator
                 continue;
             }
 
-            $label = Departments::label($key);
+            $label = ($team->competition_team_id && ($team->competitionTeam ?? null))
+                ? $team->competitionTeam->name
+                : Departments::label($key);
+
             $rows[$key] = [
                 'team_id' => $team->id,
                 'team_name' => $label,

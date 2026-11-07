@@ -27,6 +27,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { formatMatchSideScore } from '@/lib/chess-scoring';
 import { toDateTimeLocalValue } from '@/lib/event-datetime';
 import { createByeResolver } from '@/lib/tournament-byes';
 import type { ByeResolver } from '@/lib/tournament-byes';
@@ -554,14 +555,14 @@ export function FixtureSchedule({
                                             <div className="w-36 shrink-0 flex flex-col items-center justify-center gap-1">
                                                 {isCompleted || isLive ? (
                                                     <div className="flex items-center gap-2 font-mono text-lg font-black tracking-wider">
-                                                        <span className={isHomeWinner ? "text-emerald-400" : ""}>{match.home_score ?? 0}</span>
+                                                        <span className={isHomeWinner ? "text-emerald-400" : ""}>{formatMatchSideScore(match, 'home', 0)}</span>
                                                         <span className={cn(
                                                             "size-5 rounded-full flex items-center justify-center border text-[10px] font-sans font-normal",
                                                             isLive ? "bg-red-500/10 border-red-500/20 text-red-500 animate-pulse font-bold" : "bg-muted border-border text-muted-foreground/60"
                                                         )}>
                                                             {isLive ? "•" : "i"}
                                                         </span>
-                                                        <span className={isAwayWinner ? "text-emerald-400" : ""}>{match.away_score ?? 0}</span>
+                                                        <span className={isAwayWinner ? "text-emerald-400" : ""}>{formatMatchSideScore(match, 'away', 0)}</span>
                                                     </div>
                                                 ) : (
                                                     <div className="text-xs font-semibold text-muted-foreground bg-muted/60 px-2.5 py-1 rounded-full">

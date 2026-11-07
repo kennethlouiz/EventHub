@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Models\CompetitionTeam;
 use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
 use App\Models\Event;
@@ -614,5 +615,173 @@ class DepartmentStandingsCalculatorTest extends TestCase
         $placementResult = $calculator->calculateForEvent($event->fresh());
         $this->assertSame(Event::SCORING_MODE_PLACEMENT, $placementResult['overall_scoring_mode']);
         $this->assertSame(['CEA', 'CHS', 'CCS'], array_column($placementResult['departments'], 'department_code'));
+    }
+
+    public function test_it_unifies_sports_and_cultural_events_for_custom_declared_teams(): void
+    {
+        $event = Event::factory()->create([
+            'title' => 'SIKLAB 2025: Patiribayan',
+            'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+            'overall_scoring_mode' => Event::SCORING_MODE_PLACEMENT,
+        ]);
+
+        $team1 = CompetitionTeam::create([
+            'event_id' => $event->id,
+            'name' => '1st Year',
+            'code' => '1ST',
+            'color' => '#3b82f6',
+            'department' => null,
+        ]);
+
+        $team2 = CompetitionTeam::create([
+            'event_id' => $event->id,
+            'name' => '2nd Year',
+            'code' => '2ND',
+            'color' => '#64748b',
+            'department' => null,
+        ]);
+
+        $team3 = CompetitionTeam::create([
+            'event_id' => $event->id,
+            'name' => '3rd Year',
+            'code' => '3RD',
+            'color' => '#eab308',
+            'department' => null,
+        ]);
+
+        $team4 = CompetitionTeam::create([
+            'event_id' => $event->id,
+            'name' => '4th Year',
+            'code' => '4TH',
+            'color' => '#a855f7',
+            'department' => null,
+        ]);
+
+        // Create sport event (Basketball Men's)
+        $basketball = SportEvent::factory()->create([
+            'event_id' => $event->id,
+            'sport_type' => 'basketball_men',
+            'format' => 'team',
+            'bracket_format' => 'single_elimination',
+        ]);
+
+        $bbTeam1 = SportTeam::create([
+            'sport_event_id' => $basketball->id,
+            'competition_team_id' => $team1->id,
+            'name' => '1st Year',
+            'department' => null,
+        ]);
+
+        $bbTeam2 = SportTeam::create([
+            'sport_event_id' => $basketball->id,
+            'competition_team_id' => $team2->id,
+            'name' => '2nd Year',
+            'department' => null,
+        ]);
+
+        $bbTeam3 = SportTeam::create([
+            'sport_event_id' => $basketball->id,
+            'competition_team_id' => $team3->id,
+            'name' => '3rd Year',
+            'department' => null,
+        ]);
+
+        $bbTeam4 = SportTeam::create([
+            'sport_event_id' => $basketball->id,
+            'competition_team_id' => $team4->id,
+            'name' => '4th Year',
+            'department' => null,
+        ]);
+
+        SportMatch::factory()->create([
+            'sport_event_id' => $basketball->id,
+            'phase' => SportMatch::PHASE_MAIN,
+            'round' => 1,
+            'status' => SportMatch::STATUS_COMPLETED,
+            'home_team_id' => $bbTeam1->id,
+            'away_team_id' => $bbTeam2->id,
+            'home_score' => 85,
+            'away_score' => 70,
+            'winner_to_match_id' => null,
+        ]);
+
+        $basketball->update(['champion_team_id' => $bbTeam1->id]);
+
+        // Create cultural event (Vocal Solo)
+        $vocalSolo = CulturalEvent::factory()->create([
+            'event_id' => $event->id,
+            'cultural_type' => 'Vocal Solo',
+        ]);
+
+        CulturalEntry::create([
+            'cultural_event_id' => $vocalSolo->id,
+            'competition_team_id' => $team1->id,
+            'department' => '1ST',
+            'contestant_name' => '1st Year Contestant',
+            'rank' => 1,
+        ]);
+
+        CulturalEntry::create([
+            'cultural_event_id' => $vocalSolo->id,
+            'competition_team_id' => $team3->id,
+            'department' => '3RD',
+            'contestant_name' => '3rd Year Contestant',
+            'rank' => 2,
+        ]);
+
+        CulturalEntry::create([
+            'cultural_event_id' => $vocalSolo->id,
+            'competition_team_id' => $team2->id,
+            'department' => '2ND',
+            'contestant_name' => '2nd Year Contestant',
+            'rank' => 3,
+        ]);
+
+        CulturalEntry::create([
+            'cultural_event_id' => $vocalSolo->id,
+            'competition_team_id' => $team4->id,
+            'department' => '4TH',
+            'contestant_name' => '4th Year Contestant',
+            'rank' => 4,
+        ]);
+
+        $calculator = new DepartmentStandingsCalculator;
+        $overall = $calculator->calculateForEvent($event->fresh());
+
+        $this->assertNotNull($overall);
+        // Assert exactly 4 declared teams (not 8 split rows)
+        $this->assertCount(4, $overall['departments']);
+
+        $codes = array_column($overall['departments'], 'department_code');
+        $this->assertContains('1ST', $codes);
+        $this->assertContains('2ND', $codes);
+        $this->assertContains('3RD', $codes);
+        $this->assertContains('4TH', $codes);
+
+        $teamNames = array_column($overall['departments'], 'team_name');
+        $this->assertContains('1st Year', $teamNames);
+        $this->assertContains('2nd Year', $teamNames);
+        $this->assertContains('3rd Year', $teamNames);
+        $this->assertContains('4th Year', $teamNames);
+
+        // 1st Year is Rank 1 with points from Basketball (25 pts) + Vocal Solo (5 pts) = 30 pts, and 2 Gold medals
+        $rank1 = $overall['departments'][0];
+        $this->assertSame('1st Year', $rank1['team_name']);
+        $this->assertSame('1ST', $rank1['department_code']);
+        $this->assertSame(30, $rank1['total_points']);
+        $this->assertSame(2, $rank1['gold_medals']);
+        // Breakdown has both basketball and vocal solo entries
+        $this->assertCount(2, $rank1['sports_breakdown']);
+
+        // Cultural standalone standings should also show exactly 4 declared teams with proper names
+        $culturalStandings = $calculator->calculateCulturalForEvent($event->fresh());
+        $this->assertCount(4, $culturalStandings['departments']);
+        $cultCodes = array_column($culturalStandings['departments'], 'department_code');
+        $this->assertContains('1ST', $cultCodes);
+        $this->assertContains('2ND', $cultCodes);
+        $this->assertContains('3RD', $cultCodes);
+        $this->assertContains('4TH', $cultCodes);
+        $cultNames = array_column($culturalStandings['departments'], 'team_name');
+        $this->assertContains('1st Year', $cultNames);
     }
 }

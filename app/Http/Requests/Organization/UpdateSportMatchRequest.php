@@ -220,11 +220,15 @@ class UpdateSportMatchRequest extends FormRequest
                     return;
                 }
 
+                $isTie = isset($computed['winner_side'])
+                    ? $computed['winner_side'] === 'draw'
+                    : (int) $homeScore === (int) $awayScore;
+
                 if (
                     (! $sportEvent->allow_draws
                         || $sportEvent->bracket_format === 'single_elimination'
                         || $match->isPlayoff())
-                    && (int) $homeScore === (int) $awayScore
+                    && $isTie
                 ) {
                     $validator->errors()->add('away_score', 'This game must have a winner.');
                 }
@@ -290,6 +294,35 @@ class UpdateSportMatchRequest extends FormRequest
             $away = (int) ($details['games']['away'] ?? 0);
             if (max($home, $away) !== 8 || $home === $away) {
                 $validator->errors()->add('score_details', 'Lawn Tennis must finish when one side reaches eight games.');
+            }
+        }
+
+        if ($profile === SportScoringEngine::PROFILE_CHESS) {
+            if (array_key_exists('boards', $details)) {
+                $boardSummary = SportScoringEngine::chessBoardPoints($details);
+                $expectedBoards = $sportEvent->format === 'team' ? 4 : null;
+
+                if (
+                    $boardSummary === null
+                    || ($expectedBoards !== null && $boardSummary['total_boards'] !== $expectedBoards)
+                ) {
+                    $validator->errors()->add('score_details', 'Team chess matches require results across all four boards.');
+
+                    return;
+                }
+
+                if ($boardSummary['pending'] > 0) {
+                    $validator->errors()->add('score_details', 'All chess boards must have a recorded result before concluding the match.');
+
+                    return;
+                }
+            } else {
+                $result = $details['result'] ?? null;
+                if (! in_array($result, ['1-0', '0.5-0.5', '0-1'], true)) {
+                    $validator->errors()->add('score_details', 'Select a valid chess game result before concluding the match.');
+
+                    return;
+                }
             }
         }
 

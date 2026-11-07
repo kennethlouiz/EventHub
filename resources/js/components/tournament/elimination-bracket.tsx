@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { formatMatchSideScore } from '@/lib/chess-scoring';
 import { createByeResolver } from '@/lib/tournament-byes';
 import type { ByeResolver } from '@/lib/tournament-byes';
 import type { SportMatchResource, SportTeamResource } from '@/types';
@@ -76,16 +77,7 @@ function getRoundTitle(
 }
 
 function score(match: SportMatchResource, side: 'home' | 'away'): string {
-    if (match.result_type === 'forfeit' || match.result_type === 'bye') {
-        return match.winner_team_id ===
-            (side === 'home' ? match.home_team_id : match.away_team_id)
-            ? 'W'
-            : '—';
-    }
-
-    const value = side === 'home' ? match.home_score : match.away_score;
-
-    return value === null ? '—' : String(value);
+    return String(formatMatchSideScore(match, side, '—'));
 }
 
 function schedule(value: string | null): string {

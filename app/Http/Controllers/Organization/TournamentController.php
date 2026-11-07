@@ -109,6 +109,17 @@ class TournamentController extends Controller
             ")
             ->orderBy('id')
             ->get();
+
+        $teamsById = $teams->keyBy('id');
+        foreach ($matches as $matchItem) {
+            $matchItem->setRelation('sportEvent', $sportEvent);
+            if ($matchItem->home_team_id !== null && $teamsById->has($matchItem->home_team_id)) {
+                $matchItem->setRelation('homeTeam', $teamsById->get($matchItem->home_team_id));
+            }
+            if ($matchItem->away_team_id !== null && $teamsById->has($matchItem->away_team_id)) {
+                $matchItem->setRelation('awayTeam', $teamsById->get($matchItem->away_team_id));
+            }
+        }
         $sportEvent->load(['champion.competitionTeam']);
 
         $eligibleDepartmentCodes = $event->allowed_departments ?: Departments::CODES;

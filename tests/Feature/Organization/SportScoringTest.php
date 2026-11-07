@@ -353,7 +353,67 @@ test('team chess match calculates board wins, draws, and final score', function 
 
     $fresh = $match->fresh();
     expect($fresh->winnerTeamId())->toBe($home->id)
+        ->and($fresh->score_details['home_board_points'])->toEqual(2.5)
+        ->and($fresh->score_details['away_board_points'])->toEqual(1.5)
         ->and($fresh->scoreDisplay())->toContain('2½ – 1½');
+});
+
+test('team chess match allows pending boards while in progress but blocks concluding with pending boards', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sportEvent, $match, $home, $away] = createScoringTournament($organization, "Chess (Women's)", [
+        'allow_draws' => true,
+    ]);
+
+    // Live save with 2 boards pending succeeds
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_IN_PROGRESS,
+            'score_details' => [
+                'scoring_mode' => 'boards',
+                'boards' => [
+                    ['board' => 1, 'result' => '1-0', 'method' => 'Checkmate'],
+                    ['board' => 2, 'result' => '0.5-0.5', 'method' => '50-Move Rule'],
+                    ['board' => 3, 'result' => 'pending', 'method' => 'Checkmate'],
+                    ['board' => 4, 'result' => 'pending', 'method' => 'Checkmate'],
+                ],
+            ],
+        ])
+        ->assertSessionHasNoErrors();
+
+    // Concluding while Board 4 is still pending fails validation
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'scoring_mode' => 'boards',
+                'boards' => [
+                    ['board' => 1, 'result' => '1-0', 'method' => 'Checkmate'],
+                    ['board' => 2, 'result' => '0.5-0.5', 'method' => '50-Move Rule'],
+                    ['board' => 3, 'result' => '0-1', 'method' => 'Illegal Move'],
+                    ['board' => 4, 'result' => 'pending', 'method' => 'Checkmate'],
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors(['score_details']);
+
+    // Concluding once all 4 boards are scored (2-2 tie) succeeds and resolves winnerTeamId as null
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_details' => [
+                'scoring_mode' => 'boards',
+                'boards' => [
+                    ['board' => 1, 'result' => '1-0', 'method' => 'Checkmate'],
+                    ['board' => 2, 'result' => '0.5-0.5', 'method' => '50-Move Rule'],
+                    ['board' => 3, 'result' => '0-1', 'method' => 'Illegal Move'],
+                    ['board' => 4, 'result' => '0.5-0.5', 'method' => 'Stalemate'],
+                ],
+            ],
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($match->fresh()->winnerTeamId())->toBeNull()
+        ->and($match->fresh()->scoreDisplay())->toContain('2 – 2');
 });
 
 test('esports match records maps won and series outcome', function () {

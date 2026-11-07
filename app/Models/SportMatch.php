@@ -155,6 +155,19 @@ class SportMatch extends Model
             return $this->away_team_id;
         }
 
+        if (is_array($this->score_details)) {
+            $boardSummary = SportScoringEngine::chessBoardPoints($this->score_details);
+            if ($boardSummary !== null) {
+                if (abs($boardSummary['home'] - $boardSummary['away']) < 0.001) {
+                    return null;
+                }
+
+                return $boardSummary['home'] > $boardSummary['away']
+                    ? $this->home_team_id
+                    : $this->away_team_id;
+            }
+        }
+
         if ($this->home_score === null || $this->away_score === null) {
             return null;
         }

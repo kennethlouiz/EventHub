@@ -175,6 +175,10 @@ class EventPersistence
         $keptIds = [];
 
         foreach (array_values($validated['sports'] ?? []) as $sportData) {
+            $isChessTeam = CspcIntramuralsRules::isChessTeamEvent(
+                $sportData['sport_type'] ?? null,
+                $sportData['format'] ?? 'team',
+            );
             $attributes = [
                 'sport_type' => $sportData['sport_type'],
                 'format' => $sportData['format'],
@@ -184,10 +188,12 @@ class EventPersistence
                 'bracket_format' => $sportData['bracket_format'] ?? null,
                 'has_third_place_match' => (bool) ($sportData['has_third_place_match'] ?? false),
                 'allow_draws' => (bool) ($sportData['allow_draws'] ?? true),
-                'win_points' => (int) ($sportData['win_points'] ?? 3),
+                'win_points' => (int) ($sportData['win_points'] ?? ($isChessTeam ? 2 : 3)),
                 'draw_points' => (int) ($sportData['draw_points'] ?? 1),
                 'loss_points' => (int) ($sportData['loss_points'] ?? 0),
-                'tie_breakers' => array_values($sportData['tie_breakers'] ?? SportEvent::TIE_BREAKERS),
+                'tie_breakers' => array_values(
+                    $sportData['tie_breakers'] ?? ($isChessTeam ? CspcIntramuralsRules::CHESS_TIE_BREAKERS : SportEvent::TIE_BREAKERS),
+                ),
                 'playoff_format' => $sportData['playoff_format'] ?? 'none',
                 'playoff_qualifiers' => $sportData['playoff_qualifiers'] ?? null,
                 'schedule_start_time' => $sportData['schedule_start_time'] ?? null,

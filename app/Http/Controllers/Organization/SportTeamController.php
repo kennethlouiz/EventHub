@@ -282,36 +282,80 @@ class SportTeamController extends Controller
                 ]);
             }
         } else {
-            $studentIds = (array) ($validated['student_ids'] ?? []);
-            $playerNames = (array) ($validated['player_names'] ?? []);
+            $playerLineup = is_array($validated['player_lineup'] ?? null)
+                ? $validated['player_lineup']
+                : [];
 
-            foreach ($studentIds as $studentId) {
-                if ($studentId) {
-                    $team->memberships()->create([
-                        'student_id' => (int) $studentId,
-                        'name' => null,
-                    ]);
+            if ($playerLineup !== []) {
+                foreach ($playerLineup as $slot) {
+                    if (! is_array($slot)) {
+                        continue;
+                    }
+
+                    $slotStudentId = ! empty($slot['student_id']) ? (int) $slot['student_id'] : null;
+                    $slotName = trim((string) ($slot['name'] ?? ''));
+                    $slotRole = is_string($slot['lineup_role'] ?? null) && $slot['lineup_role'] !== ''
+                        ? $slot['lineup_role']
+                        : null;
+
+                    if ($slotStudentId !== null) {
+                        $team->memberships()->create([
+                            'student_id' => $slotStudentId,
+                            'name' => null,
+                            'lineup_role' => $slotRole,
+                        ]);
+                    } elseif ($slotName !== '' && strtoupper($slotName) !== 'TBD') {
+                        $team->memberships()->create([
+                            'student_id' => null,
+                            'name' => $slotName,
+                            'lineup_role' => $slotRole,
+                        ]);
+                    } elseif ($slotRole !== null && CspcIntramuralsRules::isChessTeamEvent($sportEvent->sport_type, $sportEvent->format)) {
+                        $team->memberships()->create([
+                            'student_id' => null,
+                            'name' => 'TBD',
+                            'lineup_role' => $slotRole,
+                        ]);
+                    }
+                }
+            } else {
+                $studentIds = (array) ($validated['student_ids'] ?? []);
+                $playerNames = (array) ($validated['player_names'] ?? []);
+
+                foreach ($studentIds as $studentId) {
+                    if ($studentId) {
+                        $team->memberships()->create([
+                            'student_id' => (int) $studentId,
+                            'name' => null,
+                        ]);
+                    }
+                }
+
+                foreach ($playerNames as $playerName) {
+                    $trimmed = trim((string) $playerName);
+                    if ($trimmed !== '' && strtoupper($trimmed) !== 'TBD') {
+                        $team->memberships()->create([
+                            'student_id' => null,
+                            'name' => $trimmed,
+                        ]);
+                    }
                 }
             }
 
-            foreach ($playerNames as $playerName) {
-                $trimmed = trim((string) $playerName);
-                if ($trimmed !== '' && strtoupper($trimmed) !== 'TBD') {
-                    $team->memberships()->create([
-                        'student_id' => null,
-                        'name' => $trimmed,
-                    ]);
-                }
-            }
+            $isSdsTie = CspcIntramuralsRules::isSdsTeamTie($sportEvent->sport_type);
+            $isChessTeam = CspcIntramuralsRules::isChessTeamEvent($sportEvent->sport_type, $sportEvent->format);
 
-            if (CspcIntramuralsRules::isSdsTeamTie($sportEvent->sport_type)) {
+            if ($isSdsTie) {
                 DeclaredTeamRosterService::assignBadmintonLineup($team, $previousLineup);
+            } elseif ($isChessTeam) {
+                DeclaredTeamRosterService::assignChessBoardLineup($team, $previousLineup);
             }
 
             // In team competitions, ensure the roster maintains minimum slots using TBD placeholders
             $event = $sportEvent->event ?? Event::find($sportEvent->event_id);
             if (
-                ! CspcIntramuralsRules::isSdsTeamTie($sportEvent->sport_type)
+                ! $isSdsTie
+                && ! $isChessTeam
                 && $event
                 && ($event->competitionTeams()->exists() || $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025)
             ) {

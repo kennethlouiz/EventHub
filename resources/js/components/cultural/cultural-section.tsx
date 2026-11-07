@@ -174,9 +174,11 @@ export function CulturalSection({
                                                     }}
                                                 />
                                                 {department.department_code}
-                                                <span className="hidden truncate font-normal text-muted-foreground sm:inline">
-                                                    {department.team_name}
-                                                </span>
+                                                {department.team_name !== department.department_code && (
+                                                    <span className="hidden truncate font-normal text-muted-foreground sm:inline">
+                                                        {department.team_name}
+                                                    </span>
+                                                )}
                                             </span>
                                         </td>
                                         <td className="py-2 pr-2 text-center tabular-nums">

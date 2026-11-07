@@ -33,6 +33,10 @@ class UpdateSportTeamRequest extends FormRequest
             'student_ids.*' => ['integer', 'distinct', 'exists:students,id'],
             'player_names' => ['nullable', 'array'],
             'player_names.*' => ['string', 'max:255'],
+            'player_lineup' => ['nullable', 'array'],
+            'player_lineup.*.student_id' => ['nullable', 'integer', 'distinct', 'exists:students,id'],
+            'player_lineup.*.name' => ['nullable', 'string', 'max:255'],
+            'player_lineup.*.lineup_role' => ['nullable', 'string', Rule::in(['board_1', 'board_2', 'board_3', 'board_4', 'singles_a', 'singles_b', 'doubles'])],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'remove_logo' => ['nullable', 'boolean'],
         ];
@@ -57,11 +61,30 @@ class UpdateSportTeamRequest extends FormRequest
                         $validator->errors()->add('name', 'The team name is required.');
                     }
 
-                    $studentIds = (array) $this->input('student_ids', []);
-                    $studentIds = array_values(array_filter($studentIds, fn ($id) => ! empty($id)));
+                    $playerLineup = is_array($this->input('player_lineup'))
+                        ? $this->input('player_lineup')
+                        : [];
 
-                    $playerNames = (array) $this->input('player_names', []);
-                    $playerNames = array_values(array_filter(array_map('trim', $playerNames), fn ($p) => $p !== ''));
+                    if ($playerLineup !== []) {
+                        $studentIds = [];
+                        $playerNames = [];
+                        foreach ($playerLineup as $slot) {
+                            if (! is_array($slot)) {
+                                continue;
+                            }
+                            if (! empty($slot['student_id'])) {
+                                $studentIds[] = (int) $slot['student_id'];
+                            } elseif (trim((string) ($slot['name'] ?? '')) !== '' && strtoupper(trim((string) ($slot['name'] ?? ''))) !== 'TBD') {
+                                $playerNames[] = trim((string) $slot['name']);
+                            }
+                        }
+                    } else {
+                        $studentIds = (array) $this->input('student_ids', []);
+                        $studentIds = array_values(array_filter($studentIds, fn ($id) => ! empty($id)));
+
+                        $playerNames = (array) $this->input('player_names', []);
+                        $playerNames = array_values(array_filter(array_map('trim', $playerNames), fn ($p) => $p !== ''));
+                    }
 
                     $totalPlayers = count($studentIds) + count($playerNames);
 

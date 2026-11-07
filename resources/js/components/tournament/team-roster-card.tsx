@@ -13,6 +13,10 @@ function lineupLabel(role?: string | null): string | null {
     if (role === 'singles_a') return 'Singles A';
     if (role === 'singles_b') return 'Singles B';
     if (role === 'doubles') return 'Doubles';
+    if (role === 'board_1') return 'Board 1';
+    if (role === 'board_2') return 'Board 2';
+    if (role === 'board_3') return 'Board 3';
+    if (role === 'board_4') return 'Board 4';
     return null;
 }
 

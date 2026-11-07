@@ -300,6 +300,10 @@ class Event extends Model
                         'bracket_format' => $tpl['bracket_format'],
                         'has_third_place_match' => $tpl['has_third_place_match'] ?? true,
                         'allow_draws' => $tpl['allow_draws'] ?? false,
+                        'win_points' => $tpl['win_points'] ?? 3,
+                        'draw_points' => $tpl['draw_points'] ?? 1,
+                        'loss_points' => $tpl['loss_points'] ?? 0,
+                        'tie_breakers' => $tpl['tie_breakers'] ?? SportEvent::TIE_BREAKERS,
                         'match_duration_minutes' => $tpl['match_duration_minutes'] ?? 60,
                         'sport_venue' => $tpl['default_venue'] ?? null,
                     ]

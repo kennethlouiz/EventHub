@@ -81,13 +81,22 @@ class SportMatchController extends Controller
                 : ($startsNow ? ($lockedMatch->away_score ?? 0) : $lockedMatch->away_score);
 
             if (array_key_exists('score_details', $validated) && is_array($scoreDetails) && ! empty($scoreDetails)) {
-                $computed = app(SportScoringEngine::class)
-                    ->computeSummary($sportEvent->sport_type, $scoreDetails, $homeScore, $awayScore);
-                if (! array_key_exists('home_score', $validated) || $homeScore === null) {
+                $engine = app(SportScoringEngine::class);
+                $computed = $engine->computeSummary($sportEvent->sport_type, $scoreDetails, $homeScore, $awayScore);
+                $isChess = $engine->resolveProfile($sportEvent->sport_type) === SportScoringEngine::PROFILE_CHESS;
+
+                if ($isChess && isset($computed['home_board_points'], $computed['away_board_points'])) {
+                    $scoreDetails['home_board_points'] = $computed['home_board_points'];
+                    $scoreDetails['away_board_points'] = $computed['away_board_points'];
                     $homeScore = $computed['home_score'];
-                }
-                if (! array_key_exists('away_score', $validated) || $awayScore === null) {
                     $awayScore = $computed['away_score'];
+                } else {
+                    if (! array_key_exists('home_score', $validated) || $homeScore === null) {
+                        $homeScore = $computed['home_score'];
+                    }
+                    if (! array_key_exists('away_score', $validated) || $awayScore === null) {
+                        $awayScore = $computed['away_score'];
+                    }
                 }
             }
 

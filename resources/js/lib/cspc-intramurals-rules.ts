@@ -175,13 +175,15 @@ export const OFFICIAL_SPORTS: Record<string, SportRuleDetails> = {
         generalTier: 'TIER_20',
     },
     Chess: {
-        title: 'Chess (FIDE & CSPC House Rules)',
+        title: 'Chess (FIDE, SCUAA & CSPC House Rules)',
         format: 'round_robin',
         formatLabel: 'Team Round Robin (Boards 1–4)',
+        orderOfPlay:
+            '4 boards per round (Board 1–4 fixed roster order). Home plays White on Boards 1 & 3 and Black on Boards 2 & 4; Away plays White on Boards 2 & 4 and Black on Boards 1 & 3.',
         scoringRules:
-            'Team Round-robin format (every department meets all others). Matches contested across 1–4 individual boards. Win: 1 pt, Draw: 0.5 pt, Loss: 0 pt.',
+            'Round-robin: every team faces all others across 4 boards per round (Win: 1, Draw: ½, Loss: 0; max 4.0 board pts/round). Standings rank by Match Points (Win ≥ 2½ = 2 MP, 2–2 Tie = 1 MP, Loss ≤ 1½ = 0 MP), then Total Board Points (GP) and Head-to-Head.',
         duration:
-            'Standard rules: touch-move, pawn promotion, en passant, castling, 50-move rule, 3-fold repetition.',
+            'Standard FIDE highlights: proper piece movement, pawn promotion, castling and en passant capture, check & ways out of check (move, block, capture), checkmate, touch-move rule, and 50-move draw claim rule.',
         timeouts:
             "Clock may be placed at tournament manager's discretion if stalling or excessive time occurs.",
         generalTier: 'TIER_8',

@@ -76,16 +76,33 @@ class SportTeamResource extends JsonResource
             ),
             'players' => $this->when(
                 $this->relationLoaded('memberships'),
-                fn () => $this->memberships->map(fn ($m) => [
-                    'membership_id' => $m->id,
-                    'id' => $m->student_id,
-                    'name' => $m->name ?: $m->student?->name,
-                    'avatar' => $m->student?->avatar,
-                    'student_number' => $m->student?->student_number,
-                    'is_account' => $m->student_id !== null,
-                    'is_tbd' => $m->student_id === null && strtoupper((string) ($m->name ?? '')) === 'TBD',
-                    'lineup_role' => $m->lineup_role,
-                ])->filter(fn ($p) => ! empty($p['name']))->values()->all(),
+                function () {
+                    $roleOrder = [
+                        'board_1' => 1,
+                        'board_2' => 2,
+                        'board_3' => 3,
+                        'board_4' => 4,
+                        'singles_a' => 1,
+                        'doubles' => 2,
+                        'singles_b' => 3,
+                    ];
+
+                    return $this->memberships
+                        ->sortBy(fn ($m) => [$roleOrder[$m->lineup_role ?? ''] ?? 99, $m->id])
+                        ->map(fn ($m) => [
+                            'membership_id' => $m->id,
+                            'id' => $m->student_id,
+                            'name' => $m->name ?: $m->student?->name,
+                            'avatar' => $m->student?->avatar,
+                            'student_number' => $m->student?->student_number,
+                            'is_account' => $m->student_id !== null,
+                            'is_tbd' => $m->student_id === null && strtoupper((string) ($m->name ?? '')) === 'TBD',
+                            'lineup_role' => $m->lineup_role,
+                        ])
+                        ->filter(fn ($p) => ! empty($p['name']))
+                        ->values()
+                        ->all();
+                },
             ),
             'is_my_team' => $this->when(
                 $this->relationLoaded('memberships') && auth('student')->check(),

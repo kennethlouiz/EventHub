@@ -609,6 +609,7 @@ class OrganizationReportService
                     ],
                     'home_score' => $match->home_score,
                     'away_score' => $match->away_score,
+                    'score_details' => $match->score_details,
                     'result_type' => $match->result_type,
                     'winner_team_id' => $match->winnerTeamId(),
                 ])

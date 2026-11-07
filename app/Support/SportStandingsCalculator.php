@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\SportTeam;
+use App\Support\SportScoring\SportScoringEngine;
 use Illuminate\Support\Collection;
 
 class SportStandingsCalculator
@@ -24,6 +25,25 @@ class SportStandingsCalculator
         ?array $tieBreakers = null,
     ): array {
         $table = $this->baseTable($participants);
+        $isChessBoardTournament = $matches->contains(function (SportMatch $match): bool {
+            if (is_array($match->score_details) && ! empty($match->score_details['boards'])) {
+                return true;
+            }
+
+            return $match->relationLoaded('sportEvent')
+                && $match->sportEvent !== null
+                && CspcIntramuralsRules::isChessTeamEvent($match->sportEvent->sport_type, $match->sportEvent->format);
+        });
+
+        if ($isChessBoardTournament) {
+            foreach ($table as &$row) {
+                $row['board_wins'] = 0;
+                $row['board_draws'] = 0;
+                $row['board_losses'] = 0;
+            }
+            unset($row);
+        }
+
         $eligibleMatches = $matches->filter(
             fn (SportMatch $match): bool => $match->status === SportMatch::STATUS_COMPLETED
                 && in_array($match->phase, [
@@ -36,7 +56,7 @@ class SportStandingsCalculator
         );
 
         foreach ($eligibleMatches as $match) {
-            $this->applyMatch($table, $match, $winPoints, $drawPoints, $lossPoints);
+            $this->applyMatch($table, $match, $winPoints, $drawPoints, $lossPoints, $isChessBoardTournament);
         }
 
         foreach ($table as &$row) {
@@ -123,52 +143,49 @@ class SportStandingsCalculator
         int $winPoints,
         int $drawPoints,
         int $lossPoints,
+        bool $isChessBoardTournament = false,
     ): void {
-        $homeScore = (int) ($match->home_score ?? 0);
-        $awayScore = (int) ($match->away_score ?? 0);
         $home = &$table[$match->home_team_id];
         $away = &$table[$match->away_team_id];
 
-        $details = $match->score_details;
-        $boards = (is_array($details) && ! empty($details['boards'])) ? $details['boards'] : null;
+        $boardSummary = is_array($match->score_details)
+            ? SportScoringEngine::chessBoardPoints($match->score_details)
+            : null;
 
-        if ($boards) {
-            $homeBoardWins = 0;
-            $awayBoardWins = 0;
-            $homeDrawPts = 0.0;
-            $awayDrawPts = 0.0;
-
-            foreach ($boards as $board) {
-                $res = $board['result'] ?? 'pending';
-                if ($res === '1-0') {
-                    $homeBoardWins++;
-                } elseif ($res === '0-1') {
-                    $awayBoardWins++;
-                } elseif ($res === '0.5-0.5') {
-                    $homeDrawPts += 0.5;
-                    $awayDrawPts += 0.5;
-                }
-            }
-
+        if ($boardSummary !== null) {
             $home['played']++;
             $away['played']++;
-            $home['wins'] += $homeBoardWins;
-            $home['losses'] += $awayBoardWins;
-            $home['draws'] += $homeDrawPts;
-            $away['wins'] += $awayBoardWins;
-            $away['losses'] += $homeBoardWins;
-            $away['draws'] += $awayDrawPts;
 
-            $homeTotalPts = $homeBoardWins + $homeDrawPts;
-            $awayTotalPts = $awayBoardWins + $awayDrawPts;
+            $home['board_wins'] = ($home['board_wins'] ?? 0) + $boardSummary['home_wins'];
+            $home['board_draws'] = ($home['board_draws'] ?? 0) + $boardSummary['draws'];
+            $home['board_losses'] = ($home['board_losses'] ?? 0) + $boardSummary['away_wins'];
+            $away['board_wins'] = ($away['board_wins'] ?? 0) + $boardSummary['away_wins'];
+            $away['board_draws'] = ($away['board_draws'] ?? 0) + $boardSummary['draws'];
+            $away['board_losses'] = ($away['board_losses'] ?? 0) + $boardSummary['home_wins'];
 
-            $home['points_for'] += $homeTotalPts;
-            $home['points_against'] += $awayTotalPts;
-            $away['points_for'] += $awayTotalPts;
-            $away['points_against'] += $homeTotalPts;
+            $home['points_for'] += $boardSummary['home'];
+            $home['points_against'] += $boardSummary['away'];
+            $away['points_for'] += $boardSummary['away'];
+            $away['points_against'] += $boardSummary['home'];
 
-            $home['points'] += $homeTotalPts;
-            $away['points'] += $awayTotalPts;
+            $winnerId = $match->winnerTeamId();
+
+            if ($winnerId === null) {
+                $home['draws']++;
+                $away['draws']++;
+                $home['points'] += $drawPoints;
+                $away['points'] += $drawPoints;
+            } elseif ($winnerId === $match->home_team_id) {
+                $home['wins']++;
+                $away['losses']++;
+                $home['points'] += $winPoints;
+                $away['points'] += $lossPoints;
+            } else {
+                $away['wins']++;
+                $home['losses']++;
+                $away['points'] += $winPoints;
+                $home['points'] += $lossPoints;
+            }
 
             unset($home, $away);
 
@@ -177,6 +194,21 @@ class SportStandingsCalculator
 
         $homeScore = (int) ($match->home_score ?? 0);
         $awayScore = (int) ($match->away_score ?? 0);
+        $winnerId = $match->winnerTeamId();
+
+        if ($isChessBoardTournament && $match->result_type === SportMatch::RESULT_FORFEIT && $winnerId !== null) {
+            if ($winnerId === $match->home_team_id) {
+                $homeScore = 4;
+                $awayScore = 0;
+                $home['board_wins'] = ($home['board_wins'] ?? 0) + 4;
+                $away['board_losses'] = ($away['board_losses'] ?? 0) + 4;
+            } else {
+                $homeScore = 0;
+                $awayScore = 4;
+                $away['board_wins'] = ($away['board_wins'] ?? 0) + 4;
+                $home['board_losses'] = ($home['board_losses'] ?? 0) + 4;
+            }
+        }
 
         $home['played']++;
         $away['played']++;
@@ -184,7 +216,6 @@ class SportStandingsCalculator
         $home['points_against'] += $awayScore;
         $away['points_for'] += $awayScore;
         $away['points_against'] += $homeScore;
-        $winnerId = $match->winnerTeamId();
 
         if ($winnerId === null) {
             $home['draws']++;
@@ -270,7 +301,7 @@ class SportStandingsCalculator
     /**
      * @param  list<int>  $teamIds
      * @param  Collection<int, SportMatch>  $matches
-     * @return array<int, array{int, int, int}>
+     * @return array<int, array{int|float, int|float, int|float}>
      */
     private function headToHeadMetrics(
         array $teamIds,
@@ -291,8 +322,11 @@ class SportStandingsCalculator
                 continue;
             }
 
-            $homeScore = (int) ($match->home_score ?? 0);
-            $awayScore = (int) ($match->away_score ?? 0);
+            $boardSummary = is_array($match->score_details)
+                ? SportScoringEngine::chessBoardPoints($match->score_details)
+                : null;
+            $homeScore = $boardSummary !== null ? $boardSummary['home'] : (int) ($match->home_score ?? 0);
+            $awayScore = $boardSummary !== null ? $boardSummary['away'] : (int) ($match->away_score ?? 0);
             $winnerId = $match->winnerTeamId();
             $homePoints = $winnerId === null ? $drawPoints : ($winnerId === $match->home_team_id ? $winPoints : $lossPoints);
             $awayPoints = $winnerId === null ? $drawPoints : ($winnerId === $match->away_team_id ? $winPoints : $lossPoints);

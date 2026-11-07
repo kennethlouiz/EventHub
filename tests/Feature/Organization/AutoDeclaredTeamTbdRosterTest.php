@@ -697,3 +697,54 @@ test('auto-adds declared teams as division participants with TBD players for sub
             ->where('teams.data.0.players.0.is_tbd', false)
         );
 });
+
+test('chess team rosters get Board 1–4 lineup roles and preserve explicit board order updates', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'category' => 'competition',
+        'competition_kind' => 'sports',
+        'status' => 'published',
+        'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+    ]);
+    $event->syncDeclaredTeams([
+        ['name' => 'College of Computer Studies', 'code' => 'CCS'],
+    ]);
+    $event->provisionOfficialTemplates(["Chess (Men's)"]);
+
+    $sportEvent = $event->sportEvents()->where('sport_type', "Chess (Men's)")->firstOrFail();
+    expect($sportEvent->win_points)->toBe(2)
+        ->and($sportEvent->draw_points)->toBe(1)
+        ->and($sportEvent->loss_points)->toBe(0)
+        ->and($sportEvent->tie_breakers)->toBe(CspcIntramuralsRules::CHESS_TIE_BREAKERS);
+
+    DeclaredTeamRosterService::provisionTeamsForSport($sportEvent);
+
+    $team = $sportEvent->teams()->firstOrFail();
+    expect($team->memberships()->orderBy('id')->pluck('lineup_role')->all())
+        ->toBe(['board_1', 'board_2', 'board_3', 'board_4']);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.teams.update', [$event, $sportEvent, $team]), [
+            'name' => $team->name,
+            'competition_team_id' => $team->competition_team_id,
+            'department' => 'CCS',
+            'player_lineup' => [
+                ['student_id' => null, 'name' => 'Board One Player', 'lineup_role' => 'board_1'],
+                ['student_id' => null, 'name' => 'Board Two Player', 'lineup_role' => 'board_2'],
+                ['student_id' => null, 'name' => 'Board Three Player', 'lineup_role' => 'board_3'],
+            ],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $members = $team->fresh()->memberships()->orderBy('id')->get();
+    expect($members)->toHaveCount(4)
+        ->and($members[0]->name)->toBe('Board One Player')
+        ->and($members[0]->lineup_role)->toBe('board_1')
+        ->and($members[1]->name)->toBe('Board Two Player')
+        ->and($members[1]->lineup_role)->toBe('board_2')
+        ->and($members[2]->name)->toBe('Board Three Player')
+        ->and($members[2]->lineup_role)->toBe('board_3')
+        ->and($members[3]->name)->toBe('TBD')
+        ->and($members[3]->lineup_role)->toBe('board_4');
+});

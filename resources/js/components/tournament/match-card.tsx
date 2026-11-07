@@ -8,6 +8,10 @@ import {
     CardFooter,
     CardHeader,
 } from '@/components/ui/card';
+import {
+    extractChessBoardSummary,
+    formatMatchSideScore,
+} from '@/lib/chess-scoring';
 import { createByeResolver } from '@/lib/tournament-byes';
 import { cn } from '@/lib/utils';
 import type { SportMatchResource } from '@/types';
@@ -194,20 +198,59 @@ function RubberLines({ match }: { match: TournamentDisplayMatch }) {
     );
 }
 
+function ChessBoardLines({ match }: { match: TournamentDisplayMatch }) {
+    const summary = extractChessBoardSummary(
+        match.score_details as Record<string, unknown> | null,
+    );
+    if (!summary || summary.boards.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="mt-4 grid gap-1 border-t border-border/50 pt-3">
+            {summary.boards.map((board) => {
+                const scoreText =
+                    board.result === 'pending'
+                        ? 'Pending'
+                        : board.result === '0.5-0.5'
+                          ? '½–½'
+                          : board.result.replace('-', '–');
+                const playersText =
+                    board.home_player || board.away_player
+                        ? `${board.home_player || 'TBD'} vs ${board.away_player || 'TBD'}`
+                        : null;
+
+                return (
+                    <div
+                        key={board.board}
+                        className="flex items-center justify-between gap-2 text-[11px]"
+                    >
+                        <span className="truncate font-medium text-muted-foreground">
+                            Board {board.board}
+                            {playersText ? ` · ${playersText}` : ''}
+                        </span>
+                        <span
+                            className={cn(
+                                'shrink-0 font-mono',
+                                board.result === 'pending'
+                                    ? 'text-muted-foreground'
+                                    : 'text-foreground font-semibold',
+                            )}
+                        >
+                            {scoreText}
+                        </span>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 function participantScore(
     match: TournamentDisplayMatch,
     side: 'home' | 'away',
 ) {
-    const participantId =
-        side === 'home' ? match.home_team_id : match.away_team_id;
-
-    if (match.result_type === 'forfeit' || match.result_type === 'bye') {
-        return match.winner_team_id === participantId ? 'W' : '—';
-    }
-
-    return side === 'home'
-        ? (match.home_score ?? '—')
-        : (match.away_score ?? '—');
+    return formatMatchSideScore(match, side, '—');
 }
 
 export function TournamentMatchCard({
@@ -349,6 +392,7 @@ export function TournamentMatchCard({
                     </div>
                 </div>
                 <RubberLines match={match} />
+                <ChessBoardLines match={match} />
             </CardContent>
 
             <CardFooter className="flex items-center justify-between gap-2 border-t border-border/50 bg-muted/10 px-4 py-2 text-[11px] font-medium text-muted-foreground">

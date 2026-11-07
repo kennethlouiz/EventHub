@@ -139,6 +139,9 @@ export interface SportStandingRow {
     points_against: number;
     point_diff: number;
     points: number;
+    board_wins?: number;
+    board_draws?: number;
+    board_losses?: number;
     logo_url?: string | null;
     qualification_status?: QualificationStatus;
     seed?: number | null;

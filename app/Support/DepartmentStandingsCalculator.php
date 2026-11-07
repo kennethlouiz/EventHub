@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\CompetitionTeam;
 use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
 use App\Models\Event;
@@ -192,6 +193,91 @@ class DepartmentStandingsCalculator
     }
 
     /**
+     * Resolve the corresponding declared team for a sport team if available.
+     *
+     * @param  Collection<int, CompetitionTeam>  $declaredTeams
+     */
+    public function resolveDeclaredTeamForSportTeam(SportTeam $team, Collection $declaredTeams): ?CompetitionTeam
+    {
+        if ($declaredTeams->isEmpty()) {
+            return null;
+        }
+
+        if ($team->competition_team_id !== null) {
+            $found = $declaredTeams->firstWhere('id', $team->competition_team_id);
+            if ($found) {
+                return $found;
+            }
+        }
+
+        if ($team->relationLoaded('competitionTeam') && $team->competitionTeam) {
+            return $team->competitionTeam;
+        }
+
+        $cleanName = strtoupper(trim((string) preg_replace('/\s*\([^)]*\)\s*$/', '', $team->name)));
+        $foundByName = $declaredTeams->first(fn (CompetitionTeam $dt): bool => strtoupper(trim($dt->name)) === $cleanName);
+        if ($foundByName) {
+            return $foundByName;
+        }
+
+        if (! empty($team->department)) {
+            $deptClean = strtoupper(trim((string) $team->department));
+            $foundByCode = $declaredTeams->first(fn (CompetitionTeam $dt): bool => ($dt->code !== null && strtoupper(trim($dt->code)) === $deptClean)
+                || ($dt->department !== null && strtoupper(trim($dt->department)) === $deptClean)
+            );
+            if ($foundByCode) {
+                return $foundByCode;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve the corresponding declared team for a cultural contest entry if available.
+     *
+     * @param  Collection<int, CompetitionTeam>  $declaredTeams
+     */
+    public function resolveDeclaredTeamForCulturalEntry(CulturalEntry $entry, Collection $declaredTeams): ?CompetitionTeam
+    {
+        if ($declaredTeams->isEmpty()) {
+            return null;
+        }
+
+        if ($entry->competition_team_id !== null) {
+            $found = $declaredTeams->firstWhere('id', $entry->competition_team_id);
+            if ($found) {
+                return $found;
+            }
+        }
+
+        if ($entry->relationLoaded('competitionTeam') && $entry->competitionTeam) {
+            return $entry->competitionTeam;
+        }
+
+        $deptClean = strtoupper(trim((string) $entry->department));
+        if ($deptClean !== '') {
+            $foundByCode = $declaredTeams->first(fn (CompetitionTeam $dt): bool => ($dt->code !== null && strtoupper(trim($dt->code)) === $deptClean)
+                || ($dt->department !== null && strtoupper(trim($dt->department)) === $deptClean)
+                || strtoupper(trim($dt->name)) === $deptClean
+            );
+            if ($foundByCode) {
+                return $foundByCode;
+            }
+        }
+
+        if (! empty($entry->contestant_name)) {
+            $contestantClean = strtoupper(trim((string) $entry->contestant_name));
+            $foundByName = $declaredTeams->first(fn (CompetitionTeam $dt): bool => strtoupper(trim($dt->name)) === $contestantClean);
+            if ($foundByName) {
+                return $foundByName;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Calculate the official placement-only SIKLAB tally.
      *
      * @return array<string, mixed>
@@ -199,15 +285,33 @@ class DepartmentStandingsCalculator
     private function calculateOfficialIntramurals(Event $event): array
     {
         $event->loadMissing([
-            'sportEvents.teams',
+            'competitionTeams',
+            'sportEvents.teams.competitionTeam',
             'sportEvents.matches',
-            'sportEvents.athleticsResults.team',
-            'culturalEvents.entries',
+            'sportEvents.athleticsResults.team.competitionTeam',
+            'culturalEvents.entries.competitionTeam',
         ]);
+
+        $declaredTeams = $event->competitionTeams ?? collect();
+        $hasDeclaredTeams = $declaredTeams->isNotEmpty();
 
         /** @var array<string, array<string, mixed>> $departmentRows */
         $departmentRows = [];
         $athleticsPartial = false;
+
+        if ($hasDeclaredTeams) {
+            foreach ($declaredTeams->sortBy('id')->values() as $index => $declaredTeam) {
+                $code = $declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name);
+                $key = "declared_{$declaredTeam->id}";
+                $departmentRows[$key] = $this->createOfficialDepartmentRow(
+                    $code,
+                    $declaredTeam->name,
+                    $declaredTeam->logo_path,
+                    $index,
+                    $declaredTeam->color,
+                );
+            }
+        }
 
         foreach ($event->sportEvents as $sportEvent) {
             if (CspcIntramuralsRules::isAthletics($sportEvent->sport_type)) {
@@ -215,19 +319,24 @@ class DepartmentStandingsCalculator
                 $athleticsPartial = $athleticsPartial || $standings['is_partial'];
 
                 foreach ($standings['department_totals'] as $total) {
-                    $departmentCode = $total['department_code'];
-                    $departmentRows[$departmentCode] ??= $this->createOfficialDepartmentRow(
+                    $team = $sportEvent->teams->firstWhere('id', $total['team_id'] ?? null);
+                    $declaredTeam = $team ? $this->resolveDeclaredTeamForSportTeam($team, $declaredTeams) : null;
+                    $rowKey = $declaredTeam ? "declared_{$declaredTeam->id}" : $total['department_code'];
+
+                    $departmentCode = $declaredTeam ? ($declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name)) : $total['department_code'];
+                    $teamName = $declaredTeam ? $declaredTeam->name : Departments::label($departmentCode);
+
+                    $departmentRows[$rowKey] ??= $this->createOfficialDepartmentRow(
                         $departmentCode,
-                        Departments::label($departmentCode),
-                        $sportEvent->teams
-                            ->first(fn (SportTeam $team): bool => $this->athleticsCalculator->departmentKey($team) === $departmentCode)
-                            ?->logo_path,
+                        $teamName,
+                        $team?->logo_path ?? $declaredTeam?->logo_path,
                         count($departmentRows),
+                        $declaredTeam?->color,
                     );
                     $rank = $total['competed'] ? $total['rank'] : null;
 
-                    $departmentRows[$departmentCode]['placement_points'] += $total['general_points'];
-                    $departmentRows[$departmentCode]['sports_breakdown'][] = [
+                    $departmentRows[$rowKey]['placement_points'] += $total['general_points'];
+                    $departmentRows[$rowKey]['sports_breakdown'][] = [
                         'sport_event_id' => $sportEvent->id,
                         'sport_type' => $sportEvent->sport_type,
                         'team_name' => $total['team_name'],
@@ -236,7 +345,7 @@ class DepartmentStandingsCalculator
                         'wins' => 0,
                         'points' => $total['general_points'],
                     ];
-                    $this->incrementMedal($departmentRows[$departmentCode], $rank);
+                    $this->incrementMedal($departmentRows[$rowKey], $rank);
                 }
 
                 continue;
@@ -246,20 +355,25 @@ class DepartmentStandingsCalculator
                 $combatFinalized = $this->sportPlacementsAreFinalized($sportEvent);
 
                 foreach ($this->calculateSubpointStandings($sportEvent)['department_totals'] as $total) {
-                    $departmentCode = $total['department_code'];
-                    $departmentRows[$departmentCode] ??= $this->createOfficialDepartmentRow(
+                    $team = $sportEvent->teams->firstWhere('id', $total['team_id'] ?? null);
+                    $declaredTeam = $team ? $this->resolveDeclaredTeamForSportTeam($team, $declaredTeams) : null;
+                    $rowKey = $declaredTeam ? "declared_{$declaredTeam->id}" : $total['department_code'];
+
+                    $departmentCode = $declaredTeam ? ($declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name)) : $total['department_code'];
+                    $teamName = $declaredTeam ? $declaredTeam->name : Departments::label($departmentCode);
+
+                    $departmentRows[$rowKey] ??= $this->createOfficialDepartmentRow(
                         $departmentCode,
-                        Departments::label($departmentCode),
-                        $sportEvent->teams
-                            ->first(fn (SportTeam $team): bool => AthleticsStandingsCalculator::departmentKey($team) === $departmentCode)
-                            ?->logo_path,
+                        $teamName,
+                        $team?->logo_path ?? $declaredTeam?->logo_path,
                         count($departmentRows),
+                        $declaredTeam?->color,
                     );
                     $rank = $total['competed'] ? $total['rank'] : null;
                     $points = $combatFinalized && $total['competed'] ? $total['general_points'] : 0;
 
-                    $departmentRows[$departmentCode]['placement_points'] += $points;
-                    $departmentRows[$departmentCode]['sports_breakdown'][] = [
+                    $departmentRows[$rowKey]['placement_points'] += $points;
+                    $departmentRows[$rowKey]['sports_breakdown'][] = [
                         'sport_event_id' => $sportEvent->id,
                         'sport_type' => $sportEvent->sport_type,
                         'team_name' => $total['team_name'],
@@ -269,7 +383,7 @@ class DepartmentStandingsCalculator
                         'points' => $points,
                     ];
                     if ($combatFinalized) {
-                        $this->incrementMedal($departmentRows[$departmentCode], $rank);
+                        $this->incrementMedal($departmentRows[$rowKey], $rank);
                     }
                 }
 
@@ -280,12 +394,18 @@ class DepartmentStandingsCalculator
             $placementsFinalized = $this->sportPlacementsAreFinalized($sportEvent);
 
             foreach ($sportEvent->teams as $team) {
-                $departmentCode = $this->resolveDepartmentKey($team);
-                $departmentRows[$departmentCode] ??= $this->createOfficialDepartmentRow(
+                $declaredTeam = $this->resolveDeclaredTeamForSportTeam($team, $declaredTeams);
+                $rowKey = $declaredTeam ? "declared_{$declaredTeam->id}" : $this->resolveDepartmentKey($team);
+
+                $departmentCode = $declaredTeam ? ($declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name)) : $this->resolveDepartmentKey($team);
+                $teamName = $declaredTeam ? $declaredTeam->name : Departments::label($departmentCode);
+
+                $departmentRows[$rowKey] ??= $this->createOfficialDepartmentRow(
                     $departmentCode,
-                    Departments::label($departmentCode),
-                    $team->logo_path,
+                    $teamName,
+                    $team->logo_path ?? $declaredTeam?->logo_path,
                     count($departmentRows),
+                    $declaredTeam?->color,
                 );
                 $rank = $placements[$team->id] ?? null;
                 $points = $placementsFinalized
@@ -295,8 +415,8 @@ class DepartmentStandingsCalculator
                     )
                     : 0;
 
-                $departmentRows[$departmentCode]['placement_points'] += $points;
-                $departmentRows[$departmentCode]['sports_breakdown'][] = [
+                $departmentRows[$rowKey]['placement_points'] += $points;
+                $departmentRows[$rowKey]['sports_breakdown'][] = [
                     'sport_event_id' => $sportEvent->id,
                     'sport_type' => $sportEvent->sport_type,
                     'team_name' => $team->name,
@@ -305,7 +425,7 @@ class DepartmentStandingsCalculator
                     'wins' => 0,
                     'points' => $points,
                 ];
-                $this->incrementMedal($departmentRows[$departmentCode], $rank);
+                $this->incrementMedal($departmentRows[$rowKey], $rank);
             }
         }
 
@@ -313,13 +433,20 @@ class DepartmentStandingsCalculator
             $culturalFinalized = $this->culturalPlacementsAreFinalized($culturalEvent);
 
             foreach ($culturalEvent->entries as $entry) {
-                $departmentCode = Departments::resolveCode($entry->department)
-                    ?? strtoupper(trim($entry->department));
-                $departmentRows[$departmentCode] ??= $this->createOfficialDepartmentRow(
+                $declaredTeam = $this->resolveDeclaredTeamForCulturalEntry($entry, $declaredTeams);
+                $fallbackCode = Departments::resolveCode($entry->department)
+                    ?? strtoupper(trim((string) $entry->department));
+                $rowKey = $declaredTeam ? "declared_{$declaredTeam->id}" : $fallbackCode;
+
+                $departmentCode = $declaredTeam ? ($declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name)) : $fallbackCode;
+                $teamName = $declaredTeam ? $declaredTeam->name : Departments::label($departmentCode);
+
+                $departmentRows[$rowKey] ??= $this->createOfficialDepartmentRow(
                     $departmentCode,
-                    Departments::label($departmentCode),
-                    null,
+                    $teamName,
+                    $declaredTeam?->logo_path,
                     count($departmentRows),
+                    $declaredTeam?->color,
                 );
                 $rank = $culturalFinalized ? $entry->rank : null;
                 $points = ($culturalFinalized && $entry->rank !== null)
@@ -329,17 +456,17 @@ class DepartmentStandingsCalculator
                     )
                     : 0;
 
-                $departmentRows[$departmentCode]['placement_points'] += $points;
-                $departmentRows[$departmentCode]['sports_breakdown'][] = [
+                $departmentRows[$rowKey]['placement_points'] += $points;
+                $departmentRows[$rowKey]['sports_breakdown'][] = [
                     'sport_event_id' => $culturalEvent->id,
                     'sport_type' => $culturalEvent->cultural_type,
-                    'team_name' => $entry->contestant_name,
+                    'team_name' => $entry->contestant_name ?: $teamName,
                     'rank' => $rank,
                     'played' => 0,
                     'wins' => 0,
                     'points' => $points,
                 ];
-                $this->incrementMedal($departmentRows[$departmentCode], $rank);
+                $this->incrementMedal($departmentRows[$rowKey], $rank);
             }
         }
 
@@ -415,10 +542,30 @@ class DepartmentStandingsCalculator
      */
     public function calculateCulturalForEvent(Event $event): array
     {
-        $event->loadMissing('culturalEvents.entries');
+        $event->loadMissing(['competitionTeams', 'culturalEvents.entries.competitionTeam']);
+
+        $declaredTeams = $event->competitionTeams ?? collect();
+        $hasDeclaredTeams = $declaredTeams->isNotEmpty();
 
         $rows = [];
         $contestsFinalized = 0;
+
+        if ($hasDeclaredTeams) {
+            foreach ($declaredTeams->sortBy('id')->values() as $declaredTeam) {
+                $code = $declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name);
+                $key = "declared_{$declaredTeam->id}";
+                $rows[$key] = [
+                    'department_code' => $code,
+                    'team_name' => $declaredTeam->name,
+                    'accent_color' => $declaredTeam->color ?? (self::DEPARTMENT_THEMES[$code]['accent_color'] ?? null),
+                    'points' => 0,
+                    'gold_medals' => 0,
+                    'silver_medals' => 0,
+                    'bronze_medals' => 0,
+                    'contests_entered' => 0,
+                ];
+            }
+        }
 
         foreach ($event->culturalEvents as $culturalEvent) {
             $finalized = $this->culturalPlacementsAreFinalized($culturalEvent);
@@ -428,13 +575,20 @@ class DepartmentStandingsCalculator
             }
 
             foreach ($culturalEvent->entries as $entry) {
-                $departmentCode = Departments::resolveCode($entry->department)
-                    ?? strtoupper(trim($entry->department));
+                $declaredTeam = $this->resolveDeclaredTeamForCulturalEntry($entry, $declaredTeams);
+                $fallbackCode = Departments::resolveCode($entry->department)
+                    ?? strtoupper(trim((string) $entry->department));
+                $key = $declaredTeam ? "declared_{$declaredTeam->id}" : $fallbackCode;
 
-                $rows[$departmentCode] ??= [
+                $departmentCode = $declaredTeam
+                    ? ($declaredTeam->code ?: ($declaredTeam->department ?: $declaredTeam->name))
+                    : $fallbackCode;
+                $teamName = $declaredTeam ? $declaredTeam->name : Departments::label($departmentCode);
+
+                $rows[$key] ??= [
                     'department_code' => $departmentCode,
-                    'team_name' => Departments::label($departmentCode),
-                    'accent_color' => self::DEPARTMENT_THEMES[$departmentCode]['accent_color'] ?? null,
+                    'team_name' => $teamName,
+                    'accent_color' => $declaredTeam?->color ?? (self::DEPARTMENT_THEMES[$departmentCode]['accent_color'] ?? null),
                     'points' => 0,
                     'gold_medals' => 0,
                     'silver_medals' => 0,
@@ -442,17 +596,17 @@ class DepartmentStandingsCalculator
                     'contests_entered' => 0,
                 ];
 
-                $rows[$departmentCode]['contests_entered']++;
+                $rows[$key]['contests_entered']++;
 
                 if (! $finalized || $entry->rank === null) {
                     continue;
                 }
 
-                $rows[$departmentCode]['points'] += CspcIntramuralsRules::getGeneralPoints(
+                $rows[$key]['points'] += CspcIntramuralsRules::getGeneralPoints(
                     $culturalEvent->cultural_type,
                     $entry->rank,
                 );
-                $this->incrementMedal($rows[$departmentCode], $entry->rank);
+                $this->incrementMedal($rows[$key], $entry->rank);
             }
         }
 
@@ -665,7 +819,7 @@ class DepartmentStandingsCalculator
             return $this->athleticsCalculator->calculate($sportEvent);
         }
 
-        $sportEvent->loadMissing(['teams.memberships.student', 'matches']);
+        $sportEvent->loadMissing(['teams.competitionTeam', 'teams.memberships.student', 'matches']);
 
         $divisions = CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type);
 
@@ -684,7 +838,11 @@ class DepartmentStandingsCalculator
 
         $departments = [];
         foreach ($representatives as $key => $representativeId) {
-            $label = Departments::label($key);
+            $repTeam = $sportEvent->teams->firstWhere('id', $representativeId);
+            $label = ($repTeam && $repTeam->competition_team_id && ($repTeam->competitionTeam ?? null))
+                ? $repTeam->competitionTeam->name
+                : Departments::label($key);
+
             $departments[$key] = [
                 'team_id' => $representativeId,
                 'team_name' => $label,
@@ -881,9 +1039,14 @@ class DepartmentStandingsCalculator
         string $teamName,
         ?string $logoPath,
         int $index,
+        ?string $customColor = null,
     ): array {
         $theme = self::DEPARTMENT_THEMES[$departmentCode]
             ?? self::GENERIC_THEMES[$index % count(self::GENERIC_THEMES)];
+
+        if ($customColor) {
+            $theme['accent_color'] = $customColor;
+        }
 
         return [
             'department_code' => $departmentCode,
@@ -1068,6 +1231,12 @@ class DepartmentStandingsCalculator
      */
     public function resolveDepartmentKey(SportTeam $team, bool $isIntramurals = true): string
     {
+        if ($team->competition_team_id && ($team->competitionTeam ?? null)) {
+            $code = $team->competitionTeam->code ?: ($team->competitionTeam->department ?: $team->competitionTeam->name);
+
+            return Departments::resolveCode($code) ?? strtoupper(trim($code));
+        }
+
         if ($isIntramurals && ! empty($team->department)) {
             $code = strtoupper(trim($team->department));
 
@@ -1085,17 +1254,27 @@ class DepartmentStandingsCalculator
      */
     private function createBaseDepartmentRow(string $key, SportTeam $team, int $index = 0): array
     {
-        // 100% User-entered team name
-        $displayName = trim($team->name);
+        $declared = ($team->competition_team_id && ($team->competitionTeam ?? null))
+            ? $team->competitionTeam
+            : null;
 
-        $deptCode = ! empty($team->department)
-            ? (Departments::resolveCode($team->department) ?? strtoupper(trim($team->department)))
-            : $key;
+        // 100% User-entered team name
+        $displayName = $declared ? $declared->name : trim($team->name);
+
+        $deptCode = $declared
+            ? ($declared->code ?: ($declared->department ?: $declared->name))
+            : (! empty($team->department)
+                ? (Departments::resolveCode($team->department) ?? strtoupper(trim($team->department)))
+                : $key);
 
         $theme = self::DEPARTMENT_THEMES[$deptCode]
             ?? self::GENERIC_THEMES[$index % count(self::GENERIC_THEMES)];
 
-        $logoUrl = PublicStoragePath::toUrl($team->logo_path);
+        if ($declared?->color) {
+            $theme['accent_color'] = $declared->color;
+        }
+
+        $logoUrl = PublicStoragePath::toUrl($declared?->logo_path ?? $team->logo_path);
 
         return [
             'department_code' => $deptCode,

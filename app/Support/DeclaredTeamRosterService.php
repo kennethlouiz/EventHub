@@ -34,6 +34,7 @@ class DeclaredTeamRosterService
             $divisions = CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type);
             foreach ($divisions as $division) {
                 foreach ($declaredTeams as $declaredTeam) {
+                    $department = $declaredTeam->department ?: ($declaredTeam->code ?: null);
                     $existingInDivision = $sportEvent->teams()
                         ->where('competition_team_id', $declaredTeam->id)
                         ->get()
@@ -43,6 +44,9 @@ class DeclaredTeamRosterService
                     $slots = $isRelay ? 4 : 1;
 
                     if ($existingInDivision) {
+                        if ($existingInDivision->department === null && $department !== null) {
+                            $existingInDivision->update(['department' => $department]);
+                        }
                         static::ensureTbdRosterSlots($existingInDivision, $slots);
 
                         continue;
@@ -51,7 +55,7 @@ class DeclaredTeamRosterService
                     $team = $sportEvent->teams()->create([
                         'competition_team_id' => $declaredTeam->id,
                         'name' => "{$declaredTeam->name} ({$division})",
-                        'department' => $declaredTeam->department,
+                        'department' => $department,
                         'logo_path' => null,
                         'seed' => null,
                     ]);
@@ -69,24 +73,37 @@ class DeclaredTeamRosterService
             : max(1, (int) ($limits['min_players'] ?? 5));
 
         foreach ($declaredTeams as $declaredTeam) {
+            $department = $declaredTeam->department ?: ($declaredTeam->code ?: null);
             /** @var SportTeam $team */
             $team = $sportEvent->teams()->firstOrCreate(
                 ['competition_team_id' => $declaredTeam->id],
                 [
                     'name' => $declaredTeam->name,
-                    'department' => $declaredTeam->department,
+                    'department' => $department,
                     'logo_path' => null,
                     'seed' => null,
                 ]
             );
 
-            // Keep team name in sync with declared team for team sports
+            $updates = [];
             if ($sportEvent->format === 'team' && $team->name !== $declaredTeam->name) {
-                $team->update(['name' => $declaredTeam->name]);
+                $updates['name'] = $declaredTeam->name;
+            }
+            if ($team->department === null && $department !== null) {
+                $updates['department'] = $department;
+            }
+            if (! empty($updates)) {
+                $team->update($updates);
             }
 
             if (CspcIntramuralsRules::isSdsTeamTie($sportEvent->sport_type)) {
                 static::assignBadmintonLineup($team);
+
+                continue;
+            }
+
+            if (CspcIntramuralsRules::isChessTeamEvent($sportEvent->sport_type, $sportEvent->format)) {
+                static::assignChessBoardLineup($team);
 
                 continue;
             }
@@ -192,6 +209,102 @@ class DeclaredTeamRosterService
 
         if (($claimed['doubles'] ?? 0) < 2) {
             return 'doubles';
+        }
+
+        return null;
+    }
+
+    /**
+     * Give a 4-board chess team its fixed Board 1–4 slots.
+     * Explicit valid board roles on current members are honoured first, followed by
+     * roles held previously by the same student/named player, then roster order.
+     *
+     * @param  iterable<int, SportTeamMember>|null  $previous
+     */
+    public static function assignChessBoardLineup(SportTeam $team, ?iterable $previous = null): void
+    {
+        $validRoles = ['board_1', 'board_2', 'board_3', 'board_4'];
+        $roleByStudent = [];
+        $roleByName = [];
+
+        foreach ($previous ?? [] as $member) {
+            $role = $member->lineup_role ?? null;
+            if (! is_string($role) || ! in_array($role, $validRoles, true)) {
+                continue;
+            }
+
+            if ($member->student_id !== null) {
+                $roleByStudent[(int) $member->student_id] = $role;
+            } elseif (is_string($member->name) && strtoupper($member->name) !== 'TBD') {
+                $roleByName[$member->name] = $role;
+            }
+        }
+
+        /** @var array<string, int> $claimed */
+        $claimed = [];
+        $members = $team->memberships()->orderBy('id')->get();
+
+        foreach ($members as $member) {
+            $explicit = is_string($member->lineup_role) && in_array($member->lineup_role, $validRoles, true)
+                ? $member->lineup_role
+                : null;
+            $role = $explicit;
+
+            if ($role === null) {
+                if ($member->student_id !== null && isset($roleByStudent[(int) $member->student_id])) {
+                    $role = $roleByStudent[(int) $member->student_id];
+                } elseif (is_string($member->name) && isset($roleByName[$member->name])) {
+                    $role = $roleByName[$member->name];
+                }
+            }
+
+            if ($role !== null && ($claimed[$role] ?? 0) < 1) {
+                if ($member->lineup_role !== $role) {
+                    $member->update(['lineup_role' => $role]);
+                }
+                $claimed[$role] = 1;
+
+                continue;
+            }
+
+            if ($member->lineup_role !== null) {
+                $member->update(['lineup_role' => null]);
+            }
+        }
+
+        foreach ($team->memberships()->orderBy('id')->get() as $member) {
+            if ($member->lineup_role !== null) {
+                continue;
+            }
+
+            $role = static::nextChessBoardRole($claimed);
+            if ($role === null) {
+                break;
+            }
+
+            $member->update(['lineup_role' => $role]);
+            $claimed[$role] = 1;
+        }
+
+        while (($role = static::nextChessBoardRole($claimed)) !== null) {
+            $team->memberships()->create([
+                'student_id' => null,
+                'name' => 'TBD',
+                'lineup_role' => $role,
+            ]);
+            $claimed[$role] = 1;
+        }
+    }
+
+    /**
+     * @param  array<string, int>  $claimed
+     */
+    private static function nextChessBoardRole(array $claimed): ?string
+    {
+        foreach (['board_1', 'board_2', 'board_3', 'board_4'] as $role) {
+            if (($claimed[$role] ?? 0) < 1) {
+                return $role;
+            }
         }
 
         return null;

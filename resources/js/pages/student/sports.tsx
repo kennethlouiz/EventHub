@@ -40,6 +40,7 @@ import type { TournamentDisplayMatch } from '@/components/tournament/match-card'
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import { TeamRosterCard } from '@/components/tournament/team-roster-card';
+import { formatMatchSideScore } from '@/lib/chess-scoring';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -194,14 +195,7 @@ function resultScore(
     match: TournamentDisplayMatch,
     side: 'home' | 'away',
 ): number | string {
-    const participantId =
-        side === 'home' ? match.home_team_id : match.away_team_id;
-
-    if (match.result_type === 'forfeit' || match.result_type === 'bye') {
-        return match.winner_team_id === participantId ? 'W' : '—';
-    }
-
-    return side === 'home' ? (match.home_score ?? 0) : (match.away_score ?? 0);
+    return formatMatchSideScore(match, side, 0);
 }
 
 function competitionTags(event: EventResource): string[] {
@@ -1065,9 +1059,9 @@ export default function Sports({
                                             {/* Score display */}
                                             <div className="col-span-1 flex flex-col items-center justify-center">
                                                 <div className="flex items-center gap-1.5 text-xl font-black tabular-nums tracking-tight">
-                                                    <span>{match.home_score ?? 0}</span>
+                                                    <span>{resultScore(match, 'home')}</span>
                                                     <span className="text-xs text-muted-foreground/50">:</span>
-                                                    <span>{match.away_score ?? 0}</span>
+                                                    <span>{resultScore(match, 'away')}</span>
                                                 </div>
                                                 <span className="text-[10px] text-muted-foreground capitalize mt-0.5 whitespace-nowrap">
                                                     {match.score_display || 'In Progress'}
@@ -2153,6 +2147,9 @@ export default function Sports({
                                     <StandingsTable
                                         standings={
                                             standingsTournament.standings
+                                        }
+                                        sportType={
+                                            standingsTournament.sport_type
                                         }
                                         participantLabel={
                                             standingsTournament.format ===

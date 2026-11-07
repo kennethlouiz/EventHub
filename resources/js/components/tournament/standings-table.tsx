@@ -40,10 +40,12 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { formatChessPoints } from '@/lib/chess-scoring';
 import type { SportStandingRow, TournamentQualificationPreview } from '@/types';
 
 interface StandingsTableProps {
     standings: SportStandingRow[];
+    sportType?: string | null;
     participantLabel: string;
     eventId?: number;
     sportEventId?: number;
@@ -88,6 +90,7 @@ function statusBadge(row: SportStandingRow) {
 
 export function StandingsTable({
     standings,
+    sportType,
     participantLabel,
     eventId,
     sportEventId,
@@ -95,13 +98,16 @@ export function StandingsTable({
     qualificationFinalized = false,
     readOnly = false,
 }: StandingsTableProps) {
+    const isChess =
+        Boolean(sportType?.toLowerCase().includes('chess')) ||
+        standings.some((row) => typeof row.board_wins === 'number');
     const qualifierCount = qualification?.provisional_qualified_ids.length ?? 0;
     const [orderedIds, setOrderedIds] = useState<number[]>(
         qualificationFinalized
             ? standings
-                  .filter((row) => row.qualification_status === 'qualified')
-                  .sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0))
-                  .map((row) => row.team_id)
+                .filter((row) => row.qualification_status === 'qualified')
+                .sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0))
+                .map((row) => row.team_id)
             : (qualification?.provisional_qualified_ids ?? []),
     );
     const qualificationForm = useForm({
@@ -111,9 +117,9 @@ export function StandingsTable({
     useEffect(() => {
         const nextIds = qualificationFinalized
             ? standings
-                  .filter((row) => row.qualification_status === 'qualified')
-                  .sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0))
-                  .map((row) => row.team_id)
+                .filter((row) => row.qualification_status === 'qualified')
+                .sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0))
+                .map((row) => row.team_id)
             : (qualification?.provisional_qualified_ids ?? []);
         setOrderedIds(nextIds);
         qualificationForm.setData('qualified_team_ids', nextIds);
@@ -155,8 +161,8 @@ export function StandingsTable({
         const next = orderedIds.includes(teamId)
             ? orderedIds.filter((id) => id !== teamId)
             : orderedIds.length < qualifierCount
-              ? [...orderedIds, teamId]
-              : orderedIds;
+                ? [...orderedIds, teamId]
+                : orderedIds;
         setOrderedIds(next);
         qualificationForm.setData('qualified_team_ids', next);
     };
@@ -287,7 +293,7 @@ export function StandingsTable({
                                                             disabled={
                                                                 index ===
                                                                 orderedIds.length -
-                                                                    1
+                                                                1
                                                             }
                                                             onClick={() =>
                                                                 moveSeed(
@@ -348,21 +354,21 @@ export function StandingsTable({
                                 <TableHead>Rank</TableHead>
                                 <TableHead>{participantLabel}</TableHead>
                                 <TableHead>Status</TableHead>
-                                <TableHead className="text-center">P</TableHead>
-                                <TableHead className="text-center">W</TableHead>
-                                <TableHead className="text-center">D</TableHead>
-                                <TableHead className="text-center">L</TableHead>
-                                <TableHead className="text-center">
-                                    PF
+                                <TableHead className="text-center" title={isChess ? 'Team Matches Played' : 'Played'}>P</TableHead>
+                                <TableHead className="text-center" title={isChess ? 'Match Wins' : 'Wins'}>W</TableHead>
+                                <TableHead className="text-center" title={isChess ? 'Match Ties (2–2)' : 'Draws'}>D</TableHead>
+                                <TableHead className="text-center" title={isChess ? 'Match Losses' : 'Losses'}>L</TableHead>
+                                <TableHead className="text-center" title={isChess ? 'Total Board / Game Points Won (1st Tie-Breaker)' : 'Points For'}>
+                                    {isChess ? 'GP' : 'PF'}
                                 </TableHead>
-                                <TableHead className="text-center">
-                                    PA
+                                <TableHead className="text-center" title={isChess ? 'Board Points Against' : 'Points Against'}>
+                                    {isChess ? 'GA' : 'PA'}
                                 </TableHead>
-                                <TableHead className="text-center">
+                                <TableHead className="text-center" title={isChess ? 'Board Point Differential (GP − GA)' : 'Point Differential'}>
                                     Diff
                                 </TableHead>
-                                <TableHead className="text-center">
-                                    Pts
+                                <TableHead className="text-center" title={isChess ? 'Match Points (Win = 2, 2–2 Tie = 1, Loss = 0)' : 'Points'}>
+                                    {isChess ? 'MP' : 'Pts'}
                                 </TableHead>
                                 {qualification &&
                                     !qualificationFinalized &&
@@ -423,13 +429,30 @@ export function StandingsTable({
                                         {row.losses}
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        {row.points_for}
+                                        {isChess ? (
+                                            <div className="flex flex-col items-center leading-tight">
+                                                <span className="font-mono font-semibold">
+                                                    {formatChessPoints(row.points_for)}
+                                                </span>
+                                                {typeof row.board_wins === 'number' && (
+                                                    <span className="text-[10px] text-muted-foreground">
+                                                        {row.board_wins}W-{row.board_draws ?? 0}D-{row.board_losses ?? 0}L
+                                                    </span>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            row.points_for
+                                        )}
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        {row.points_against}
+                                        {isChess
+                                            ? formatChessPoints(row.points_against)
+                                            : row.points_against}
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        {row.point_diff}
+                                        {isChess
+                                            ? formatChessPoints(row.point_diff, true)
+                                            : row.point_diff}
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <Badge variant="secondary">

@@ -16,6 +16,21 @@ class CspcIntramuralsRules
     public const FORMAT_ROUND_ROBIN = 'round_robin';
 
     /**
+     * FIDE / SCUAA collegiate 4-board team chess tie-breaker order:
+     * Total Board/Game Points (points_for) -> Direct Encounter (head_to_head)
+     * -> Board Point Differential (point_diff) -> Match Wins (wins) -> Organizer Decision.
+     *
+     * @var list<string>
+     */
+    public const CHESS_TIE_BREAKERS = [
+        'points_for',
+        'head_to_head',
+        'point_diff',
+        'wins',
+        'organizer_decision',
+    ];
+
+    /**
      * Official athletics events. Relay names include "Relay" so championship sub-points use the relay table.
      *
      * @var array<string, 'time'|'distance'>
@@ -280,6 +295,7 @@ class CspcIntramuralsRules
         'Essay Writing' => 'TIER_5',
         'Essay Writing / Pagsulat ng Sanaysay' => 'TIER_5',
         'Pop Solo' => 'TIER_5',
+        'Vocal Solo' => 'TIER_5',
         'Kundiman' => 'TIER_5',
         'Vocal Solo (Kundiman)' => 'TIER_5',
         'Instrumental Solo' => 'TIER_5',
@@ -666,6 +682,10 @@ class CspcIntramuralsRules
                 'bracket_format' => 'round_robin',
                 'has_third_place_match' => false,
                 'allow_draws' => true,
+                'win_points' => 2,
+                'draw_points' => 1,
+                'loss_points' => 0,
+                'tie_breakers' => self::CHESS_TIE_BREAKERS,
                 'match_duration_minutes' => 60,
                 'min_players' => 4,
                 'max_players' => 4,
@@ -679,6 +699,10 @@ class CspcIntramuralsRules
                 'bracket_format' => 'round_robin',
                 'has_third_place_match' => false,
                 'allow_draws' => true,
+                'win_points' => 2,
+                'draw_points' => 1,
+                'loss_points' => 0,
+                'tie_breakers' => self::CHESS_TIE_BREAKERS,
                 'match_duration_minutes' => 60,
                 'min_players' => 4,
                 'max_players' => 4,
@@ -1573,9 +1597,11 @@ class CspcIntramuralsRules
 
         if (str_contains($lower, 'chess')) {
             return [
-                'title' => 'Chess (FIDE & CSPC House Rules)',
-                'format' => 'Round Robin',
-                'rules' => 'Touch-move rule, check/checkmate, pawn promotion, castling, en passant, 50-move rule, 3-fold repetition.',
+                'title' => 'Chess (FIDE, SCUAA & CSPC House Rules)',
+                'format' => 'Round-robin tournament: every player or 4-board team faces all other players or teams at least once; best overall performance wins.',
+                'team_boards' => '4 boards per round (Board 1–4 fixed roster order). Home plays White on Boards 1 & 3 and Black on Boards 2 & 4; Away plays White on Boards 2 & 4 and Black on Boards 1 & 3.',
+                'scoring' => 'Per board: Win = 1, Draw = ½, Loss = 0 (4.0 board pts/round). Standings: Match Points primary (Win ≥ 2½ = 2 MP, 2–2 Tie = 1 MP, Loss ≤ 1½ = 0 MP), then Total Board Points (GP) and Head-to-Head.',
+                'rules' => 'Properly move all chess pieces; understand pawn promotion; castling and en passant capture (ask the organizer in case of confusion); check and ways to get out of check (move, block, capture); checkmate; touch-move rule; 50-move draw claim rule (no pawn moves and no captures for 50 moves).',
                 'clock_rule' => 'Tournament manager may put a clock on a game at any time if stalling or excessive time occurs.',
             ];
         }
@@ -1645,5 +1671,17 @@ class CspcIntramuralsRules
             'title' => $sportType,
             'format' => self::defaultFormatForSport($sportType),
         ];
+    }
+
+    /**
+     * Determine whether the sport event uses 4-board team chess lineups and scoring.
+     */
+    public static function isChessTeamEvent(?string $sportType, ?string $format = 'team'): bool
+    {
+        if ($sportType === null || $format === 'individual') {
+            return false;
+        }
+
+        return str_contains(strtolower($sportType), 'chess');
     }
 }

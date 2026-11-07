@@ -185,6 +185,7 @@ export interface SportReport {
         away_team: { id: number; name: string } | null;
         home_score: number | null;
         away_score: number | null;
+        score_details?: Record<string, unknown> | null;
         result_type: string | null;
         winner_team_id: number | null;
     }[];

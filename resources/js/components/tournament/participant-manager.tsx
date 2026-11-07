@@ -77,6 +77,7 @@ interface DepartmentOption {
 interface ParticipantManagerProps {
     eventId: number;
     sportEventId: number;
+    sportType?: string | null;
     format: SportEventFormat;
     participants: SportTeamResource[];
     registeredStudents: RegisteredTournamentStudent[];
@@ -105,6 +106,7 @@ interface ParticipantManagerProps {
 export function ParticipantManager({
     eventId,
     sportEventId,
+    sportType,
     format,
     participants,
     registeredStudents,
@@ -119,6 +121,7 @@ export function ParticipantManager({
     onSelectDivision,
 }: ParticipantManagerProps) {
     const isIndividual = format === 'individual';
+    const isChessTeam = !isIndividual && Boolean(sportType?.toLowerCase().includes('chess'));
     const label = isIndividual ? 'Individual' : 'Team';
     const [editingId, setEditingId] = useState<number | null>(null);
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -178,7 +181,37 @@ export function ParticipantManager({
         studentNumber?: string | null;
     }
 
+    const [chessLineup, setChessLineup] = useState<RosterPlayer[]>([]);
+
+    const syncChessLineupToForm = (nextLineup: RosterPlayer[]) => {
+        setChessLineup(nextLineup);
+        form.setData((prev) => ({
+            ...prev,
+            student_ids: nextLineup
+                .filter((p) => p.isAccount && p.id !== undefined)
+                .map((p) => p.id as number),
+            player_names: nextLineup
+                .filter((p) => !p.isAccount)
+                .map((p) => p.name),
+        }));
+    };
+
+    const moveChessPlayer = (index: number, delta: -1 | 1) => {
+        const targetIndex = index + delta;
+        if (targetIndex < 0 || targetIndex >= chessLineup.length) {
+            return;
+        }
+        const next = [...chessLineup];
+        const [moved] = next.splice(index, 1);
+        next.splice(targetIndex, 0, moved);
+        syncChessLineupToForm(next);
+    };
+
     const rosterPlayers: RosterPlayer[] = useMemo(() => {
+        if (isChessTeam) {
+            return chessLineup;
+        }
+
         const list: RosterPlayer[] = [];
 
         form.data.student_ids.forEach((id) => {
@@ -205,6 +238,8 @@ export function ParticipantManager({
 
         return list;
     }, [
+        isChessTeam,
+        chessLineup,
         form.data.student_ids,
         form.data.player_names,
         registeredStudents,
@@ -212,6 +247,11 @@ export function ParticipantManager({
     ]);
 
     const handleRemovePlayer = (player: RosterPlayer) => {
+        if (isChessTeam) {
+            syncChessLineupToForm(chessLineup.filter((p) => p.key !== player.key));
+            return;
+        }
+
         if (player.isAccount && player.id !== undefined) {
             form.setData(
                 'student_ids',
@@ -246,6 +286,19 @@ export function ParticipantManager({
             return;
         }
 
+        if (isChessTeam) {
+            syncChessLineupToForm([
+                ...chessLineup,
+                {
+                    key: `custom-${Date.now()}-${raw}`,
+                    name: raw,
+                    isAccount: false,
+                },
+            ]);
+            setTeamPlayerInput('');
+            return;
+        }
+
         form.setData('player_names', [...form.data.player_names, raw]);
         setTeamPlayerInput('');
     };
@@ -253,9 +306,16 @@ export function ParticipantManager({
     const handleToggleAccountStudent = (student: {
         id: number;
         name: string;
+        student_number?: string | null;
     }) => {
         const isSelected = form.data.student_ids.includes(student.id);
         if (isSelected) {
+            if (isChessTeam) {
+                syncChessLineupToForm(
+                    chessLineup.filter((p) => !(p.isAccount && p.id === student.id)),
+                );
+                return;
+            }
             form.setData(
                 'student_ids',
                 form.data.student_ids.filter((id) => id !== student.id),
@@ -265,6 +325,20 @@ export function ParticipantManager({
                 templateLimits &&
                 rosterPlayers.length >= templateLimits.max_players
             ) {
+                return;
+            }
+            if (isChessTeam) {
+                syncChessLineupToForm([
+                    ...chessLineup,
+                    {
+                        key: `account-${student.id}`,
+                        id: student.id,
+                        name: student.name,
+                        isAccount: true,
+                        studentNumber: student.student_number,
+                    },
+                ]);
+                setTeamPlayerInput('');
                 return;
             }
             form.setData('student_ids', [...form.data.student_ids, student.id]);
@@ -301,6 +375,7 @@ export function ParticipantManager({
         setStudentSearch('');
         setTeamPlayerInput('');
         setLogoPreview(null);
+        setChessLineup([]);
         if (isIndividual) {
             setEntryMode(registeredStudents.length > 0 ? 'account' : 'custom');
             setSelectedDivisionOption(
@@ -339,6 +414,7 @@ export function ParticipantManager({
         event.preventDefault();
 
         const currentCustomPlayers = [...form.data.player_names];
+        const currentChessLineup = [...chessLineup];
         if (!isIndividual && teamPlayerInput.trim()) {
             const pendingName = teamPlayerInput.trim();
             if (
@@ -349,6 +425,13 @@ export function ParticipantManager({
                     rosterPlayers.length < templateLimits.max_players)
             ) {
                 currentCustomPlayers.push(pendingName);
+                if (isChessTeam) {
+                    currentChessLineup.push({
+                        key: `custom-pending-${pendingName}`,
+                        name: pendingName,
+                        isAccount: false,
+                    });
+                }
             }
         }
 
@@ -392,6 +475,15 @@ export function ParticipantManager({
                   department: form.data.department || null,
                   student_ids: form.data.student_ids,
                   player_names: currentCustomPlayers,
+                  ...(isChessTeam
+                      ? {
+                            player_lineup: currentChessLineup.map((item, idx) => ({
+                                student_id: item.isAccount ? (item.id ?? null) : null,
+                                name: item.isAccount ? null : item.name,
+                                lineup_role: `board_${idx + 1}`,
+                            })),
+                        }
+                      : {}),
                   logo: form.data.logo,
                   remove_logo: form.data.remove_logo ? (1 as any) : (0 as any),
               };
@@ -456,6 +548,23 @@ export function ParticipantManager({
             customNames = participant.member_names
                 .slice(memberIds.length)
                 .filter((n) => n.toUpperCase() !== 'TBD');
+        }
+
+        if (isChessTeam && participant.players && participant.players.length > 0) {
+            const seededLineup: RosterPlayer[] = participant.players
+                .filter(
+                    (p) => !p.is_tbd && p.name.toUpperCase() !== 'TBD',
+                )
+                .map((p, idx) => ({
+                    key: p.is_account && p.id ? `account-${p.id}` : `custom-${idx}-${p.name}`,
+                    id: p.is_account && p.id ? p.id : undefined,
+                    name: p.name,
+                    isAccount: Boolean(p.is_account && p.id),
+                    studentNumber: p.student_number,
+                }));
+            setChessLineup(seededLineup);
+        } else {
+            setChessLineup([]);
         }
 
         form.setData({
@@ -1341,9 +1450,18 @@ export function ParticipantManager({
                                                     key={player.key}
                                                     className="flex items-center gap-2 px-3 py-2"
                                                 >
-                                                    <span className="w-5 text-center text-xs font-bold text-muted-foreground">
-                                                        {index + 1}
-                                                    </span>
+                                                    {isChessTeam ? (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="shrink-0 bg-background px-1.5 py-0 text-[10px] font-bold"
+                                                        >
+                                                            Board {index + 1}
+                                                        </Badge>
+                                                    ) : (
+                                                        <span className="w-5 text-center text-xs font-bold text-muted-foreground">
+                                                            {index + 1}
+                                                        </span>
+                                                    )}
                                                     {player.isAccount ? (
                                                         <UserCheck className="size-3 shrink-0 text-primary" />
                                                     ) : (
@@ -1356,6 +1474,30 @@ export function ParticipantManager({
                                                         <Badge variant="secondary" className="text-[10px]">
                                                             Student account
                                                         </Badge>
+                                                    )}
+                                                    {isChessTeam && rosterPlayers.length > 1 && (
+                                                        <div className="flex items-center gap-0.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => moveChessPlayer(index, -1)}
+                                                                disabled={index === 0 || form.processing}
+                                                                className="cursor-pointer rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                                                                title="Move up board order"
+                                                                aria-label={`Move ${player.name} up`}
+                                                            >
+                                                                <ChevronUp className="size-3.5" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => moveChessPlayer(index, 1)}
+                                                                disabled={index === rosterPlayers.length - 1 || form.processing}
+                                                                className="cursor-pointer rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                                                                title="Move down board order"
+                                                                aria-label={`Move ${player.name} down`}
+                                                            >
+                                                                <ChevronDown className="size-3.5" />
+                                                            </button>
+                                                        </div>
                                                     )}
                                                     <button
                                                         type="button"
@@ -1393,9 +1535,18 @@ export function ParticipantManager({
                                                             key={`tbd-slot-${slotNum}`}
                                                             className="flex items-center gap-2 px-3 py-2 bg-muted/5 opacity-70"
                                                         >
-                                                            <span className="w-5 text-center text-xs font-mono font-bold text-muted-foreground/60">
-                                                                {slotNum}
-                                                            </span>
+                                                            {isChessTeam ? (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    className="shrink-0 border-dashed px-1.5 py-0 text-[10px] font-bold text-muted-foreground"
+                                                                >
+                                                                    Board {slotNum}
+                                                                </Badge>
+                                                            ) : (
+                                                                <span className="w-5 text-center text-xs font-mono font-bold text-muted-foreground/60">
+                                                                    {slotNum}
+                                                                </span>
+                                                            )}
                                                             <span className="text-xs font-black text-muted-foreground/50 w-3 text-center">
                                                                 ?
                                                             </span>

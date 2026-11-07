@@ -87,6 +87,8 @@ const CULTURAL_KINDS: CompetitionKind[] = ['cultural', 'sports_and_cultural'];
 const CUSTOM_KINDS: CompetitionKind[] = ['custom'];
 
 export function createEmptySportEntry(sportType = ''): EventFormSportEntry {
+    const isChess = sportType.toLowerCase().includes('chess');
+
     return {
         id: null,
         sport_type: sportType,
@@ -94,19 +96,27 @@ export function createEmptySportEntry(sportType = ''): EventFormSportEntry {
         sport_venue: '',
         schedule: '',
         officials: '',
-        bracket_format: '',
+        bracket_format: isChess ? 'round_robin' : '',
         has_third_place_match: false,
         allow_draws: true,
-        win_points: '3',
+        win_points: isChess ? '2' : '3',
         draw_points: '1',
         loss_points: '0',
-        tie_breakers: [
-            'head_to_head',
-            'point_diff',
-            'points_for',
-            'wins',
-            'organizer_decision',
-        ],
+        tie_breakers: isChess
+            ? [
+                  'points_for',
+                  'head_to_head',
+                  'point_diff',
+                  'wins',
+                  'organizer_decision',
+              ]
+            : [
+                  'head_to_head',
+                  'point_diff',
+                  'points_for',
+                  'wins',
+                  'organizer_decision',
+              ],
         playoff_format: 'none',
         playoff_qualifiers: '',
         schedule_start_time: '08:00',

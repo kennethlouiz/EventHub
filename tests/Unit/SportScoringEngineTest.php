@@ -156,9 +156,16 @@ class SportScoringEngineTest extends TestCase
         // Home: 1 + 0.5 + 0 + 1 = 2.5. Away: 0 + 0.5 + 1 + 0 = 1.5.
         $this->assertSame(3, $summary['home_score']); // rounded
         $this->assertSame(2, $summary['away_score']); // rounded
+        $this->assertEqualsWithDelta(2.5, $summary['home_board_points'], 0.001);
+        $this->assertEqualsWithDelta(1.5, $summary['away_board_points'], 0.001);
         $this->assertSame('home', $summary['winner_side']);
         $this->assertStringContainsString('2½', $summary['formatted']);
         $this->assertStringContainsString('1½', $summary['formatted']);
+
+        $chessConfig = $this->engine->getProfileConfig("Chess (Men's)");
+        $this->assertContains('Illegal Move', $chessConfig['methods']);
+        $this->assertContains('Default / Walkover', $chessConfig['methods']);
+        $this->assertContains('50-Move Rule', $chessConfig['methods']);
     }
 
     public function test_compute_combat_summary(): void
