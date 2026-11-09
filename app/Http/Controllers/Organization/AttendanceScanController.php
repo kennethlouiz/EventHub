@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Student;
 use App\Services\AttendanceQrService;
+use App\Support\CourseCatalog;
 use App\Support\OrganizationContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -113,22 +114,28 @@ class AttendanceScanController extends Controller
             ]);
         }
 
+        $checkedInAt = now();
+        $attendanceStatus = $session->determineAttendanceStatus($checkedInAt);
+
         $attendance = Attendance::query()->create([
             'event_id' => $event->id,
             'attendance_session_id' => $session->id,
             'student_id' => $student->id,
-            'checked_in_at' => now(),
+            'checked_in_at' => $checkedInAt,
+            'status' => $attendanceStatus,
             'method' => 'qr_code',
             'checked_in_by_type' => $actor->getMorphClass(),
             'checked_in_by_id' => $actor->id,
         ]);
         $attendance->setRelation('checkedInBy', $actor);
 
+        $statusSuffix = $attendance->isLate() ? ' (Check-in, Late)' : '';
+
         return response()->json([
             'ok' => true,
             'already_checked_in' => false,
             'code' => 'checked_in',
-            'message' => "{$student->name} checked in for {$session->name}.",
+            'message' => "{$student->name} checked in{$statusSuffix} for {$session->name}.",
             'attendance' => $this->attendancePayload($attendance, $session, $student),
         ], 201);
     }
@@ -137,22 +144,32 @@ class AttendanceScanController extends Controller
      * @return array{
      *     id: int,
      *     checked_in_at: string|null,
+     *     status: string,
+     *     status_label: string,
      *     session: array{id: int, name: string},
      *     student: array{
      *         id: int,
      *         name: string,
      *         student_number: string|null,
      *         department: string|null,
+     *         course: string|null,
+     *         course_code: string|null,
+     *         course_name: string|null,
      *         year_level: string|null,
      *         section: string|null
-     *     }
+     *     },
+     *     scanned_by: string|null
      * }
      */
     private function attendancePayload(Attendance $attendance, AttendanceSession $session, Student $student): array
     {
+        $course = CourseCatalog::resolve($student->course);
+
         return [
             'id' => $attendance->id,
             'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
+            'status' => $attendance->status ?? Attendance::STATUS_CHECKED_IN,
+            'status_label' => $attendance->statusLabel(),
             'session' => [
                 'id' => $session->id,
                 'name' => $session->name,
@@ -162,6 +179,9 @@ class AttendanceScanController extends Controller
                 'name' => $student->name,
                 'student_number' => $student->student_number,
                 'department' => $student->department,
+                'course' => $student->course,
+                'course_code' => $course['code'] ?? null,
+                'course_name' => $course['name'] ?? null,
                 'year_level' => $student->year_level,
                 'section' => $student->section,
             ],

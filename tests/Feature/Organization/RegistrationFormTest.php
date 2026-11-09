@@ -118,3 +118,74 @@ test('multiple choice questions require at least two options', function () {
         ])
         ->assertSessionHasErrors('questions.0.options');
 });
+
+test('organization can sync dropdown and checkbox questions', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.registration-form.update', $event), [
+            'questions' => [
+                [
+                    'id' => null,
+                    'question_text' => 'What is your year level?',
+                    'type' => 'dropdown',
+                    'options' => ['1st Year', '2nd Year', '3rd Year', '4th Year'],
+                    'is_required' => true,
+                    'order' => 0,
+                ],
+                [
+                    'id' => null,
+                    'question_text' => 'Which topics interest you?',
+                    'type' => 'checkbox',
+                    'options' => ['Web Development', 'AI / ML', 'Cybersecurity'],
+                    'is_required' => false,
+                    'order' => 1,
+                ],
+            ],
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success');
+
+    expect($event->registrationQuestions()->count())->toBe(2);
+
+    $this->assertDatabaseHas('registration_questions', [
+        'event_id' => $event->id,
+        'question_text' => 'What is your year level?',
+        'type' => 'dropdown',
+        'is_required' => true,
+    ]);
+
+    $this->assertDatabaseHas('registration_questions', [
+        'event_id' => $event->id,
+        'question_text' => 'Which topics interest you?',
+        'type' => 'checkbox',
+        'is_required' => false,
+    ]);
+});
+
+test('dropdown and checkbox questions require at least two options', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+
+    $this->actingAs($organization, 'organization')
+        ->put(route('organization.events.registration-form.update', $event), [
+            'questions' => [
+                [
+                    'question_text' => 'Dropdown question',
+                    'type' => 'dropdown',
+                    'options' => ['Single Option'],
+                    'is_required' => true,
+                    'order' => 0,
+                ],
+                [
+                    'question_text' => 'Checkbox question',
+                    'type' => 'checkbox',
+                    'options' => ['Single Option'],
+                    'is_required' => true,
+                    'order' => 1,
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors(['questions.0.options', 'questions.1.options']);
+});

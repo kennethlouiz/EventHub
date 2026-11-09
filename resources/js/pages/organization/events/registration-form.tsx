@@ -1,5 +1,13 @@
 import { Head, useForm } from '@inertiajs/react';
-import { GripVertical, Plus, Trash2 } from 'lucide-react';
+import {
+    CheckSquare,
+    ChevronDown,
+    CircleDot,
+    GripVertical,
+    ListFilter,
+    Plus,
+    Trash2,
+} from 'lucide-react';
 import { useMemo } from 'react';
 
 import { index as eventsIndex, show } from '@/actions/App/Http/Controllers/Organization/EventController';
@@ -25,7 +33,15 @@ import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout'
 import { isEventCompleted } from '@/lib/event-registration';
 import type { BreadcrumbItem, EventResource, RegistrationQuestionResource } from '@/types';
 
-type QuestionType = 'text' | 'multiple_choice';
+type QuestionType = 'text' | 'multiple_choice' | 'dropdown' | 'checkbox';
+
+function hasQuestionOptions(type: QuestionType): boolean {
+    return (
+        type === 'multiple_choice' ||
+        type === 'dropdown' ||
+        type === 'checkbox'
+    );
+}
 
 interface QuestionDraft {
     key: string;
@@ -71,7 +87,7 @@ function draftsFromQuestions(questions: RegistrationQuestionResource[]): Questio
             id: question.id,
             question_text: question.question_text,
             type: question.type,
-            options: question.type === 'multiple_choice'
+            options: hasQuestionOptions(question.type)
                 ? (question.options.length > 0 ? question.options : ['', ''])
                 : ['', ''],
             is_required: question.is_required,
@@ -197,10 +213,9 @@ export default function RegistrationFormPage({
                 id: question.id,
                 question_text: question.question_text,
                 type: question.type,
-                options:
-                    question.type === 'multiple_choice'
-                        ? question.options.map((option) => option.trim()).filter(Boolean)
-                        : [],
+                options: hasQuestionOptions(question.type)
+                    ? question.options.map((option) => option.trim()).filter(Boolean)
+                    : [],
                 is_required: question.is_required,
                 order,
             })),
@@ -315,12 +330,11 @@ export default function RegistrationFormPage({
                                             onValueChange={(value: QuestionType) =>
                                                 updateQuestion(index, {
                                                     type: value,
-                                                    options:
-                                                        value === 'multiple_choice'
-                                                            ? question.options.length >= 2
-                                                                ? question.options
-                                                                : ['', '']
-                                                            : question.options,
+                                                    options: hasQuestionOptions(value)
+                                                        ? question.options.length >= 2
+                                                            ? question.options
+                                                            : ['', '']
+                                                        : question.options,
                                                 })
                                             }
                                         >
@@ -330,7 +344,13 @@ export default function RegistrationFormPage({
                                             <SelectContent>
                                                 <SelectItem value="text">Short / long text</SelectItem>
                                                 <SelectItem value="multiple_choice">
-                                                    Multiple choice
+                                                    Multiple choice (single select)
+                                                </SelectItem>
+                                                <SelectItem value="dropdown">
+                                                    Dropdown (single select)
+                                                </SelectItem>
+                                                <SelectItem value="checkbox">
+                                                    Checkboxes (multi-select)
                                                 </SelectItem>
                                             </SelectContent>
                                         </Select>
@@ -353,11 +373,32 @@ export default function RegistrationFormPage({
                                     </div>
                                 </div>
 
-                                {question.type === 'multiple_choice' && (
+                                {hasQuestionOptions(question.type) && (
                                     <div className="space-y-3">
-                                        <Label>Options</Label>
+                                        <div className="flex items-center justify-between">
+                                            <Label>Options</Label>
+                                            <span className="text-xs text-muted-foreground">
+                                                {question.type === 'multiple_choice' &&
+                                                    'Single selection with radio buttons.'}
+                                                {question.type === 'dropdown' &&
+                                                    'Single selection from a dropdown menu.'}
+                                                {question.type === 'checkbox' &&
+                                                    'Students can select multiple choices.'}
+                                            </span>
+                                        </div>
                                         {question.options.map((option, optionIndex) => (
                                             <div key={optionIndex} className="flex items-center gap-2">
+                                                <div className="text-muted-foreground/60 shrink-0">
+                                                    {question.type === 'multiple_choice' && (
+                                                        <CircleDot className="h-4 w-4" />
+                                                    )}
+                                                    {question.type === 'dropdown' && (
+                                                        <ChevronDown className="h-4 w-4" />
+                                                    )}
+                                                    {question.type === 'checkbox' && (
+                                                        <CheckSquare className="h-4 w-4" />
+                                                    )}
+                                                </div>
                                                 <Input
                                                     value={option}
                                                     maxLength={255}

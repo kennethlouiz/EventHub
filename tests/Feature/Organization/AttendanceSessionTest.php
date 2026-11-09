@@ -363,6 +363,7 @@ test('organization can download attendance records as CSV', function () {
         'name' => 'Carla Diaz',
         'student_number' => '2026-00123',
         'department' => 'CCS',
+        'course' => 'BSIT',
         'year_level' => '3rd',
         'section' => 'A',
     ]);
@@ -383,9 +384,227 @@ test('organization can download attendance records as CSV', function () {
     $content = $response->streamedContent();
     expect($content)
         ->toContain('Event,Session,"Student Name"')
+        ->toContain('Course')
+        ->toContain('Signature')
         ->toContain('Export Event Test')
         ->toContain('Morning Window')
         ->toContain('Carla Diaz')
         ->toContain('2026-00123')
-        ->toContain('CCS');
+        ->toContain('CCS')
+        ->toContain('BSIT');
+});
+
+test('organization can filter attendance export by department course year and section', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+        'title' => 'Filtered Attendance Export',
+    ]);
+    $session = AttendanceSession::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'Morning',
+    ]);
+
+    $matchingStudent = Student::factory()->create([
+        'name' => 'Kenneth Bermido',
+        'student_number' => '221001164',
+        'department' => 'College of Computer Studies (CCS)',
+        'course' => 'Bachelor of Science in Information Technology',
+        'year_level' => '4th',
+        'section' => 'E',
+    ]);
+    $otherSectionStudent = Student::factory()->create([
+        'name' => 'Other Section Student',
+        'student_number' => '221009999',
+        'department' => 'College of Computer Studies (CCS)',
+        'course' => 'Bachelor of Science in Information Technology',
+        'year_level' => '4th',
+        'section' => 'A',
+    ]);
+    $otherDeptStudent = Student::factory()->create([
+        'name' => 'CEA Student',
+        'student_number' => '221008888',
+        'department' => 'CEA',
+        'course' => 'BSCE',
+        'year_level' => '4th',
+        'section' => 'E',
+    ]);
+
+    foreach ([$matchingStudent, $otherSectionStudent, $otherDeptStudent] as $student) {
+        Attendance::factory()->create([
+            'event_id' => $event->id,
+            'attendance_session_id' => $session->id,
+            'student_id' => $student->id,
+            'checked_in_at' => now(),
+        ]);
+    }
+
+    $response = $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.attendance.export', [
+            'event' => $event->id,
+            'session' => $session->id,
+            'department' => 'CCS',
+            'course' => 'BSIT',
+            'year_level' => '4th',
+            'section' => 'E',
+            'include_signature' => '1',
+        ]));
+
+    $response->assertOk();
+    $content = $response->streamedContent();
+    expect($content)
+        ->toContain('Kenneth Bermido')
+        ->toContain('221001164')
+        ->toContain('Signature')
+        ->not->toContain('Other Section Student')
+        ->not->toContain('CEA Student');
+});
+
+test('organization can download attendance records as PDF with signature column', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+        'title' => 'PDF Attendance Event',
+    ]);
+    $session = AttendanceSession::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'Morning',
+    ]);
+    $student = Student::factory()->create([
+        'name' => 'Mechelle Villamero',
+        'student_number' => '221007977',
+        'department' => 'CCS',
+        'course' => 'BSIT',
+        'year_level' => '4th',
+        'section' => 'E',
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $student->id,
+        'checked_in_at' => now(),
+    ]);
+
+    $response = $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.attendance.export', [
+            'event' => $event->id,
+            'session' => $session->id,
+            'format' => 'pdf',
+            'department' => 'CCS',
+            'course' => 'BSIT',
+            'year_level' => '4th',
+            'section' => 'E',
+            'include_signature' => '1',
+        ]));
+
+    $response->assertOk();
+    expect($response->headers->get('content-type'))->toContain('application/pdf');
+});
+
+test('organization can configure session timeframe and updating end_time recalculates late status', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.attendance-sessions.store', $event), [
+            'name' => 'Morning',
+            'start_time' => '07:00',
+            'end_time' => '09:00',
+        ])
+        ->assertRedirect();
+
+    $session = AttendanceSession::query()
+        ->where('event_id', $event->id)
+        ->where('name', 'Morning')
+        ->firstOrFail();
+
+    expect($session->normalizedStartTime())->toBe('07:00')
+        ->and($session->normalizedEndTime())->toBe('09:00')
+        ->and($session->formattedTimeframe())->toBe('7:00 AM – 9:00 AM');
+
+    $student = Student::factory()->create(['name' => 'Zed Student']);
+    $attendance = Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $student->id,
+        'status' => Attendance::STATUS_CHECKED_IN,
+        'checked_in_at' => now()->setTime(8, 45, 0),
+    ]);
+
+    // Tighten the session end_time to 08:30 so the 08:45 check-in becomes late
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.attendance-sessions.update', [$event, $session]), [
+            'name' => 'Morning',
+            'start_time' => '07:00',
+            'end_time' => '08:30',
+        ])
+        ->assertRedirect();
+
+    expect($attendance->fresh()->status)->toBe(Attendance::STATUS_LATE);
+});
+
+test('organization can sort and filter attendance export by late status and alphabetical order', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+    ]);
+    $session = AttendanceSession::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'Morning',
+        'start_time' => '07:00',
+        'end_time' => '09:00',
+    ]);
+
+    $studentZ = Student::factory()->create([
+        'name' => 'Zara Bautista',
+        'department' => 'CCS',
+    ]);
+    $studentA = Student::factory()->create([
+        'name' => 'Aaron Abad',
+        'department' => 'CEA',
+    ]);
+
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $studentZ->id,
+        'status' => Attendance::STATUS_CHECKED_IN,
+        'checked_in_at' => now()->setTime(8, 0, 0),
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'attendance_session_id' => $session->id,
+        'student_id' => $studentA->id,
+        'status' => Attendance::STATUS_LATE,
+        'checked_in_at' => now()->setTime(9, 15, 0),
+    ]);
+
+    $sortedResponse = $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.attendance.export', [
+            'event' => $event->id,
+            'session' => $session->id,
+            'sort' => 'name_asc',
+        ]));
+
+    $sortedContent = $sortedResponse->streamedContent();
+    expect(strpos($sortedContent, 'Aaron Abad'))->toBeLessThan(strpos($sortedContent, 'Zara Bautista'));
+
+    $lateOnlyResponse = $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.attendance.export', [
+            'event' => $event->id,
+            'session' => $session->id,
+            'attendance_status' => 'late',
+        ]));
+
+    $lateContent = $lateOnlyResponse->streamedContent();
+    expect($lateContent)
+        ->toContain('Aaron Abad')
+        ->toContain('Check-in, Late')
+        ->not->toContain('Zara Bautista');
 });

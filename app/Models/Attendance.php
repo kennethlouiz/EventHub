@@ -13,6 +13,10 @@ class Attendance extends Model
     /** @use HasFactory<AttendanceFactory> */
     use HasFactory;
 
+    public const STATUS_CHECKED_IN = 'checked_in';
+
+    public const STATUS_LATE = 'late';
+
     /**
      * @var list<string>
      */
@@ -21,6 +25,7 @@ class Attendance extends Model
         'attendance_session_id',
         'student_id',
         'checked_in_at',
+        'status',
         'method',
         'checked_in_by_type',
         'checked_in_by_id',
@@ -34,6 +39,16 @@ class Attendance extends Model
         return [
             'checked_in_at' => 'datetime',
         ];
+    }
+
+    public function isLate(): bool
+    {
+        return $this->status === self::STATUS_LATE;
+    }
+
+    public function statusLabel(): string
+    {
+        return $this->isLate() ? 'Check-in, Late' : 'Check-in';
     }
 
     public function event(): BelongsTo

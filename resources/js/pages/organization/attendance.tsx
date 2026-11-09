@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePoll } from '@inertiajs/react';
 import {
     AlertCircle,
     AlertTriangle,
@@ -12,7 +12,7 @@ import {
     Search,
     Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { index as attendanceIndex } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
 import QrAttendancePanel from '@/components/attendance/qr-attendance-panel';
@@ -120,6 +120,20 @@ export default function Attendance({
 }: AttendancePageProps) {
     const [statusFilter, setStatusFilter] = useState<'all' | 'ongoing' | 'upcoming' | 'concluded'>('all');
     const [searchQuery, setSearchQuery] = useState('');
+
+    const { start: startHubPolling, stop: stopHubPolling } = usePoll(
+        5000,
+        { only: ['events'] },
+        { autoStart: !selectedEvent, keepAlive: true },
+    );
+
+    useEffect(() => {
+        if (!selectedEvent) {
+            startHubPolling();
+        } else {
+            stopHubPolling();
+        }
+    }, [selectedEvent, startHubPolling, stopHubPolling]);
 
     const eventConcluded = selectedEvent
         ? isEventCompleted(selectedEvent) || (events.find((e) => e.id === selectedEvent.id)?.has_concluded ?? false)

@@ -32,6 +32,8 @@ class AttendanceSessionController extends Controller
         $session = $event->attendanceSessions()->create([
             'name' => $validated['name'],
             'status' => AttendanceSession::STATUS_SCHEDULED,
+            'start_time' => $validated['start_time'] ?? null,
+            'end_time' => $validated['end_time'] ?? null,
             'sort_order' => $sortOrder,
         ]);
         app(OrganizationContext::class)->stamp($session);
@@ -40,7 +42,7 @@ class AttendanceSessionController extends Controller
     }
 
     /**
-     * Update an attendance session name / order.
+     * Update an attendance session name / order / timeframe.
      */
     public function update(
         UpdateAttendanceSessionRequest $request,
@@ -55,8 +57,20 @@ class AttendanceSessionController extends Controller
 
         $session->update([
             'name' => $validated['name'],
+            'start_time' => array_key_exists('start_time', $validated) ? $validated['start_time'] : $session->start_time,
+            'end_time' => array_key_exists('end_time', $validated) ? $validated['end_time'] : $session->end_time,
             'sort_order' => $validated['sort_order'] ?? $session->sort_order,
         ]);
+
+        if (array_key_exists('end_time', $validated)) {
+            $session->attendances()->each(function ($attendance) use ($session): void {
+                $newStatus = $session->determineAttendanceStatus($attendance->checked_in_at);
+                if ($attendance->status !== $newStatus) {
+                    $attendance->update(['status' => $newStatus]);
+                }
+            });
+        }
+
         app(OrganizationContext::class)->stamp($session);
 
         return back()->with('toast_success', 'Attendance session updated.');

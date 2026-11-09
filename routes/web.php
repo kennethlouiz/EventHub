@@ -264,6 +264,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::post('events/{event}/unarchive', [OrganizationEventController::class, 'unarchive'])->name('events.unarchive');
         Route::resource('events', OrganizationEventController::class);
         Route::get('events/{event}/participants', [OrganizationParticipantController::class, 'showForEvent'])->name('events.participants');
+        Route::get('events/{event}/participants/export', [OrganizationParticipantController::class, 'export'])->name('events.participants.export');
         Route::get('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'edit'])->name('events.registration-form.edit');
         Route::put('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'update'])->name('events.registration-form.update');
         Route::get('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'edit'])->name('events.evaluation-form.edit');

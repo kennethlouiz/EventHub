@@ -50,7 +50,7 @@ export function EventQrTicket({
     initialSessions = [],
 }: EventQrTicketProps) {
     const [token, setToken] = useState<string | null>(null);
-    const [timeLeft, setTimeLeft] = useState(20);
+    const [timeLeft, setTimeLeft] = useState(10);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [activeSession, setActiveSession] = useState<AttendanceSessionResource | null>(null);
@@ -80,7 +80,7 @@ export function EventQrTicket({
             }
 
             setToken(data.token);
-            setTimeLeft(data.expires_in ?? 20);
+            setTimeLeft(data.expires_in ?? data.window_seconds ?? 10);
             setActiveSession(data.session ?? null);
         } catch {
             setError('Unable to load QR code. Please try again.');
@@ -116,7 +116,7 @@ export function EventQrTicket({
 
         const poll = setInterval(() => {
             void fetchQr();
-        }, 8000);
+        }, 4000);
 
         return () => clearInterval(poll);
     }, [token, fetchQr]);

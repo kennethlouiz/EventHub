@@ -149,3 +149,105 @@ test('scan rejects tokens when the session is closed', function () {
             'code' => 'session_closed',
         ]);
 });
+
+test('scan accepts tokens longer than 255 characters', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'id' => 98765,
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+    ]);
+    $session = AttendanceSession::factory()->open()->create([
+        'id' => 87654,
+        'event_id' => $event->id,
+    ]);
+    $student = Student::factory()->create([
+        'id' => 76543,
+    ]);
+    $registration = EventRegistration::factory()->create([
+        'id' => 65432,
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+
+    $token = app(AttendanceQrService::class)->generate($registration, $session)['token'];
+
+    // Ensure the token is longer than 255 characters
+    expect(strlen($token))->toBeGreaterThan(255);
+
+    $this->actingAs($organization, 'organization')
+        ->postJson(route('organization.attendance.scan'), [
+            'token' => $token,
+            'event_id' => $event->id,
+        ])
+        ->assertCreated()
+        ->assertJson([
+            'ok' => true,
+            'code' => 'checked_in',
+        ]);
+});
+
+test('scanning within session timeframe records status as checked_in and scanning after end_time records status as late', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+    ]);
+    $session = AttendanceSession::factory()->open()->create([
+        'event_id' => $event->id,
+        'name' => 'Morning',
+        'start_time' => '07:00',
+        'end_time' => '09:00',
+    ]);
+
+    $onTimeStudent = Student::factory()->create(['name' => 'Early Bird']);
+    $onTimeRegistration = EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $onTimeStudent->id,
+        'status' => 'registered',
+    ]);
+
+    $lateStudent = Student::factory()->create(['name' => 'Late Comer']);
+    $lateRegistration = EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $lateStudent->id,
+        'status' => 'registered',
+    ]);
+
+    $this->travelTo(now()->setTime(8, 30, 0));
+    $onTimeToken = app(AttendanceQrService::class)->generate($onTimeRegistration, $session)['token'];
+
+    $this->actingAs($organization, 'organization')
+        ->postJson(route('organization.attendance.scan'), [
+            'token' => $onTimeToken,
+            'event_id' => $event->id,
+        ])
+        ->assertCreated()
+        ->assertJsonPath('attendance.status', 'checked_in')
+        ->assertJsonPath('attendance.status_label', 'Check-in');
+
+    $this->assertDatabaseHas('attendances', [
+        'attendance_session_id' => $session->id,
+        'student_id' => $onTimeStudent->id,
+        'status' => 'checked_in',
+    ]);
+
+    $this->travelTo(now()->setTime(9, 10, 0));
+    $lateToken = app(AttendanceQrService::class)->generate($lateRegistration, $session)['token'];
+
+    $this->actingAs($organization, 'organization')
+        ->postJson(route('organization.attendance.scan'), [
+            'token' => $lateToken,
+            'event_id' => $event->id,
+        ])
+        ->assertCreated()
+        ->assertJsonPath('attendance.status', 'late')
+        ->assertJsonPath('attendance.status_label', 'Check-in, Late');
+
+    $this->assertDatabaseHas('attendances', [
+        'attendance_session_id' => $session->id,
+        'student_id' => $lateStudent->id,
+        'status' => 'late',
+    ]);
+});

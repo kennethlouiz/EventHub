@@ -9,13 +9,17 @@ use App\Models\Attendance;
 use App\Models\AttendanceSession;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Support\CourseCatalog;
+use App\Support\Departments;
 use App\Support\OrganizationContext;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AttendanceController extends Controller
@@ -115,9 +119,9 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Download attendance records as CSV.
+     * Download attendance records as CSV or PDF with customizable filters.
      */
-    public function export(Request $request, ?Event $event = null): StreamedResponse
+    public function export(Request $request, ?Event $event = null): StreamedResponse|SymfonyResponse
     {
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
@@ -142,7 +146,7 @@ class AttendanceController extends Controller
             ->where('attendances.event_id', $event->id)
             ->join('students', 'students.id', '=', 'attendances.student_id')
             ->join('attendance_sessions', 'attendance_sessions.id', '=', 'attendances.attendance_session_id')
-            ->with(['student:id,name,student_number,department,year_level,section', 'session:id,name'])
+            ->with(['student:id,name,student_number,department,course,year_level,section', 'session:id,name'])
             ->orderBy('attendance_sessions.name')
             ->orderBy('students.department')
             ->orderBy('students.year_level')
@@ -154,45 +158,209 @@ class AttendanceController extends Controller
             $query->where('attendances.attendance_session_id', $session->id);
         }
 
-        $attendances = $query->get();
+        $departmentFilter = trim((string) $request->query('department', ''));
+        $courseFilter = trim((string) $request->query('course', ''));
+        $yearFilter = trim((string) $request->query('year_level', ''));
+        $sectionFilter = trim((string) $request->query('section', ''));
+        $attendanceStatusFilter = strtolower(trim((string) $request->query('attendance_status', 'all')));
+        $sortBy = strtolower(trim((string) $request->query('sort', 'class')));
+        $searchFilter = trim((string) $request->query('search', ''));
+        $includeSignature = ! $request->has('include_signature') || $request->boolean('include_signature');
+        $format = strtolower((string) $request->query('format', 'csv'));
 
-        $filename = Str::slug($event->title)
+        $attendances = $query->get()->filter(function (Attendance $attendance) use (
+            $departmentFilter,
+            $courseFilter,
+            $yearFilter,
+            $sectionFilter,
+            $attendanceStatusFilter,
+            $searchFilter,
+        ): bool {
+            $student = $attendance->student;
+            $status = $attendance->status ?? Attendance::STATUS_CHECKED_IN;
+
+            if ($attendanceStatusFilter === Attendance::STATUS_CHECKED_IN && $status !== Attendance::STATUS_CHECKED_IN) {
+                return false;
+            }
+            if ($attendanceStatusFilter === Attendance::STATUS_LATE && $status !== Attendance::STATUS_LATE) {
+                return false;
+            }
+
+            if ($departmentFilter !== '' && strtolower($departmentFilter) !== 'all') {
+                $studentDept = trim((string) ($student?->department ?? ''));
+                $targetCode = Departments::resolveCode($departmentFilter);
+                $studentCode = Departments::resolveCode($studentDept);
+
+                $matchesDept = strcasecmp($studentDept, $departmentFilter) === 0
+                    || ($targetCode !== null && $studentCode === $targetCode);
+
+                if (! $matchesDept) {
+                    return false;
+                }
+            }
+
+            if ($courseFilter !== '' && strtolower($courseFilter) !== 'all') {
+                $rawCourse = trim((string) ($student?->course ?? ''));
+                if ($courseFilter === '__no_course__') {
+                    if ($rawCourse !== '') {
+                        return false;
+                    }
+                } else {
+                    $resolvedStudentCourse = CourseCatalog::resolve($rawCourse);
+                    $resolvedFilterCourse = CourseCatalog::resolve($courseFilter);
+                    $studentCourseCode = $resolvedStudentCourse['code'] ?? $rawCourse;
+                    $filterCourseCode = $resolvedFilterCourse['code'] ?? $courseFilter;
+
+                    $matchesCourse = strcasecmp($rawCourse, $courseFilter) === 0
+                        || strcasecmp((string) $studentCourseCode, (string) $filterCourseCode) === 0
+                        || strcasecmp((string) ($resolvedStudentCourse['name'] ?? ''), $courseFilter) === 0;
+
+                    if (! $matchesCourse) {
+                        return false;
+                    }
+                }
+            }
+
+            if ($yearFilter !== '' && strtolower($yearFilter) !== 'all') {
+                $studentYear = trim((string) ($student?->year_level ?? ''));
+                if (strcasecmp($studentYear, $yearFilter) !== 0) {
+                    return false;
+                }
+            }
+
+            if ($sectionFilter !== '' && strtolower($sectionFilter) !== 'all') {
+                $studentSection = trim((string) ($student?->section ?? ''));
+                if (strcasecmp($studentSection, $sectionFilter) !== 0) {
+                    return false;
+                }
+            }
+
+            if ($searchFilter !== '') {
+                $resolvedCourse = CourseCatalog::resolve($student?->course);
+                $haystack = strtolower(implode(' ', [
+                    $student?->name ?? '',
+                    $student?->student_number ?? '',
+                    $student?->department ?? '',
+                    $student?->course ?? '',
+                    $resolvedCourse['code'] ?? '',
+                    $resolvedCourse['name'] ?? '',
+                    $student?->year_level ?? '',
+                    $student?->section ?? '',
+                    $attendance->statusLabel(),
+                ]));
+
+                if (! str_contains($haystack, strtolower($searchFilter))) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
+
+        $attendances = match ($sortBy) {
+            'name_asc' => $attendances->sortBy(fn (Attendance $a) => strtolower((string) ($a->student?->name ?? '')))->values(),
+            'name_desc' => $attendances->sortByDesc(fn (Attendance $a) => strtolower((string) ($a->student?->name ?? '')))->values(),
+            'time_asc' => $attendances->sortBy(fn (Attendance $a) => $a->checked_in_at?->timestamp ?? 0)->values(),
+            'time_desc' => $attendances->sortByDesc(fn (Attendance $a) => $a->checked_in_at?->timestamp ?? 0)->values(),
+            'status' => $attendances->sortBy(fn (Attendance $a) => ($a->isLate() ? '1_' : '0_').strtolower((string) ($a->student?->name ?? '')))->values(),
+            default => $attendances,
+        };
+
+        $baseFilename = Str::slug($event->title)
             .($session ? '-'.Str::slug($session->name) : '')
-            .'-attendance-'.now()->format('Y-m-d').'.csv';
+            .'-attendance-'.now()->format('Y-m-d');
 
-        return response()->streamDownload(function () use ($event, $attendances): void {
+        if ($format === 'pdf') {
+            return Pdf::loadView('reports.attendance-list', [
+                'organization' => $organization,
+                'event' => $event,
+                'session' => $session,
+                'attendances' => $attendances->map(function (Attendance $attendance): array {
+                    $course = CourseCatalog::resolve($attendance->student?->course);
+
+                    return [
+                        'session_name' => $attendance->session?->name ?? 'Session',
+                        'name' => $attendance->student?->name ?? '—',
+                        'student_number' => $attendance->student?->student_number ?? '—',
+                        'department' => $attendance->student?->department ?? '—',
+                        'course_code' => $course['code'] ?? $attendance->student?->course ?? '—',
+                        'course_name' => $course['name'] ?? $attendance->student?->course ?? '—',
+                        'year_level' => $attendance->student?->year_level ?? '—',
+                        'section' => $attendance->student?->section ?? '—',
+                        'status' => $attendance->status ?? Attendance::STATUS_CHECKED_IN,
+                        'status_label' => $attendance->statusLabel(),
+                        'checked_in_at' => $attendance->checked_in_at,
+                    ];
+                })->all(),
+                'filters' => [
+                    'session' => $session?->name ?? 'All Sessions',
+                    'department' => $departmentFilter !== '' && strtolower($departmentFilter) !== 'all' ? $departmentFilter : 'All Departments',
+                    'course' => $courseFilter !== '' && strtolower($courseFilter) !== 'all'
+                        ? ($courseFilter === '__no_course__' ? 'No Course' : $courseFilter)
+                        : 'All Courses',
+                    'year_level' => $yearFilter !== '' && strtolower($yearFilter) !== 'all' ? $yearFilter : 'All Year Levels',
+                    'section' => $sectionFilter !== '' && strtolower($sectionFilter) !== 'all' ? $sectionFilter : 'All Sections',
+                    'attendance_status' => $attendanceStatusFilter === 'late'
+                        ? 'Check-in, Late'
+                        : ($attendanceStatusFilter === 'checked_in' ? 'Check-in' : 'All Statuses'),
+                ],
+                'includeSignature' => $includeSignature,
+                'generatedAt' => now(),
+            ])->download($baseFilename.'.pdf');
+        }
+
+        return response()->streamDownload(function () use ($event, $attendances, $includeSignature): void {
             $handle = fopen('php://output', 'w');
 
             if ($handle === false) {
                 return;
             }
 
-            fputcsv($handle, [
+            $headers = [
                 'Event',
                 'Session',
                 'Student Name',
                 'Student Number',
                 'Department',
+                'Course',
                 'Year Level',
                 'Section',
+                'Status',
                 'Checked-in At',
-            ]);
+            ];
+
+            if ($includeSignature) {
+                $headers[] = 'Signature';
+            }
+
+            fputcsv($handle, $headers);
 
             foreach ($attendances as $attendance) {
-                fputcsv($handle, [
+                $course = CourseCatalog::resolve($attendance->student?->course);
+                $courseLabel = $course['code'] ?? $attendance->student?->course ?? '';
+
+                $row = [
                     $event->title,
                     $attendance->session?->name ?? 'Session',
                     $attendance->student?->name ?? '',
                     $attendance->student?->student_number ?? '',
                     $attendance->student?->department ?? '',
+                    $courseLabel,
                     $attendance->student?->year_level ?? '',
                     $attendance->student?->section ?? '',
+                    $attendance->statusLabel(),
                     optional($attendance->checked_in_at)->toDateTimeString() ?? '',
-                ]);
+                ];
+
+                if ($includeSignature) {
+                    $row[] = '';
+                }
+
+                fputcsv($handle, $row);
             }
 
             fclose($handle);
-        }, $filename, [
+        }, $baseFilename.'.csv', [
             'Content-Type' => 'text/csv',
         ]);
     }
@@ -286,11 +454,16 @@ class AttendanceController extends Controller
      * @return list<array{
      *     id: int,
      *     checked_in_at: string|null,
+     *     status: string,
+     *     status_label: string,
      *     student: array{
      *         id: int|null,
      *         name: string|null,
      *         student_number: string|null,
      *         department: string|null,
+     *         course: string|null,
+     *         course_code: string|null,
+     *         course_name: string|null,
      *         year_level: string|null,
      *         section: string|null
      *     }
@@ -301,25 +474,34 @@ class AttendanceController extends Controller
         return Attendance::query()
             ->where('attendance_session_id', $session->id)
             ->join('students', 'students.id', '=', 'attendances.student_id')
-            ->with('student:id,name,student_number,department,year_level,section')
+            ->with('student:id,name,student_number,department,course,year_level,section')
             ->orderBy('students.department')
             ->orderBy('students.year_level')
             ->orderBy('students.section')
             ->orderBy('students.name')
             ->select('attendances.*')
             ->get()
-            ->map(fn (Attendance $attendance) => [
-                'id' => $attendance->id,
-                'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
-                'student' => [
-                    'id' => $attendance->student?->id,
-                    'name' => $attendance->student?->name,
-                    'student_number' => $attendance->student?->student_number,
-                    'department' => $attendance->student?->department,
-                    'year_level' => $attendance->student?->year_level,
-                    'section' => $attendance->student?->section,
-                ],
-            ])
+            ->map(function (Attendance $attendance): array {
+                $course = CourseCatalog::resolve($attendance->student?->course);
+
+                return [
+                    'id' => $attendance->id,
+                    'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
+                    'status' => $attendance->status ?? Attendance::STATUS_CHECKED_IN,
+                    'status_label' => $attendance->statusLabel(),
+                    'student' => [
+                        'id' => $attendance->student?->id,
+                        'name' => $attendance->student?->name,
+                        'student_number' => $attendance->student?->student_number,
+                        'department' => $attendance->student?->department,
+                        'course' => $attendance->student?->course,
+                        'course_code' => $course['code'] ?? null,
+                        'course_name' => $course['name'] ?? null,
+                        'year_level' => $attendance->student?->year_level,
+                        'section' => $attendance->student?->section,
+                    ],
+                ];
+            })
             ->all();
     }
 }

@@ -1,5 +1,6 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePoll } from '@inertiajs/react';
 import {
+    ArrowUpDown,
     Banknote,
     Building2,
     Check,
@@ -8,11 +9,13 @@ import {
     ChevronUp,
     Clock,
     Download,
+    FileText,
     Filter,
     GraduationCap,
     Info,
     Layers,
     Printer,
+    RotateCcw,
     Search,
     ShieldCheck,
     Sparkles,
@@ -25,9 +28,17 @@ import { Fragment, useMemo, useState } from 'react';
 
 import { index as eventsIndex, show } from '@/actions/App/Http/Controllers/Organization/EventController';
 import {
+    exportMethod as exportParticipants,
     showForEvent as eventParticipants,
     updatePayment,
 } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import ExportRosterDialog, {
+    DEFAULT_ROSTER_SORT_OPTIONS,
+    type ExportFormat,
+    type ExportRosterRecord,
+    type ExportRosterSubmitPayload,
+    type RosterSortOption,
+} from '@/components/organization/export-roster-dialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -53,7 +64,15 @@ interface EventParticipantsProps {
     participants: { data: ParticipantResource[] };
 }
 
-type StatusFilter = 'all' | 'registered' | 'attended' | 'paid' | 'waived' | 'unpaid' | 'cancelled';
+type StatusFilter =
+    | 'all'
+    | 'registered'
+    | 'attended'
+    | 'late'
+    | 'paid'
+    | 'waived'
+    | 'unpaid'
+    | 'cancelled';
 
 interface ClassGroup {
     name: string;
@@ -140,12 +159,23 @@ export default function EventParticipants({
 }: EventParticipantsProps) {
     const event = eventProp.data;
     const concluded = isEventCompleted(event);
+    usePoll(
+        4000,
+        { only: ['participants'] },
+        { autoStart: !concluded, keepAlive: true },
+    );
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
     const [selectedDepartment, setSelectedDepartment] = useState<string>('all');
+    const [selectedCourse, setSelectedCourse] = useState<string>('all');
+    const [selectedYear, setSelectedYear] = useState<string>('all');
+    const [selectedSection, setSelectedSection] = useState<string>('all');
     const [selectedClass, setSelectedClass] = useState<string>('all');
+    const [sortBy, setSortBy] = useState<RosterSortOption>('class');
     const [showClassSummary, setShowClassSummary] = useState(true);
     const [expandedIds, setExpandedIds] = useState<number[]>([]);
+    const [exportDialogOpen, setExportDialogOpen] = useState(false);
+    const [exportInitialFormat, setExportInitialFormat] = useState<ExportFormat>('csv');
 
     // Payment Dialog State
     const [paymentModalParticipant, setPaymentModalParticipant] =
@@ -168,6 +198,9 @@ export default function EventParticipants({
     // Summary Calculations
     const totalCount = allParticipants.length;
     const attendedCount = allParticipants.filter((p) => p.has_attended).length;
+    const lateCount = allParticipants.filter(
+        (p) => p.has_attended && p.attendance?.status === 'late',
+    ).length;
     const registeredCount = allParticipants.filter(
         (p) => p.status === 'registered' || !p.status,
     ).length;
@@ -233,21 +266,82 @@ export default function EventParticipants({
         return Array.from(set).sort();
     }, [allParticipants]);
 
+    // Unique Courses (cascading from Department)
+    const courses = useMemo(() => {
+        const set = new Set<string>();
+        allParticipants.forEach((p) => {
+            if (selectedDepartment !== 'all' && p.student?.department !== selectedDepartment) {
+                return;
+            }
+            const courseLabel = p.student?.course_code || p.student?.course;
+            if (courseLabel) {
+                set.add(courseLabel);
+            }
+        });
+        return Array.from(set).sort();
+    }, [allParticipants, selectedDepartment]);
+
+    // Unique Year Levels (cascading from Department + Course)
+    const yearLevels = useMemo(() => {
+        const set = new Set<string>();
+        allParticipants.forEach((p) => {
+            if (selectedDepartment !== 'all' && p.student?.department !== selectedDepartment) {
+                return;
+            }
+            const courseLabel = p.student?.course_code || p.student?.course;
+            if (selectedCourse !== 'all' && courseLabel !== selectedCourse && p.student?.course !== selectedCourse) {
+                return;
+            }
+            if (p.student?.year_level) {
+                set.add(p.student.year_level);
+            }
+        });
+        return Array.from(set).sort();
+    }, [allParticipants, selectedDepartment, selectedCourse]);
+
+    // Unique Sections (cascading from Department + Course + Year Level)
+    const sections = useMemo(() => {
+        const set = new Set<string>();
+        allParticipants.forEach((p) => {
+            if (selectedDepartment !== 'all' && p.student?.department !== selectedDepartment) {
+                return;
+            }
+            const courseLabel = p.student?.course_code || p.student?.course;
+            if (selectedCourse !== 'all' && courseLabel !== selectedCourse && p.student?.course !== selectedCourse) {
+                return;
+            }
+            if (selectedYear !== 'all' && p.student?.year_level !== selectedYear) {
+                return;
+            }
+            if (p.student?.section) {
+                set.add(p.student.section);
+            }
+        });
+        return Array.from(set).sort();
+    }, [allParticipants, selectedDepartment, selectedCourse, selectedYear]);
+
     // Unique Classes for Filter Dropdown
     const classList = useMemo(() => {
         return classGroups.map((cg) => cg.name);
     }, [classGroups]);
 
-    // Filtering logic
+    // Filtering & Sorting logic
     const filtered = useMemo(() => {
         const query = search.trim().toLowerCase();
 
-        return allParticipants.filter((participant) => {
+        const matching = allParticipants.filter((participant) => {
             // Status Tab Filter
             if (statusFilter === 'registered') {
                 if (participant.status === 'cancelled') return false;
             } else if (statusFilter === 'attended') {
                 if (!participant.has_attended) return false;
+            } else if (statusFilter === 'late') {
+                if (
+                    !participant.has_attended ||
+                    participant.attendance?.status !== 'late'
+                ) {
+                    return false;
+                }
             } else if (statusFilter === 'paid') {
                 if (!participant.is_fee_paid || participant.is_fee_waived || participant.payment_status === 'waived') return false;
             } else if (statusFilter === 'waived') {
@@ -261,6 +355,28 @@ export default function EventParticipants({
             // Department Dropdown Filter
             if (selectedDepartment !== 'all') {
                 if (participant.student?.department !== selectedDepartment) {
+                    return false;
+                }
+            }
+
+            // Course Dropdown Filter
+            if (selectedCourse !== 'all') {
+                const courseLabel = participant.student?.course_code || participant.student?.course;
+                if (courseLabel !== selectedCourse && participant.student?.course !== selectedCourse) {
+                    return false;
+                }
+            }
+
+            // Year Level Dropdown Filter
+            if (selectedYear !== 'all') {
+                if (participant.student?.year_level !== selectedYear) {
+                    return false;
+                }
+            }
+
+            // Section Dropdown Filter
+            if (selectedSection !== 'all') {
+                if (participant.student?.section !== selectedSection) {
                     return false;
                 }
             }
@@ -279,8 +395,14 @@ export default function EventParticipants({
                 const email = (participant.student?.email ?? '').toLowerCase();
                 const dept = (participant.student?.department ?? '').toLowerCase();
                 const course = (participant.student?.course ?? '').toLowerCase();
+                const courseCode = (participant.student?.course_code ?? '').toLowerCase();
+                const yearLevel = (participant.student?.year_level ?? '').toLowerCase();
+                const section = (participant.student?.section ?? '').toLowerCase();
                 const remarks = (participant.payment_remarks ?? '').toLowerCase();
                 const className = getParticipantClass(participant).toLowerCase();
+                const attendanceLabel = (
+                    participant.attendance?.status_label ?? ''
+                ).toLowerCase();
 
                 if (
                     !name.includes(query) &&
@@ -288,8 +410,12 @@ export default function EventParticipants({
                     !email.includes(query) &&
                     !dept.includes(query) &&
                     !course.includes(query) &&
+                    !courseCode.includes(query) &&
+                    !yearLevel.includes(query) &&
+                    !section.includes(query) &&
                     !remarks.includes(query) &&
-                    !className.includes(query)
+                    !className.includes(query) &&
+                    !attendanceLabel.includes(query)
                 ) {
                     return false;
                 }
@@ -297,7 +423,121 @@ export default function EventParticipants({
 
             return true;
         });
-    }, [allParticipants, search, statusFilter, selectedDepartment, selectedClass]);
+
+        const sorted = [...matching];
+        switch (sortBy) {
+            case 'name_asc':
+                return sorted.sort((a, b) =>
+                    (a.student?.name ?? '').localeCompare(b.student?.name ?? ''),
+                );
+            case 'name_desc':
+                return sorted.sort((a, b) =>
+                    (b.student?.name ?? '').localeCompare(a.student?.name ?? ''),
+                );
+            case 'time_asc':
+                return sorted.sort((a, b) =>
+                    (
+                        a.attendance?.checked_in_at ??
+                        a.registered_at ??
+                        ''
+                    ).localeCompare(
+                        b.attendance?.checked_in_at ?? b.registered_at ?? '',
+                    ),
+                );
+            case 'time_desc':
+                return sorted.sort((a, b) =>
+                    (
+                        b.attendance?.checked_in_at ??
+                        b.registered_at ??
+                        ''
+                    ).localeCompare(
+                        a.attendance?.checked_in_at ?? a.registered_at ?? '',
+                    ),
+                );
+            case 'status':
+                return sorted.sort((a, b) => {
+                    const rank = (p: ParticipantResource) => {
+                        if (!p.has_attended) {
+                            return p.status === 'cancelled' ? 3 : 2;
+                        }
+                        return p.attendance?.status === 'late' ? 1 : 0;
+                    };
+                    const diff = rank(a) - rank(b);
+                    if (diff !== 0) {
+                        return diff;
+                    }
+                    return (a.student?.name ?? '').localeCompare(
+                        b.student?.name ?? '',
+                    );
+                });
+            case 'class':
+            default:
+                return sorted.sort((a, b) => {
+                    const dept = (a.student?.department ?? '').localeCompare(
+                        b.student?.department ?? '',
+                    );
+                    if (dept !== 0) return dept;
+                    const yr = (a.student?.year_level ?? '').localeCompare(
+                        b.student?.year_level ?? '',
+                    );
+                    if (yr !== 0) return yr;
+                    const sec = (a.student?.section ?? '').localeCompare(
+                        b.student?.section ?? '',
+                    );
+                    if (sec !== 0) return sec;
+                    return (a.student?.name ?? '').localeCompare(
+                        b.student?.name ?? '',
+                    );
+                });
+        }
+    }, [
+        allParticipants,
+        search,
+        statusFilter,
+        selectedDepartment,
+        selectedCourse,
+        selectedYear,
+        selectedSection,
+        selectedClass,
+        sortBy,
+    ]);
+
+    const toggleSortColumn = (
+        column: 'name' | 'class' | 'status' | 'time',
+    ) => {
+        if (column === 'name') {
+            setSortBy((prev) => (prev === 'name_asc' ? 'name_desc' : 'name_asc'));
+            return;
+        }
+        if (column === 'time') {
+            setSortBy((prev) => (prev === 'time_desc' ? 'time_asc' : 'time_desc'));
+            return;
+        }
+        if (column === 'status') {
+            setSortBy((prev) => (prev === 'status' ? 'class' : 'status'));
+            return;
+        }
+        setSortBy('class');
+    };
+
+    const hasActiveFilters =
+        selectedDepartment !== 'all' ||
+        selectedCourse !== 'all' ||
+        selectedYear !== 'all' ||
+        selectedSection !== 'all' ||
+        selectedClass !== 'all' ||
+        statusFilter !== 'all' ||
+        search.trim() !== '';
+
+    const resetFilters = () => {
+        setSelectedDepartment('all');
+        setSelectedCourse('all');
+        setSelectedYear('all');
+        setSelectedSection('all');
+        setSelectedClass('all');
+        setStatusFilter('all');
+        setSearch('');
+    };
 
     const hasAnyAnswers = allParticipants.some(
         (participant) => (participant.answers?.length ?? 0) > 0,
@@ -347,63 +587,118 @@ export default function EventParticipants({
         );
     };
 
-    // CSV Export
-    const exportCsv = () => {
-        const headers = [
-            'ID',
-            'Student Name',
-            'Student ID',
-            'Email',
-            'Department',
-            'Course',
-            'Class (Year & Sec)',
-            'Registration Date',
-            'Status',
-            'Attended',
-            'Attendance Checked In',
-            ...(hasEventFee ? ['Payment Status', 'Remarks / Exemption', 'Payment Date'] : []),
-        ];
-
-        const rows = filtered.map((p) => [
-            p.id,
-            `"${p.student?.name ?? ''}"`,
-            `"${p.student?.student_number ?? ''}"`,
-            `"${p.student?.email ?? ''}"`,
-            `"${p.student?.department ?? ''}"`,
-            `"${p.student?.course ?? ''}"`,
-            `"${getParticipantClass(p)}"`,
-            `"${formatDate(p.registered_at)}"`,
-            `"${p.status ?? 'registered'}"`,
-            p.has_attended ? 'Yes' : 'No',
-            `"${p.attendance?.checked_in_at ? formatDateTime(p.attendance.checked_in_at) : '—'}"`,
-            ...(hasEventFee
-                ? [
-                      p.is_fee_waived || p.payment_status === 'waived'
-                          ? 'Waived / Exempt'
-                          : p.is_fee_paid
-                            ? 'Paid'
-                            : 'Unpaid',
-                      `"${p.payment_remarks ?? ''}"`,
-                      `"${p.fee_paid_at ? formatDate(p.fee_paid_at) : '—'}"`,
-                  ]
-                : []),
-        ]);
-
-        const csvContent =
-            'data:text/csv;charset=utf-8,\uFEFF' +
-            [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-        const encodedUri = encodeURI(csvContent);
-        const link = document.createElement('a');
-        link.setAttribute('href', encodedUri);
-        link.setAttribute(
-            'download',
-            `${event.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_participants.csv`,
-        );
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+    const openExportDialog = (format: ExportFormat) => {
+        setExportInitialFormat(format);
+        setExportDialogOpen(true);
     };
+
+    const handleExportSubmit = (payload: ExportRosterSubmitPayload) => {
+        const query: Record<string, string> = {
+            format: payload.format,
+            include_signature: payload.includeSignature ? '1' : '0',
+            sort: payload.sort || sortBy,
+        };
+
+        if (payload.contextFilter && payload.contextFilter !== 'all') {
+            query.status = payload.contextFilter;
+        }
+        if (payload.department !== 'all') {
+            query.department = payload.department;
+        }
+        if (payload.course !== 'all') {
+            query.course = payload.course;
+        }
+        if (payload.yearLevel !== 'all') {
+            query.year_level = payload.yearLevel;
+        }
+        if (payload.section !== 'all') {
+            query.section = payload.section;
+        }
+        if (selectedClass !== 'all') {
+            query.class = selectedClass;
+        }
+        if (search.trim()) {
+            query.search = search.trim();
+        }
+
+        const url = exportParticipants.url(event.id, { query });
+        window.location.assign(url);
+    };
+
+    const exportableRecords = useMemo<ExportRosterRecord[]>(() => {
+        return allParticipants.map((p) => {
+            const isWaived = Boolean(p.is_fee_waived || p.payment_status === 'waived');
+            const isPaid = Boolean(p.is_fee_paid && !isWaived);
+            const statuses = new Set<string>(['all']);
+
+            if (p.status !== 'cancelled') {
+                statuses.add('registered');
+            }
+            if (p.has_attended) {
+                statuses.add('attended');
+                if (p.attendance?.status === 'late') {
+                    statuses.add('late');
+                }
+            }
+            if (isPaid) {
+                statuses.add('paid');
+            }
+            if (isWaived) {
+                statuses.add('waived');
+            }
+            if (!isPaid && !isWaived && p.status !== 'cancelled') {
+                statuses.add('unpaid');
+            }
+            if (p.status === 'cancelled') {
+                statuses.add('cancelled');
+            }
+
+            const courseCode = p.student?.course_code || p.student?.course || '';
+            const courseName = p.student?.course_name || p.student?.course || '';
+
+            return {
+                department: p.student?.department ?? '',
+                courseCode,
+                courseLabel:
+                    courseCode && courseName && courseCode !== courseName
+                        ? `${courseCode} — ${courseName}`
+                        : courseCode || courseName,
+                yearLevel: p.student?.year_level ?? '',
+                section: p.student?.section ?? '',
+                matchesContext: (contextValue: string) => statuses.has(contextValue),
+            };
+        });
+    }, [allParticipants]);
+
+    const statusOptionsForExport = useMemo(() => {
+        const opts: Array<{ value: string; label: string }> = [
+            { value: 'all', label: `All Participants (${totalCount})` },
+            { value: 'registered', label: `Registered Only (${registeredCount})` },
+            { value: 'attended', label: `Checked In (${attendedCount})` },
+            { value: 'late', label: `Check-in, Late (${lateCount})` },
+        ];
+        if (hasEventFee) {
+            opts.push(
+                { value: 'paid', label: `Paid (${paidCount})` },
+                { value: 'waived', label: `Waived / Exempt (${waivedCount})` },
+                { value: 'unpaid', label: `Unpaid (${unpaidCount})` },
+            );
+        }
+        if (cancelledCount > 0) {
+            opts.push({ value: 'cancelled', label: `Cancelled (${cancelledCount})` });
+        }
+        return opts;
+    }, [
+        totalCount,
+        registeredCount,
+        attendedCount,
+        lateCount,
+        hasEventFee,
+        paidCount,
+        waivedCount,
+        unpaidCount,
+        cancelledCount,
+    ]);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -420,7 +715,7 @@ export default function EventParticipants({
                                 Manage attendee registrations, verify attendance, and monitor fee exemptions and class totals.
                             </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -442,11 +737,20 @@ export default function EventParticipants({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={exportCsv}
+                                onClick={() => openExportDialog('csv')}
                                 className="h-8 gap-1.5 text-xs cursor-pointer"
                             >
                                 <Download className="size-3.5" />
                                 Export CSV
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openExportDialog('pdf')}
+                                className="h-8 gap-1.5 text-xs cursor-pointer"
+                            >
+                                <FileText className="size-3.5 text-rose-500" />
+                                Export PDF
                             </Button>
                         </div>
                     </div>
@@ -698,9 +1002,24 @@ export default function EventParticipants({
                                         : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                 }`}
                             >
-                                Attended
+                                Check-in
                                 <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
                                     {attendedCount}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setStatusFilter('late')}
+                                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                    statusFilter === 'late'
+                                        ? 'bg-amber-600 text-white shadow-xs'
+                                        : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                                }`}
+                            >
+                                Check-in, Late
+                                <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                    {lateCount}
                                 </span>
                             </button>
 
@@ -771,9 +1090,9 @@ export default function EventParticipants({
                             )}
                         </div>
 
-                        {/* Search, Department & Class Selector Row */}
-                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="relative flex-1 sm:max-w-md">
+                        {/* Search & Customizable Filters Row */}
+                        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                            <div className="relative flex-1 lg:max-w-sm">
                                 <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
                                 <Input
                                     placeholder="Search by name, student ID, email, course, remarks..."
@@ -793,6 +1112,95 @@ export default function EventParticipants({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
+                                        <Filter className="size-3.5" /> Dept:
+                                    </span>
+                                    <select
+                                        value={selectedDepartment}
+                                        onChange={(e) => {
+                                            setSelectedDepartment(e.target.value);
+                                            setSelectedCourse('all');
+                                            setSelectedYear('all');
+                                            setSelectedSection('all');
+                                        }}
+                                        className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
+                                    >
+                                        <option value="all">All Depts ({totalCount})</option>
+                                        {departments.map((dept) => {
+                                            const count = allParticipants.filter(
+                                                (p) => p.student?.department === dept,
+                                            ).length;
+                                            return (
+                                                <option key={dept} value={dept}>
+                                                    {dept} ({count})
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-xs text-muted-foreground shrink-0">
+                                        Course:
+                                    </span>
+                                    <select
+                                        value={selectedCourse}
+                                        onChange={(e) => {
+                                            setSelectedCourse(e.target.value);
+                                            setSelectedYear('all');
+                                            setSelectedSection('all');
+                                        }}
+                                        className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
+                                    >
+                                        <option value="all">All Courses</option>
+                                        {courses.map((course) => (
+                                            <option key={course} value={course}>
+                                                {course}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-xs text-muted-foreground shrink-0">
+                                        Year:
+                                    </span>
+                                    <select
+                                        value={selectedYear}
+                                        onChange={(e) => {
+                                            setSelectedYear(e.target.value);
+                                            setSelectedSection('all');
+                                        }}
+                                        className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
+                                    >
+                                        <option value="all">All Years</option>
+                                        {yearLevels.map((yr) => (
+                                            <option key={yr} value={yr}>
+                                                {yr}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-xs text-muted-foreground shrink-0">
+                                        Section:
+                                    </span>
+                                    <select
+                                        value={selectedSection}
+                                        onChange={(e) => setSelectedSection(e.target.value)}
+                                        className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
+                                    >
+                                        <option value="all">All Sections</option>
+                                        {sections.map((sec) => (
+                                            <option key={sec} value={sec}>
+                                                Section {sec}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
                                 {classList.length > 1 && (
                                     <div className="flex items-center gap-1.5">
                                         <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
@@ -818,29 +1226,41 @@ export default function EventParticipants({
                                     </div>
                                 )}
 
-                                {departments.length > 1 && (
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
-                                            <Filter className="size-3.5" /> Dept:
-                                        </span>
-                                        <select
-                                            value={selectedDepartment}
-                                            onChange={(e) => setSelectedDepartment(e.target.value)}
-                                            className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
-                                        >
-                                            <option value="all">All Depts ({totalCount})</option>
-                                            {departments.map((dept) => {
-                                                const count = allParticipants.filter(
-                                                    (p) => p.student?.department === dept,
-                                                ).length;
-                                                return (
-                                                    <option key={dept} value={dept}>
-                                                        {dept} ({count})
-                                                    </option>
-                                                );
-                                            })}
-                                        </select>
-                                    </div>
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
+                                        <ArrowUpDown className="size-3.5" /> Sort:
+                                    </span>
+                                    <select
+                                        value={sortBy}
+                                        onChange={(e) =>
+                                            setSortBy(
+                                                e.target.value as RosterSortOption,
+                                            )
+                                        }
+                                        className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
+                                    >
+                                        {DEFAULT_ROSTER_SORT_OPTIONS.map((opt) => (
+                                            <option
+                                                key={opt.value}
+                                                value={opt.value}
+                                            >
+                                                {opt.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {hasActiveFilters && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={resetFilters}
+                                        className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                                    >
+                                        <RotateCcw className="mr-1 size-3.5" />
+                                        Reset
+                                    </Button>
                                 )}
                             </div>
                         </div>
@@ -851,11 +1271,47 @@ export default function EventParticipants({
                         <Table>
                             <TableHeader>
                                 <TableRow className="bg-muted/40 hover:bg-muted/40">
-                                    <TableHead className="py-3 font-bold text-foreground/80">Student</TableHead>
+                                    <TableHead className="py-3 font-bold text-foreground/80">
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleSortColumn('name')}
+                                            className="inline-flex items-center gap-1 font-bold hover:text-foreground cursor-pointer"
+                                        >
+                                            <span>Student</span>
+                                            <ArrowUpDown className="size-3 text-muted-foreground" />
+                                        </button>
+                                    </TableHead>
                                     <TableHead className="py-3 font-bold text-foreground/80">ID Number</TableHead>
-                                    <TableHead className="py-3 font-bold text-foreground/80">Class / Section</TableHead>
-                                    <TableHead className="py-3 font-bold text-foreground/80">Reg. Date</TableHead>
-                                    <TableHead className="py-3 font-bold text-foreground/80">Attendance</TableHead>
+                                    <TableHead className="py-3 font-bold text-foreground/80">
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleSortColumn('class')}
+                                            className="inline-flex items-center gap-1 font-bold hover:text-foreground cursor-pointer"
+                                        >
+                                            <span>Class / Section</span>
+                                            <ArrowUpDown className="size-3 text-muted-foreground" />
+                                        </button>
+                                    </TableHead>
+                                    <TableHead className="py-3 font-bold text-foreground/80">
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleSortColumn('time')}
+                                            className="inline-flex items-center gap-1 font-bold hover:text-foreground cursor-pointer"
+                                        >
+                                            <span>Reg. Date</span>
+                                            <ArrowUpDown className="size-3 text-muted-foreground" />
+                                        </button>
+                                    </TableHead>
+                                    <TableHead className="py-3 font-bold text-foreground/80">
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleSortColumn('status')}
+                                            className="inline-flex items-center gap-1 font-bold hover:text-foreground cursor-pointer"
+                                        >
+                                            <span>Attendance</span>
+                                            <ArrowUpDown className="size-3 text-muted-foreground" />
+                                        </button>
+                                    </TableHead>
                                     <TableHead className="py-3 font-bold text-foreground/80">Activity</TableHead>
                                     {hasEventFee && (
                                         <TableHead className="py-3 font-bold text-foreground/80">Payment & Remarks</TableHead>
@@ -926,10 +1382,25 @@ export default function EventParticipants({
                                                 <TableCell className="py-3">
                                                     {participant.has_attended ? (
                                                         <div className="flex items-center gap-1.5">
-                                                            <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
+                                                            <CheckCircle2
+                                                                className={`size-4 shrink-0 ${
+                                                                    participant.attendance?.status === 'late'
+                                                                        ? 'text-amber-500'
+                                                                        : 'text-emerald-500'
+                                                                }`}
+                                                            />
                                                             <div className="flex flex-col">
-                                                                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 leading-none">
-                                                                    Attended
+                                                                <span
+                                                                    className={`text-xs font-semibold leading-none ${
+                                                                        participant.attendance?.status === 'late'
+                                                                            ? 'text-amber-600 dark:text-amber-400'
+                                                                            : 'text-emerald-600 dark:text-emerald-400'
+                                                                    }`}
+                                                                >
+                                                                    {participant.attendance?.status_label ??
+                                                                        (participant.attendance?.status === 'late'
+                                                                            ? 'Check-in, Late'
+                                                                            : 'Check-in')}
                                                                 </span>
                                                                 {participant.attendance?.checked_in_at && (
                                                                     <span className="text-[10px] text-muted-foreground mt-0.5">
@@ -1074,7 +1545,7 @@ export default function EventParticipants({
                                                 <Users className="size-8 text-muted-foreground/40" />
                                                 <p className="font-medium text-sm">No participants found</p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {search || statusFilter !== 'all' || selectedDepartment !== 'all' || selectedClass !== 'all'
+                                                    {hasActiveFilters
                                                         ? 'Try adjusting your search or filter options.'
                                                         : 'No students have registered for this event yet.'}
                                                 </p>
@@ -1085,6 +1556,29 @@ export default function EventParticipants({
                             </TableBody>
                         </Table>
                     </div>
+
+                    {/* Customizable Export Roster Dialog */}
+                    <ExportRosterDialog
+                        open={exportDialogOpen}
+                        onOpenChange={setExportDialogOpen}
+                        title="Export Event Participants"
+                        description="Customize filters, sort order, choose CSV or PDF format, and include a blank signature column for sign-off sheets."
+                        initialFormat={exportInitialFormat}
+                        initialFilters={{
+                            department: selectedDepartment,
+                            course: selectedCourse,
+                            yearLevel: selectedYear,
+                            section: selectedSection,
+                            sort: sortBy,
+                            contextFilter: statusFilter,
+                        }}
+                        records={exportableRecords}
+                        contextFilterConfig={{
+                            label: 'Participant / Payment Status',
+                            options: statusOptionsForExport,
+                        }}
+                        onExport={handleExportSubmit}
+                    />
 
                     {/* Payment Status & Remarks Modal */}
                     <Dialog

@@ -47,6 +47,8 @@ class ParticipantResource extends JsonResource
             'last_activity_at' => optional($this->last_activity_at)->toIso8601String(),
             'attendance' => $attendance ? [
                 'checked_in_at' => optional($attendance->checked_in_at)->toIso8601String(),
+                'status' => $attendance->status ?? 'checked_in',
+                'status_label' => $attendance->statusLabel(),
                 'method' => $attendance->method,
                 'session_name' => $attendance->session?->name,
             ] : null,

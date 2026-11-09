@@ -41,6 +41,22 @@ class RegistrationQuestionFactory extends Factory
         ]);
     }
 
+    public function dropdown(?array $options = null): static
+    {
+        return $this->state(fn () => [
+            'type' => RegistrationQuestion::TYPE_DROPDOWN,
+            'options' => $options ?? ['Option A', 'Option B', 'Option C'],
+        ]);
+    }
+
+    public function checkbox(?array $options = null): static
+    {
+        return $this->state(fn () => [
+            'type' => RegistrationQuestion::TYPE_CHECKBOX,
+            'options' => $options ?? ['Option A', 'Option B', 'Option C'],
+        ]);
+    }
+
     public function optional(): static
     {
         return $this->state(fn () => [

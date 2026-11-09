@@ -59,7 +59,11 @@ class RegistrationFormController extends Controller
             foreach (array_values($questions) as $index => $questionData) {
                 $options = null;
 
-                if (($questionData['type'] ?? null) === RegistrationQuestion::TYPE_MULTIPLE_CHOICE) {
+                if (in_array($questionData['type'] ?? null, [
+                    RegistrationQuestion::TYPE_MULTIPLE_CHOICE,
+                    RegistrationQuestion::TYPE_DROPDOWN,
+                    RegistrationQuestion::TYPE_CHECKBOX,
+                ], true)) {
                     $options = collect($questionData['options'] ?? [])
                         ->map(fn ($option) => is_string($option) ? trim($option) : '')
                         ->filter(fn (string $option) => $option !== '')

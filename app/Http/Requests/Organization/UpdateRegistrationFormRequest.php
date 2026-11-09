@@ -46,7 +46,11 @@ class UpdateRegistrationFormRequest extends FormRequest
 
                 $type = $question['type'] ?? null;
 
-                if ($type !== RegistrationQuestion::TYPE_MULTIPLE_CHOICE) {
+                if (! in_array($type, [
+                    RegistrationQuestion::TYPE_MULTIPLE_CHOICE,
+                    RegistrationQuestion::TYPE_DROPDOWN,
+                    RegistrationQuestion::TYPE_CHECKBOX,
+                ], true)) {
                     continue;
                 }
 
@@ -56,9 +60,15 @@ class UpdateRegistrationFormRequest extends FormRequest
                     ->values();
 
                 if ($options->count() < 2) {
+                    $typeName = match ($type) {
+                        RegistrationQuestion::TYPE_DROPDOWN => 'Dropdown',
+                        RegistrationQuestion::TYPE_CHECKBOX => 'Checkbox',
+                        default => 'Multiple choice',
+                    };
+
                     $validator->errors()->add(
                         "questions.{$index}.options",
-                        'Multiple choice questions require at least 2 options.',
+                        "{$typeName} questions require at least 2 options.",
                     );
                 }
             }

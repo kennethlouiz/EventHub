@@ -37,6 +37,7 @@ class AttendanceQrServiceTest extends TestCase
 
         $this->assertArrayHasKey('token', $result);
         $this->assertArrayHasKey('expires_in', $result);
+        $this->assertSame(10, AttendanceQrService::WINDOW_SECONDS);
         $this->assertSame(AttendanceQrService::WINDOW_SECONDS, $result['window_seconds']);
         $this->assertGreaterThan(0, $result['expires_in']);
         $this->assertLessThanOrEqual(AttendanceQrService::WINDOW_SECONDS, $result['expires_in']);
@@ -87,8 +88,8 @@ class AttendanceQrServiceTest extends TestCase
 
         $generated = $this->service->generate($registration, $session);
 
-        // Move time past the 20-second window
-        Carbon::setTestNow('2026-09-27 12:00:25');
+        // Move time past the 10-second window
+        Carbon::setTestNow('2026-09-27 12:00:11');
 
         $payload = $this->service->validate($generated['token']);
 

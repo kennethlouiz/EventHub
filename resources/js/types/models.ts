@@ -210,7 +210,11 @@ export interface TournamentQualificationPreview {
     can_finalize: boolean;
 }
 
-export type RegistrationQuestionType = 'text' | 'multiple_choice';
+export type RegistrationQuestionType =
+    | 'text'
+    | 'multiple_choice'
+    | 'dropdown'
+    | 'checkbox';
 
 export interface RegistrationQuestionResource {
     id: number;
@@ -474,6 +478,9 @@ export interface AttendanceSessionResource {
     event_id: number;
     name: string;
     status: AttendanceSessionStatus;
+    start_time?: string | null;
+    end_time?: string | null;
+    timeframe_label?: string | null;
     opened_at: string | null;
     closed_at: string | null;
     sort_order: number;
@@ -619,6 +626,8 @@ export interface ParticipantResource {
     last_activity_at?: string | null;
     attendance?: {
         checked_in_at: string | null;
+        status?: 'checked_in' | 'late' | string;
+        status_label?: string | null;
         method: string | null;
         session_name: string | null;
     } | null;

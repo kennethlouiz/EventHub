@@ -99,6 +99,99 @@ test('student cannot submit invalid multiple choice answer', function () {
         ->assertSessionHasErrors("answers.{$question->id}");
 });
 
+test('student can register with dropdown and checkbox answers', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create([
+        'registration_deadline' => now()->addWeek(),
+        'start_datetime' => now()->addWeeks(2),
+        'end_datetime' => now()->addWeeks(2)->addHours(3),
+    ]);
+
+    $dropdownQuestion = RegistrationQuestion::factory()->dropdown(['1st Year', '2nd Year', '3rd Year', '4th Year'])->create([
+        'event_id' => $event->id,
+        'question_text' => 'Year level?',
+        'is_required' => true,
+        'order' => 0,
+    ]);
+
+    $checkboxQuestion = RegistrationQuestion::factory()->checkbox(['Programming', 'Design', 'Gaming'])->create([
+        'event_id' => $event->id,
+        'question_text' => 'Interests?',
+        'is_required' => true,
+        'order' => 1,
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event), [
+            'answers' => [
+                $dropdownQuestion->id => '3rd Year',
+                $checkboxQuestion->id => ['Programming', 'Gaming'],
+            ],
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('toast_success');
+
+    $registration = EventRegistration::query()
+        ->where('event_id', $event->id)
+        ->where('student_id', $student->id)
+        ->first();
+
+    expect($registration)->not->toBeNull();
+    expect($registration->answers()->count())->toBe(2);
+
+    $this->assertDatabaseHas('registration_answers', [
+        'event_registration_id' => $registration->id,
+        'registration_question_id' => $dropdownQuestion->id,
+        'answer_text' => '3rd Year',
+    ]);
+
+    $this->assertDatabaseHas('registration_answers', [
+        'event_registration_id' => $registration->id,
+        'registration_question_id' => $checkboxQuestion->id,
+        'answer_text' => 'Programming, Gaming',
+    ]);
+});
+
+test('student cannot submit invalid dropdown or checkbox answers', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create([
+        'registration_deadline' => now()->addWeek(),
+    ]);
+
+    $dropdownQuestion = RegistrationQuestion::factory()->dropdown(['Option A', 'Option B'])->create([
+        'event_id' => $event->id,
+        'is_required' => true,
+    ]);
+
+    $checkboxQuestion = RegistrationQuestion::factory()->checkbox(['Topic X', 'Topic Y'])->create([
+        'event_id' => $event->id,
+        'is_required' => true,
+    ]);
+
+    // Invalid dropdown option and invalid checkbox option
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event), [
+            'answers' => [
+                $dropdownQuestion->id => 'Option Invalid',
+                $checkboxQuestion->id => ['Topic Invalid'],
+            ],
+        ])
+        ->assertSessionHasErrors([
+            "answers.{$dropdownQuestion->id}",
+            "answers.{$checkboxQuestion->id}",
+        ]);
+
+    // Empty required checkbox
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.register', $event), [
+            'answers' => [
+                $dropdownQuestion->id => 'Option A',
+                $checkboxQuestion->id => [],
+            ],
+        ])
+        ->assertSessionHasErrors("answers.{$checkboxQuestion->id}");
+});
+
 test('student can still register when event has no questions', function () {
     $student = Student::factory()->create();
     $event = Event::factory()->published()->create([

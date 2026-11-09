@@ -57,4 +57,3 @@ return new class extends Migration
         // Data alignment migration; intentionally non-destructive on rollback.
     }
 };
-

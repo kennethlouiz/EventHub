@@ -1,32 +1,48 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePoll } from '@inertiajs/react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import type { Html5QrcodeCameraScanConfig } from 'html5-qrcode';
 import {
     AlertTriangle,
+    ArrowUpDown,
+    Camera,
+    CameraOff,
     CheckCircle2,
     Clock,
     Download,
+    FileText,
+    Filter,
     LoaderCircle,
     Lock,
+    Pencil,
     Plus,
     QrCode,
-    Scan,
+    RotateCcw,
     Search,
     ShieldAlert,
     Trash2,
     Users,
     XCircle,
 } from 'lucide-react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { exportMethod as exportAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
 import { store as scanAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceScanController';
 import {
     close as closeAttendanceSession,
     destroy as destroyAttendanceSession,
     open as openAttendanceSession,
     store as storeAttendanceSession,
+    update as updateAttendanceSession,
 } from '@/actions/App/Http/Controllers/Organization/AttendanceSessionController';
+import ExportRosterDialog, {
+    DEFAULT_ROSTER_SORT_OPTIONS,
+} from '@/components/organization/export-roster-dialog';
+import type {
+    ExportFormat,
+    ExportRosterSubmitPayload,
+    RosterSortOption,
+} from '@/components/organization/export-roster-dialog';
 import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -67,6 +83,14 @@ import { isEventCompleted } from '@/lib/event-registration';
 import type { AttendanceSessionResource, EventResource } from '@/types';
 
 const PRESET_SESSIONS = ['Morning', 'Noon', 'Afternoon'] as const;
+const PRESET_SESSION_TIMEFRAMES: Record<
+    string,
+    { start_time: string; end_time: string }
+> = {
+    Morning: { start_time: '07:00', end_time: '09:00' },
+    Noon: { start_time: '12:00', end_time: '13:00' },
+    Afternoon: { start_time: '13:00', end_time: '17:00' },
+};
 const SCANNER_ELEMENT_ID = 'attendance-qr-reader';
 
 function isIosDevice(): boolean {
@@ -207,12 +231,17 @@ async function startScannerWithFallback(
 
 export interface SessionAttendance {
     id: number;
+    status?: 'checked_in' | 'late' | string;
+    status_label?: string;
     checked_in_at: string | null;
     student: {
         id: number | null;
         name: string | null;
         student_number: string | null;
         department: string | null;
+        course?: string | null;
+        course_code?: string | null;
+        course_name?: string | null;
         year_level: string | null;
         section: string | null;
     };
@@ -225,6 +254,8 @@ interface ScanResult {
     message?: string;
     attendance?: {
         id: number;
+        status?: 'checked_in' | 'late' | string;
+        status_label?: string;
         checked_in_at: string | null;
         session: { id: number; name: string };
         student: {
@@ -232,6 +263,9 @@ interface ScanResult {
             name: string;
             student_number: string | null;
             department: string | null;
+            course?: string | null;
+            course_code?: string | null;
+            course_name?: string | null;
             year_level: string | null;
             section: string | null;
         };
@@ -264,6 +298,74 @@ function compareAttendances(
     }
 
     return (a.student.name ?? '').localeCompare(b.student.name ?? '');
+}
+
+function sortSessionAttendances(
+    items: SessionAttendance[],
+    sortBy: RosterSortOption,
+): SessionAttendance[] {
+    const copy = [...items];
+
+    switch (sortBy) {
+        case 'name_asc':
+            return copy.sort((a, b) =>
+                (a.student.name ?? '').localeCompare(b.student.name ?? ''),
+            );
+        case 'name_desc':
+            return copy.sort((a, b) =>
+                (b.student.name ?? '').localeCompare(a.student.name ?? ''),
+            );
+        case 'time_asc':
+            return copy.sort((a, b) =>
+                (a.checked_in_at ?? '').localeCompare(b.checked_in_at ?? ''),
+            );
+        case 'time_desc':
+            return copy.sort((a, b) =>
+                (b.checked_in_at ?? '').localeCompare(a.checked_in_at ?? ''),
+            );
+        case 'status':
+            return copy.sort((a, b) => {
+                const rankA = a.status === 'late' ? 1 : 0;
+                const rankB = b.status === 'late' ? 1 : 0;
+                if (rankA !== rankB) {
+                    return rankA - rankB;
+                }
+                return (a.student.name ?? '').localeCompare(
+                    b.student.name ?? '',
+                );
+            });
+        case 'class':
+        default:
+            return copy.sort(compareAttendances);
+    }
+}
+
+function attendanceStatusBadge(item: {
+    status?: string | null;
+    status_label?: string | null;
+}) {
+    const isLate = item.status === 'late';
+    const label = item.status_label ?? (isLate ? 'Check-in, Late' : 'Check-in');
+
+    if (isLate) {
+        return (
+            <Badge
+                variant="outline"
+                className="border-amber-500/40 bg-amber-500/10 text-[11px] font-medium text-amber-600 dark:text-amber-300"
+            >
+                {label}
+            </Badge>
+        );
+    }
+
+    return (
+        <Badge
+            variant="outline"
+            className="border-emerald-500/40 bg-emerald-500/10 text-[11px] font-medium text-emerald-600 dark:text-emerald-300"
+        >
+            {label}
+        </Badge>
+    );
 }
 
 function formatCheckInTime(value: string | null): string {
@@ -330,12 +432,37 @@ export default function QrAttendancePanel({
         openSession?.attendances_count ?? 0,
     );
     const [attendeeSearch, setAttendeeSearch] = useState('');
+    const [selectedDepartment, setSelectedDepartment] = useState('all');
+    const [selectedCourse, setSelectedCourse] = useState('all');
+    const [selectedYear, setSelectedYear] = useState('all');
+    const [selectedSection, setSelectedSection] = useState('all');
+    const [selectedAttendanceStatus, setSelectedAttendanceStatus] = useState<
+        'all' | 'checked_in' | 'late'
+    >('all');
+    const [sortBy, setSortBy] = useState<RosterSortOption>('class');
+    const [exportDialogOpen, setExportDialogOpen] = useState(false);
+    const [exportInitialFormat, setExportInitialFormat] =
+        useState<ExportFormat>('csv');
     const [sessionToAdd, setSessionToAdd] = useState<string | null>(null);
+    const [addStartTime, setAddStartTime] = useState('');
+    const [addEndTime, setAddEndTime] = useState('');
+    const [sessionToEdit, setSessionToEdit] =
+        useState<AttendanceSessionResource | null>(null);
+    const [editName, setEditName] = useState('');
+    const [editStartTime, setEditStartTime] = useState('');
+    const [editEndTime, setEditEndTime] = useState('');
+    const [isUpdatingSession, setIsUpdatingSession] = useState(false);
     const [sessionToDelete, setSessionToDelete] =
         useState<AttendanceSessionResource | null>(null);
     const [deleteConfirmName, setDeleteConfirmName] = useState('');
     const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
     const [isDeletingSession, setIsDeletingSession] = useState(false);
+    const [sessionToOpen, setSessionToOpen] =
+        useState<AttendanceSessionResource | null>(null);
+    const [isOpeningSession, setIsOpeningSession] = useState(false);
+    const [sessionToClose, setSessionToClose] =
+        useState<AttendanceSessionResource | null>(null);
+    const [isClosingSession, setIsClosingSession] = useState(false);
 
     const scannerRef = useRef<Html5Qrcode | null>(null);
     const lastScanAt = useRef(0);
@@ -346,38 +473,251 @@ export default function QrAttendancePanel({
     const eventConcluded = selectedEvent
         ? isEventCompleted(selectedEvent)
         : false;
+    const isRealtimeActive = Boolean(selectedEventId && !eventConcluded);
+
+    const { start: startPolling, stop: stopPolling } = usePoll(
+        3000,
+        {
+            only: [
+                'sessions',
+                'openSession',
+                'selectedSessionId',
+                'registeredCount',
+                'sessionAttendances',
+            ],
+        },
+        {
+            autoStart: isRealtimeActive,
+            keepAlive: true,
+        },
+    );
+
+    useEffect(() => {
+        if (isRealtimeActive) {
+            startPolling();
+        } else {
+            stopPolling();
+        }
+    }, [isRealtimeActive, startPolling, stopPolling]);
 
     useEffect(() => {
         setAttendees(sessionAttendances);
+    }, [sessionAttendances]);
+
+    useEffect(() => {
         setCheckedInCount(openSession?.attendances_count ?? 0);
+    }, [openSession?.id, openSession?.attendances_count]);
+
+    useEffect(() => {
         setLastResult(null);
         setAttendeeSearch('');
+        setSelectedDepartment('all');
+        setSelectedCourse('all');
+        setSelectedYear('all');
+        setSelectedSection('all');
+        setSelectedAttendanceStatus('all');
+    }, [selectedEventId, selectedSessionId]);
+
+    const departmentOptions = useMemo(() => {
+        const set = new Set<string>();
+        attendees.forEach((item) => {
+            if (item.student.department) {
+                set.add(item.student.department);
+            }
+        });
+        return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }, [attendees]);
+
+    const courseOptions = useMemo(() => {
+        const map = new Map<string, string>();
+        attendees.forEach((item) => {
+            if (
+                selectedDepartment !== 'all' &&
+                item.student.department !== selectedDepartment
+            ) {
+                return;
+            }
+            const code = item.student.course_code || item.student.course || '';
+            if (code) {
+                map.set(code, code);
+            }
+        });
+        return Array.from(map.entries()).sort(([, a], [, b]) =>
+            a.localeCompare(b),
+        );
+    }, [attendees, selectedDepartment]);
+
+    const yearOptions = useMemo(() => {
+        const set = new Set<string>();
+        attendees.forEach((item) => {
+            if (
+                selectedDepartment !== 'all' &&
+                item.student.department !== selectedDepartment
+            ) {
+                return;
+            }
+            const code = item.student.course_code || item.student.course || '';
+            if (selectedCourse !== 'all' && code !== selectedCourse) {
+                return;
+            }
+            if (item.student.year_level) {
+                set.add(item.student.year_level);
+            }
+        });
+        return Array.from(set).sort((a, b) =>
+            a.localeCompare(b, undefined, { numeric: true }),
+        );
+    }, [attendees, selectedDepartment, selectedCourse]);
+
+    const sectionOptions = useMemo(() => {
+        const set = new Set<string>();
+        attendees.forEach((item) => {
+            if (
+                selectedDepartment !== 'all' &&
+                item.student.department !== selectedDepartment
+            ) {
+                return;
+            }
+            const code = item.student.course_code || item.student.course || '';
+            if (selectedCourse !== 'all' && code !== selectedCourse) {
+                return;
+            }
+            if (
+                selectedYear !== 'all' &&
+                item.student.year_level !== selectedYear
+            ) {
+                return;
+            }
+            if (item.student.section) {
+                set.add(item.student.section);
+            }
+        });
+        return Array.from(set).sort((a, b) =>
+            a.localeCompare(b, undefined, { numeric: true }),
+        );
+    }, [attendees, selectedDepartment, selectedCourse, selectedYear]);
+
+    const hasActiveAttendeeFilters =
+        attendeeSearch.trim() !== '' ||
+        selectedDepartment !== 'all' ||
+        selectedCourse !== 'all' ||
+        selectedYear !== 'all' ||
+        selectedSection !== 'all' ||
+        selectedAttendanceStatus !== 'all';
+
+    const resetAttendeeFilters = () => {
+        setAttendeeSearch('');
+        setSelectedDepartment('all');
+        setSelectedCourse('all');
+        setSelectedYear('all');
+        setSelectedSection('all');
+        setSelectedAttendanceStatus('all');
+    };
+
+    const filteredAttendees = useMemo(() => {
+        const filtered = attendees.filter((item) => {
+            if (
+                selectedDepartment !== 'all' &&
+                item.student.department !== selectedDepartment
+            ) {
+                return false;
+            }
+
+            const courseCode =
+                item.student.course_code || item.student.course || '';
+            if (selectedCourse !== 'all' && courseCode !== selectedCourse) {
+                return false;
+            }
+
+            if (
+                selectedYear !== 'all' &&
+                item.student.year_level !== selectedYear
+            ) {
+                return false;
+            }
+
+            if (
+                selectedSection !== 'all' &&
+                item.student.section !== selectedSection
+            ) {
+                return false;
+            }
+
+            if (selectedAttendanceStatus !== 'all') {
+                const status = item.status ?? 'checked_in';
+                if (status !== selectedAttendanceStatus) {
+                    return false;
+                }
+            }
+
+            if (!attendeeSearch.trim()) {
+                return true;
+            }
+            const query = attendeeSearch.toLowerCase().trim();
+            const name = (item.student.name ?? '').toLowerCase();
+            const studentNum = (
+                item.student.student_number ?? ''
+            ).toLowerCase();
+            const dept = (item.student.department ?? '').toLowerCase();
+            const course = (
+                item.student.course_code ??
+                item.student.course ??
+                ''
+            ).toLowerCase();
+            const courseName = (item.student.course_name ?? '').toLowerCase();
+            const year = (item.student.year_level ?? '').toLowerCase();
+            const sec = (item.student.section ?? '').toLowerCase();
+            const statusLabel = (item.status_label ?? '').toLowerCase();
+
+            return (
+                name.includes(query) ||
+                studentNum.includes(query) ||
+                dept.includes(query) ||
+                course.includes(query) ||
+                courseName.includes(query) ||
+                year.includes(query) ||
+                sec.includes(query) ||
+                statusLabel.includes(query)
+            );
+        });
+
+        return sortSessionAttendances(filtered, sortBy);
     }, [
-        sessionAttendances,
-        openSession?.id,
-        openSession?.attendances_count,
-        selectedSessionId,
+        attendees,
+        selectedDepartment,
+        selectedCourse,
+        selectedYear,
+        selectedSection,
+        selectedAttendanceStatus,
+        attendeeSearch,
+        sortBy,
     ]);
 
-    const filteredAttendees = attendees.filter((item) => {
-        if (!attendeeSearch.trim()) {
-            return true;
-        }
-        const query = attendeeSearch.toLowerCase().trim();
-        const name = (item.student.name ?? '').toLowerCase();
-        const studentNum = (item.student.student_number ?? '').toLowerCase();
-        const dept = (item.student.department ?? '').toLowerCase();
-        const year = (item.student.year_level ?? '').toLowerCase();
-        const sec = (item.student.section ?? '').toLowerCase();
+    const lateCountInSelectedSession = useMemo(() => {
+        return attendees.filter((item) => item.status === 'late').length;
+    }, [attendees]);
 
+    const onTimeCountInSelectedSession = useMemo(() => {
+        return attendees.filter((item) => item.status !== 'late').length;
+    }, [attendees]);
+
+    const selectedSession = useMemo(() => {
         return (
-            name.includes(query) ||
-            studentNum.includes(query) ||
-            dept.includes(query) ||
-            year.includes(query) ||
-            sec.includes(query)
+            sessions.find((session) => session.id === selectedSessionId) ??
+            openSession ??
+            null
         );
-    });
+    }, [sessions, selectedSessionId, openSession]);
+
+    const exportRecords = useMemo(() => {
+        return attendees.map((item) => ({
+            department: item.student.department ?? '',
+            courseCode: item.student.course_code || item.student.course || '',
+            courseLabel: item.student.course_code || item.student.course || '',
+            yearLevel: item.student.year_level ?? '',
+            section: item.student.section ?? '',
+        }));
+    }, [attendees]);
 
     useEffect(() => {
         return () => {
@@ -405,23 +745,42 @@ export default function QrAttendancePanel({
         );
     };
 
-    const createSession = (name: string) => {
+    const openAddSessionDialog = (name: string) => {
+        const trimmed = name.trim();
+        const preset = PRESET_SESSION_TIMEFRAMES[trimmed];
+        setSessionToAdd(trimmed);
+        setAddStartTime(preset?.start_time ?? '07:00');
+        setAddEndTime(preset?.end_time ?? '09:00');
+    };
+
+    const createSession = (
+        name: string,
+        startTime: string | null,
+        endTime: string | null,
+    ) => {
         if (!selectedEventId || !name.trim()) {
             return;
         }
 
         router.post(
             storeAttendanceSession.url(selectedEventId),
-            { name: name.trim() },
+            {
+                name: name.trim(),
+                start_time: startTime || null,
+                end_time: endTime || null,
+            },
             {
                 preserveScroll: true,
-                onSuccess: () => sessionForm.reset('name'),
+                onSuccess: () => {
+                    sessionForm.reset('name');
+                    setSessionToAdd(null);
+                },
             },
         );
     };
 
     const handlePresetClick = (name: string) => {
-        setSessionToAdd(name);
+        openAddSessionDialog(name);
     };
 
     const handleCreateSubmit = (event: React.FormEvent) => {
@@ -431,7 +790,7 @@ export default function QrAttendancePanel({
             return;
         }
 
-        setSessionToAdd(sessionForm.data.name.trim());
+        openAddSessionDialog(sessionForm.data.name.trim());
     };
 
     const confirmCreateSession = () => {
@@ -439,8 +798,55 @@ export default function QrAttendancePanel({
             return;
         }
 
-        createSession(sessionToAdd);
-        setSessionToAdd(null);
+        if (addStartTime && addEndTime && addEndTime <= addStartTime) {
+            toast.error('End time must be after the start time.');
+            return;
+        }
+
+        createSession(
+            sessionToAdd,
+            addStartTime.trim() || null,
+            addEndTime.trim() || null,
+        );
+    };
+
+    const handleEditClick = (session: AttendanceSessionResource) => {
+        setSessionToEdit(session);
+        setEditName(session.name);
+        setEditStartTime(session.start_time ?? '');
+        setEditEndTime(session.end_time ?? '');
+    };
+
+    const confirmUpdateSession = () => {
+        if (!selectedEventId || !sessionToEdit || !editName.trim()) {
+            return;
+        }
+
+        if (editStartTime && editEndTime && editEndTime <= editStartTime) {
+            toast.error('End time must be after the start time.');
+            return;
+        }
+
+        setIsUpdatingSession(true);
+        router.patch(
+            updateAttendanceSession.url({
+                event: selectedEventId,
+                session: sessionToEdit.id,
+            }),
+            {
+                name: editName.trim(),
+                start_time: editStartTime.trim() || null,
+                end_time: editEndTime.trim() || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(`Session "${editName.trim()}" updated.`);
+                    setSessionToEdit(null);
+                },
+                onFinish: () => setIsUpdatingSession(false),
+            },
+        );
     };
 
     const handleDeleteClick = (session: AttendanceSessionResource) => {
@@ -483,53 +889,122 @@ export default function QrAttendancePanel({
         );
     };
 
-    const downloadAttendeesCsv = () => {
-        if (!attendees || attendees.length === 0) {
-            toast.error('No attendees to download.');
+    const handleOpenSessionClick = (session: AttendanceSessionResource) => {
+        setSessionToOpen(session);
+    };
+
+    const confirmOpenSession = () => {
+        if (!selectedEventId || !sessionToOpen) {
             return;
         }
 
-        const currentSession = sessions.find((s) => s.id === selectedSessionId);
-        const sessionName = currentSession?.name ?? 'session';
-        const dateTag = new Date().toISOString().slice(0, 10);
-        const filename =
-            `${selectedEvent?.title ?? 'event'}-${sessionName}-attendees-${dateTag}.csv`
-                .replace(/[^a-z0-9]/gi, '_')
-                .toLowerCase();
+        const previousOpenName =
+            openSession && openSession.id !== sessionToOpen.id
+                ? openSession.name
+                : null;
+        const targetName = sessionToOpen.name;
 
-        const headers = [
-            'Event',
-            'Session',
-            'Student Name',
-            'Student Number',
-            'Department',
-            'Year Level',
-            'Section',
-            'Checked-in At',
-        ];
+        setIsOpeningSession(true);
+        router.post(
+            openAttendanceSession.url({
+                event: selectedEventId,
+                session: sessionToOpen.id,
+            }),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(
+                        previousOpenName
+                            ? `Closed "${previousOpenName}" and opened "${targetName}".`
+                            : `Session "${targetName}" is now open for QR scanning.`,
+                    );
+                    setSessionToOpen(null);
+                },
+                onFinish: () => setIsOpeningSession(false),
+            },
+        );
+    };
 
-        const rows = attendees.map((item) => [
-            `"${(selectedEvent?.title ?? '').replace(/"/g, '""')}"`,
-            `"${sessionName.replace(/"/g, '""')}"`,
-            `"${(item.student.name ?? '').replace(/"/g, '""')}"`,
-            `"${(item.student.student_number ?? '').replace(/"/g, '""')}"`,
-            `"${(item.student.department ?? '').replace(/"/g, '""')}"`,
-            `"${(item.student.year_level ?? '').replace(/"/g, '""')}"`,
-            `"${(item.student.section ?? '').replace(/"/g, '""')}"`,
-            `"${(item.checked_in_at ? new Date(item.checked_in_at).toLocaleString() : '').replace(/"/g, '""')}"`,
-        ]);
+    const handleCloseSessionClick = (session: AttendanceSessionResource) => {
+        setSessionToClose(session);
+    };
 
-        const csvContent =
-            'data:text/csv;charset=utf-8,\uFEFF' +
-            [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-        const encodedUri = encodeURI(csvContent);
-        const link = document.createElement('a');
-        link.setAttribute('href', encodedUri);
-        link.setAttribute('download', filename);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        toast.success('Attendance CSV downloaded.');
+    const confirmCloseSession = () => {
+        if (!selectedEventId || !sessionToClose) {
+            return;
+        }
+
+        const targetName = sessionToClose.name;
+        if (cameraOn) {
+            void stopCamera();
+        }
+
+        setIsClosingSession(true);
+        router.post(
+            closeAttendanceSession.url({
+                event: selectedEventId,
+                session: sessionToClose.id,
+            }),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(`Session "${targetName}" has been closed.`);
+                    setSessionToClose(null);
+                },
+                onFinish: () => setIsClosingSession(false),
+            },
+        );
+    };
+
+    const openExportDialog = (format: ExportFormat) => {
+        setExportInitialFormat(format);
+        setExportDialogOpen(true);
+    };
+
+    const handleExportAttendees = (payload: ExportRosterSubmitPayload) => {
+        if (!selectedEventId) {
+            return;
+        }
+
+        const query: Record<string, string | number> = {
+            format: payload.format,
+            include_signature: payload.includeSignature ? 1 : 0,
+            sort: payload.sort || sortBy,
+        };
+
+        const sessionFilter =
+            payload.contextFilter && payload.contextFilter !== 'all'
+                ? Number(payload.contextFilter)
+                : null;
+        if (sessionFilter) {
+            query.session = sessionFilter;
+        }
+        if (payload.department !== 'all') {
+            query.department = payload.department;
+        }
+        if (payload.course !== 'all') {
+            query.course = payload.course;
+        }
+        if (payload.yearLevel !== 'all') {
+            query.year_level = payload.yearLevel;
+        }
+        if (payload.section !== 'all') {
+            query.section = payload.section;
+        }
+        if (selectedAttendanceStatus !== 'all') {
+            query.attendance_status = selectedAttendanceStatus;
+        }
+        if (attendeeSearch.trim()) {
+            query.search = attendeeSearch.trim();
+        }
+
+        const url = exportAttendance[
+            '/organization/events/{event}/attendance/export'
+        ].url(selectedEventId, { query });
+
+        window.location.assign(url);
     };
 
     const stopCamera = async () => {
@@ -681,6 +1156,9 @@ export default function QrAttendancePanel({
                         const next: SessionAttendance[] = [
                             {
                                 id: data.attendance!.id,
+                                status: data.attendance!.status ?? 'checked_in',
+                                status_label:
+                                    data.attendance!.status_label ?? 'Check-in',
                                 checked_in_at: data.attendance!.checked_in_at,
                                 student: {
                                     id: data.attendance!.student.id,
@@ -689,6 +1167,11 @@ export default function QrAttendancePanel({
                                         data.attendance!.student.student_number,
                                     department:
                                         data.attendance!.student.department,
+                                    course: data.attendance!.student.course,
+                                    course_code:
+                                        data.attendance!.student.course_code,
+                                    course_name:
+                                        data.attendance!.student.course_name,
                                     year_level:
                                         data.attendance!.student.year_level,
                                     section: data.attendance!.student.section,
@@ -702,6 +1185,15 @@ export default function QrAttendancePanel({
                         return next.sort(compareAttendances);
                     });
                 }
+
+                router.reload({
+                    only: [
+                        'sessions',
+                        'openSession',
+                        'registeredCount',
+                        'sessionAttendances',
+                    ],
+                });
             }
         } catch {
             toast.error('Could not record attendance. Try again.');
@@ -712,8 +1204,26 @@ export default function QrAttendancePanel({
         }
     };
 
+    const toggleSortColumn = (
+        column: 'name' | 'class' | 'status' | 'time',
+    ) => {
+        if (column === 'name') {
+            setSortBy((prev) => (prev === 'name_asc' ? 'name_desc' : 'name_asc'));
+            return;
+        }
+        if (column === 'time') {
+            setSortBy((prev) => (prev === 'time_desc' ? 'time_asc' : 'time_desc'));
+            return;
+        }
+        if (column === 'status') {
+            setSortBy((prev) => (prev === 'status' ? 'class' : 'status'));
+            return;
+        }
+        setSortBy('class');
+    };
+
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {eventConcluded && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-900 dark:text-amber-200">
                     <div className="flex items-start gap-3">
@@ -733,162 +1243,206 @@ export default function QrAttendancePanel({
                 </div>
             )}
 
-            <div className="grid gap-6 lg:grid-cols-12">
-                <div className="flex flex-col gap-4 lg:col-span-7">
-                    <div className="relative aspect-[4/3] max-h-[420px] w-full overflow-hidden rounded-2xl border bg-black shadow-xl sm:max-h-[480px]">
-                        <ScannerSurface />
-                        {eventConcluded ? (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-white/80">
-                                <div className="rounded-full bg-amber-500/15 p-3.5 ring-1 ring-amber-500/30">
-                                    <AlertTriangle className="size-8 text-amber-400 sm:size-10" />
-                                </div>
-                                <div className="space-y-1">
-                                    <p className="text-sm font-semibold text-white sm:text-base">
-                                        QR Scanner Disabled
+            {/* Compact Top Control Bar & Sessions Strip (keeps Session Attendees visible at first look) */}
+            <Card className="border-border/70 shadow-sm">
+                <CardContent className="space-y-4 p-4 sm:p-5">
+                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex items-center gap-2.5 rounded-xl border bg-muted/30 px-3.5 py-2">
+                                <Users className="size-4 text-primary" />
+                                <div>
+                                    <p className="text-[11px] font-medium text-muted-foreground">
+                                        Checked in (Open Session)
                                     </p>
-                                    <p className="max-w-xs text-xs text-zinc-400">
-                                        Attendance scanning is unavailable
-                                        because this event has concluded.
+                                    <p className="text-lg leading-tight font-bold">
+                                        {checkedInCount}
+                                        <span className="text-xs font-normal text-muted-foreground">
+                                            /{registeredCount}
+                                        </span>
                                     </p>
                                 </div>
-                                <Badge
-                                    variant="outline"
-                                    className="border-amber-500/30 bg-amber-500/10 text-xs text-amber-300"
-                                >
-                                    Event Ended
-                                </Badge>
                             </div>
-                        ) : !cameraOn ? (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-white/70">
-                                <Scan className="size-12 opacity-40 sm:size-16" />
-                                <p className="max-w-xs text-center text-xs sm:text-sm">
-                                    {openSession
-                                        ? `Camera off — open the camera to scan for ${openSession.name}.`
-                                        : 'Open a session below to start scanning.'}
-                                </p>
-                            </div>
-                        ) : null}
-                        {cameraOn && (
-                            <>
-                                <div className="absolute top-4 left-4 z-10">
-                                    <Badge className="border-green-500/30 bg-green-500/20 text-green-300 backdrop-blur-md">
-                                        <span className="mr-2 size-1.5 animate-pulse rounded-full bg-green-400" />
-                                        {scanning
-                                            ? 'Recording…'
-                                            : 'Scanner active'}
-                                    </Badge>
-                                </div>
 
-                                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                                    <div className="relative size-56 rounded-2xl border-2 border-white/25 sm:size-64">
-                                        <div className="absolute -top-0.5 -left-0.5 size-5 rounded-tl-lg border-t-3 border-l-3 border-primary" />
-                                        <div className="absolute -top-0.5 -right-0.5 size-5 rounded-tr-lg border-t-3 border-r-3 border-primary" />
-                                        <div className="absolute -bottom-0.5 -left-0.5 size-5 rounded-bl-lg border-b-3 border-l-3 border-primary" />
-                                        <div className="absolute -right-0.5 -bottom-0.5 size-5 rounded-br-lg border-r-3 border-b-3 border-primary" />
+                            <div className="flex items-center gap-2.5 rounded-xl border bg-muted/30 px-3.5 py-2">
+                                <QrCode className="size-4 text-primary" />
+                                <div>
+                                    <p className="text-[11px] font-medium text-muted-foreground">
+                                        Open Session
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <p className="text-sm leading-tight font-semibold">
+                                            {openSession?.name ?? 'None'}
+                                        </p>
+                                        {openSession?.timeframe_label && (
+                                            <Badge
+                                                variant="outline"
+                                                className="gap-1 px-1.5 py-0 text-[10px] font-normal text-muted-foreground"
+                                            >
+                                                <Clock className="size-2.5" />
+                                                {openSession.timeframe_label}
+                                            </Badge>
+                                        )}
                                     </div>
                                 </div>
+                            </div>
 
-                                <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
-                                    <span className="rounded-full border border-white/10 bg-black/60 px-3 py-1 text-center text-[11px] text-white/90 backdrop-blur-md">
-                                        Aim at QR code · Hold 20–30 cm (8–12 in)
-                                        away
+                            {attendees.length > 0 && (
+                                <div className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3.5 py-2 text-xs">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="size-2 rounded-full bg-emerald-500" />
+                                        <span className="text-muted-foreground">
+                                            Check-in:
+                                        </span>
+                                        <span className="font-semibold">
+                                            {onTimeCountInSelectedSession}
+                                        </span>
+                                    </div>
+                                    <span className="text-muted-foreground/40">
+                                        ·
                                     </span>
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="size-2 rounded-full bg-amber-500" />
+                                        <span className="text-muted-foreground">
+                                            Late:
+                                        </span>
+                                        <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                            {lateCountInSelectedSession}
+                                        </span>
+                                    </div>
                                 </div>
-                            </>
-                        )}
+                            )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                type="button"
+                                size="default"
+                                variant={cameraOn ? 'destructive' : 'default'}
+                                onClick={() => void toggleCamera()}
+                                disabled={!openSession || eventConcluded}
+                                className="w-full gap-2 font-medium shadow-sm sm:w-auto"
+                            >
+                                {cameraOn ? (
+                                    <>
+                                        <CameraOff className="size-4" />
+                                        <span>Stop Camera Scanner</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Camera className="size-4" />
+                                        <span>
+                                            {eventConcluded
+                                                ? 'Scanner Unavailable (Event Ended)'
+                                                : openSession
+                                                  ? `Start Camera Scanner (${openSession.name})`
+                                                  : 'Open a Session to Scan'}
+                                        </span>
+                                    </>
+                                )}
+                            </Button>
+                        </div>
                     </div>
 
-                    <Button
-                        className="w-full py-5 text-base font-medium shadow-sm transition-all sm:py-6 sm:text-lg"
-                        size="lg"
-                        onClick={() => void toggleCamera()}
-                        disabled={!openSession || eventConcluded}
+                    {/* Active Camera Viewport (only visible when cameraOn is true; remains mounted in DOM for Html5Qrcode) */}
+                    <div
+                        className={
+                            cameraOn
+                                ? 'mx-auto max-w-xl space-y-3 pt-1'
+                                : 'hidden'
+                        }
                     >
-                        {eventConcluded
-                            ? 'Scanning Unavailable (Event Ended)'
-                            : cameraOn
-                              ? 'Stop Camera'
-                              : openSession
-                                ? `Start Camera (${openSession.name})`
-                                : 'Start Camera'}
-                    </Button>
+                        <div className="relative aspect-[4/3] max-h-[380px] w-full overflow-hidden rounded-2xl border bg-black shadow-xl">
+                            <ScannerSurface />
+                            {cameraOn && (
+                                <>
+                                    <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
+                                        <Badge className="border-green-500/30 bg-green-500/20 text-green-300 backdrop-blur-md">
+                                            <span className="mr-2 size-1.5 animate-pulse rounded-full bg-green-400" />
+                                            {scanning
+                                                ? 'Recording…'
+                                                : `Scanning: ${openSession?.name ?? ''}`}
+                                        </Badge>
+                                        {openSession?.timeframe_label && (
+                                            <Badge
+                                                variant="outline"
+                                                className="border-white/20 bg-black/60 text-[11px] text-white/90 backdrop-blur-md"
+                                            >
+                                                <Clock className="mr-1 size-3" />
+                                                {openSession.timeframe_label}
+                                            </Badge>
+                                        )}
+                                    </div>
+
+                                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                        <div className="relative size-52 rounded-2xl border-2 border-white/25 sm:size-60">
+                                            <div className="absolute -top-0.5 -left-0.5 size-5 rounded-tl-lg border-t-3 border-l-3 border-primary" />
+                                            <div className="absolute -top-0.5 -right-0.5 size-5 rounded-tr-lg border-t-3 border-r-3 border-primary" />
+                                            <div className="absolute -bottom-0.5 -left-0.5 size-5 rounded-bl-lg border-b-3 border-l-3 border-primary" />
+                                            <div className="absolute -right-0.5 -bottom-0.5 size-5 rounded-br-lg border-r-3 border-b-3 border-primary" />
+                                        </div>
+                                    </div>
+
+                                    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
+                                        <span className="rounded-full border border-white/10 bg-black/60 px-3 py-1 text-center text-[11px] text-white/90 backdrop-blur-md">
+                                            Aim at QR code · Hold 20–30 cm
+                                            (8–12 in) away
+                                        </span>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
 
                     {lastResult && (
-                        <Card
-                            className={
+                        <div
+                            className={`flex items-start gap-3 rounded-xl border p-3 ${
                                 lastResult.ok
                                     ? 'border-green-500/40 bg-green-500/5'
                                     : 'border-destructive/40 bg-destructive/5'
-                            }
+                            }`}
                         >
-                            <CardContent className="flex items-start gap-3 pt-6">
-                                {lastResult.ok ? (
-                                    <CheckCircle2 className="mt-0.5 size-5 text-green-600" />
-                                ) : (
-                                    <XCircle className="mt-0.5 size-5 text-destructive" />
-                                )}
-                                <div>
+                            {lastResult.ok ? (
+                                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
+                            ) : (
+                                <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+                            )}
+                            <div className="min-w-0 flex-1 text-xs sm:text-sm">
+                                <div className="flex flex-wrap items-center gap-2">
                                     <p className="font-medium">
                                         {lastResult.message}
                                     </p>
-                                    {lastResult.attendance && (
-                                        <p className="text-sm text-muted-foreground">
-                                            {lastResult.attendance.student.name}
-                                            {lastResult.attendance.student
-                                                .student_number
-                                                ? ` · ${lastResult.attendance.student.student_number}`
-                                                : ''}
-                                        </p>
-                                    )}
+                                    {lastResult.attendance &&
+                                        attendanceStatusBadge(
+                                            lastResult.attendance,
+                                        )}
                                 </div>
-                            </CardContent>
-                        </Card>
+                                {lastResult.attendance && (
+                                    <p className="text-xs text-muted-foreground">
+                                        {lastResult.attendance.student.name}
+                                        {lastResult.attendance.student
+                                            .student_number
+                                            ? ` · ${lastResult.attendance.student.student_number}`
+                                            : ''}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
                     )}
-                </div>
 
-                <div className="flex flex-col gap-4 lg:col-span-5">
-                    <div className="grid grid-cols-2 gap-3">
-                        <Card>
-                            <CardHeader className="pb-2">
-                                <CardDescription className="flex items-center gap-1.5">
-                                    <Users className="size-3.5" /> Checked in
-                                </CardDescription>
-                                <CardTitle className="text-3xl">
-                                    {checkedInCount}
-                                    <span className="text-base font-normal text-muted-foreground">
-                                        /{registeredCount}
-                                    </span>
-                                </CardTitle>
-                            </CardHeader>
-                        </Card>
-                        <Card>
-                            <CardHeader className="pb-2">
-                                <CardDescription className="flex items-center gap-1.5">
-                                    <QrCode className="size-3.5" /> Open session
-                                </CardDescription>
-                                <CardTitle className="truncate text-xl">
-                                    {openSession?.name ?? 'None'}
-                                </CardTitle>
-                            </CardHeader>
-                        </Card>
-                    </div>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Sessions</CardTitle>
-                            <CardDescription>
-                                Create Morning / Noon / Afternoon windows, then
-                                open one at a time.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="flex flex-wrap gap-2">
+                    {/* Compact Sessions Management Strip */}
+                    <div className="space-y-3 border-t border-border/60 pt-3">
+                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                    Sessions
+                                </span>
                                 {PRESET_SESSIONS.map((name) => (
                                     <Button
                                         key={name}
                                         type="button"
                                         size="sm"
                                         variant="outline"
+                                        className="h-7 gap-1 px-2.5 text-xs"
                                         disabled={
                                             eventConcluded ||
                                             sessionForm.processing ||
@@ -899,20 +1453,20 @@ export default function QrAttendancePanel({
                                         }
                                         onClick={() => handlePresetClick(name)}
                                     >
-                                        <Plus className="size-3.5" /> {name}
+                                        <Plus className="size-3" /> {name}
                                     </Button>
                                 ))}
                             </div>
 
                             <form
                                 onSubmit={handleCreateSubmit}
-                                className="flex gap-2"
+                                className="flex w-full gap-2 sm:w-auto"
                             >
                                 <Input
                                     placeholder={
                                         eventConcluded
                                             ? 'Event has ended — sessions closed'
-                                            : 'Custom session name'
+                                            : 'Custom session name...'
                                     }
                                     value={sessionForm.data.name}
                                     maxLength={100}
@@ -923,9 +1477,12 @@ export default function QrAttendancePanel({
                                         )
                                     }
                                     disabled={eventConcluded}
+                                    className="h-8 text-xs sm:w-48"
                                 />
                                 <Button
                                     type="submit"
+                                    size="sm"
+                                    className="h-8 px-3 text-xs"
                                     disabled={
                                         eventConcluded ||
                                         sessionForm.processing ||
@@ -933,41 +1490,73 @@ export default function QrAttendancePanel({
                                     }
                                 >
                                     {sessionForm.processing ? (
-                                        <LoaderCircle className="size-4 animate-spin" />
+                                        <LoaderCircle className="size-3.5 animate-spin" />
                                     ) : (
                                         'Add'
                                     )}
                                 </Button>
                             </form>
+                        </div>
 
-                            <div className="space-y-2">
-                                {sessions.length === 0 && (
-                                    <p className="text-sm text-muted-foreground">
-                                        No sessions yet. Add Morning, Noon, or
-                                        Afternoon to get started.
-                                    </p>
-                                )}
+                        {sessions.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">
+                                No sessions yet. Add Morning, Noon, or Afternoon
+                                with a customizable timeframe to get started.
+                            </p>
+                        ) : (
+                            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                 {sessions.map((session) => (
                                     <div
                                         key={session.id}
-                                        className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                                        className={`flex flex-col justify-between gap-2 rounded-xl border p-3 transition-colors ${
+                                            session.id === selectedSessionId
+                                                ? 'border-primary/40 bg-primary/5'
+                                                : 'bg-card/50'
+                                        }`}
                                     >
                                         <div className="min-w-0 space-y-1">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <p className="font-medium">
-                                                    {session.name}
-                                                </p>
-                                                {statusBadge(session.status)}
-                                                {session.is_system && (
-                                                    <Badge variant="outline">
-                                                        Automatic
-                                                    </Badge>
-                                                )}
+                                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            selectAttendanceSession(
+                                                                String(
+                                                                    session.id,
+                                                                ),
+                                                            )
+                                                        }
+                                                        className="text-left text-sm font-semibold hover:underline"
+                                                    >
+                                                        {session.name}
+                                                    </button>
+                                                    {statusBadge(
+                                                        session.status,
+                                                    )}
+                                                    {session.is_system && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="text-[10px]"
+                                                        >
+                                                            Automatic
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <span className="text-xs font-medium text-muted-foreground">
+                                                    {session.attendances_count ??
+                                                        0}{' '}
+                                                    checked in
+                                                </span>
                                             </div>
-                                            <p className="text-xs text-muted-foreground">
-                                                {session.attendances_count ?? 0}{' '}
-                                                checked in
-                                            </p>
+
+                                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                                <Clock className="size-3 shrink-0 text-primary/80" />
+                                                <span>
+                                                    {session.timeframe_label ??
+                                                        'Open-ended timeframe'}
+                                                </span>
+                                            </div>
+
                                             <LastActorNote
                                                 actor={session.last_actor}
                                                 action={
@@ -980,25 +1569,33 @@ export default function QrAttendancePanel({
                                                 }
                                             />
                                         </div>
+
                                         {!session.is_system && (
-                                            <div className="flex flex-wrap gap-2">
+                                            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="h-7 gap-1 px-2 text-xs"
+                                                    disabled={eventConcluded}
+                                                    onClick={() =>
+                                                        handleEditClick(session)
+                                                    }
+                                                    title="Edit session timeframe"
+                                                >
+                                                    <Pencil className="size-3.5" />
+                                                    <span>Timeframe</span>
+                                                </Button>
+
                                                 {session.status === 'open' ? (
                                                     <Button
+                                                        type="button"
                                                         size="sm"
                                                         variant="secondary"
+                                                        className="h-7 px-2.5 text-xs"
                                                         onClick={() =>
-                                                            router.post(
-                                                                closeAttendanceSession.url(
-                                                                    {
-                                                                        event: selectedEventId!,
-                                                                        session:
-                                                                            session.id,
-                                                                    },
-                                                                ),
-                                                                {},
-                                                                {
-                                                                    preserveScroll: true,
-                                                                },
+                                                            handleCloseSessionClick(
+                                                                session,
                                                             )
                                                         }
                                                     >
@@ -1006,33 +1603,28 @@ export default function QrAttendancePanel({
                                                     </Button>
                                                 ) : (
                                                     <Button
+                                                        type="button"
                                                         size="sm"
+                                                        className="h-7 px-2.5 text-xs"
                                                         disabled={
                                                             eventConcluded
                                                         }
                                                         onClick={() =>
-                                                            router.post(
-                                                                openAttendanceSession.url(
-                                                                    {
-                                                                        event: selectedEventId!,
-                                                                        session:
-                                                                            session.id,
-                                                                    },
-                                                                ),
-                                                                {},
-                                                                {
-                                                                    preserveScroll: true,
-                                                                },
+                                                            handleOpenSessionClick(
+                                                                session,
                                                             )
                                                         }
                                                     >
                                                         Open
                                                     </Button>
                                                 )}
+
                                                 {session.status !== 'open' && (
                                                     <Button
+                                                        type="button"
                                                         size="sm"
                                                         variant="ghost"
+                                                        className="h-7 px-2 text-destructive hover:text-destructive"
                                                         disabled={
                                                             eventConcluded
                                                         }
@@ -1042,7 +1634,7 @@ export default function QrAttendancePanel({
                                                             )
                                                         }
                                                     >
-                                                        <Trash2 className="size-4" />
+                                                        <Trash2 className="size-3.5" />
                                                     </Button>
                                                 )}
                                             </div>
@@ -1050,13 +1642,13 @@ export default function QrAttendancePanel({
                                     </div>
                                 ))}
                             </div>
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
+                        )}
+                    </div>
+                </CardContent>
+            </Card>
 
             <Card>
-                <CardHeader className="space-y-3">
+                <CardHeader className="space-y-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <div className="flex flex-wrap items-center gap-2">
@@ -1071,13 +1663,44 @@ export default function QrAttendancePanel({
                                     <Lock className="size-3 text-muted-foreground" />{' '}
                                     Read-only Log
                                 </Badge>
+                                {isRealtimeActive && (
+                                    <Badge
+                                        variant="outline"
+                                        className="gap-1.5 border-emerald-500/30 bg-emerald-500/10 text-[11px] font-medium text-emerald-600 dark:text-emerald-400"
+                                    >
+                                        <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+                                        Live Sync
+                                    </Badge>
+                                )}
+                                {selectedSession?.timeframe_label && (
+                                    <Badge
+                                        variant="outline"
+                                        className="gap-1 text-[11px] font-normal"
+                                    >
+                                        <Clock className="size-3 text-primary" />
+                                        {selectedSession.timeframe_label}
+                                    </Badge>
+                                )}
+                                {attendees.length > 0 && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="text-xs font-semibold"
+                                    >
+                                        {filteredAttendees.length} /{' '}
+                                        {attendees.length}
+                                    </Badge>
+                                )}
                             </div>
                             <CardDescription>
-                                Sorted by department, year, and section. Records
-                                are immutable.
+                                Customize filters and sorting below. Scans after
+                                a session&apos;s end time are marked{' '}
+                                <span className="font-medium text-amber-600 dark:text-amber-400">
+                                    Check-in, Late
+                                </span>
+                                .
                             </CardDescription>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                             <div className="relative w-full sm:w-52">
                                 <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                                 <Input
@@ -1095,7 +1718,7 @@ export default function QrAttendancePanel({
                                     }
                                 />
                             </div>
-                            <div className="w-full sm:w-48">
+                            <div className="w-full sm:w-44">
                                 <Select
                                     value={
                                         selectedSessionId
@@ -1126,15 +1749,191 @@ export default function QrAttendancePanel({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={downloadAttendeesCsv}
+                                onClick={() => openExportDialog('csv')}
                                 disabled={attendees.length === 0}
                                 className="h-9 shrink-0 gap-1.5"
                             >
-                                <Download className="size-4" />
+                                <Download className="size-4 text-emerald-500" />
                                 <span>Export CSV</span>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openExportDialog('pdf')}
+                                disabled={attendees.length === 0}
+                                className="h-9 shrink-0 gap-1.5"
+                            >
+                                <FileText className="size-4 text-primary" />
+                                <span>Export PDF</span>
                             </Button>
                         </div>
                     </div>
+
+                    {/* Customizable On-Table Filters & Sorting */}
+                    {attendees.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 pt-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                                    <Filter className="size-3.5 text-primary" />
+                                    Filter:
+                                </span>
+
+                                {/* Department Filter */}
+                                <Select
+                                    value={selectedDepartment}
+                                    onValueChange={(val) => {
+                                        setSelectedDepartment(val);
+                                        setSelectedCourse('all');
+                                    }}
+                                >
+                                    <SelectTrigger className="h-8 w-full rounded-lg bg-background text-xs sm:w-44">
+                                        <SelectValue placeholder="All Departments" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">
+                                            All Departments
+                                        </SelectItem>
+                                        {departmentOptions.map((dept) => (
+                                            <SelectItem key={dept} value={dept}>
+                                                {dept}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+
+                                {/* Course Filter */}
+                                <Select
+                                    value={selectedCourse}
+                                    onValueChange={setSelectedCourse}
+                                >
+                                    <SelectTrigger className="h-8 w-full rounded-lg bg-background text-xs sm:w-32">
+                                        <SelectValue placeholder="All Courses" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">
+                                            All Courses
+                                        </SelectItem>
+                                        {courseOptions.map(([code, label]) => (
+                                            <SelectItem key={code} value={code}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+
+                                {/* Year Level Filter */}
+                                <Select
+                                    value={selectedYear}
+                                    onValueChange={setSelectedYear}
+                                >
+                                    <SelectTrigger className="h-8 w-full rounded-lg bg-background text-xs sm:w-28">
+                                        <SelectValue placeholder="All Years" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">
+                                            All Years
+                                        </SelectItem>
+                                        {yearOptions.map((yr) => (
+                                            <SelectItem key={yr} value={yr}>
+                                                {yr} Year
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+
+                                {/* Section Filter */}
+                                <Select
+                                    value={selectedSection}
+                                    onValueChange={setSelectedSection}
+                                >
+                                    <SelectTrigger className="h-8 w-full rounded-lg bg-background text-xs sm:w-28">
+                                        <SelectValue placeholder="All Sections" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">
+                                            All Sections
+                                        </SelectItem>
+                                        {sectionOptions.map((sec) => (
+                                            <SelectItem key={sec} value={sec}>
+                                                Section {sec}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+
+                                {/* Status Filter */}
+                                <Select
+                                    value={selectedAttendanceStatus}
+                                    onValueChange={(val) =>
+                                        setSelectedAttendanceStatus(
+                                            val as
+                                                | 'all'
+                                                | 'checked_in'
+                                                | 'late',
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger className="h-8 w-full rounded-lg bg-background text-xs sm:w-36">
+                                        <SelectValue placeholder="All Statuses" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">
+                                            All Statuses
+                                        </SelectItem>
+                                        <SelectItem value="checked_in">
+                                            Check-in ({onTimeCountInSelectedSession})
+                                        </SelectItem>
+                                        <SelectItem value="late">
+                                            Check-in, Late ({lateCountInSelectedSession})
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                                    <ArrowUpDown className="size-3.5 text-primary" />
+                                    Sort:
+                                </span>
+                                <Select
+                                    value={sortBy}
+                                    onValueChange={(val) =>
+                                        setSortBy(val as RosterSortOption)
+                                    }
+                                >
+                                    <SelectTrigger className="h-8 w-full rounded-lg bg-background text-xs sm:w-56">
+                                        <SelectValue placeholder="Sort by" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {DEFAULT_ROSTER_SORT_OPTIONS.map(
+                                            (opt) => (
+                                                <SelectItem
+                                                    key={opt.value}
+                                                    value={opt.value}
+                                                >
+                                                    {opt.label}
+                                                </SelectItem>
+                                            ),
+                                        )}
+                                    </SelectContent>
+                                </Select>
+
+                                {hasActiveAttendeeFilters && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={resetAttendeeFilters}
+                                        className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                                    >
+                                        <RotateCcw className="size-3.5" />
+                                        Reset
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </CardHeader>
                 <CardContent>
                     {sessions.length === 0 ? (
@@ -1147,8 +1946,7 @@ export default function QrAttendancePanel({
                         </p>
                     ) : filteredAttendees.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
-                            No attendees matching &ldquo;{attendeeSearch}
-                            &rdquo;.
+                            No attendees match the current search or filters.
                         </p>
                     ) : (
                         <>
@@ -1175,15 +1973,18 @@ export default function QrAttendancePanel({
                                                     </p>
                                                 )}
                                             </div>
-                                            <Badge
-                                                variant="outline"
-                                                className="shrink-0 gap-1 bg-muted/40 text-[11px] font-normal"
-                                            >
-                                                <Clock className="size-3 text-muted-foreground" />
-                                                {formatCheckInTime(
-                                                    item.checked_in_at,
-                                                )}
-                                            </Badge>
+                                            <div className="flex flex-col items-end gap-1">
+                                                {attendanceStatusBadge(item)}
+                                                <Badge
+                                                    variant="outline"
+                                                    className="shrink-0 gap-1 bg-muted/40 text-[11px] font-normal"
+                                                >
+                                                    <Clock className="size-3 text-muted-foreground" />
+                                                    {formatCheckInTime(
+                                                        item.checked_in_at,
+                                                    )}
+                                                </Badge>
+                                            </div>
                                         </div>
                                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                                             {item.student.department && (
@@ -1192,6 +1993,16 @@ export default function QrAttendancePanel({
                                                     className="px-1.5 py-0 text-[10px]"
                                                 >
                                                     {item.student.department}
+                                                </Badge>
+                                            )}
+                                            {(item.student.course_code ||
+                                                item.student.course) && (
+                                                <Badge
+                                                    variant="outline"
+                                                    className="px-1.5 py-0 text-[10px]"
+                                                >
+                                                    {item.student.course_code ??
+                                                        item.student.course}
                                                 </Badge>
                                             )}
                                             {item.student.year_level && (
@@ -1219,13 +2030,61 @@ export default function QrAttendancePanel({
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
-                                            <TableHead>Name</TableHead>
+                                            <TableHead>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        toggleSortColumn('name')
+                                                    }
+                                                    className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+                                                >
+                                                    <span>Name</span>
+                                                    <ArrowUpDown className="size-3 text-muted-foreground" />
+                                                </button>
+                                            </TableHead>
                                             <TableHead>Student no.</TableHead>
-                                            <TableHead>Department</TableHead>
+                                            <TableHead>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        toggleSortColumn(
+                                                            'class',
+                                                        )
+                                                    }
+                                                    className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+                                                >
+                                                    <span>Department</span>
+                                                    <ArrowUpDown className="size-3 text-muted-foreground" />
+                                                </button>
+                                            </TableHead>
+                                            <TableHead>Course</TableHead>
                                             <TableHead>Year</TableHead>
                                             <TableHead>Section</TableHead>
+                                            <TableHead>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        toggleSortColumn(
+                                                            'status',
+                                                        )
+                                                    }
+                                                    className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+                                                >
+                                                    <span>Status</span>
+                                                    <ArrowUpDown className="size-3 text-muted-foreground" />
+                                                </button>
+                                            </TableHead>
                                             <TableHead className="text-right">
-                                                Time
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        toggleSortColumn('time')
+                                                    }
+                                                    className="inline-flex items-center justify-end gap-1 font-medium hover:text-foreground"
+                                                >
+                                                    <span>Time</span>
+                                                    <ArrowUpDown className="size-3 text-muted-foreground" />
+                                                </button>
                                             </TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -1245,12 +2104,22 @@ export default function QrAttendancePanel({
                                                         '—'}
                                                 </TableCell>
                                                 <TableCell>
+                                                    {item.student.course_code ??
+                                                        item.student.course ??
+                                                        '—'}
+                                                </TableCell>
+                                                <TableCell>
                                                     {item.student.year_level ??
                                                         '—'}
                                                 </TableCell>
                                                 <TableCell>
                                                     {item.student.section ??
                                                         '—'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {attendanceStatusBadge(
+                                                        item,
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="text-right text-muted-foreground">
                                                     {formatCheckInTime(
@@ -1267,7 +2136,37 @@ export default function QrAttendancePanel({
                 </CardContent>
             </Card>
 
-            {/* Confirmation Dialog for Adding a Session */}
+            <ExportRosterDialog
+                open={exportDialogOpen}
+                onOpenChange={setExportDialogOpen}
+                title="Export Session Attendees"
+                description="Customize department, course, year level, section, sort order, format (CSV or PDF), and signature column before downloading."
+                initialFormat={exportInitialFormat}
+                initialFilters={{
+                    department: selectedDepartment,
+                    course: selectedCourse,
+                    yearLevel: selectedYear,
+                    section: selectedSection,
+                    sort: sortBy,
+                    contextFilter: selectedSessionId
+                        ? String(selectedSessionId)
+                        : 'all',
+                }}
+                records={exportRecords}
+                contextFilterConfig={{
+                    label: 'Attendance Session',
+                    options: [
+                        { value: 'all', label: 'All Sessions' },
+                        ...sessions.map((s) => ({
+                            value: String(s.id),
+                            label: `${s.name} (${s.attendances_count ?? 0})`,
+                        })),
+                    ],
+                }}
+                onExport={handleExportAttendees}
+            />
+
+            {/* Confirmation Dialog for Adding a Session with Customizable Timeframe */}
             <Dialog
                 open={sessionToAdd !== null}
                 onOpenChange={(open) => !open && setSessionToAdd(null)}
@@ -1276,33 +2175,98 @@ export default function QrAttendancePanel({
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <Plus className="size-5 text-primary" />
-                            Confirm New Attendance Session
+                            Configure Attendance Session
                         </DialogTitle>
                         <DialogDescription>
-                            Are you sure you want to create this attendance
-                            session?
+                            Set an optional check-in timeframe. Attendees
+                            scanned after the end time will automatically be
+                            marked as <strong>Check-in, Late</strong>.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-2 rounded-lg border bg-muted/40 p-4">
-                        <div className="flex items-center justify-between text-sm">
-                            <span className="text-muted-foreground">
-                                Session Name:
-                            </span>
-                            <span className="font-semibold">
-                                {sessionToAdd}
-                            </span>
+                    <div className="space-y-4">
+                        <div className="space-y-2 rounded-lg border bg-muted/40 p-3.5">
+                            <div className="flex items-center justify-between text-sm">
+                                <span className="text-muted-foreground">
+                                    Session Name:
+                                </span>
+                                <span className="font-semibold">
+                                    {sessionToAdd}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between text-sm">
+                                <span className="text-muted-foreground">
+                                    Initial Status:
+                                </span>
+                                <Badge variant="outline">Scheduled</Badge>
+                            </div>
                         </div>
-                        <div className="flex items-center justify-between text-sm">
-                            <span className="text-muted-foreground">
-                                Initial Status:
-                            </span>
-                            <Badge variant="outline">Scheduled</Badge>
+
+                        <div className="space-y-3 rounded-lg border p-3.5">
+                            <div className="flex items-center justify-between">
+                                <Label className="flex items-center gap-1.5 text-xs font-semibold">
+                                    <Clock className="size-3.5 text-primary" />
+                                    Check-in Timeframe Window
+                                </Label>
+                                {(addStartTime || addEndTime) && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-6 px-2 text-[11px] text-muted-foreground"
+                                        onClick={() => {
+                                            setAddStartTime('');
+                                            setAddEndTime('');
+                                        }}
+                                    >
+                                        Clear (Open-ended)
+                                    </Button>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <Label
+                                        htmlFor="add-session-start-time"
+                                        className="text-xs text-muted-foreground"
+                                    >
+                                        Start Time (On-time opens)
+                                    </Label>
+                                    <Input
+                                        id="add-session-start-time"
+                                        type="time"
+                                        value={addStartTime}
+                                        onChange={(e) =>
+                                            setAddStartTime(e.target.value)
+                                        }
+                                        className="h-9 text-sm"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label
+                                        htmlFor="add-session-end-time"
+                                        className="text-xs text-muted-foreground"
+                                    >
+                                        Cut-off / End Time (Late after)
+                                    </Label>
+                                    <Input
+                                        id="add-session-end-time"
+                                        type="time"
+                                        value={addEndTime}
+                                        onChange={(e) =>
+                                            setAddEndTime(e.target.value)
+                                        }
+                                        className="h-9 text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                {addEndTime
+                                    ? `Students scanned on or before ${addEndTime} receive "Check-in". Scans after ${addEndTime} are marked "Check-in, Late".`
+                                    : 'No cut-off time set — all scanned attendees in this session will be marked "Check-in".'}
+                            </p>
                         </div>
-                        <p className="pt-1 text-xs text-muted-foreground">
-                            Once created, you can open this session whenever you
-                            are ready to scan student QR codes.
-                        </p>
                     </div>
 
                     <DialogFooter className="gap-2 sm:gap-0">
@@ -1321,7 +2285,135 @@ export default function QrAttendancePanel({
                             {sessionForm.processing ? (
                                 <LoaderCircle className="size-4 animate-spin" />
                             ) : (
-                                'Yes, Create Session'
+                                'Create Session'
+                            )}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Dialog for Editing an Existing Session's Name & Timeframe */}
+            <Dialog
+                open={sessionToEdit !== null}
+                onOpenChange={(open) => !open && setSessionToEdit(null)}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Pencil className="size-4 text-primary" />
+                            Edit Session Timeframe
+                        </DialogTitle>
+                        <DialogDescription>
+                            Update the session name or check-in timeframe.
+                            Existing check-ins for this session will
+                            automatically recalculate their{' '}
+                            <strong>Check-in</strong> vs{' '}
+                            <strong>Check-in, Late</strong> status.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4">
+                        <div className="space-y-1.5">
+                            <Label
+                                htmlFor="edit-session-name"
+                                className="text-xs font-medium"
+                            >
+                                Session Name
+                            </Label>
+                            <Input
+                                id="edit-session-name"
+                                value={editName}
+                                maxLength={100}
+                                onChange={(e) => setEditName(e.target.value)}
+                                className="h-9 text-sm"
+                            />
+                        </div>
+
+                        <div className="space-y-3 rounded-lg border p-3.5">
+                            <div className="flex items-center justify-between">
+                                <Label className="flex items-center gap-1.5 text-xs font-semibold">
+                                    <Clock className="size-3.5 text-primary" />
+                                    Check-in Timeframe Window
+                                </Label>
+                                {(editStartTime || editEndTime) && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-6 px-2 text-[11px] text-muted-foreground"
+                                        onClick={() => {
+                                            setEditStartTime('');
+                                            setEditEndTime('');
+                                        }}
+                                    >
+                                        Clear (Open-ended)
+                                    </Button>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <Label
+                                        htmlFor="edit-session-start-time"
+                                        className="text-xs text-muted-foreground"
+                                    >
+                                        Start Time (On-time opens)
+                                    </Label>
+                                    <Input
+                                        id="edit-session-start-time"
+                                        type="time"
+                                        value={editStartTime}
+                                        onChange={(e) =>
+                                            setEditStartTime(e.target.value)
+                                        }
+                                        className="h-9 text-sm"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label
+                                        htmlFor="edit-session-end-time"
+                                        className="text-xs text-muted-foreground"
+                                    >
+                                        Cut-off / End Time (Late after)
+                                    </Label>
+                                    <Input
+                                        id="edit-session-end-time"
+                                        type="time"
+                                        value={editEndTime}
+                                        onChange={(e) =>
+                                            setEditEndTime(e.target.value)
+                                        }
+                                        className="h-9 text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                {editEndTime
+                                    ? `Students scanned on or before ${editEndTime} receive "Check-in". Scans after ${editEndTime} are marked "Check-in, Late".`
+                                    : 'No cut-off time set — all scanned attendees in this session will be marked "Check-in".'}
+                            </p>
+                        </div>
+                    </div>
+
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setSessionToEdit(null)}
+                            disabled={isUpdatingSession}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={confirmUpdateSession}
+                            disabled={isUpdatingSession || !editName.trim()}
+                        >
+                            {isUpdatingSession ? (
+                                <LoaderCircle className="size-4 animate-spin" />
+                            ) : (
+                                'Save Changes'
                             )}
                         </Button>
                     </DialogFooter>
@@ -1453,6 +2545,246 @@ export default function QrAttendancePanel({
                                     ? 'Permanently Delete Session'
                                     : 'Delete Session'}
                             </span>
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Confirmation Dialog for Opening a Session */}
+            <Dialog
+                open={sessionToOpen !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isOpeningSession) {
+                        setSessionToOpen(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            {openSession &&
+                            openSession.id !== sessionToOpen?.id ? (
+                                <AlertTriangle className="size-5 shrink-0 text-amber-500" />
+                            ) : (
+                                <QrCode className="size-5 shrink-0 text-primary" />
+                            )}
+                            <span>
+                                {openSession &&
+                                openSession.id !== sessionToOpen?.id
+                                    ? `Switch Open Session to "${sessionToOpen?.name}"?`
+                                    : `Open "${sessionToOpen?.name}" Session?`}
+                            </span>
+                        </DialogTitle>
+                        <DialogDescription>
+                            {openSession &&
+                            openSession.id !== sessionToOpen?.id
+                                ? 'Only one attendance session can be open for QR scanning at a time.'
+                                : `Enable live QR code scanning and student check-ins for "${sessionToOpen?.name}".`}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-3.5 py-1">
+                        {openSession &&
+                            openSession.id !== sessionToOpen?.id && (
+                                <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-amber-800 dark:text-amber-200">
+                                    <div className="flex items-center gap-2 text-sm font-semibold">
+                                        <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                        <span>
+                                            "{openSession.name}" is Currently
+                                            Open
+                                        </span>
+                                    </div>
+                                    <p className="text-xs leading-relaxed text-amber-800/90 dark:text-amber-200/90">
+                                        Opening{' '}
+                                        <strong className="font-semibold underline">
+                                            {sessionToOpen?.name}
+                                        </strong>{' '}
+                                        will automatically{' '}
+                                        <strong className="font-semibold">
+                                            close "{openSession.name}"
+                                        </strong>{' '}
+                                        ({openSession.attendances_count ?? 0}{' '}
+                                        recorded check-in
+                                        {(openSession.attendances_count ?? 0) ===
+                                        1
+                                            ? ''
+                                            : 's'}{' '}
+                                        preserved) and switch active QR scanning
+                                        and student QR tickets to{' '}
+                                        <strong className="font-semibold">
+                                            {sessionToOpen?.name}
+                                        </strong>
+                                        .
+                                    </p>
+                                </div>
+                            )}
+
+                        <div className="space-y-2 rounded-lg border bg-muted/40 p-3.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                    Target Session
+                                </span>
+                                <span className="font-semibold text-foreground">
+                                    {sessionToOpen?.name}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                    On-Time Timeframe
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                                    <Clock className="size-3 text-primary" />
+                                    {sessionToOpen?.timeframe_label ??
+                                        'Open-ended timeframe'}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                    Existing Check-ins
+                                </span>
+                                <span className="font-medium text-foreground">
+                                    {sessionToOpen?.attendances_count ?? 0}{' '}
+                                    student
+                                    {(sessionToOpen?.attendances_count ?? 0) ===
+                                    1
+                                        ? ''
+                                        : 's'}
+                                </span>
+                            </div>
+                        </div>
+
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                            Registered students will be notified that attendance
+                            for{' '}
+                            <strong className="text-foreground">
+                                {sessionToOpen?.name}
+                            </strong>{' '}
+                            is open and can present their live QR code tickets.
+                        </p>
+                    </div>
+
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setSessionToOpen(null)}
+                            disabled={isOpeningSession}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={confirmOpenSession}
+                            disabled={isOpeningSession}
+                            className="gap-1.5"
+                        >
+                            {isOpeningSession ? (
+                                <LoaderCircle className="size-4 animate-spin" />
+                            ) : (
+                                <CheckCircle2 className="size-4" />
+                            )}
+                            <span>
+                                {openSession &&
+                                openSession.id !== sessionToOpen?.id
+                                    ? `Close "${openSession.name}" & Open "${sessionToOpen?.name}"`
+                                    : `Open "${sessionToOpen?.name}"`}
+                            </span>
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Confirmation Dialog for Closing a Session */}
+            <Dialog
+                open={sessionToClose !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isClosingSession) {
+                        setSessionToClose(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Lock className="size-5 shrink-0 text-amber-500" />
+                            <span>
+                                Close "{sessionToClose?.name}" Session?
+                            </span>
+                        </DialogTitle>
+                        <DialogDescription>
+                            Are you sure you want to close attendance scanning
+                            for "{sessionToClose?.name}"?
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-3.5 py-1">
+                        <div className="space-y-2 rounded-lg border bg-muted/40 p-3.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                    Session
+                                </span>
+                                <span className="font-semibold text-foreground">
+                                    {sessionToClose?.name}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                    Timeframe
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                                    <Clock className="size-3 text-primary" />
+                                    {sessionToClose?.timeframe_label ??
+                                        'Open-ended timeframe'}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                    Recorded Check-ins
+                                </span>
+                                <span className="font-semibold text-foreground">
+                                    {sessionToClose?.attendances_count ?? 0}{' '}
+                                    student
+                                    {(sessionToClose?.attendances_count ??
+                                        0) === 1
+                                        ? ''
+                                        : 's'}
+                                </span>
+                            </div>
+                        </div>
+
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                            Closing this session will stop QR code scanning and
+                            prevent students from generating QR tickets for{' '}
+                            <strong className="text-foreground">
+                                {sessionToClose?.name}
+                            </strong>
+                            . All existing check-in records remain safely saved,
+                            and you can re-open the session later if needed.
+                        </p>
+                    </div>
+
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setSessionToClose(null)}
+                            disabled={isClosingSession}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={confirmCloseSession}
+                            disabled={isClosingSession}
+                            className="gap-1.5"
+                        >
+                            {isClosingSession ? (
+                                <LoaderCircle className="size-4 animate-spin" />
+                            ) : (
+                                <Lock className="size-4" />
+                            )}
+                            <span>Close "{sessionToClose?.name}"</span>
                         </Button>
                     </DialogFooter>
                 </DialogContent>

@@ -17,13 +17,39 @@ class RegistrationQuestion extends Model
 
     public const TYPE_MULTIPLE_CHOICE = 'multiple_choice';
 
+    public const TYPE_DROPDOWN = 'dropdown';
+
+    public const TYPE_CHECKBOX = 'checkbox';
+
     /**
      * @var list<string>
      */
     public const TYPES = [
         self::TYPE_TEXT,
         self::TYPE_MULTIPLE_CHOICE,
+        self::TYPE_DROPDOWN,
+        self::TYPE_CHECKBOX,
     ];
+
+    /**
+     * Determine whether the question requires selectable options.
+     */
+    public function hasOptions(): bool
+    {
+        return in_array($this->type, [
+            self::TYPE_MULTIPLE_CHOICE,
+            self::TYPE_DROPDOWN,
+            self::TYPE_CHECKBOX,
+        ], true);
+    }
+
+    /**
+     * Determine whether the question allows selecting multiple answers.
+     */
+    public function allowsMultipleSelections(): bool
+    {
+        return $this->type === self::TYPE_CHECKBOX;
+    }
 
     /**
      * @var list<string>

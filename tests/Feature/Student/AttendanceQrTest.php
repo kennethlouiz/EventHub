@@ -162,7 +162,7 @@ test('attendance qr token changes across time windows', function () {
     $service = app(AttendanceQrService::class);
     $firstToken = $service->generate($registration, $session)['token'];
 
-    Carbon::setTestNow('2026-06-26 12:00:21');
+    Carbon::setTestNow('2026-06-26 12:00:11');
 
     $secondToken = $service->generate($registration, $session)['token'];
 
@@ -189,7 +189,7 @@ test('attendance qr token validates within the current window only', function ()
     expect($service->validate($token))->not->toBeNull()
         ->and($service->validate($token)['attendance_session_id'])->toBe($session->id);
 
-    Carbon::setTestNow('2026-06-26 12:00:25');
+    Carbon::setTestNow('2026-06-26 12:00:15');
 
     expect($service->validate($token))->toBeNull();
 

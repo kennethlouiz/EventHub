@@ -7,7 +7,7 @@ use App\Models\EventRegistration;
 
 class AttendanceQrService
 {
-    public const WINDOW_SECONDS = 20;
+    public const WINDOW_SECONDS = 10;
 
     /**
      * @return array{token: string, expires_in: int, window_seconds: int}
