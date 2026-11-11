@@ -230,6 +230,11 @@ class Event extends Model
         return $this->hasMany(CulturalEvent::class)->orderBy('cultural_type');
     }
 
+    public function registrationSections(): HasMany
+    {
+        return $this->hasMany(RegistrationFormSection::class)->orderBy('order');
+    }
+
     public function registrationQuestions(): HasMany
     {
         return $this->hasMany(RegistrationQuestion::class)->orderBy('order');

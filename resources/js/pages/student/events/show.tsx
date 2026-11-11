@@ -22,7 +22,7 @@ import {
     Trophy,
     Users,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { index as eventsIndex } from '@/actions/App/Http/Controllers/Student/EventController';
@@ -31,6 +31,7 @@ import { AppearanceToggle } from '@/components/appearance-toggle';
 import { EventBanner } from '@/components/events/event-banner';
 import { EventQrTicket } from '@/components/events/event-qr-ticket';
 import { MyEventRecords } from '@/components/events/my-event-records';
+import { QuestionSectionHeading } from '@/components/events/question-section-heading';
 import FlashMessageListener from '@/components/flash-message-listener';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
@@ -759,7 +760,9 @@ export default function EventDashboard({
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-2.5">
-                                    {eventQuestions(event).map((question) => (
+                                    {eventQuestions(event).map((question, index) => (
+                                        <Fragment key={question.id}>
+                                            <QuestionSectionHeading sectionId={question.section_id} previousSectionId={eventQuestions(event)[index - 1]?.section_id} sections={event.registration_sections} />
                                         <div
                                             key={question.id}
                                             className="rounded-lg border border-border/70 bg-muted/30 p-3 text-sm space-y-1.5"
@@ -803,6 +806,7 @@ export default function EventDashboard({
                                                     </div>
                                                 )}
                                         </div>
+                                        </Fragment>
                                     ))}
                                 </CardContent>
                             </Card>
@@ -1343,6 +1347,8 @@ export default function EventDashboard({
                                             ];
 
                                         return (
+                                            <Fragment key={question.id}>
+                                                <QuestionSectionHeading sectionId={question.section_id} previousSectionId={eventQuestions(event)[index - 1]?.section_id} sections={event.registration_sections} />
                                             <div
                                                 key={question.id}
                                                 className="space-y-2 rounded-lg border border-border/70 bg-card p-3.5"
@@ -1511,6 +1517,7 @@ export default function EventDashboard({
                                                     message={errorMsg}
                                                 />
                                             </div>
+                                            </Fragment>
                                         );
                                     })}
                                 </div>

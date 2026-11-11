@@ -33,6 +33,7 @@ class EvaluationQuestion extends Model
      */
     protected $fillable = [
         'evaluation_form_id',
+        'section_id',
         'question_text',
         'type',
         'options',
@@ -49,12 +50,18 @@ class EvaluationQuestion extends Model
             'options' => 'array',
             'is_required' => 'boolean',
             'order' => 'integer',
+            'section_id' => 'integer',
         ];
     }
 
     public function form(): BelongsTo
     {
         return $this->belongsTo(EvaluationForm::class, 'evaluation_form_id');
+    }
+
+    public function section(): BelongsTo
+    {
+        return $this->belongsTo(EvaluationFormSection::class, 'section_id');
     }
 
     public function answers(): HasMany

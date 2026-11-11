@@ -31,6 +31,7 @@ use App\Http\Controllers\Organization\ParticipantController as OrganizationParti
 use App\Http\Controllers\Organization\ProfileCompletionController as OrganizationProfileCompletionController;
 use App\Http\Controllers\Organization\ProfileController as OrganizationProfileController;
 use App\Http\Controllers\Organization\RegistrationFormController as OrganizationRegistrationFormController;
+use App\Http\Controllers\Organization\RegistrationResponseController as OrganizationRegistrationResponseController;
 use App\Http\Controllers\Organization\ReportController as OrganizationReportController;
 use App\Http\Controllers\Organization\SportController as OrganizationSportController;
 use App\Http\Controllers\Organization\SportMatchController as OrganizationSportMatchController;
@@ -278,6 +279,8 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('events/{event}/participants/export', [OrganizationParticipantController::class, 'export'])->name('events.participants.export');
         Route::get('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'edit'])->name('events.registration-form.edit');
         Route::put('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'update'])->name('events.registration-form.update');
+        Route::get('events/{event}/registration-responses', [OrganizationRegistrationResponseController::class, 'show'])->name('events.registration-responses');
+        Route::get('events/{event}/registration-responses/export', [OrganizationRegistrationResponseController::class, 'export'])->name('events.registration-responses.export');
         Route::get('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'edit'])->name('events.evaluation-form.edit');
         Route::put('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'update'])->name('events.evaluation-form.update');
         Route::get('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'edit'])->name('events.certificate.edit');

@@ -15,6 +15,7 @@ import {
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { showForEvent as eventParticipants } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
 import { edit as registrationForm } from '@/actions/App/Http/Controllers/Organization/RegistrationFormController';
+import { show as registrationResponses } from '@/actions/App/Http/Controllers/Organization/RegistrationResponseController';
 import {
     edit as sportsEdit,
     index as sportsIndex,
@@ -178,6 +179,10 @@ export default function EventWorkspaceLayout({
         {
             title: 'Registration Form',
             href: registrationForm.url(event.id),
+        },
+        {
+            title: 'Registration Responses',
+            href: registrationResponses.url(event.id),
         },
         {
             title: 'Participants',

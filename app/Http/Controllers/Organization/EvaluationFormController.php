@@ -11,6 +11,7 @@ use App\Models\EvaluationQuestion;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Support\OrganizationContext;
+use App\Support\SyncFormQuestions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,7 @@ class EvaluationFormController extends Controller
             ],
         );
 
-        $form->load('questions');
+        $form->load(['questions', 'sections']);
 
         return Inertia::render('organization/events/evaluation-form', [
             'event' => new EventResource($event),
@@ -74,12 +75,11 @@ class EvaluationFormController extends Controller
         );
 
         $validated = $request->validated();
-        $questions = $validated['questions'];
         $wasActive = (bool) EvaluationForm::query()
             ->where('event_id', $event->id)
             ->value('is_active');
 
-        DB::transaction(function () use ($event, $validated, $questions): void {
+        DB::transaction(function () use ($event, $validated): void {
             $form = EvaluationForm::query()->firstOrCreate(
                 ['event_id' => $event->id],
                 [
@@ -95,51 +95,7 @@ class EvaluationFormController extends Controller
                 'is_active' => (bool) $validated['is_active'],
             ]);
 
-            $keptIds = [];
-
-            foreach (array_values($questions) as $index => $questionData) {
-                $options = null;
-
-                if (($questionData['type'] ?? null) === EvaluationQuestion::TYPE_MULTIPLE_CHOICE) {
-                    $options = collect($questionData['options'] ?? [])
-                        ->map(fn ($option) => is_string($option) ? trim($option) : '')
-                        ->filter(fn (string $option) => $option !== '')
-                        ->values()
-                        ->all();
-                }
-
-                $attributes = [
-                    'question_text' => $questionData['question_text'],
-                    'type' => $questionData['type'],
-                    'options' => $options,
-                    'is_required' => (bool) $questionData['is_required'],
-                    'order' => $index,
-                ];
-
-                $existingId = $questionData['id'] ?? null;
-
-                if ($existingId !== null) {
-                    $question = $form->questions()->whereKey($existingId)->first();
-
-                    if ($question !== null) {
-                        $question->update($attributes);
-                        $keptIds[] = $question->id;
-
-                        continue;
-                    }
-                }
-
-                $question = $form->questions()->create($attributes);
-                $keptIds[] = $question->id;
-            }
-
-            $form->questions()
-                ->when(
-                    $keptIds !== [],
-                    fn ($query) => $query->whereNotIn('id', $keptIds),
-                    fn ($query) => $query,
-                )
-                ->delete();
+            app(SyncFormQuestions::class)->sync($form->questions(), $form->sections(), $validated);
 
             app(OrganizationContext::class)->stamp($form);
         });

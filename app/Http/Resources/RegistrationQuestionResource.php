@@ -20,6 +20,7 @@ class RegistrationQuestionResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'section_id' => $this->section_id,
             'question_text' => $this->question_text,
             'type' => $this->type,
             'options' => $this->options ?? [],

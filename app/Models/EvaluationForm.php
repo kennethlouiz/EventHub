@@ -39,6 +39,11 @@ class EvaluationForm extends Model
         return $this->belongsTo(Event::class);
     }
 
+    public function sections(): HasMany
+    {
+        return $this->hasMany(EvaluationFormSection::class)->orderBy('order');
+    }
+
     public function questions(): HasMany
     {
         return $this->hasMany(EvaluationQuestion::class)->orderBy('order');

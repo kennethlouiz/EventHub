@@ -1,7 +1,8 @@
-import { Head, router, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import {
     ArrowUpDown,
     Banknote,
+    BarChart3,
     Building2,
     Check,
     CheckCircle2,
@@ -32,6 +33,7 @@ import {
     showForEvent as eventParticipants,
     updatePayment,
 } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import { show as registrationResponses } from '@/actions/App/Http/Controllers/Organization/RegistrationResponseController';
 import ExportRosterDialog, {
     DEFAULT_ROSTER_SORT_OPTIONS,
     type ExportFormat,
@@ -751,6 +753,17 @@ export default function EventParticipants({
                             >
                                 <FileText className="size-3.5 text-rose-500" />
                                 Export PDF
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                asChild
+                                className="h-8 gap-1.5 text-xs cursor-pointer"
+                            >
+                                <Link href={registrationResponses.url(event.id)}>
+                                    <BarChart3 className="size-3.5" />
+                                    Responses
+                                </Link>
                             </Button>
                         </div>
                     </div>

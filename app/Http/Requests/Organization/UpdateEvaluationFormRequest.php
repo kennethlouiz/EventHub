@@ -3,7 +3,10 @@
 namespace App\Http\Requests\Organization;
 
 use App\Concerns\AuthorizesOrganizationTools;
+use App\Concerns\ValidatesFormSections;
+use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
+use App\Models\Event;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -11,13 +14,18 @@ use Illuminate\Validation\Validator;
 
 class UpdateEvaluationFormRequest extends FormRequest
 {
-    use AuthorizesOrganizationTools;
+    use AuthorizesOrganizationTools, ValidatesFormSections;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
+        $event = $this->route('event');
+        $formId = $event instanceof Event
+            ? $event->evaluationForm()->value('id')
+            : EvaluationForm::where('event_id', $event)->value('id');
+
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
@@ -30,6 +38,7 @@ class UpdateEvaluationFormRequest extends FormRequest
             'questions.*.options.*' => ['string', 'max:255'],
             'questions.*.is_required' => ['required', 'boolean'],
             'questions.*.order' => ['nullable', 'integer', 'min:0'],
+            ...$this->formSectionRules('evaluation_questions', 'evaluation_form_sections', 'evaluation_form_id', $formId),
         ];
     }
 

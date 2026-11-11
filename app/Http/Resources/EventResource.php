@@ -94,6 +94,10 @@ class EventResource extends JsonResource
                 'culturalEvents',
                 fn () => CulturalEventResource::collection($this->culturalEvents)->resolve(),
             ),
+            'registration_sections' => $this->whenLoaded(
+                'registrationSections',
+                fn () => FormSectionResource::collection($this->registrationSections)->resolve(),
+            ),
             'registration_questions' => $this->whenLoaded(
                 'registrationQuestions',
                 fn () => RegistrationQuestionResource::collection($this->registrationQuestions)->resolve(),

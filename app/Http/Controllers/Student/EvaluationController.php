@@ -46,7 +46,7 @@ class EvaluationController extends Controller
             ->whereHas('evaluationForm', fn ($query) => $query
                 ->where('is_active', true)
                 ->whereNotIn('id', $submittedFormIds))
-            ->with(['organization:id,name,department', 'collaborators:id,name', 'evaluationForm.questions'])
+            ->with(['organization:id,name,department', 'collaborators:id,name', 'evaluationForm.questions', 'evaluationForm.sections'])
             ->orderByDesc('start_datetime')
             ->get()
             ->map(fn (Event $event) => [

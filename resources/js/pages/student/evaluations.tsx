@@ -9,10 +9,11 @@ import {
     Search,
     Star,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 
 import { store as storeEvaluation } from '@/actions/App/Http/Controllers/Student/EvaluationController';
 import { EventBanner } from '@/components/events/event-banner';
+import { QuestionSectionHeading } from '@/components/events/question-section-heading';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -578,6 +579,8 @@ export default function Evaluations({
                         <form onSubmit={submit} className="space-y-4">
                             {(selected.form.questions ?? []).map(
                                 (question, index) => (
+                                    <Fragment key={question.id}>
+                                        <QuestionSectionHeading sectionId={question.section_id} previousSectionId={selected.form.questions?.[index - 1]?.section_id} sections={selected.form.sections} />
                                     <div
                                         key={question.id}
                                         className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3"
@@ -598,6 +601,7 @@ export default function Evaluations({
                                             }
                                         />
                                     </div>
+                                    </Fragment>
                                 ),
                             )}
 

@@ -56,6 +56,7 @@ class RegistrationQuestion extends Model
      */
     protected $fillable = [
         'event_id',
+        'section_id',
         'question_text',
         'type',
         'options',
@@ -72,12 +73,18 @@ class RegistrationQuestion extends Model
             'options' => 'array',
             'is_required' => 'boolean',
             'order' => 'integer',
+            'section_id' => 'integer',
         ];
     }
 
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    public function section(): BelongsTo
+    {
+        return $this->belongsTo(RegistrationFormSection::class, 'section_id');
     }
 
     public function answers(): HasMany

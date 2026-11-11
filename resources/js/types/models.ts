@@ -216,8 +216,16 @@ export type RegistrationQuestionType =
     | 'dropdown'
     | 'checkbox';
 
+export interface FormSectionResource {
+    id: number;
+    title: string;
+    description: string | null;
+    order: number;
+}
+
 export interface RegistrationQuestionResource {
     id: number;
+    section_id?: number | null;
     question_text: string;
     type: RegistrationQuestionType;
     options: string[];
@@ -236,6 +244,7 @@ export type EvaluationQuestionType = 'rating' | 'text' | 'multiple_choice';
 
 export interface EvaluationQuestionResource {
     id: number;
+    section_id?: number | null;
     question_text: string;
     type: EvaluationQuestionType;
     options: string[];
@@ -250,6 +259,7 @@ export interface EvaluationFormResource {
     description: string | null;
     is_active: boolean;
     questions?: EvaluationQuestionResource[];
+    sections?: FormSectionResource[];
     responses_count?: number;
     last_actor?: LastActor;
 }
@@ -445,6 +455,7 @@ export interface EventResource {
     cultural_event?: CulturalEventResource | null;
     cultural_events?: CulturalEventResource[];
     registration_questions?: RegistrationQuestionResource[];
+    registration_sections?: FormSectionResource[];
     has_registration_questions?: boolean;
     organization?: OrganizationSummary | null;
     collaborators?: OrganizationSummary[];

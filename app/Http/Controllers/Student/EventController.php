@@ -181,6 +181,7 @@ class EventController extends Controller
             'organization',
             'collaborators',
             'registrationQuestions',
+            'registrationSections',
             'sportEvents',
             'culturalEvents',
             'announcements',

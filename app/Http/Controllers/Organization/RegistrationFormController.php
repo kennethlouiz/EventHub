@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\Organization;
 use App\Models\RegistrationQuestion;
 use App\Support\OrganizationContext;
+use App\Support\SyncFormQuestions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,7 @@ class RegistrationFormController extends Controller
 
         Gate::forUser($organization)->authorize('update', $event);
 
-        $event->load(['sportEvents', 'culturalEvents', 'registrationQuestions'])
+        $event->load(['sportEvents', 'culturalEvents', 'registrationQuestions', 'registrationSections'])
             ->loadCount(['registrations', 'attendances']);
 
         return Inertia::render('organization/events/registration-form', [
@@ -51,60 +52,10 @@ class RegistrationFormController extends Controller
 
         $event->abortIfConcluded();
 
-        $questions = $request->validated('questions');
+        $validated = $request->validated();
 
-        DB::transaction(function () use ($event, $questions): void {
-            $keptIds = [];
-
-            foreach (array_values($questions) as $index => $questionData) {
-                $options = null;
-
-                if (in_array($questionData['type'] ?? null, [
-                    RegistrationQuestion::TYPE_MULTIPLE_CHOICE,
-                    RegistrationQuestion::TYPE_DROPDOWN,
-                    RegistrationQuestion::TYPE_CHECKBOX,
-                ], true)) {
-                    $options = collect($questionData['options'] ?? [])
-                        ->map(fn ($option) => is_string($option) ? trim($option) : '')
-                        ->filter(fn (string $option) => $option !== '')
-                        ->values()
-                        ->all();
-                }
-
-                $attributes = [
-                    'question_text' => $questionData['question_text'],
-                    'type' => $questionData['type'],
-                    'options' => $options,
-                    'is_required' => (bool) $questionData['is_required'],
-                    'order' => $index,
-                ];
-
-                $existingId = $questionData['id'] ?? null;
-
-                if ($existingId !== null) {
-                    $question = $event->registrationQuestions()
-                        ->whereKey($existingId)
-                        ->first();
-
-                    if ($question !== null) {
-                        $question->update($attributes);
-                        $keptIds[] = $question->id;
-
-                        continue;
-                    }
-                }
-
-                $question = $event->registrationQuestions()->create($attributes);
-                $keptIds[] = $question->id;
-            }
-
-            $event->registrationQuestions()
-                ->when(
-                    $keptIds !== [],
-                    fn ($query) => $query->whereNotIn('id', $keptIds),
-                    fn ($query) => $query,
-                )
-                ->delete();
+        DB::transaction(function () use ($event, $validated): void {
+            app(SyncFormQuestions::class)->sync($event->registrationQuestions(), $event->registrationSections(), $validated);
         });
 
         app(OrganizationContext::class)->stamp($event);

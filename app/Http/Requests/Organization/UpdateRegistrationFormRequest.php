@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Organization;
 
 use App\Concerns\AuthorizesOrganizationTools;
+use App\Concerns\ValidatesFormSections;
+use App\Models\Event;
 use App\Models\RegistrationQuestion;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -11,13 +13,16 @@ use Illuminate\Validation\Validator;
 
 class UpdateRegistrationFormRequest extends FormRequest
 {
-    use AuthorizesOrganizationTools;
+    use AuthorizesOrganizationTools, ValidatesFormSections;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
+        $event = $this->route('event');
+        $eventId = $event instanceof Event ? $event->id : (int) $event;
+
         return [
             'questions' => ['present', 'array', 'max:50'],
             'questions.*.id' => ['nullable', 'integer'],
@@ -27,6 +32,7 @@ class UpdateRegistrationFormRequest extends FormRequest
             'questions.*.options.*' => ['string', 'max:255'],
             'questions.*.is_required' => ['required', 'boolean'],
             'questions.*.order' => ['nullable', 'integer', 'min:0'],
+            ...$this->formSectionRules('registration_questions', 'registration_form_sections', 'event_id', $eventId),
         ];
     }
 
