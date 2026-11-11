@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
+use Illuminate\Support\Str;
 
 class Event extends Model
 {
@@ -61,6 +62,7 @@ class Event extends Model
         'start_datetime',
         'end_datetime',
         'registration_deadline',
+        'accepts_registrations',
         'max_participants',
         'status',
         'is_featured',
@@ -87,6 +89,7 @@ class Event extends Model
             'start_datetime' => 'datetime',
             'end_datetime' => 'datetime',
             'registration_deadline' => 'datetime',
+            'accepts_registrations' => 'boolean',
             'archived_at' => 'datetime',
             'is_featured' => 'boolean',
             'attendance_required' => 'boolean',
@@ -100,6 +103,28 @@ class Event extends Model
             'certificate_name_offset_x' => 'integer',
             'certificate_name_font_size' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Event $event): void {
+            if ($event->share_slug !== null) {
+                return;
+            }
+
+            $base = trim(Str::substr(Str::slug($event->title), 0, 150), '-');
+            if ($base === '' || ctype_digit($base[0])) {
+                $base = 'event'.($base === '' ? '' : '-'.$base);
+            }
+
+            $slug = $base;
+            $suffix = 2;
+            while (static::query()->where('share_slug', $slug)->exists()) {
+                $slug = $base.'-'.$suffix++;
+            }
+
+            $event->share_slug = $slug;
+        });
     }
 
     public function organization(): BelongsTo
@@ -397,6 +422,17 @@ class Event extends Model
     public function abortIfConcluded(): void
     {
         abort_if($this->hasConcluded(), 403, self::CONCLUDED_MUTATION_MESSAGE);
+    }
+
+    /**
+     * Determine whether the event is actively accepting new registrations.
+     */
+    public function isAcceptingRegistrations(): bool
+    {
+        return (bool) ($this->accepts_registrations ?? true)
+            && ! $this->hasConcluded()
+            && in_array($this->status, ['published', 'ongoing'], true)
+            && ($this->registration_deadline === null || ! $this->registration_deadline->isPast());
     }
 
     /**

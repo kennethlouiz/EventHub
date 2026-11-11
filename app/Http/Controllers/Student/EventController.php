@@ -11,6 +11,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Student;
 use App\Support\Departments;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -138,6 +139,19 @@ class EventController extends Controller
         return Inertia::render('student/my-events', [
             'events' => EventResource::collection($events),
         ]);
+    }
+
+    /**
+     * View an event from a shared link.
+     */
+    public function publicShow(Request $request, Event $event): Response
+    {
+        return $this->show($request, $event);
+    }
+
+    public function redirectLegacyShareLink(Event $legacyEvent): RedirectResponse
+    {
+        return redirect()->route('events.public.show', ['event' => $legacyEvent->share_slug]);
     }
 
     /**

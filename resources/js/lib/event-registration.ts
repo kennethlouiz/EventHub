@@ -13,6 +13,10 @@ export function isEventCompleted(event: EventResource): boolean {
 }
 
 export function isRegistrationClosed(event: EventResource): boolean {
+    if (event.accepts_registrations === false) {
+        return true;
+    }
+
     if (isEventCompleted(event)) {
         return true;
     }

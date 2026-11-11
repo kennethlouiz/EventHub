@@ -1,6 +1,7 @@
 import { useState, useMemo, type PropsWithChildren } from 'react';
-import { Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { ArrowLeft, ExternalLink, Share2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { showForEvent as eventAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
 import { edit as certificateTemplate } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
@@ -10,6 +11,7 @@ import {
     edit as eventEdit,
     index as eventsIndex,
     show,
+    toggleRegistration,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { showForEvent as eventParticipants } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
 import { edit as registrationForm } from '@/actions/App/Http/Controllers/Organization/RegistrationFormController';
@@ -63,6 +65,35 @@ export default function EventWorkspaceLayout({
         (event.cultural_events?.length ?? 0) > 0 ||
         Boolean(event.cultural_event);
     const concluded = isEventCompleted(event);
+
+    const [isTogglingRegistration, setIsTogglingRegistration] = useState(false);
+    const acceptsRegistrations = event.accepts_registrations !== false;
+
+    const handleCopyLink = () => {
+        const publicUrl = event.share_url;
+
+        if (navigator?.clipboard?.writeText) {
+            navigator.clipboard.writeText(publicUrl).then(() => {
+                toast.success('Direct event link copied to clipboard!');
+            }).catch(() => {
+                toast.info(`Event link: ${publicUrl}`);
+            });
+        }
+    };
+
+    const handleToggleRegistration = () => {
+        setIsTogglingRegistration(true);
+        router.patch(
+            toggleRegistration.url(event.id),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setIsTogglingRegistration(false);
+                },
+            },
+        );
+    };
 
     const [isCompetitionModalOpen, setIsCompetitionModalOpen] = useState(false);
     const [competitionModalData, setCompetitionModalData] = useState<CompetitionEventCard | null>(null);
@@ -200,49 +231,126 @@ export default function EventWorkspaceLayout({
     return (
         <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
             <div className="flex flex-col gap-4 border-b border-border pb-6">
-                <div className="flex items-start gap-3">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="mt-0.5 shrink-0"
-                        asChild
-                    >
-                        <Link
-                            href={
-                                isCompetition
-                                    ? sportsIndex.url()
-                                    : eventsIndex.url()
-                            }
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex items-start gap-3 min-w-0">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="mt-0.5 shrink-0"
+                            asChild
                         >
-                            <ArrowLeft className="h-5 w-5" />
-                        </Link>
-                    </Button>
-                    <div className="min-w-0 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Badge
-                                className={STATUS_STYLES[event.status] ?? ''}
+                            <Link
+                                href={
+                                    isCompetition
+                                        ? sportsIndex.url()
+                                        : eventsIndex.url()
+                                }
                             >
-                                <span className="capitalize">
-                                    {event.status === 'completed'
-                                        ? 'Completed'
-                                        : event.status}
+                                <ArrowLeft className="h-5 w-5" />
+                            </Link>
+                        </Button>
+                        <div className="min-w-0 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Badge
+                                    className={STATUS_STYLES[event.status] ?? ''}
+                                >
+                                    <span className="capitalize">
+                                        {event.status === 'completed'
+                                            ? 'Completed'
+                                            : event.status}
+                                    </span>
+                                </Badge>
+                                <Badge variant="outline" className="capitalize">
+                                    {event.category_label ?? event.category}
+                                </Badge>
+                                {!concluded && (
+                                    <Badge
+                                        variant="outline"
+                                        className={cn(
+                                            'font-medium text-xs',
+                                            acceptsRegistrations
+                                                ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
+                                                : 'border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-500/10'
+                                        )}
+                                    >
+                                        {acceptsRegistrations ? 'Registrations Open' : 'Registrations Paused'}
+                                    </Badge>
+                                )}
+                            </div>
+                            <div>
+                                <h2 className="truncate text-2xl font-bold tracking-tight md:text-3xl">
+                                    {event.title}
+                                </h2>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    {isCompetition
+                                        ? 'Competition details and management'
+                                        : 'Event details and management'}
+                                </p>
+                                <LastActorNote actor={event.last_actor} />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+                        {!concluded && (
+                            <div className="inline-flex items-center gap-2.5 rounded-lg border border-border bg-background/50 px-3 py-1.5">
+                                <span className="text-xs font-medium text-muted-foreground">
+                                    Registration
                                 </span>
-                            </Badge>
-                            <Badge variant="outline" className="capitalize">
-                                {event.category_label ?? event.category}
-                            </Badge>
-                        </div>
-                        <div>
-                            <h2 className="truncate text-2xl font-bold tracking-tight md:text-3xl">
-                                {event.title}
-                            </h2>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {isCompetition
-                                    ? 'Competition details and management'
-                                    : 'Event details and management'}
-                            </p>
-                            <LastActorNote actor={event.last_actor} />
-                        </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-label="Accept registrations"
+                                    aria-checked={acceptsRegistrations}
+                                    aria-busy={isTogglingRegistration}
+                                    onClick={handleToggleRegistration}
+                                    disabled={isTogglingRegistration}
+                                    className={cn(
+                                        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+                                        acceptsRegistrations ? 'bg-emerald-500' : 'bg-amber-500/70',
+                                    )}
+                                >
+                                    <span
+                                        className={cn(
+                                            'pointer-events-none inline-block h-5 w-5 rounded-full bg-background shadow-md transition-transform',
+                                            acceptsRegistrations ? 'translate-x-5' : 'translate-x-0',
+                                        )}
+                                    />
+                                </button>
+                                <span className={cn(
+                                    'min-w-11 text-xs font-semibold',
+                                    acceptsRegistrations
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : 'text-amber-700 dark:text-amber-300',
+                                )}>
+                                    {acceptsRegistrations ? 'Open' : 'Paused'}
+                                </span>
+                            </div>
+                        )}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            type="button"
+                            onClick={handleCopyLink}
+                            className="gap-1.5"
+                        >
+                            <Share2 className="h-4 w-4" />
+                            Share Link
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            asChild
+                            title="View public event page"
+                        >
+                            <a
+                                href={event.share_url}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                <ExternalLink className="h-4 w-4" />
+                            </a>
+                        </Button>
                     </div>
                 </div>
                 {concluded && (

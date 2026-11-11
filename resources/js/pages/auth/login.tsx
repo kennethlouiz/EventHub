@@ -50,6 +50,11 @@ export default function Login({ canRegister, canResetPassword = true, turnstileE
     const turnstile = useTurnstile();
     const [showPassword, setShowPassword] = useState(false);
 
+    const redirectParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('redirect') : null;
+    const googleRedirectUrl = redirectParam
+        ? `/auth/google/student/redirect?redirect=${encodeURIComponent(redirectParam)}`
+        : '/auth/google/student/redirect';
+
     const { data, setData, errors, post, processing } = useForm({
         email: '',
         password: '',
@@ -171,7 +176,7 @@ export default function Login({ canRegister, canResetPassword = true, turnstileE
                 {/* ─── 2. GOOGLE LOGIN ─── */}
                 <div className="flex flex-col gap-1.5 w-full min-w-0">
                     <a
-                        href={canSubmit ? '/auth/google/student/redirect' : '#'}
+                        href={canSubmit ? googleRedirectUrl : '#'}
                         onClick={(e) => !canSubmit && e.preventDefault()}
                         className={`inline-flex w-full items-center justify-center gap-2.5 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium transition-colors shadow-xs ${canSubmit
                             ? 'hover:bg-accent hover:border-primary/40 active:scale-[0.99]'

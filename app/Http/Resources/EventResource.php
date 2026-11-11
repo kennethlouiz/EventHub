@@ -24,6 +24,7 @@ class EventResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'share_url' => route('events.public.show', ['event' => $this->share_slug]),
             'organization_id' => $this->organization_id,
             'title' => $this->title,
             'description' => $this->description,
@@ -40,7 +41,8 @@ class EventResource extends JsonResource
             'start_datetime' => AppDateTime::toAppString($this->start_datetime),
             'end_datetime' => AppDateTime::toAppString($this->end_datetime),
             'registration_deadline' => AppDateTime::toAppString($this->registration_deadline),
-            'registration_closed' => $this->registration_deadline !== null && $this->registration_deadline->isPast(),
+            'accepts_registrations' => (bool) ($this->accepts_registrations ?? true),
+            'registration_closed' => ! ($this->accepts_registrations ?? true) || ($this->registration_deadline !== null && $this->registration_deadline->isPast()),
             'max_participants' => $this->max_participants,
             'status' => $this->status,
             'is_featured' => (bool) $this->is_featured,

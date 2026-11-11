@@ -110,7 +110,7 @@ class LoginController extends Controller
         $request->session()->regenerate();
         $request->session()->put('toast_success', 'Logged in successfully!');
 
-        return redirect($this->getDashboardUrl($role));
+        return redirect()->intended($this->getDashboardUrl($role));
     }
 
     /**

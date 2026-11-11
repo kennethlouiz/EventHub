@@ -15,6 +15,7 @@ import {
     Megaphone,
     Music2,
     QrCode,
+    Share2,
     ShieldAlert,
     ShieldCheck,
     Ticket,
@@ -22,12 +23,15 @@ import {
     Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
 import { index as eventsIndex } from '@/actions/App/Http/Controllers/Student/EventController';
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
+import { AppearanceToggle } from '@/components/appearance-toggle';
 import { EventBanner } from '@/components/events/event-banner';
 import { EventQrTicket } from '@/components/events/event-qr-ticket';
 import { MyEventRecords } from '@/components/events/my-event-records';
+import FlashMessageListener from '@/components/flash-message-listener';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -192,11 +196,17 @@ export default function EventDashboard({
     }, []);
 
     const { auth } = usePage().props;
-    const userRole = (auth?.user as { role?: string })?.role;
+    const isGuest = !auth?.user;
+    const userRole = (auth?.user as { role?: string } | undefined)?.role;
     const isAdmin = userRole === 'admin';
     const isOrg = userRole === 'organization';
 
-    const breadcrumbs: BreadcrumbItem[] = isAdmin
+    const breadcrumbs: BreadcrumbItem[] = isGuest
+        ? [
+            { title: 'Home', href: '/' },
+            { title: event.title, href: event.share_url },
+        ]
+        : isAdmin
         ? [
             { title: 'Admin', href: '/admin/dashboard' },
             { title: 'Events', href: '/admin/events' },
@@ -213,6 +223,26 @@ export default function EventDashboard({
             { title: 'Browse Events', href: eventsIndex.url() },
             { title: event.title, href: `/student/events/${event.id}` },
         ];
+
+    const backHref = isGuest
+        ? '/'
+        : isAdmin
+          ? '/admin/events'
+          : isOrg
+            ? '/organization/events'
+            : eventsIndex.url();
+
+    const handleCopyEventLink = () => {
+        const publicUrl = event.share_url;
+
+        if (navigator?.clipboard?.writeText) {
+            navigator.clipboard.writeText(publicUrl).then(() => {
+                toast.success('Event link copied to clipboard!');
+            }).catch(() => {
+                toast.info(`Event link: ${publicUrl}`);
+            });
+        }
+    };
 
     const setAnswer = (questionId: number, value: string) => {
         setAnswers((current) => ({ ...current, [String(questionId)]: value }));
@@ -323,19 +353,25 @@ export default function EventDashboard({
         );
     };
 
+    const isAcceptingRegistrations = event.accepts_registrations !== false;
+
     const canStillRegister =
+        !isGuest &&
         !isAdmin &&
         !isOrg &&
         !event.is_registered &&
         !isEventCompleted(event) &&
         !isRegistrationClosed(event) &&
+        isAcceptingRegistrations &&
         isDepartmentEligible(event);
 
     const blockedReason =
-        getRegistrationBlockedReason(event) ??
-        (isRegistrationClosed(event)
-            ? 'Registration for this event has ended.'
-            : null);
+        !isAcceptingRegistrations
+            ? 'The organizers are currently not accepting new registrations for this event.'
+            : (getRegistrationBlockedReason(event) ??
+               (isRegistrationClosed(event)
+                   ? 'Registration for this event has ended.'
+                   : null));
 
     const registrationsCount = event.registrations_count ?? 0;
     const slotsLeft =
@@ -343,44 +379,66 @@ export default function EventDashboard({
             ? Math.max(event.max_participants - registrationsCount, 0)
             : null;
 
-    return (
-        <AppLayout breadcrumbs={breadcrumbs}>
+    const content = (
+        <>
             <Head title={event.title} />
 
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 <div className="flex flex-col gap-4 border-b border-border pb-6">
-                    <div className="flex items-start gap-3">
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="mt-0.5 shrink-0"
-                            asChild
-                        >
-                            <Link href={isAdmin ? '/admin/events' : isOrg ? '/organization/events' : eventsIndex.url()}>
-                                <ArrowLeft className="h-5 w-5" />
-                            </Link>
-                        </Button>
-                        <div className="min-w-0 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Badge className="capitalize">
-                                    {event.category_label ?? event.category}
-                                </Badge>
-                                {registrationStatusBadge(event)}
-                                {isEventCompleted(event) && (
-                                    <Badge className="border-none bg-slate-600 text-white">
-                                        Completed
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex items-start gap-3">
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="mt-0.5 shrink-0"
+                                asChild
+                            >
+                                <Link href={backHref}>
+                                    <ArrowLeft className="h-5 w-5" />
+                                </Link>
+                            </Button>
+                            <div className="min-w-0 space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Badge className="capitalize">
+                                        {event.category_label ?? event.category}
                                     </Badge>
-                                )}
+                                    {event.accepts_registrations === false && (
+                                        <Badge
+                                            variant="outline"
+                                            className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                        >
+                                            Registration Closed
+                                        </Badge>
+                                    )}
+                                    {registrationStatusBadge(event)}
+                                    {isEventCompleted(event) && (
+                                        <Badge className="border-none bg-slate-600 text-white">
+                                            Completed
+                                        </Badge>
+                                    )}
+                                </div>
+                                <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+                                    {event.title}
+                                </h1>
+                                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                                    <Building2 className="size-4 shrink-0" />
+                                    Hosted by{' '}
+                                    {organizationNames(event) ||
+                                        organizationName(event)}
+                                </p>
                             </div>
-                            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-                                {event.title}
-                            </h1>
-                            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Building2 className="size-4 shrink-0" />
-                                Hosted by{' '}
-                                {organizationNames(event) ||
-                                    organizationName(event)}
-                            </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 self-start shrink-0">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={handleCopyEventLink}
+                                className="gap-1.5"
+                            >
+                                <Share2 className="h-4 w-4" />
+                                Share Event
+                            </Button>
                         </div>
                     </div>
                     <div className="overflow-hidden rounded-xl border border-border">
@@ -833,16 +891,96 @@ export default function EventDashboard({
                             <Card className="border-border">
                                 <CardHeader>
                                     <CardTitle>Registration</CardTitle>
-                                    {canStillRegister && (
+                                    {event.accepts_registrations === false ? (
+                                        <CardDescription className="text-amber-600 dark:text-amber-400">
+                                            Registration is currently closed by the organizer.
+                                        </CardDescription>
+                                    ) : canStillRegister ? (
                                         <CardDescription>
                                             {eventQuestions(event).length > 0
                                                 ? `Answer ${eventQuestions(event).length} question(s) to join this event.`
                                                 : 'Confirm your spot to join this event.'}
                                         </CardDescription>
-                                    )}
+                                    ) : isGuest ? (
+                                        <CardDescription>
+                                            Sign in with your CSPC student email to participate.
+                                        </CardDescription>
+                                    ) : null}
                                 </CardHeader>
                                 <CardContent className="space-y-4">
-                                    {canStillRegister ? (
+                                    {event.accepts_registrations === false ? (
+                                        <div className="space-y-3">
+                                            <Button
+                                                className="w-full"
+                                                disabled
+                                                variant="secondary"
+                                            >
+                                                Registration Closed
+                                            </Button>
+                                            <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200">
+                                                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                                <div className="space-y-0.5">
+                                                    <p className="font-semibold text-foreground">
+                                                        Registration Paused
+                                                    </p>
+                                                    <p className="leading-relaxed">
+                                                        The organizers are currently not accepting new registrations for this event.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ) : isGuest ? (
+                                        <div className="space-y-4">
+                                            <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-muted-foreground">
+                                                        Capacity / Slots
+                                                    </span>
+                                                    <span className="font-semibold text-foreground">
+                                                        {slotsLeft !== null
+                                                            ? `${slotsLeft} slot${slotsLeft === 1 ? '' : 's'} left`
+                                                            : 'Open capacity'}
+                                                    </span>
+                                                </div>
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-muted-foreground">
+                                                        Registration Fee
+                                                    </span>
+                                                    <span className="font-semibold text-foreground">
+                                                        {event.fee && Number(event.fee) > 0 ? (
+                                                            `₱${Number(event.effective_fee ?? event.fee).toFixed(2)}`
+                                                        ) : (
+                                                            <span className="font-semibold text-emerald-500">
+                                                                Free Registration
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                </div>
+                                                {event.registration_deadline && (
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="text-muted-foreground">
+                                                            Deadline
+                                                        </span>
+                                                        <span className="font-medium text-foreground">
+                                                            {formatEventDate(event.registration_deadline)}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <Button
+                                                className="w-full font-bold shadow-sm shadow-primary/20"
+                                                asChild
+                                            >
+                                                <Link href={`/login?redirect=${encodeURIComponent(event.share_url)}`}>
+                                                    Sign in to Register
+                                                </Link>
+                                            </Button>
+                                            <p className="text-center text-xs text-muted-foreground">
+                                                Use your <strong>@my.cspc.edu.ph</strong> account to sign in and register.
+                                            </p>
+                                        </div>
+                                    ) : canStillRegister ? (
                                         <>
                                             <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
                                                 <div className="flex items-center justify-between">
@@ -1426,6 +1564,37 @@ export default function EventDashboard({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+        </>
+    );
+
+    if (isGuest) {
+        return (
+            <div className="min-h-screen bg-background">
+                <FlashMessageListener />
+                <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md border-border/50 transition-all">
+                    <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
+                        <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity shrink-0">
+                            <img src="/logo.png" alt="CSPC EventHub" className="h-8 w-8 rounded object-contain shrink-0" />
+                            <span className="text-lg font-bold tracking-tight text-primary">EventHub</span>
+                        </Link>
+                        <nav className="flex items-center gap-2 shrink-0">
+                            <AppearanceToggle />
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={`/login?redirect=${encodeURIComponent(event.share_url)}`}>
+                                    Log in
+                                </Link>
+                            </Button>
+                        </nav>
+                    </div>
+                </header>
+                <main>{content}</main>
+            </div>
+        );
+    }
+
+    return (
+        <AppLayout breadcrumbs={breadcrumbs}>
+            {content}
         </AppLayout>
     );
 }

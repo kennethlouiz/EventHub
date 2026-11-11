@@ -55,6 +55,7 @@ export interface EventFormData {
     start_datetime: string;
     end_datetime: string;
     registration_deadline: string;
+    accepts_registrations?: boolean;
     max_participants: string;
     is_featured: boolean;
     attendance_required: boolean;

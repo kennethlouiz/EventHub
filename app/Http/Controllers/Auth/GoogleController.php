@@ -40,9 +40,19 @@ class GoogleController extends Controller
             ]);
         }
 
+        $intended = $request->input('redirect', $request->session()->get('url.intended'));
+        if ($intended) {
+            $request->session()->put('url.intended', $intended);
+        }
+
+        $state = base64_encode(json_encode([
+            'role' => $role,
+            'intended' => $intended,
+        ]));
+
         return Socialite::driver('google')
             ->redirectUrl($this->getGoogleRedirectUrl())
-            ->with(['state' => $role])
+            ->with(['state' => $state])
             ->stateless()
             ->redirect();
     }
@@ -52,7 +62,21 @@ class GoogleController extends Controller
      */
     public function callback(Request $request): RedirectResponse
     {
-        $role = $request->input('state', 'student');
+        $rawState = (string) $request->input('state', 'student');
+        $role = $rawState;
+        $intendedUrl = null;
+
+        if (str_starts_with($rawState, 'ey')) {
+            $decoded = json_decode(base64_decode($rawState) ?: '', true);
+            if (is_array($decoded)) {
+                $role = $decoded['role'] ?? 'student';
+                $intendedUrl = $decoded['intended'] ?? null;
+            }
+        }
+
+        if ($intendedUrl && ! $request->session()->has('url.intended')) {
+            $request->session()->put('url.intended', $intendedUrl);
+        }
 
         if (! in_array($role, self::ALLOWED_ROLES)) {
             return redirect()->route('login')->withErrors([

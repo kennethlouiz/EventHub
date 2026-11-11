@@ -24,6 +24,10 @@ class RegistrationController extends Controller
             return back()->with('toast_error', 'Registration is not open for this event.');
         }
 
+        if (! ($event->accepts_registrations ?? true)) {
+            return back()->with('toast_error', 'This event is currently not accepting registrations.');
+        }
+
         if ($event->registration_deadline !== null && $event->registration_deadline->isPast()) {
             return back()->with('toast_error', 'The registration deadline has passed.');
         }

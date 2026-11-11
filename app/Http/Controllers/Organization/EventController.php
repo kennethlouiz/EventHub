@@ -243,6 +243,30 @@ class EventController extends Controller
     }
 
     /**
+     * Toggle whether the event is accepting registrations.
+     */
+    public function toggleRegistration(Request $request, Event $event): RedirectResponse
+    {
+        $organization = $this->organization($request);
+
+        Gate::forUser($organization)->authorize('update', $event);
+
+        $event->abortIfConcluded();
+
+        $current = (bool) ($event->accepts_registrations ?? true);
+        $next = ! $current;
+
+        $event->update(['accepts_registrations' => $next]);
+        app(OrganizationContext::class)->stamp($event);
+
+        $message = $next
+            ? 'Registration is now open for this event.'
+            : 'Registration has been closed for this event.';
+
+        return back()->with('toast_success', $message);
+    }
+
+    /**
      * Permanently delete the event after the actor confirms their password.
      */
     public function destroy(DeleteEventRequest $request, Event $event): RedirectResponse

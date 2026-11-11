@@ -410,6 +410,46 @@ export function EventFormSharedFields({
                         <p className="text-[11px] text-muted-foreground">Leave empty to allow unlimited student registrations</p>
                         <FieldError message={errors.max_participants} />
                     </div>
+
+                    {!context.showCompetitionType && (
+                        <div className="rounded-lg border border-border/80 bg-muted/20 p-4">
+                            <div className="flex items-center justify-between gap-4">
+                                <div className="space-y-0.5">
+                                    <div className="flex items-center gap-2">
+                                        <Label htmlFor="accepts_registrations" className="text-sm font-semibold cursor-pointer">
+                                            Accept Registrations
+                                        </Label>
+                                        <Badge
+                                            variant={data.accepts_registrations !== false ? 'default' : 'secondary'}
+                                            className="text-[10px] h-5"
+                                        >
+                                            {data.accepts_registrations !== false ? 'Open' : 'Paused'}
+                                        </Badge>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Allow students to register for this event. Turn off to pause new registrations.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    id="accepts_registrations"
+                                    role="switch"
+                                    aria-checked={data.accepts_registrations !== false}
+                                    disabled={rescheduleOnly}
+                                    onClick={() => setData('accepts_registrations', data.accepts_registrations === false)}
+                                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
+                                        data.accepts_registrations !== false ? 'bg-primary' : 'bg-muted'
+                                    }`}
+                                >
+                                    <span
+                                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                                            data.accepts_registrations !== false ? 'translate-x-5' : 'translate-x-0'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
 

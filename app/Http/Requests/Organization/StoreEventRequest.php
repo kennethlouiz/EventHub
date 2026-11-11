@@ -250,6 +250,7 @@ class StoreEventRequest extends FormRequest
                 'after_or_equal:'.now()->subMinutes(5)->toDateTimeString(),
                 'before_or_equal:start_datetime',
             ],
+            'accepts_registrations' => ['nullable', 'boolean'],
             'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'status' => ['sometimes', 'string'],
             'is_published' => ['sometimes', 'boolean'],

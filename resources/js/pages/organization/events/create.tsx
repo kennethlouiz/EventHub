@@ -55,6 +55,7 @@ export default function CreateEvent({
             start_datetime: '',
             end_datetime: '',
             registration_deadline: '',
+            accepts_registrations: true,
             max_participants: '',
             is_featured: false,
             attendance_required: false,
@@ -85,6 +86,7 @@ export default function CreateEvent({
 
         return {
             ...stripped,
+            accepts_registrations: stripped.accepts_registrations !== false ? '1' : '0',
             is_featured: stripped.is_featured ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',

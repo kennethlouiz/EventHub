@@ -55,6 +55,7 @@ class UpdateEventRequest extends FormRequest
             'start_datetime' => ['required', 'date'],
             'end_datetime' => ['required', 'date', 'after:start_datetime'],
             'registration_deadline' => ['nullable', 'date', 'before_or_equal:start_datetime'],
+            'accepts_registrations' => ['nullable', 'boolean'],
             'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'status' => ['sometimes', 'string'],
             'is_published' => ['sometimes', 'boolean'],

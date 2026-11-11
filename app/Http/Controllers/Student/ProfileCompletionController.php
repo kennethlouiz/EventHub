@@ -51,7 +51,7 @@ class ProfileCompletionController extends Controller
             'profile_completed_at' => now(),
         ]);
 
-        return redirect()->route('student.dashboard')
+        return redirect()->intended(route('student.dashboard'))
             ->with('toast_success', 'Welcome! Your profile is all set.');
     }
 }

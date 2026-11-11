@@ -64,6 +64,16 @@ Route::inertia('/', 'welcome', [
     'canRegister' => true,
 ])->name('home');
 
+Route::get('events/{event:share_slug}', [StudentEventController::class, 'publicShow'])
+    ->middleware(['role:student,organization,admin', 'profile.complete'])
+    ->where('event', '[a-z][a-z0-9-]*')
+    ->name('events.public.show');
+
+Route::get('events/{legacyEvent}', [StudentEventController::class, 'redirectLegacyShareLink'])
+    ->middleware(['role:student,organization,admin', 'profile.complete'])
+    ->whereNumber('legacyEvent')
+    ->name('events.public.legacy');
+
 Route::get('/keep-alive', fn () => response()->json(['status' => 'ok']))->name('keep-alive');
 
 /*
@@ -262,6 +272,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('events/check-venue', [OrganizationEventController::class, 'checkVenueConflict'])->name('events.check-venue');
         Route::post('events/{event}/archive', [OrganizationEventController::class, 'archive'])->name('events.archive');
         Route::post('events/{event}/unarchive', [OrganizationEventController::class, 'unarchive'])->name('events.unarchive');
+        Route::patch('events/{event}/toggle-registration', [OrganizationEventController::class, 'toggleRegistration'])->name('events.toggle-registration');
         Route::resource('events', OrganizationEventController::class);
         Route::get('events/{event}/participants', [OrganizationParticipantController::class, 'showForEvent'])->name('events.participants');
         Route::get('events/{event}/participants/export', [OrganizationParticipantController::class, 'export'])->name('events.participants.export');

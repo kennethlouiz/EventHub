@@ -326,6 +326,20 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                         }
                                     />
                                     <DetailRow
+                                        label="Registration status"
+                                        value={
+                                            event.accepts_registrations !== false ? (
+                                                <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                                                    Accepting registrations
+                                                </span>
+                                            ) : (
+                                                <span className="font-medium text-amber-600 dark:text-amber-400">
+                                                    Closed / Paused by organizer
+                                                </span>
+                                            )
+                                        }
+                                    />
+                                    <DetailRow
                                         label="Attendance"
                                         value={
                                             event.attendance_required

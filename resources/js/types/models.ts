@@ -400,6 +400,7 @@ export type OrganizationStatus = 'pending' | 'approved' | 'rejected';
 
 export interface EventResource {
     id: number;
+    share_url: string;
     organization_id?: number | null;
     is_organizer_event?: boolean;
     title: string;
@@ -417,6 +418,7 @@ export interface EventResource {
     end_datetime: string;
     registration_deadline: string | null;
     registration_closed?: boolean;
+    accepts_registrations?: boolean;
     max_participants: number | null;
     status: EventStatus;
     is_featured: boolean;

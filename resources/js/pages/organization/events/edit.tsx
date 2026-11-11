@@ -73,6 +73,7 @@ export default function EditEvent({
             registration_deadline: toDateTimeLocalValue(
                 current.registration_deadline,
             ),
+            accepts_registrations: current.accepts_registrations ?? true,
             max_participants: current.max_participants
                 ? String(current.max_participants)
                 : '',
@@ -110,6 +111,7 @@ export default function EditEvent({
 
         return {
             ...stripped,
+            accepts_registrations: stripped.accepts_registrations !== false ? '1' : '0',
             is_featured: stripped.is_featured ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',
