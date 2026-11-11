@@ -136,7 +136,7 @@ test('officer cannot open organization profile or manage officers', function () 
         ->assertForbidden();
 });
 
-test('officer with only attendance cannot open events tools', function () {
+test('officer with only attendance can browse events but cannot edit them', function () {
     $student = Student::factory()->create();
     $organization = Organization::factory()->create();
     OrganizationOfficer::factory()->withDuties(['attendance'])->create([
@@ -150,5 +150,9 @@ test('officer with only attendance cannot open events tools', function () {
 
     $this->actingAs($student, 'student')
         ->get(route('organization.events.index'))
+        ->assertOk();
+
+    $this->actingAs($student, 'student')
+        ->get(route('organization.events.create'))
         ->assertForbidden();
 });

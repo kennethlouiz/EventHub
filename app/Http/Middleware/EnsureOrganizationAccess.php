@@ -2,11 +2,14 @@
 
 namespace App\Http\Middleware;
 
+use App\Exceptions\OfficerDutyDenied;
+use App\Models\Event;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureOrganizationAccess
@@ -40,13 +43,17 @@ class EnsureOrganizationAccess
         }
 
         $context = app(OrganizationContext::class);
-        $context->organization();
+        $organization = $context->organization();
 
         $duty = OfficerDuties::forRoute($request->route()?->getName());
 
         if ($duty !== null && ! $context->hasDuty($duty)) {
-            $dutyLabel = OfficerDuties::LABELS[$duty] ?? $duty;
-            abort(403, "Access Restricted: You are not assigned the '{$dutyLabel}' duty.");
+            $event = $request->route('event');
+            if ($event instanceof Event) {
+                Gate::forUser($organization)->authorize('view', $event);
+            }
+
+            throw new OfficerDutyDenied($duty, $event instanceof Event ? $event : null);
         }
 
         return $next($request);

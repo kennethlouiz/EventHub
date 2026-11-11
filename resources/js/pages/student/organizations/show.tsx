@@ -100,8 +100,8 @@ export default function StudentOrganizationShow({
     );
     const deptColors = getDepartmentColors(organization.department);
 
-    const openDuty = (duty: string) => {
-        router.post(enterWorkspace.url(organization.id), { duty });
+    const openDuty = (duty?: string) => {
+        router.post(enterWorkspace.url(organization.id), duty ? { duty } : {});
     };
 
     return (
@@ -115,7 +115,7 @@ export default function StudentOrganizationShow({
                     >
                         <div className="absolute inset-0 bg-linear-to-r from-primary/20 via-primary/5 to-transparent" />
                     </div>
-                    <div className="flex flex-col gap-4 px-4 pb-2 md:flex-row md:items-end md:gap-6 md:px-6 mt-4">
+                    <div className="mt-4 flex flex-col gap-4 px-4 pb-2 md:flex-row md:items-end md:gap-6 md:px-6">
                         <Avatar className="h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-background shadow-lg md:h-24 md:w-24">
                             <AvatarImage src={organization.logo ?? undefined} />
                             <AvatarFallback
@@ -211,6 +211,22 @@ export default function StudentOrganizationShow({
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="p-6">
+                                <div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                                    <p className="text-sm font-semibold">
+                                        Overview is always included
+                                    </p>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Browse your organization’s events and
+                                        view their details.
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        className="mt-3"
+                                        onClick={() => openDuty()}
+                                    >
+                                        Open workspace
+                                    </Button>
+                                </div>
                                 {assignedDuties.length === 0 ? (
                                     <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center">
                                         <BriefcaseBusiness className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
@@ -218,8 +234,8 @@ export default function StudentOrganizationShow({
                                             No tools assigned yet
                                         </p>
                                         <p className="mt-1 text-sm text-muted-foreground">
-                                            You can still view the organization
-                                            and its officer roster.
+                                            Use Open workspace above to browse
+                                            events and view Overview.
                                         </p>
                                     </div>
                                 ) : (

@@ -12,7 +12,6 @@ import {
     Search,
     ShieldAlert,
     Trash2,
-    Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -25,7 +24,6 @@ import {
     show,
     unarchive,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
-import { showForEvent as eventParticipants } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
 import { EventBanner } from '@/components/events/event-banner';
 import InputError from '@/components/input-error';
 import LastActorNote from '@/components/last-actor-note';
@@ -457,13 +455,9 @@ export default function Events({
                                             className="flex-1"
                                             asChild
                                         >
-                                            <Link
-                                                href={eventParticipants.url(
-                                                    event.id,
-                                                )}
-                                            >
-                                                <Users className="mr-2 h-4 w-4" />
-                                                Participants
+                                            <Link href={show.url(event.id)}>
+                                                <LayoutGrid className="mr-2 h-4 w-4" />
+                                                Overview
                                             </Link>
                                         </Button>
                                         <Button
@@ -510,7 +504,9 @@ export default function Events({
                                                 size="icon"
                                                 className="h-9 w-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                                                 title="Delete event"
-                                                onClick={() => openDelete(event)}
+                                                onClick={() =>
+                                                    openDelete(event)
+                                                }
                                             >
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
@@ -667,7 +663,9 @@ export default function Events({
                                     }
                                     placeholder="Account password"
                                 />
-                                <InputError message={deleteForm.errors.password} />
+                                <InputError
+                                    message={deleteForm.errors.password}
+                                />
                             </div>
                             <DialogFooter className="gap-2 sm:gap-0">
                                 <Button

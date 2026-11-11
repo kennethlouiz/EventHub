@@ -6,6 +6,12 @@ class OfficerDuties
 {
     public const EVENTS = 'events';
 
+    public const REGISTRATION_FORM = 'registration_form';
+
+    public const REGISTRATION_RESPONSES = 'registration_responses';
+
+    public const ANNOUNCEMENTS = 'announcements';
+
     public const PARTICIPANTS = 'participants';
 
     public const ATTENDANCE = 'attendance';
@@ -22,11 +28,14 @@ class OfficerDuties
      * @var list<string>
      */
     public const ALL = [
-        self::EVENTS,
+        self::REGISTRATION_FORM,
+        self::REGISTRATION_RESPONSES,
         self::PARTICIPANTS,
+        self::ANNOUNCEMENTS,
         self::ATTENDANCE,
         self::EVALUATIONS,
         self::CERTIFICATES,
+        self::EVENTS,
         self::SPORTS,
         self::REPORTS,
     ];
@@ -35,13 +44,44 @@ class OfficerDuties
      * @var array<string, string>
      */
     public const LABELS = [
-        self::EVENTS => 'Events and registration forms',
+        self::EVENTS => 'Edit Event',
+        self::REGISTRATION_FORM => 'Registration Form',
+        self::REGISTRATION_RESPONSES => 'Registration Responses',
+        self::ANNOUNCEMENTS => 'Announcements',
         self::PARTICIPANTS => 'Participants and payments',
-        self::ATTENDANCE => 'QR attendance',
-        self::EVALUATIONS => 'Evaluation forms and results',
-        self::CERTIFICATES => 'Certificate templates',
-        self::SPORTS => 'Sports and tournaments',
+        self::ATTENDANCE => 'QR Attendance',
+        self::EVALUATIONS => 'Evaluation Form and results',
+        self::CERTIFICATES => 'Certificate',
+        self::SPORTS => 'Competition management',
         self::REPORTS => 'Reports and analytics',
+    ];
+
+    private const DESCRIPTIONS = [
+        self::EVENTS => 'Create events, edit details, reschedule, archive, restore, and delete where permitted.',
+        self::REGISTRATION_FORM => 'Build registration questions and open or pause registration.',
+        self::REGISTRATION_RESPONSES => 'View and export answers submitted during registration.',
+        self::PARTICIPANTS => 'View participants, export lists, and manage payment status.',
+        self::ANNOUNCEMENTS => 'Publish and manage event announcements.',
+        self::ATTENDANCE => 'Manage attendance sessions, scan QR codes, and export attendance.',
+        self::EVALUATIONS => 'Build evaluation forms and view submitted feedback.',
+        self::CERTIFICATES => 'Design certificate templates and export certificates.',
+        self::SPORTS => 'Manage sports, tournaments, teams, and cultural competitions.',
+        self::REPORTS => 'View analytics and export organization reports.',
+    ];
+
+    /** @var array<string, string> */
+    public const TAB_DUTIES = [
+        'Registration Form' => self::REGISTRATION_FORM,
+        'Registration Responses' => self::REGISTRATION_RESPONSES,
+        'Participants' => self::PARTICIPANTS,
+        'Announcements' => self::ANNOUNCEMENTS,
+        'QR Attendance' => self::ATTENDANCE,
+        'Evaluation Form' => self::EVALUATIONS,
+        'Certificate' => self::CERTIFICATES,
+        'Competition' => self::SPORTS,
+        'Edit Event' => self::EVENTS,
+        'Edit Competition' => self::SPORTS,
+        'Reschedule' => self::EVENTS,
     ];
 
     /**
@@ -51,17 +91,24 @@ class OfficerDuties
      */
     private const ROUTE_DUTIES = [
         'organization.events.participants' => self::PARTICIPANTS,
-        'organization.events.registration-form' => self::EVENTS,
+        'organization.events.registration-form' => self::REGISTRATION_FORM,
+        'organization.events.registration-responses' => self::REGISTRATION_RESPONSES,
+        'organization.events.toggle-registration' => self::REGISTRATION_FORM,
         'organization.events.evaluation-form' => self::EVALUATIONS,
         'organization.events.evaluations' => self::EVALUATIONS,
         'organization.events.certificate' => self::CERTIFICATES,
         'organization.events.tournament' => self::SPORTS,
+        'organization.events.cultural' => self::SPORTS,
+        'organization.events.competition-teams' => self::SPORTS,
+        'organization.events.competition-details' => self::SPORTS,
+        'organization.events.attendance' => self::ATTENDANCE,
         'organization.events.attendance-sessions' => self::ATTENDANCE,
-        'organization.events.announcements' => self::EVENTS,
+        'organization.events.announcements' => self::ANNOUNCEMENTS,
         'organization.registrations' => self::PARTICIPANTS,
         'organization.participants' => self::PARTICIPANTS,
         'organization.attendance' => self::ATTENDANCE,
         'organization.evaluations' => self::EVALUATIONS,
+        'organization.certificates' => self::CERTIFICATES,
         'organization.sports' => self::SPORTS,
         'organization.reports' => self::REPORTS,
         'organization.events' => self::EVENTS,
@@ -81,7 +128,7 @@ class OfficerDuties
     ];
 
     /**
-     * @return list<array{id: string, label: string}>
+     * @return list<array{id: string, label: string, description: string}>
      */
     public static function options(): array
     {
@@ -89,6 +136,7 @@ class OfficerDuties
             fn (string $id): array => [
                 'id' => $id,
                 'label' => self::LABELS[$id],
+                'description' => self::DESCRIPTIONS[$id],
             ],
             self::ALL,
         );
@@ -96,7 +144,7 @@ class OfficerDuties
 
     public static function forRoute(?string $name): ?string
     {
-        if ($name === null) {
+        if ($name === null || in_array($name, ['organization.events.index', 'organization.events.show'], true)) {
             return null;
         }
 

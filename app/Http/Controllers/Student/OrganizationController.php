@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Student;
 
+use App\Exceptions\OfficerDutyDenied;
 use App\Http\Controllers\Controller;
 use App\Models\Organization;
 use App\Models\Student;
@@ -113,16 +114,15 @@ class OrganizationController extends Controller
         }
 
         $duty = $request->validate([
-            'duty' => ['required', 'string', Rule::in(OfficerDuties::ALL)],
-        ])['duty'];
+            'duty' => ['nullable', 'string', Rule::in(OfficerDuties::ALL)],
+        ])['duty'] ?? null;
 
-        if (! $membership->hasDuty($duty)) {
-            $dutyLabel = OfficerDuties::LABELS[$duty] ?? $duty;
-            abort(403, "Access Restricted: You are not assigned the '{$dutyLabel}' duty for this organization.");
+        if ($duty !== null && ! $membership->hasDuty($duty)) {
+            throw new OfficerDutyDenied($duty);
         }
 
         app(OrganizationContext::class)->enter($organization);
 
-        return redirect()->route(OfficerDuties::landingRoute($duty));
+        return redirect()->route($duty === null ? 'organization.events.index' : OfficerDuties::landingRoute($duty));
     }
 }

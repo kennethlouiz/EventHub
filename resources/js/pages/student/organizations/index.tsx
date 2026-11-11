@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Building2, ChevronRight, ShieldCheck, Users } from 'lucide-react';
 
 import {
@@ -22,15 +22,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'My Organization', href: organizationsIndex() },
 ];
 
-const DUTY_LABELS: Record<string, string> = {
-    events: 'Events',
-    participants: 'Participants',
-    attendance: 'Attendance',
-    evaluations: 'Evaluations',
-    certificates: 'Certificates',
-    sports: 'Sports',
-};
-
 interface OfficerOrganizationSummary {
     id: number;
     name: string;
@@ -49,6 +40,10 @@ interface StudentOrganizationsIndexProps {
 export default function StudentOrganizationsIndex({
     organizations,
 }: StudentOrganizationsIndexProps) {
+    const { auth } = usePage().props;
+    const dutyLabels = Object.fromEntries(
+        (auth.duty_options ?? []).map((option) => [option.id, option.label]),
+    );
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="My Organization" />
@@ -135,7 +130,7 @@ export default function StudentOrganizationsIndex({
                                                                 variant="outline"
                                                                 className="font-normal"
                                                             >
-                                                                {DUTY_LABELS[
+                                                                {dutyLabels[
                                                                     duty
                                                                 ] ?? duty}
                                                             </Badge>

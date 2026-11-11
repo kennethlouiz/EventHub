@@ -48,6 +48,8 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user,
                 'officer_organizations' => fn () => $this->officerOrganizations($user),
                 'workspace' => fn () => app(OrganizationContext::class)->inertiaWorkspace(),
+                'duty_options' => OfficerDuties::options(),
+                'tab_duties' => OfficerDuties::TAB_DUTIES,
             ],
             'studentNotifications' => fn () => $user instanceof Student
                 ? [

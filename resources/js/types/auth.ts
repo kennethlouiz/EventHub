@@ -51,6 +51,14 @@ export type Auth = {
     user: User;
     officer_organizations?: OfficerOrganization[];
     workspace?: OfficerWorkspace | null;
+    duty_options?: DutyOption[];
+    tab_duties?: Record<string, string>;
+};
+
+export type DutyOption = {
+    id: string;
+    label: string;
+    description: string;
 };
 
 export type TwoFactorSetupData = {

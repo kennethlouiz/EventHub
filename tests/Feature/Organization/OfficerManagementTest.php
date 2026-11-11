@@ -4,6 +4,22 @@ use App\Models\Organization;
 use App\Models\OrganizationOfficer;
 use App\Models\Student;
 
+test('organization can create and update overview only officers', function () {
+    $organization = Organization::factory()->create();
+    $student = Student::factory()->create();
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.officers.store'), ['student_id' => $student->id, 'position' => 'Secretary', 'duties' => []])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    $officer = $organization->officerMemberships()->sole();
+    expect($officer->assignedDuties())->toBe([]);
+    $this->patch(route('organization.officers.update', $officer), ['position' => 'Secretary', 'duties' => ['registration_form', 'announcements']])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    expect($officer->fresh()->assignedDuties())->toBe(['registration_form', 'announcements']);
+    $this->patch(route('organization.officers.update', $officer), ['position' => 'Secretary', 'duties' => []])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    expect($officer->fresh()->assignedDuties())->toBe([]);
+});
+
 test('organization can search students for officers', function () {
     $organization = Organization::factory()->create();
     $match = Student::factory()->create([

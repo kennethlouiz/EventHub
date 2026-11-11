@@ -1,6 +1,7 @@
-import { useState, useMemo, type PropsWithChildren } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { ArrowLeft, ExternalLink, Share2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, LockKeyhole, Share2 } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import type { PropsWithChildren } from 'react';
 import { toast } from 'sonner';
 
 import { showForEvent as eventAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
@@ -20,16 +21,18 @@ import {
     edit as sportsEdit,
     index as sportsIndex,
 } from '@/actions/App/Http/Controllers/Organization/SportController';
-import {
-    CompetitionCategoriesModal,
-    type CompetitionEventCard,
-    type SportSubEvent,
-    type CulturalSubEvent,
+import { index as tournament } from '@/actions/App/Http/Controllers/Organization/TournamentController';
+import { CompetitionCategoriesModal } from '@/components/competition/competition-categories-modal';
+import type {
+    CompetitionEventCard,
+    SportSubEvent,
+    CulturalSubEvent,
 } from '@/components/competition/competition-categories-modal';
 import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useCurrentUrl } from '@/hooks/use-current-url';
+import { useOfficerAccess } from '@/hooks/use-officer-access';
 import { isEventCompleted } from '@/lib/event-registration';
 import { cn, toUrl } from '@/lib/utils';
 import type { EventResource } from '@/types';
@@ -58,6 +61,7 @@ export default function EventWorkspaceLayout({
     children,
 }: EventWorkspaceLayoutProps) {
     const { isCurrentUrl } = useCurrentUrl();
+    const { can, tabDuty } = useOfficerAccess();
     const isCompetition =
         event.category === 'competition' ||
         Boolean(event.is_sport_event) ||
@@ -74,11 +78,14 @@ export default function EventWorkspaceLayout({
         const publicUrl = event.share_url;
 
         if (navigator?.clipboard?.writeText) {
-            navigator.clipboard.writeText(publicUrl).then(() => {
-                toast.success('Direct event link copied to clipboard!');
-            }).catch(() => {
-                toast.info(`Event link: ${publicUrl}`);
-            });
+            navigator.clipboard
+                .writeText(publicUrl)
+                .then(() => {
+                    toast.success('Direct event link copied to clipboard!');
+                })
+                .catch(() => {
+                    toast.info(`Event link: ${publicUrl}`);
+                });
         }
     };
 
@@ -97,10 +104,16 @@ export default function EventWorkspaceLayout({
     };
 
     const [isCompetitionModalOpen, setIsCompetitionModalOpen] = useState(false);
-    const [competitionModalData, setCompetitionModalData] = useState<CompetitionEventCard | null>(null);
-    const [isLoadingCompetitionData, setIsLoadingCompetitionData] = useState(false);
+    const [competitionModalData, setCompetitionModalData] =
+        useState<CompetitionEventCard | null>(null);
+    const [isLoadingCompetitionData, setIsLoadingCompetitionData] =
+        useState(false);
 
     const handleOpenCompetitionModal = () => {
+        if (!can(tabDuty('Competition'))) {
+            router.visit(tournament.url(event.id));
+            return;
+        }
         setIsCompetitionModalOpen(true);
         if (!competitionModalData && !isLoadingCompetitionData) {
             setIsLoadingCompetitionData(true);
@@ -110,7 +123,8 @@ export default function EventWorkspaceLayout({
                 },
             })
                 .then((res) => {
-                    if (!res.ok) throw new Error('Failed to load competition details');
+                    if (!res.ok)
+                        throw new Error('Failed to load competition details');
                     return res.json();
                 })
                 .then((data: CompetitionEventCard) => {
@@ -128,19 +142,23 @@ export default function EventWorkspaceLayout({
     const activeCompetitionData = useMemo<CompetitionEventCard>(() => {
         if (competitionModalData) return competitionModalData;
 
-        const sportsList: SportSubEvent[] = (event.sport_events ?? []).map((se, idx) => ({
-            id: se.id ?? idx + 1,
-            sport_type: se.sport_type,
-            format: se.format,
-            bracket_format: (se.bracket_format as string | null) ?? null,
-            sport_venue: se.sport_venue ?? null,
-            match_duration_minutes: se.match_duration_minutes,
-            teams_count: se.teams_count ?? 0,
-            matches_count: se.matches_count ?? 0,
-            completed_matches_count: 0,
-        }));
+        const sportsList: SportSubEvent[] = (event.sport_events ?? []).map(
+            (se, idx) => ({
+                id: se.id ?? idx + 1,
+                sport_type: se.sport_type,
+                format: se.format,
+                bracket_format: (se.bracket_format as string | null) ?? null,
+                sport_venue: se.sport_venue ?? null,
+                match_duration_minutes: se.match_duration_minutes,
+                teams_count: se.teams_count ?? 0,
+                matches_count: se.matches_count ?? 0,
+                completed_matches_count: 0,
+            }),
+        );
 
-        const culturalList: CulturalSubEvent[] = (event.cultural_events ?? []).map((ce, idx) => ({
+        const culturalList: CulturalSubEvent[] = (
+            event.cultural_events ?? []
+        ).map((ce, idx) => ({
             id: ce.id ?? idx + 1,
             cultural_type: ce.cultural_type,
             venue: ce.venue ?? null,
@@ -154,7 +172,8 @@ export default function EventWorkspaceLayout({
             description: event.description ?? null,
             status: event.status,
             venue: event.venue ?? null,
-            competition_kind: (event.competition_kind as string) ?? 'sports_and_cultural',
+            competition_kind:
+                (event.competition_kind as string) ?? 'sports_and_cultural',
             start_datetime: event.start_datetime ?? null,
             end_datetime: event.end_datetime ?? null,
             declared_teams: [],
@@ -237,7 +256,7 @@ export default function EventWorkspaceLayout({
         <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
             <div className="flex flex-col gap-4 border-b border-border pb-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex items-start gap-3 min-w-0">
+                    <div className="flex min-w-0 items-start gap-3">
                         <Button
                             variant="ghost"
                             size="icon"
@@ -257,7 +276,9 @@ export default function EventWorkspaceLayout({
                         <div className="min-w-0 space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
                                 <Badge
-                                    className={STATUS_STYLES[event.status] ?? ''}
+                                    className={
+                                        STATUS_STYLES[event.status] ?? ''
+                                    }
                                 >
                                     <span className="capitalize">
                                         {event.status === 'completed'
@@ -272,13 +293,15 @@ export default function EventWorkspaceLayout({
                                     <Badge
                                         variant="outline"
                                         className={cn(
-                                            'font-medium text-xs',
+                                            'text-xs font-medium',
                                             acceptsRegistrations
-                                                ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
-                                                : 'border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-500/10'
+                                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                                : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300',
                                         )}
                                     >
-                                        {acceptsRegistrations ? 'Registrations Open' : 'Registrations Paused'}
+                                        {acceptsRegistrations
+                                            ? 'Registrations Open'
+                                            : 'Registrations Paused'}
                                     </Badge>
                                 )}
                             </div>
@@ -296,7 +319,7 @@ export default function EventWorkspaceLayout({
                         </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
                         {!concluded && (
                             <div className="inline-flex items-center gap-2.5 rounded-lg border border-border bg-background/50 px-3 py-1.5">
                                 <span className="text-xs font-medium text-muted-foreground">
@@ -308,26 +331,40 @@ export default function EventWorkspaceLayout({
                                     aria-label="Accept registrations"
                                     aria-checked={acceptsRegistrations}
                                     aria-busy={isTogglingRegistration}
+                                    title={
+                                        !can(tabDuty('Registration Form'))
+                                            ? 'Not assigned: Registration Form'
+                                            : 'Accept registrations'
+                                    }
                                     onClick={handleToggleRegistration}
-                                    disabled={isTogglingRegistration}
+                                    disabled={
+                                        isTogglingRegistration ||
+                                        !can(tabDuty('Registration Form'))
+                                    }
                                     className={cn(
-                                        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-                                        acceptsRegistrations ? 'bg-emerald-500' : 'bg-amber-500/70',
+                                        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+                                        acceptsRegistrations
+                                            ? 'bg-emerald-500'
+                                            : 'bg-amber-500/70',
                                     )}
                                 >
                                     <span
                                         className={cn(
                                             'pointer-events-none inline-block h-5 w-5 rounded-full bg-background shadow-md transition-transform',
-                                            acceptsRegistrations ? 'translate-x-5' : 'translate-x-0',
+                                            acceptsRegistrations
+                                                ? 'translate-x-5'
+                                                : 'translate-x-0',
                                         )}
                                     />
                                 </button>
-                                <span className={cn(
-                                    'min-w-11 text-xs font-semibold',
-                                    acceptsRegistrations
-                                        ? 'text-emerald-700 dark:text-emerald-400'
-                                        : 'text-amber-700 dark:text-amber-300',
-                                )}>
+                                <span
+                                    className={cn(
+                                        'min-w-11 text-xs font-semibold',
+                                        acceptsRegistrations
+                                            ? 'text-emerald-700 dark:text-emerald-400'
+                                            : 'text-amber-700 dark:text-amber-300',
+                                    )}
+                                >
                                     {acceptsRegistrations ? 'Open' : 'Paused'}
                                 </span>
                             </div>
@@ -376,7 +413,16 @@ export default function EventWorkspaceLayout({
                 >
                     <div className="flex flex-nowrap items-center gap-1 overflow-x-auto py-1 [scrollbar-width:thin]">
                         {navItems.map((item) => {
-                            const active = item.isActive ?? (item.href ? isCurrentUrl(item.href) : false);
+                            const active =
+                                item.isActive ??
+                                (item.href ? isCurrentUrl(item.href) : false);
+                            const restricted = !can(
+                                tabDuty(
+                                    item.title === 'Reschedule' && isCompetition
+                                        ? 'Edit Competition'
+                                        : item.title,
+                                ),
+                            );
 
                             if (item.onClick) {
                                 return (
@@ -386,14 +432,32 @@ export default function EventWorkspaceLayout({
                                         variant="ghost"
                                         type="button"
                                         onClick={item.onClick}
+                                        title={
+                                            restricted
+                                                ? item.title + ' — Not assigned'
+                                                : undefined
+                                        }
                                         className={cn(
-                                            'h-9 shrink-0 rounded-none border-b-2 border-transparent px-3 whitespace-nowrap cursor-pointer transition-colors',
+                                            'h-9 shrink-0 cursor-pointer rounded-none border-b-2 border-transparent px-3 whitespace-nowrap transition-colors',
                                             {
-                                                'border-primary bg-muted font-semibold': active,
+                                                'border-primary bg-muted font-semibold':
+                                                    active,
                                             },
                                         )}
                                     >
+                                        {restricted && (
+                                            <LockKeyhole
+                                                className="size-3.5 text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                        )}
                                         {item.title}
+                                        {restricted && (
+                                            <span className="sr-only">
+                                                {' '}
+                                                — Not assigned
+                                            </span>
+                                        )}
                                     </Button>
                                 );
                             }
@@ -413,9 +477,28 @@ export default function EventWorkspaceLayout({
                                 >
                                     <Link
                                         href={item.href!}
-                                        aria-current={active ? 'page' : undefined}
+                                        aria-current={
+                                            active ? 'page' : undefined
+                                        }
+                                        title={
+                                            restricted
+                                                ? item.title + ' — Not assigned'
+                                                : undefined
+                                        }
                                     >
+                                        {restricted && (
+                                            <LockKeyhole
+                                                className="size-3.5 text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                        )}
                                         {item.title}
+                                        {restricted && (
+                                            <span className="sr-only">
+                                                {' '}
+                                                — Not assigned
+                                            </span>
+                                        )}
                                     </Link>
                                 </Button>
                             );
@@ -431,7 +514,9 @@ export default function EventWorkspaceLayout({
                     open={isCompetitionModalOpen}
                     onOpenChange={setIsCompetitionModalOpen}
                     competition={activeCompetitionData}
-                    isLoading={isLoadingCompetitionData && !competitionModalData}
+                    isLoading={
+                        isLoadingCompetitionData && !competitionModalData
+                    }
                 />
             )}
         </div>
