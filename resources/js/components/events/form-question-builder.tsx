@@ -25,7 +25,7 @@ type BuilderData = {
 
 const QUESTION_LABELS: Record<QuestionType, string> = {
     text: 'Short / long text',
-    rating: 'Rating (1?5)',
+    rating: 'Rating (1-5)',
     multiple_choice: 'Multiple choice (single select)',
     dropdown: 'Dropdown (single select)',
     checkbox: 'Checkboxes (multi-select)',
@@ -369,7 +369,7 @@ export function FormQuestionBuilder({
                 <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-8">
                     <div className="min-w-0 text-xs">
                         <p className="truncate"><span className="text-muted-foreground">Adding to: </span><span className="font-semibold">{activeTitle}</span></p>
-                        <p className="mt-1 text-muted-foreground" role="status">{data.questions.length}/50 questions ? {disabled ? 'Read only' : processing ? 'Saving?' : isDirty ? 'Unsaved changes' : 'All changes saved'}</p>
+                        <p className="mt-1 text-muted-foreground" role="status">{data.questions.length}/50 questions - {disabled ? 'Read only' : processing ? 'Saving...' : isDirty ? 'Unsaved changes' : 'All changes saved'}</p>
                     </div>
                     <div className="grid grid-cols-[1fr_1fr_auto] gap-2 md:flex">
                         <Button type="button" variant="outline" size="sm" className="text-xs sm:text-sm" onClick={addQuestion} disabled={locked || data.questions.length >= 50}><Plus className="size-4" /> Add question</Button>

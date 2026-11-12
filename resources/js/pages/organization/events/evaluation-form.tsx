@@ -37,7 +37,7 @@ export default function EvaluationFormPage({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={event.title + ' ? Evaluation Form'} />
+            <Head title={event.title + ' - Evaluation Form'} />
             <EventWorkspaceLayout event={event}>
                 <div className="space-y-6">
                     <div>

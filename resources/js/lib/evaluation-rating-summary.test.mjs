@@ -9,6 +9,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
+
+test('evaluation builder displays a readable 1-5 rating scale', () => {
+    const builder = readFileSync(new URL('../components/events/form-question-builder.tsx', import.meta.url), 'utf8');
+    const file = ts.createSourceFile('builder.tsx', builder, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const labels = file.statements.flatMap(statement => ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [])
+        .find(declaration => declaration.name.getText(file) === 'QUESTION_LABELS');
+    assert.ok(labels?.initializer);
+    const rating = labels.initializer.properties.find(property => property.name.getText(file) === 'rating');
+    const html = renderToStaticMarkup(createElement('option', { value: 'rating' }, rating.initializer.text));
+    assert.equal(html, '<option value="rating">Rating (1-5)</option>');
+});
 const source = readFileSync(
     new URL(
         '../components/events/evaluation-rating-summary.tsx',
