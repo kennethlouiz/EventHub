@@ -356,6 +356,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::delete('events/{event}/announcements/{announcement}', [OrganizationEventAnnouncementController::class, 'destroy'])->name('events.announcements.destroy');
         Route::get('evaluations', [OrganizationEvaluationController::class, 'index'])->name('evaluations');
         Route::get('events/{event}/evaluations/export', [OrganizationEvaluationController::class, 'download'])->name('events.evaluations.export');
+        Route::get('events/{event}/evaluations/export.pdf', [OrganizationEvaluationController::class, 'downloadPdf'])->name('events.evaluations.export-pdf');
         Route::patch('events/{event}/evaluations/status', [OrganizationEvaluationController::class, 'updateStatus'])->name('events.evaluations.status');
         Route::get('sports', [OrganizationSportController::class, 'index'])->name('sports');
         Route::get('sports/create', [OrganizationSportController::class, 'create'])->name('sports.create');

@@ -7,8 +7,6 @@ import {
     CheckCircle2,
     ClipboardCheck,
     Clock,
-    Download,
-    FileText,
     MapPin,
     MessageSquare,
     Search,
@@ -19,11 +17,13 @@ import {
 import { useMemo, useState } from 'react';
 
 import {
-    download as downloadEvaluations,
     index as evaluationsIndex,
     updateStatus,
 } from '@/actions/App/Http/Controllers/Organization/EvaluationController';
 import { edit as evaluationFormEdit } from '@/actions/App/Http/Controllers/Organization/EvaluationFormController';
+import { EvaluationDownloadMenu } from '@/components/events/evaluation-download-menu';
+import { EvaluationRatingSummary } from '@/components/events/evaluation-rating-summary';
+import { EvaluationResponsesTable } from '@/components/events/evaluation-responses-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -45,7 +45,6 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
-import { isEventCompleted } from '@/lib/event-registration';
 import type { BreadcrumbItem } from '@/types';
 
 interface EvaluationEventOption {
@@ -86,12 +85,15 @@ interface SelectedEvaluation {
             options: string[];
             is_required: boolean;
             order: number;
+            section_id?: number | null;
+            section_title?: string | null;
         }>;
         aggregates: Array<{
             question_id: number;
             question_text: string;
             type: string;
             average_rating: number | null;
+            section_label?: string | null;
             rating_counts: Record<string, number>;
             option_counts: Record<string, number>;
             text_answers: string[];
@@ -173,20 +175,6 @@ function formatEventDate(start?: string | null, end?: string | null): string {
     return `${dateStr} – ${endDateStr}`;
 }
 
-function formatDateTime(iso: string | null): string {
-    if (!iso) {
-        return '—';
-    }
-
-    return new Date(iso).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-    });
-}
-
 function countFor(counts: Record<string, number>, score: number): number {
     return counts[String(score)] ?? 0;
 }
@@ -218,10 +206,9 @@ function CountBar({
     );
 }
 
-export default function Evaluations({ events, selectedEventId, selected }: EvaluationsPageProps) {
+export default function Evaluations({ events, selected }: EvaluationsPageProps) {
     const [statusFilter, setStatusFilter] = useState<'all' | 'ongoing' | 'upcoming' | 'concluded'>('all');
     const [searchQuery, setSearchQuery] = useState('');
-    const [responseQuery, setResponseQuery] = useState('');
 
     const selectEvent = (eventId: string | number) => {
         router.get(
@@ -250,21 +237,6 @@ export default function Evaluations({ events, selectedEventId, selected }: Evalu
             { preserveScroll: true },
         );
     };
-
-    const filteredResponses = useMemo(() => {
-        const responses = selected?.form?.responses ?? [];
-        const query = responseQuery.trim().toLowerCase();
-
-        if (query === '') {
-            return responses;
-        }
-
-        return responses.filter((response) => {
-            const haystack = `${response.student.name ?? ''} ${response.student.student_number ?? ''} ${response.student.department ?? ''}`.toLowerCase();
-
-            return haystack.includes(query);
-        });
-    }, [selected?.form?.responses, responseQuery]);
 
     const filteredEvents = useMemo(() => {
         return events.filter((event) => {
@@ -445,14 +417,12 @@ export default function Evaluations({ events, selectedEventId, selected }: Evalu
                                         </CardDescription>
                                     </div>
                                     <div className="flex flex-wrap gap-2">
-                                        {selected.form && (
-                                            <Button asChild variant="outline">
-                                                <a href={downloadEvaluations.url(selected.id)}>
-                                                    <Download className="mr-2 size-4" />
-                                                    Download CSV
-                                                </a>
-                                            </Button>
-                                        )}
+                                        <EvaluationDownloadMenu
+                                            eventId={selected.id}
+                                            status={selected.status}
+                                            hasForm={selected.form !== null}
+                                            responsesCount={selected.form?.responses.length ?? 0}
+                                        />
                                         <Button asChild variant="outline">
                                             <Link href={evaluationFormEdit.url(selected.id)}>
                                                 Manage evaluation form
@@ -499,6 +469,11 @@ export default function Evaluations({ events, selectedEventId, selected }: Evalu
                                         </TabsList>
 
                                         <TabsContent value="summary" className="space-y-4">
+                                            <EvaluationRatingSummary
+                                                aggregates={selected.form.aggregates}
+                                                responsesCount={selected.form.responses.length}
+                                                download={null}
+                                            />
                                             {selected.form.aggregates.length === 0 ? (
                                                 <p className="text-sm text-muted-foreground">
                                                     Add questions in the form builder to see a summary.
@@ -593,67 +568,7 @@ export default function Evaluations({ events, selectedEventId, selected }: Evalu
                                         </TabsContent>
 
                                         <TabsContent value="individual" className="space-y-4">
-                                            <div className="relative w-full md:w-80">
-                                                <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                                                <Input
-                                                    placeholder="Search by name or student number..."
-                                                    className="pl-10"
-                                                    value={responseQuery}
-                                                    onChange={(e) => setResponseQuery(e.target.value)}
-                                                />
-                                            </div>
-                                            {filteredResponses.length === 0 ? (
-                                                <p className="text-sm text-muted-foreground">
-                                                    {selected.form.responses.length === 0
-                                                        ? 'No responses submitted yet.'
-                                                        : 'No responses match your search.'}
-                                                </p>
-                                            ) : (
-                                                filteredResponses.map((response) => (
-                                                    <div
-                                                        key={response.id}
-                                                        className="space-y-2 rounded-lg border p-4 bg-card/50"
-                                                    >
-                                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                                            <div>
-                                                                <p className="font-medium">
-                                                                    {response.student.name ?? 'Student'}
-                                                                </p>
-                                                                <p className="text-xs text-muted-foreground">
-                                                                    {response.student.student_number ??
-                                                                        '—'}
-                                                                    {response.student.department
-                                                                        ? ` · ${response.student.department}`
-                                                                        : ''}
-                                                                </p>
-                                                            </div>
-                                                            <p className="text-xs text-muted-foreground">
-                                                                {formatDateTime(response.submitted_at)}
-                                                            </p>
-                                                        </div>
-                                                        <ul className="space-y-1 text-sm">
-                                                            {selected.form!.questions.map((question) => {
-                                                                const answer = response.answers.find(
-                                                                    (item) =>
-                                                                        item.question_id === question.id,
-                                                                );
-
-                                                                return (
-                                                                    <li key={question.id}>
-                                                                        <span className="text-muted-foreground">
-                                                                            {question.question_text}:{' '}
-                                                                        </span>
-                                                                        {answer?.answer_rating != null
-                                                                            ? `${answer.answer_rating}/5`
-                                                                            : (answer?.answer_text ??
-                                                                              '—')}
-                                                                    </li>
-                                                                );
-                                                            })}
-                                                        </ul>
-                                                    </div>
-                                                ))
-                                            )}
+                                            <EvaluationResponsesTable key={selected.id} responses={selected.form.responses} questions={selected.form.questions} />
                                         </TabsContent>
                                     </Tabs>
                                 )}
@@ -674,7 +589,7 @@ export default function Evaluations({ events, selectedEventId, selected }: Evalu
                                 </h1>
                             </div>
                             <p className="text-sm sm:text-base text-muted-foreground">
-                                Select an event below to review student feedback, analyze rating summaries, download CSV reports, and manage form response acceptance.
+                                Select an event below to review student feedback, analyze rating summaries, download CSV and PDF reports, and manage form response acceptance.
                             </p>
                         </div>
 
@@ -865,19 +780,6 @@ export default function Evaluations({ events, selectedEventId, selected }: Evalu
                                                     <ArrowRight className="size-4" />
                                                 </Button>
 
-                                                {(event.responses_count ?? 0) > 0 && (
-                                                    <Button
-                                                        asChild
-                                                        variant="outline"
-                                                        size="icon"
-                                                        className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground"
-                                                        title="Download CSV"
-                                                    >
-                                                        <a href={downloadEvaluations.url(event.id)}>
-                                                            <Download className="size-4" />
-                                                        </a>
-                                                    </Button>
-                                                )}
                                             </CardFooter>
                                         </Card>
                                     );

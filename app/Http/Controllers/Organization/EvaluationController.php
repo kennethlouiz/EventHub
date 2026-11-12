@@ -10,8 +10,10 @@ use App\Models\EvaluationQuestion;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Support\OrganizationContext;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -78,6 +80,7 @@ class EvaluationController extends Controller
                 ->whereIn('status', ['published', 'ongoing', 'completed'])
                 ->with([
                     'evaluationForm.questions',
+                    'evaluationForm.sections',
                     'evaluationForm.responses' => fn ($query) => $query
                         ->with(['student:id,name,student_number,department', 'answers'])
                         ->latest('submitted_at'),
@@ -109,6 +112,8 @@ class EvaluationController extends Controller
                         'options' => $question->options ?? [],
                         'is_required' => (bool) $question->is_required,
                         'order' => (int) $question->order,
+                        'section_id' => $question->section_id,
+                        'section_title' => $form->sections->firstWhere('id', $question->section_id)?->title,
                     ])->values()->all(),
                     'aggregates' => $this->questionAggregates($form),
                     'responses' => $form->responses->map(fn ($response) => [
@@ -142,26 +147,39 @@ class EvaluationController extends Controller
      */
     public function download(Request $request, Event $event): StreamedResponse
     {
-        /** @var Organization $organization */
-        $organization = app(OrganizationContext::class)->organization();
+        $form = $this->exportForm($event);
 
-        Gate::forUser($organization)->authorize('view', $event);
+        if ($request->boolean('summary')) {
+            $aggregates = $this->questionAggregates($form);
 
-        abort_unless(
-            $event->status === 'completed' || $event->evaluationForm?->responses()->exists(),
-            404,
-        );
+            return response()->streamDownload(function () use ($aggregates): void {
+                $handle = fopen('php://output', 'w');
+                if ($handle === false) {
+                    return;
+                }
+                fputcsv($handle, ['Section', 'Indicator', '5', '4', '3', '2', '1', 'Answered', 'Unanswered', 'Average', 'Question type', 'Option', 'Option count', 'Written feedback'], ',', '"', '');
+                foreach ($aggregates as $aggregate) {
+                    $counts = $aggregate['rating_counts'];
+                    $row = [
+                        $aggregate['section_label'] ?? '', $aggregate['question_text'],
+                        ...array_map(fn (int $score): int|string => $aggregate['type'] === EvaluationQuestion::TYPE_RATING ? $counts[$score] : '', [5, 4, 3, 2, 1]),
+                        $aggregate['answered_count'], $aggregate['unanswered_count'], $aggregate['average_rating'] ?? '',
+                        $aggregate['type'],
+                    ];
+                    $details = match ($aggregate['type']) {
+                        EvaluationQuestion::TYPE_MULTIPLE_CHOICE => collect($aggregate['option_counts'])
+                            ->map(fn (int $count, string|int $option): array => [$option, $count, ''])->values()->all(),
+                        EvaluationQuestion::TYPE_TEXT => array_map(fn (string $answer): array => ['', '', $answer], $aggregate['text_answers']),
+                        default => [],
+                    };
 
-        $form = $event->evaluationForm()
-            ->with([
-                'questions',
-                'responses' => fn ($query) => $query
-                    ->with(['student:id,name,student_number,department', 'answers'])
-                    ->latest('submitted_at'),
-            ])
-            ->first();
-
-        abort_if($form === null, 404, 'No evaluation form for this event.');
+                    foreach ($details ?: [['', '', '']] as $detail) {
+                        fputcsv($handle, [...$row, ...$detail], ',', '"', '');
+                    }
+                }
+                fclose($handle);
+            }, Str::slug($event->title).'-evaluation-summary.csv', ['Content-Type' => 'text/csv']);
+        }
 
         $filename = Str::slug($event->title).'-evaluation-responses.csv';
 
@@ -213,6 +231,58 @@ class EvaluationController extends Controller
         ]);
     }
 
+    private function exportForm(Event $event): EvaluationForm
+    {
+        /** @var Organization $organization */
+        $organization = app(OrganizationContext::class)->organization();
+
+        Gate::forUser($organization)->authorize('view', $event);
+
+        abort_unless(
+            $event->status === 'completed' || $event->evaluationForm?->responses()->exists(),
+            404,
+        );
+
+        $form = $event->evaluationForm()
+            ->with([
+                'questions',
+                'sections',
+                'responses' => fn ($query) => $query
+                    ->with(['student:id,name,student_number,department', 'answers'])
+                    ->latest('submitted_at'),
+            ])
+            ->first();
+
+        abort_if($form === null, 404, 'No evaluation form for this event.');
+
+        return $form;
+    }
+
+    public function downloadPdf(Request $request, Event $event): HttpResponse
+    {
+        $form = $this->exportForm($event);
+        $individual = $request->boolean('individual');
+        $reportType = $individual ? 'responses' : 'summary';
+        $event->loadMissing('organization:id,name');
+        $aggregates = collect($this->questionAggregates($form));
+        $groups = collect([['id' => null, 'title' => null]])
+            ->concat($form->sections->map(fn ($section): array => ['id' => $section->id, 'title' => $section->title]))
+            ->map(fn (array $section): array => [
+                ...$section,
+                'questions' => $aggregates->where('section_id', $section['id'])->values()->all(),
+            ])->filter(fn (array $section): bool => $section['questions'] !== [])->values();
+
+        $pdf = Pdf::loadView('reports.evaluation-'.$reportType, [
+            'event' => $event, 'form' => $form, 'groups' => $groups,
+            'responsesCount' => $form->responses->count(), 'generatedAt' => now(),
+            'reportTitle' => $individual ? 'Individual evaluation responses' : 'Evaluation summary',
+        ])->setPaper('a4', 'portrait');
+        $pdf->render();
+        $pdf->getDomPDF()->getCanvas()->page_text(455, 815, 'Page {PAGE_NUM} of {PAGE_COUNT}', $pdf->getDomPDF()->getFontMetrics()->getFont('DejaVu Sans'), 8);
+
+        return $pdf->download(Str::slug($event->title).'-evaluation-'.$reportType.'.pdf');
+    }
+
     /**
      * Toggle whether the evaluation is accepting responses.
      */
@@ -252,9 +322,13 @@ class EvaluationController extends Controller
     /**
      * @return list<array{
      *     question_id: int,
+     *     section_id: int|null,
+     *     section_label: string|null,
      *     question_text: string,
      *     type: string,
      *     average_rating: float|null,
+     *     answered_count: int,
+     *     unanswered_count: int,
      *     rating_counts: array<int, int>,
      *     option_counts: array<string, int>,
      *     text_answers: list<string>
@@ -262,11 +336,11 @@ class EvaluationController extends Controller
      */
     private function questionAggregates(EvaluationForm $form): array
     {
-        return $form->questions->map(function (EvaluationQuestion $question) use ($form) {
-            $answers = EvaluationAnswer::query()
-                ->where('evaluation_question_id', $question->id)
-                ->whereHas('response', fn ($query) => $query->where('evaluation_form_id', $form->id))
-                ->get();
+        $answersByQuestion = $form->responses->flatMap->answers->groupBy('evaluation_question_id');
+        $sections = $form->sections->keyBy('id');
+
+        return $form->questions->map(function (EvaluationQuestion $question) use ($form, $answersByQuestion, $sections) {
+            $answers = $answersByQuestion->get($question->id, collect());
 
             $averageRating = null;
             $ratingCounts = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
@@ -274,7 +348,7 @@ class EvaluationController extends Controller
             $textAnswers = [];
 
             if ($question->type === EvaluationQuestion::TYPE_RATING) {
-                $ratings = $answers->pluck('answer_rating')->filter(fn ($value) => $value !== null);
+                $ratings = $answers->pluck('answer_rating')->filter(fn ($value) => in_array($value, [1, 2, 3, 4, 5], true));
                 $averageRating = $ratings->isNotEmpty()
                     ? round((float) $ratings->avg(), 1)
                     : null;
@@ -312,11 +386,22 @@ class EvaluationController extends Controller
                     ->all();
             }
 
+            $answeredCount = match ($question->type) {
+                EvaluationQuestion::TYPE_RATING => array_sum($ratingCounts),
+                EvaluationQuestion::TYPE_MULTIPLE_CHOICE => array_sum($optionCounts),
+                EvaluationQuestion::TYPE_TEXT => count($textAnswers),
+                default => 0,
+            };
+
             return [
                 'question_id' => $question->id,
+                'section_id' => $question->section_id,
+                'section_label' => $sections->get($question->section_id)?->title,
                 'question_text' => $question->question_text,
                 'type' => $question->type,
                 'average_rating' => $averageRating,
+                'answered_count' => $answeredCount,
+                'unanswered_count' => max(0, $form->responses->count() - $answeredCount),
                 'rating_counts' => $ratingCounts,
                 'option_counts' => $optionCounts,
                 'text_answers' => $textAnswers,
