@@ -44,7 +44,7 @@ class AttendanceController extends Controller
                 'attendances',
             ])
             ->with([
-                'openAttendanceSession:id,event_id,name,status',
+                'openAttendanceSession',
             ])
             ->orderByDesc('start_datetime')
             ->get(['id', 'organization_id', 'title', 'status', 'start_datetime', 'end_datetime', 'attendance_required', 'category', 'competition_kind', 'venue']);
@@ -79,7 +79,7 @@ class AttendanceController extends Controller
                 'registered_count' => (int) $event->registrations_count,
                 'attendances_count' => (int) $event->attendances_count,
                 'has_open_session' => $event->openAttendanceSession !== null,
-                'open_session_name' => $event->openAttendanceSession?->name,
+                'open_session_name' => $event->openAttendanceSession?->displayName(),
                 'has_concluded' => $event->hasConcluded(),
             ])->values()->all(),
             'selectedEventId' => $selectedEventId,
@@ -146,7 +146,7 @@ class AttendanceController extends Controller
             ->where('attendances.event_id', $event->id)
             ->join('students', 'students.id', '=', 'attendances.student_id')
             ->join('attendance_sessions', 'attendance_sessions.id', '=', 'attendances.attendance_session_id')
-            ->with(['student:id,name,student_number,department,course,year_level,section', 'session:id,name'])
+            ->with(['student:id,name,student_number,department,course,year_level,section', 'session.event'])
             ->orderBy('attendance_sessions.name')
             ->orderBy('students.department')
             ->orderBy('students.year_level')
@@ -279,7 +279,7 @@ class AttendanceController extends Controller
                     $course = CourseCatalog::resolve($attendance->student?->course);
 
                     return [
-                        'session_name' => $attendance->session?->name ?? 'Session',
+                        'session_name' => $attendance->session?->displayName() ?? 'Session',
                         'name' => $attendance->student?->name ?? '—',
                         'student_number' => $attendance->student?->student_number ?? '—',
                         'department' => $attendance->student?->department ?? '—',
@@ -293,7 +293,7 @@ class AttendanceController extends Controller
                     ];
                 })->all(),
                 'filters' => [
-                    'session' => $session?->name ?? 'All Sessions',
+                    'session' => $session?->displayName() ?? 'All Sessions',
                     'department' => $departmentFilter !== '' && strtolower($departmentFilter) !== 'all' ? $departmentFilter : 'All Departments',
                     'course' => $courseFilter !== '' && strtolower($courseFilter) !== 'all'
                         ? ($courseFilter === '__no_course__' ? 'No Course' : $courseFilter)
@@ -341,7 +341,7 @@ class AttendanceController extends Controller
 
                 $row = [
                     $event->title,
-                    $attendance->session?->name ?? 'Session',
+                    $attendance->session?->displayName() ?? 'Session',
                     $attendance->student?->name ?? '',
                     $attendance->student?->student_number ?? '',
                     $attendance->student?->department ?? '',

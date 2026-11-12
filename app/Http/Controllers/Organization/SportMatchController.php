@@ -178,6 +178,7 @@ class SportMatchController extends Controller
             abort(404);
         }
 
+        abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss Rounds view.');
         $event->abortIfConcluded();
     }
 

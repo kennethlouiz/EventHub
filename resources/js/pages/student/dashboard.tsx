@@ -11,15 +11,13 @@ import {
     Megaphone,
     MapPin,
     Building2,
-    Users,
     Ticket,
-    ShieldAlert,
     School,
 } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
-import { EventBanner } from '@/components/events/event-banner';
+import { StudentEventCard } from '@/components/events/student-event-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,10 +36,7 @@ import {
     formatEventTimeRange,
 } from '@/lib/event-datetime';
 import {
-    getExclusivityBadgeText,
-    getRegistrationBlockedReason,
     isDepartmentEligible,
-    isEventExclusive,
     isRegistrationClosed,
 } from '@/lib/event-registration';
 import type { BreadcrumbItem, EventResource } from '@/types';
@@ -317,181 +312,15 @@ export default function StudentDashboard({
                         </div>
 
                         {recommendedEvents.data.length > 0 ? (
-                            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                                {recommendedEvents.data.map((event) => {
-                                    const registrationsCount = event.registrations_count ?? 0;
-                                    const slotsLeft = event.max_participants != null
-                                        ? Math.max(event.max_participants - registrationsCount, 0)
-                                        : null;
-
-                                    return (
-                                        <Card
-                                            key={event.id}
-                                            className="group flex flex-col overflow-hidden border-border bg-card/60 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl"
-                                        >
-                                            {/* Banner with Badges & Title Overlay */}
-                                            <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                                                <EventBanner
-                                                    src={event.banner_image}
-                                                    alt={event.title}
-                                                    department={event.organization?.department}
-                                                    className="h-full w-full"
-                                                    imgClassName="transition-transform duration-700 group-hover:scale-105"
-                                                />
-                                                <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/35 to-transparent" />
-
-                                                {/* Top Badges */}
-                                                <div className="absolute top-3 right-3 left-3 flex items-start justify-between gap-2">
-                                                    <div className="flex flex-wrap items-center gap-1.5">
-                                                        <Badge className="border-none bg-primary/95 text-[10px] font-bold tracking-wider text-primary-foreground uppercase shadow-md">
-                                                            {event.category_label ?? event.category}
-                                                        </Badge>
-                                                        {isEventExclusive(event) && (
-                                                            <Badge className="flex items-center gap-1 border border-amber-500/40 bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-amber-300 shadow-md backdrop-blur-xs">
-                                                                <ShieldAlert className="size-3 shrink-0" />
-                                                                <span className="truncate max-w-[110px]">
-                                                                    {getExclusivityBadgeText(event)}
-                                                                </span>
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-
-                                                    {/* Fee / Free badge */}
-                                                    <div>
-                                                        {event.fee && Number(event.fee) > 0 ? (
-                                                            event.is_fee_exempt ? (
-                                                                <Badge className="border-none bg-emerald-500/90 text-[10px] font-bold text-white shadow-md">
-                                                                    Fee Exempt
-                                                                </Badge>
-                                                            ) : (
-                                                                <Badge className="border-none bg-black/75 px-2 py-0.5 text-[10px] font-bold text-white shadow-md backdrop-blur-xs">
-                                                                    ₱{Number(event.effective_fee ?? event.fee).toFixed(2)}
-                                                                </Badge>
-                                                            )
-                                                        ) : (
-                                                            <Badge className="border-none bg-emerald-600/90 text-[10px] font-bold text-white shadow-md">
-                                                                Free
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                {/* Bottom Title & Host Organization Overlay */}
-                                                <div className="absolute right-3.5 bottom-3 left-3.5 space-y-1">
-                                                    <Link
-                                                        href={`/student/events/${event.id}`}
-                                                        className="line-clamp-1 text-base font-bold text-white drop-shadow-sm transition-colors hover:text-primary hover:underline sm:text-lg"
-                                                    >
-                                                        {event.title}
-                                                    </Link>
-                                                    <p className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
-                                                        <Building2 className="size-3.5 shrink-0 text-primary" />
-                                                        <span className="truncate">
-                                                            {event.organization?.name || 'Campus Organization'}
-                                                        </span>
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            {/* Details Section */}
-                                            <CardContent className="flex-1 space-y-3 p-4">
-                                                {event.description && (
-                                                    <p className="line-clamp-2 text-xs text-muted-foreground leading-relaxed">
-                                                        {event.description}
-                                                    </p>
-                                                )}
-
-                                                <div className="grid grid-cols-1 gap-2 pt-1 text-xs text-muted-foreground sm:grid-cols-2">
-                                                    <div className="flex items-center gap-2">
-                                                        <Calendar className="size-3.5 shrink-0 text-primary" />
-                                                        <span className="truncate font-medium">
-                                                            {formatEventDateRange(
-                                                                event.start_datetime,
-                                                                event.end_datetime,
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex items-center gap-2">
-                                                        <Clock className="size-3.5 shrink-0 text-primary" />
-                                                        <span className="truncate font-medium">
-                                                            {formatEventTimeRange(
-                                                                event.start_datetime,
-                                                                event.end_datetime,
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex items-center gap-2">
-                                                        <MapPin className="size-3.5 shrink-0 text-primary" />
-                                                        <span
-                                                            className="truncate font-medium"
-                                                            title={event.venue ?? 'Campus Venue TBA'}
-                                                        >
-                                                            {event.venue ?? 'Campus Venue TBA'}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex items-center gap-2">
-                                                        <Users className="size-3.5 shrink-0 text-primary" />
-                                                        <span className="truncate font-medium">
-                                                            {slotsLeft !== null
-                                                                ? `${slotsLeft} slot${slotsLeft === 1 ? '' : 's'} left`
-                                                                : 'Open registration'}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            </CardContent>
-
-                                            {/* Footer Actions */}
-                                            <div className="flex items-center justify-between border-t border-border/60 bg-muted/20 px-4 py-3">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    asChild
-                                                    className="h-8 gap-1 px-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
-                                                >
-                                                    <Link href={`/student/events/${event.id}`}>
-                                                        View Details
-                                                        <ArrowUpRight className="size-3.5" />
-                                                    </Link>
-                                                </Button>
-
-                                                {isRegistrationClosed(event) ? (
-                                                    <Button
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        className="h-8 rounded-lg text-xs font-bold"
-                                                        disabled
-                                                    >
-                                                        Registration Ended
-                                                    </Button>
-                                                ) : !isDepartmentEligible(event) ? (
-                                                    <Button
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        className="h-8 rounded-lg text-xs font-bold"
-                                                        disabled
-                                                        title={
-                                                            getRegistrationBlockedReason(
-                                                                event,
-                                                            ) ?? undefined
-                                                        }
-                                                    >
-                                                        Not Available
-                                                    </Button>
-                                                ) : (
-                                                    <Button
-                                                        size="sm"
-                                                        className="h-8 rounded-lg px-4 text-xs font-bold shadow-sm shadow-primary/25"
-                                                        onClick={() =>
-                                                            handleJoinClick(event)
-                                                        }
-                                                    >
-                                                        Join Event
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </Card>
-                                    );
-                                })}
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                {recommendedEvents.data.map((event) => (
+                                    <StudentEventCard
+                                        key={event.id}
+                                        event={event}
+                                        variant="recommendation"
+                                        onJoin={handleJoinClick}
+                                    />
+                                ))}
                             </div>
                         ) : (
                             <Card className="border-dashed">

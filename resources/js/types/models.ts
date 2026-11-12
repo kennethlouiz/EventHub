@@ -1,3 +1,4 @@
+import type { SwissSettings } from '@/lib/swiss';
 export type EventStatus =
     | 'draft'
     | 'published'
@@ -265,6 +266,10 @@ export interface EvaluationFormResource {
 }
 
 export interface SportEventResource {
+    is_swiss?: boolean;
+    rules_guidelines?: string | null;
+    swiss?: SwissSettings | null;
+    workspace_url?: string | null;
     id?: number;
     event_id?: number;
     sport_type: string;
@@ -355,6 +360,9 @@ export interface CulturalEntry {
 }
 
 export interface CulturalEventResource {
+    competition_format?: 'judged' | 'swiss';
+    swiss?: SwissSettings | null;
+    workspace_url?: string;
     id?: number;
     event_id?: number;
     cultural_type: string;
@@ -408,6 +416,12 @@ export interface CulturalStandings {
 
 export type OrganizationStatus = 'pending' | 'approved' | 'rejected';
 
+export interface EventEligibilityDepartment {
+    code: string;
+    label: string;
+    programs: { code: string; name: string }[];
+}
+
 export interface EventResource {
     id: number;
     share_url: string;
@@ -444,6 +458,7 @@ export interface EventResource {
     effective_fee?: number | null;
     allowed_departments?: string[];
     allowed_department_labels?: string[];
+    eligibility_departments?: EventEligibilityDepartment[];
     allowed_programs?: string[];
     allowed_program_labels?: string[];
     is_open_to_all_departments?: boolean;
@@ -491,11 +506,15 @@ export interface AttendanceSessionResource {
     event_id: number;
     name: string;
     status: AttendanceSessionStatus;
+    session_date?: string | null;
+    display_name?: string;
+    schedule_label?: string | null;
     start_time?: string | null;
     end_time?: string | null;
     timeframe_label?: string | null;
     scheduled_start_at?: string | null;
     has_started?: boolean;
+    is_available?: boolean;
     opening_blocked_reason?: string | null;
     opened_at: string | null;
     closed_at: string | null;
@@ -503,6 +522,7 @@ export interface AttendanceSessionResource {
     is_system?: boolean;
     attendances_count?: number;
     has_checked_in?: boolean;
+    attendance_status?: 'checked_in' | 'late' | null;
     created_at?: string;
     updated_at?: string;
     last_actor?: LastActor;

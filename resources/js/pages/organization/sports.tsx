@@ -1,4 +1,3 @@
-import { useState, useMemo } from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import {
     Trophy,
@@ -22,6 +21,7 @@ import {
     Filter,
     Scale,
 } from 'lucide-react';
+import { useState, useMemo } from 'react';
 
 import { show as eventShow } from '@/actions/App/Http/Controllers/Organization/EventController';
 import {
@@ -29,6 +29,14 @@ import {
     edit as editCompetition,
     index as sportsIndex,
 } from '@/actions/App/Http/Controllers/Organization/SportController';
+import {
+    CompetitionCategoriesModal
+
+
+
+
+} from '@/components/competition/competition-categories-modal';
+import type {CompetitionEventCard, SportSubEvent, CulturalSubEvent, DeclaredTeamItem} from '@/components/competition/competition-categories-modal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,13 +46,6 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import {
-    CompetitionCategoriesModal,
-    type CompetitionEventCard,
-    type SportSubEvent,
-    type CulturalSubEvent,
-    type DeclaredTeamItem,
-} from '@/components/competition/competition-categories-modal';
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
@@ -151,7 +152,7 @@ export default function Sports({
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
-        { title: 'Sports and Cultural', href: sportsIndex.url() },
+        { title: 'Competition', href: sportsIndex.url() },
     ];
 
     // Fallback: If competitions is empty but tournaments exist, construct event cards from tournaments
@@ -296,7 +297,7 @@ export default function Sports({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Sports and Cultural Competitions" />
+            <Head title="Competition Competitions" />
 
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 {/* Header */}
@@ -315,7 +316,7 @@ export default function Sports({
                         </div>
                         <div>
                             <h2 className="text-3xl font-bold tracking-tight">
-                                Sports and Cultural
+                                Competition
                             </h2>
                             <p className="text-muted-foreground">
                                 Manage sports tournaments and cultural competitions by event.
@@ -424,6 +425,11 @@ export default function Sports({
 
                         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                             {eventCards.map((event) => {
+                                const swissOnly = event.sports.length > 0 && event.sports.every(sport => sport.is_swiss) && event.cultural_events.length === 0;
+                                const swissPlayers = event.sports.reduce((sum, sport) => sum + (sport.swiss?.players_count ?? 0), 0);
+                                const swissRounds = event.sports.reduce((sum, sport) => sum + (sport.swiss?.round_count ?? 0), 0);
+                                const completedSwissRounds = event.sports.reduce((sum, sport) => sum + (sport.swiss?.completed_rounds ?? 0), 0);
+                                const progress = swissOnly ? (swissRounds ? Math.round(completedSwissRounds / swissRounds * 100) : 0) : event.stats.progress_percent;
                                 return (
                                     <Card
                                         key={event.id}
@@ -444,7 +450,7 @@ export default function Sports({
                                                                 variant="outline"
                                                                 className="text-[10px] font-semibold bg-gradient-to-r from-blue-500/10 to-purple-500/10 border-blue-500/30 text-foreground"
                                                             >
-                                                                Sports &amp; Cultural
+                                                                Competition
                                                             </Badge>
                                                         )}
                                                         {event.competition_kind === 'sports' && (
@@ -511,7 +517,7 @@ export default function Sports({
                                                     <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
                                                         <span className="flex items-center gap-1">
                                                             <Shield className="size-3 text-amber-500" />
-                                                            Declared Teams ({event.declared_teams.length})
+                                                            Declared Teams ({swissOnly ? swissPlayers : event.declared_teams.length})
                                                         </span>
                                                     </div>
                                                     <div className="flex flex-wrap gap-1.5">
@@ -558,34 +564,34 @@ export default function Sports({
                                                     </p>
                                                 </div>
                                                 <div className="rounded-xl border border-border/70 bg-card p-2">
-                                                    <p className="text-[10px] text-muted-foreground uppercase font-medium">Teams</p>
+                                                    <p className="text-[10px] text-muted-foreground uppercase font-medium">{swissOnly ? 'Players' : 'Teams'}</p>
                                                     <p className="text-base font-bold text-amber-600 dark:text-amber-400">
                                                         {event.declared_teams.length}
                                                     </p>
                                                 </div>
                                                 <div className="rounded-xl border border-border/70 bg-card p-2">
-                                                    <p className="text-[10px] text-muted-foreground uppercase font-medium">Matches</p>
+                                                    <p className="text-[10px] text-muted-foreground uppercase font-medium">{swissOnly ? 'Rounds' : 'Matches'}</p>
                                                     <p className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-                                                        {event.stats.matches_count}
+                                                        {swissOnly ? completedSwissRounds + '/' + swissRounds : event.stats.matches_count}
                                                     </p>
                                                 </div>
                                             </div>
 
                                             {/* Progress Bar */}
-                                            {event.stats.matches_count > 0 && (
+                                            {(swissOnly || event.stats.matches_count > 0) && (
                                                 <div className="space-y-1.5">
                                                     <div className="flex items-center justify-between text-xs">
                                                         <span className="text-muted-foreground">
-                                                            {event.cultural_events.length > 0
+                                                            {swissOnly ? 'Swiss round progress' : event.cultural_events.length > 0
                                                                 ? 'Sports Tournament Progress'
                                                                 : 'Tournament Progress'}
                                                         </span>
-                                                        <span className="font-bold">{event.stats.progress_percent}%</span>
+                                                        <span className="font-bold">{progress}%</span>
                                                     </div>
                                                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                                                         <div
                                                             className="h-full bg-primary transition-all duration-500"
-                                                            style={{ width: `${event.stats.progress_percent}%` }}
+                                                            style={{ width: `${progress}%` }}
                                                         />
                                                     </div>
                                                 </div>

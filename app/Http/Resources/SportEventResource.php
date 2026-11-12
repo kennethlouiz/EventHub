@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\SportEvent;
+use App\Support\SwissTournamentService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,6 +26,10 @@ class SportEventResource extends JsonResource
             'schedule' => $this->schedule,
             'officials' => $this->officials,
             'bracket_format' => $this->bracket_format,
+            'is_swiss' => $this->isSwiss(),
+            'rules_guidelines' => $this->rules_guidelines,
+            'swiss' => $this->isSwiss() && $this->swissTournament ? app(SwissTournamentService::class)->summary($this->swissTournament, ! $request->routeIs('student.*')) : null,
+            'workspace_url' => $this->isSwiss() ? route($request->routeIs('student.*') ? 'student.events.tournament.swiss.show' : 'organization.events.tournament.swiss.show', [$this->event_id, $this->id]) : null,
             'has_third_place_match' => (bool) $this->has_third_place_match,
             'allow_draws' => $this->allow_draws,
             'win_points' => $this->win_points,

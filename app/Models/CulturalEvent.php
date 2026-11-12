@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CulturalEvent extends Model
 {
@@ -18,6 +19,7 @@ class CulturalEvent extends Model
      */
     protected $fillable = [
         'event_id',
+        'competition_format',
         'cultural_type',
         'venue',
         'schedule',
@@ -40,6 +42,16 @@ class CulturalEvent extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    public function isSwiss(): bool
+    {
+        return $this->competition_format === 'swiss';
+    }
+
+    public function swissTournament(): HasOne
+    {
+        return $this->hasOne(SwissTournament::class);
     }
 
     public function entries(): HasMany

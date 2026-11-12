@@ -19,14 +19,6 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 
 import { lock as lockRoster, unlock as unlockRoster } from '@/actions/App/Http/Controllers/Organization/AthleticsRosterController';
 import {
@@ -42,31 +34,42 @@ import {
 } from '@/actions/App/Http/Controllers/Organization/TournamentController';
 import InputError from '@/components/input-error';
 import {
-    AthleticsResultsPanel,
-    type AthleticsDiscipline,
-    type AthleticsResultRecord,
+    AthleticsResultsPanel
+
+
 } from '@/components/tournament/athletics-results-panel';
+import type {AthleticsDiscipline, AthleticsResultRecord} from '@/components/tournament/athletics-results-panel';
 import { DepartmentStandingsCard } from '@/components/tournament/department-standings-card';
 import { EliminationBracket } from '@/components/tournament/elimination-bracket';
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { LiveScorePanel } from '@/components/tournament/live-score-panel';
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
 import {
-    ParticipantManager,
-    type RegisteredTournamentStudent,
+    ParticipantManager
+
 } from '@/components/tournament/participant-manager';
+import type {RegisteredTournamentStudent} from '@/components/tournament/participant-manager';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import {
-    SubpointLeaderboardCard,
-    type SubpointStandingsData,
+    SubpointLeaderboardCard
+
 } from '@/components/tournament/subpoint-leaderboard-card';
+import type {SubpointStandingsData} from '@/components/tournament/subpoint-leaderboard-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ErrorBoundary } from '@/components/ui/error-boundary';
 import {
     Card,
     CardContent,
 } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import {
     Select,
     SelectContent,
@@ -260,7 +263,7 @@ export default function TournamentPage({
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
-        { title: 'Sports and Cultural', href: sportsIndex.url() },
+        { title: 'Competition', href: sportsIndex.url() },
         { title: event.title, href: sportsIndex.url() },
         { title: sportEvent.sport_type, href: tournamentShow.url(sportRoute) },
     ];
@@ -336,7 +339,7 @@ export default function TournamentPage({
                         <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 uppercase font-bold text-[10px]">
-                                    Sports &amp; Cultural
+                                    Competition
                                 </Badge>
                                 <Badge variant="outline" className="capitalize">
                                     {event.status}

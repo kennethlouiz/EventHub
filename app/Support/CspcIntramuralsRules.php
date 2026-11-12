@@ -6,6 +6,166 @@ use App\Models\AthleticsResult;
 
 class CspcIntramuralsRules
 {
+    /** @return list<array{id: string, label: string, kind: string, subgroups: list<string>}> */
+    public static function categoryGroups(): array
+    {
+        return [
+            ['id' => 'sports', 'label' => 'Sports Events', 'kind' => 'sport', 'subgroups' => []],
+            ['id' => 'socio_cultural', 'label' => 'Socio-Cultural Events', 'kind' => 'cultural', 'subgroups' => ['Literary', 'Musical', 'Dance', 'Visual Arts']],
+            ['id' => 'special_events', 'label' => 'Special Events', 'kind' => 'cultural', 'subgroups' => []],
+            ['id' => 'e_games', 'label' => 'E-Games', 'kind' => 'sport', 'subgroups' => []],
+        ];
+    }
+
+    /**
+     * General rules 1–21, verified against PDF pages 3–5 of the approved proposal.
+     * Dates are source references, not the current competition's configured deadlines.
+     *
+     * @return list<array{number: int, text: string}>
+     */
+    public static function generalGuidelines(): array
+    {
+        $rules = [
+            'Events are open to bona fide students of the college. The source specifies second-semester enrollment in School Year 2025–2026. Teams represent their colleges with these colors: Buhi Campus — Fuchsia Pink, CAS — Red, CCS — Yellow, CHS — Purple, CEA — Gray, CTDE — Blue, CTHBM — Green.',
+            'Contested events are grouped as Sports, Socio-Cultural (Literary, Musical, Dance, Visual Arts), Special Events, and E-Games. The category guide lists the individual events.',
+            'Entry forms require individual medical certificates, parental consent, two copies of player lists with pictures in separate event folders, and photocopies of updated validated school IDs. The source entry deadline is October 21, 2025, submitted to the Screening Committee at SASO. Incomplete documents lead to disqualification.',
+            'A student may participate in a maximum of two events: one team and one individual/dual event, or two team or individual events. Buhi Campus participants may join a maximum of three events.',
+            'Entry forms must be signed by the respective coaches, noted by the faculty coordinator, and endorsed by the respective deans.',
+            'Players must attend the parade and opening ceremonies in official team uniform. Failure to attend prevents participation in the first game. Attendance starts at CSPC.',
+            'Students under the influence of liquor or prohibited drugs may not participate.',
+            'Players and performers must wear the proper uniform or appropriate attire. Impersonation or representing a college/program in which a student is not enrolled automatically disqualifies the team.',
+            'Only named faculty and student coaches may perform coaching duties.',
+            'Players and performers must present their school IDs before every game or event.',
+            'Students who represented the college in Regional or National SCUAA/PASUC competitions during the preceding three years may not participate in the same events under the source proposal.',
+            'Sports scholars and varsity players must assist the officiating officials in their respective events throughout the college intramurals.',
+            'Referee and judge decisions are final. A written protest must reach the adjudication committee within six hours after the protested game concludes, with a PHP 5,000 protest fee.',
+            'Team coordinators and tournament managers are responsible for their assignments. Faculty coordinators coordinate concerns and clarifications, check forms, and sign submissions to Student Affairs and Services. Tournament managers supervise their events, implement general and specific rules, and submit and proclaim winners.',
+            'The rule of game succession applies to every event.',
+            'The point system determines the overall champion in each event. The scoring tables show the placement awards.',
+            'The Intramurals Sports and Socio-Cultural Council makes the final decision on matters outside the stated ground rules and guidelines.',
+            'Committees in charge must prepare proper liquidation and financial reports.',
+            'Hiring cultural-event trainers is discouraged. Performing arts members may serve as local trainers.',
+            'Violation of the general rules may result in disqualification from particular events.',
+            'Declared winners represent the college in Regional and National competitions, subject to committee rescreening and deliberation.',
+        ];
+
+        return array_map(fn (string $text, int $index): array => ['number' => $index + 1, 'text' => $text], $rules, array_keys($rules));
+    }
+
+    /** @return array<string, mixed> */
+    public static function rulesCatalog(string $documentUrl): array
+    {
+        $sports = collect(self::getOfficialSportsTemplates())->keyBy('sport_type');
+        $culturals = collect(self::getOfficialCulturalTemplates())->keyBy('cultural_type');
+        $categories = [];
+        foreach (self::categoryOrder() as $group => $names) {
+            foreach ($names as $name => $pages) {
+                $isSport = $sports->has($name);
+                $template = $isSport ? $sports[$name] : $culturals[$name];
+                $spec = $isSport ? self::getSportMechanics($name) : self::culturalEventSpecs()[$name];
+                $info = $isSport ? [] : self::culturalContestInfo($name)['info'];
+                if ($isSport) {
+                    foreach ($spec as $key => $value) {
+                        if (! in_array($key, ['title', 'confirmation_required'], true)) {
+                            $info[] = ['label' => ucfirst(str_replace('_', ' ', $key)), 'value' => self::stringifySpecValue($value)];
+                        }
+                    }
+                }
+                $participants = $isSport
+                    ? "{$template['min_players']}–{$template['max_players']} players"
+                    : self::stringifySpecValue($spec['participants'] ?? null);
+                $points = [];
+                foreach (self::generalPointsTable($name) ?? [] as $place => $value) {
+                    $points[] = ['label' => ucfirst(str_replace('_', ' ', $place)), 'points' => $value];
+                }
+                $categories[] = [
+                    'id' => ($isSport ? 'sport:' : 'cultural:').$name,
+                    'name' => $name,
+                    'kind' => $isSport ? 'sport' : 'cultural',
+                    'group_id' => $group,
+                    'subgroup' => $group === 'socio_cultural' ? $spec['category'] : null,
+                    'participation' => $participants,
+                    'format_label' => $isSport ? ucwords(str_replace('_', ' ', $template['bracket_format'])) : null,
+                    'criteria_count' => count($spec['criteria'] ?? []),
+                    'rounds_count' => is_array($spec['rounds'] ?? null) ? count($spec['rounds']) : 0,
+                    'confirmation_required' => $spec['confirmation_required'] ?? null,
+                    'source_pages' => $pages,
+                    'info' => $info,
+                    'criteria' => $spec['criteria'] ?? [],
+                    'deductions' => self::stringifySpecValue($spec['deductions'] ?? null),
+                    'points_table' => $points,
+                ];
+            }
+        }
+
+        return [
+            'title' => 'SIKLAB Official Rules',
+            'source_document_url' => $documentUrl,
+            'source_note' => 'Reference guide from the approved proposal. Historical dates and entry deadlines belong to the source document. Consult this competition’s schedule for current event dates.',
+            'general_guidelines' => self::generalGuidelines(),
+            'general_source_pages' => [3, 4, 5],
+            'cultural_guidelines' => [
+                'Each team submits one entry for each listed socio-cultural and special event.',
+                'Drawing of lots takes place during the final meeting.',
+                'Participants must report to the backstage or holding area 30 minutes before the contest.',
+                'Called contestants who do not appear are considered non-competing.',
+                'The Board of Judges’ decision is final and irrevocable.',
+                'Violating the general rules may result in disqualification.',
+            ],
+            'groups' => self::categoryGroups(),
+            'categories' => $categories,
+            'overall_points' => [
+                ['label' => 'Tier 25', 'points' => self::TIER_25],
+                ['label' => 'Tier 20', 'points' => self::TIER_20],
+                ['label' => 'Tier 8', 'points' => self::TIER_8],
+                ['label' => 'Tier 5', 'points' => self::TIER_5],
+                ['label' => 'Pageant', 'points' => self::TIER_PAGEANT],
+            ],
+        ];
+    }
+
+    /**
+     * Explicit proposal ordering. Page references use the physical PDF page number,
+     * accounting for the cover and duplicate sports-guidelines page in the scan.
+     *
+     * @return array<string, array<string, list<int>>>
+     */
+    private static function categoryOrder(): array
+    {
+        return [
+            'sports' => [
+                "Basketball (Men's)" => [13], "Basketball (Women's)" => [13],
+                "Volleyball (Men's)" => [14], "Volleyball (Women's)" => [14],
+                "Badminton (Men's)" => [14], "Badminton (Women's)" => [14],
+                "Table Tennis (Men's)" => [14], "Table Tennis (Women's)" => [14],
+                "Lawn Tennis (Men's)" => [15], "Lawn Tennis (Women's)" => [15],
+                "Athletics (Men's)" => [17, 18], "Athletics (Women's)" => [17, 18],
+                "Chess (Men's)" => [15, 16], "Chess (Women's)" => [15, 16],
+                "Taekwondo (Men's)" => [16, 17], "Taekwondo (Women's)" => [16, 17],
+                "Arnis (Men's)" => [17], "Arnis (Women's)" => [17],
+                "Sepak Takraw (Men's)" => [14, 15],
+            ],
+            'socio_cultural' => [
+                'Extemporaneous Speaking' => [19], 'Dagliang Talumpati' => [19],
+                'Essay Writing' => [20], 'Pagsulat ng Sanaysay' => [20],
+                'Story Telling' => [20], 'Pagkwekwento' => [20], 'Radio Drama' => [20, 21],
+                'Pop Solo' => [21, 22], 'Vocal Solo (Kundiman)' => [22], 'Vocal Duet' => [22],
+                'Instrumental Solo (Bandurria)' => [22, 23], 'Instrumental Solo (Piano/Keyboard)' => [23],
+                'Instrumental Solo (Classical Guitar)' => [23],
+                'Hip Hop Dance' => [24], 'Contemporary Dance' => [24, 25], 'Philippine Folk Dance' => [23, 24],
+                'Dance Sports (Latin)' => [25], 'Dance Sports (Standard)' => [25], 'Dance Sports (Third Kind)' => [25],
+                'Charcoal Rendering' => [25, 26], 'Pencil Drawing' => [26], 'Painting' => [26],
+                'On-the-Spot Poster Making' => [26, 27], 'Photography' => [27],
+            ],
+            'special_events' => [
+                'Academic Contest / Quiz Bowl' => [27], 'Cheer Dance Competition' => [25], 'Mr. and Ms. Intramurals' => [19, 4],
+            ],
+            'e_games' => [
+                'E-Games (Call of Duty: Mobile)' => [3], 'E-Games (Mobile Legends: Bang Bang)' => [27, 28],
+            ],
+        ];
+    }
+
     /**
      * Official competition formats per sport (Proposal Page 11, Item 2).
      */

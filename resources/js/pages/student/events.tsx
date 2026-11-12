@@ -1,47 +1,24 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Search,
-    Calendar,
     CalendarDays,
     LayoutGrid,
-    MapPin,
-    Clock,
     Filter,
-    CheckCircle2,
     History,
-    ShieldAlert,
     Timer,
 } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
 
-import { show as eventShow } from '@/actions/App/Http/Controllers/Student/EventController';
-import { EventBanner } from '@/components/events/event-banner';
+import { StudentEventCard } from '@/components/events/student-event-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardFooter,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import {
-    formatEventDateRange,
-    formatEventTimeRange,
-} from '@/lib/event-datetime';
-import {
-    getExclusivityBadgeText,
+    getEventOrganizationNames as organizationNames,
     isEventCompleted,
-    isEventExclusive,
 } from '@/lib/event-registration';
-import type {
-    BreadcrumbItem,
-    EventResource,
-    OrganizationSummary,
-} from '@/types';
+import type { BreadcrumbItem, EventResource } from '@/types';
 
 interface EventsProps {
     events: { data: EventResource[] };
@@ -55,102 +32,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student', href: '/student/dashboard' },
     { title: 'Browse Events', href: '/student/events' },
 ];
-
-function organizationName(event: EventResource): string {
-    return event.organization?.name || 'CSPC Organization';
-}
-
-function organizationNames(event: EventResource): string {
-    const organizations = [
-        event.organization,
-        ...(event.collaborators ?? []),
-    ].filter((organization): organization is OrganizationSummary =>
-        Boolean(organization),
-    );
-
-    return organizations
-        .filter(
-            (organization, index) =>
-                organizations.findIndex(
-                    (item) => item.id === organization.id,
-                ) === index,
-        )
-        .map((organization) => organization.name)
-        .join(', ');
-}
-
-function EventCard({ event }: { event: EventResource }) {
-    return (
-        <Card className="flex h-full flex-col overflow-hidden border-border transition-shadow hover:shadow-lg">
-            <div className="relative aspect-video">
-                <EventBanner
-                    src={event.banner_image}
-                    alt={event.title}
-                    department={event.organization?.department}
-                    className="h-full w-full"
-                />
-                <Badge className="absolute top-2 right-2 capitalize shadow-sm">
-                    {event.category_label ?? event.category}
-                </Badge>
-                {isEventCompleted(event) && (
-                    <Badge className="absolute right-2 bottom-2 border-none bg-slate-600/95 text-white shadow-sm">
-                        Completed
-                    </Badge>
-                )}
-                {isEventExclusive(event) && (
-                    <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-1">
-                        <Badge className="flex items-center gap-1 border border-amber-500/40 bg-background/95 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-amber-600 shadow-sm backdrop-blur-xs dark:text-amber-400">
-                            <ShieldAlert className="size-3 shrink-0" />
-                            <span className="truncate">
-                                Exclusive: {getExclusivityBadgeText(event)}
-                            </span>
-                        </Badge>
-                    </div>
-                )}
-                {event.is_registered && (
-                    <Badge className="absolute top-2 left-2 border-none bg-green-500/90 text-white shadow-sm">
-                        <CheckCircle2 className="mr-1 size-3" /> Registered
-                    </Badge>
-                )}
-            </div>
-            <CardHeader className="flex-1">
-                <CardTitle className="line-clamp-2">{event.title}</CardTitle>
-                <CardDescription className="font-medium text-primary">
-                    {organizationNames(event) || organizationName(event)}
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 font-medium">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Calendar className="h-4 w-4" />
-                    <span>
-                        {formatEventDateRange(
-                            event.start_datetime,
-                            event.end_datetime,
-                        )}
-                    </span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Clock className="h-4 w-4" />
-                    <span>
-                        {formatEventTimeRange(
-                            event.start_datetime,
-                            event.end_datetime,
-                        )}
-                    </span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <MapPin className="h-4 w-4" />
-                    <span>{event.venue ?? 'Venue TBA'}</span>
-                </div>
-            </CardContent>
-            <CardFooter className="pt-0 pr-6 pb-6 pl-6">
-                <Button className="w-full" variant="secondary" asChild>
-                    <Link href={eventShow.url(event.id)}>View Details</Link>
-                </Button>
-            </CardFooter>
-        </Card>
-    );
-}
 
 export default function Events({ events, studentDepartment }: EventsProps) {
     const [searchQuery, setSearchQuery] = useState('');
@@ -334,10 +215,7 @@ export default function Events({ events, studentDepartment }: EventsProps) {
                 {visibleEvents.length > 0 ? (
                     <div className="space-y-10">
                         {eventSections.map((section) => (
-                            <section
-                                key={section.group}
-                                className="space-y-4"
-                            >
+                            <section key={section.group} className="space-y-4">
                                 <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
                                     <div>
                                         <h2 className="text-xl font-bold tracking-tight">
@@ -355,9 +233,9 @@ export default function Events({ events, studentDepartment }: EventsProps) {
                                     </Badge>
                                 </div>
 
-                                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                                     {section.events.map((event) => (
-                                        <EventCard
+                                        <StudentEventCard
                                             key={event.id}
                                             event={event}
                                         />

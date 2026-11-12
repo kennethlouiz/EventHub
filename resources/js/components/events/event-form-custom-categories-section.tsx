@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Link } from '@inertiajs/react';
 import {
     CalendarClock,
     ChevronDown,
@@ -11,6 +11,7 @@ import {
     Trash2,
     Users,
 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import { VenueSelect } from '@/components/events/venue-select';
 import { Badge } from '@/components/ui/badge';
@@ -29,8 +30,10 @@ import type {
     EventFormRubricCriterion,
 } from '@/lib/event-form-sections';
 import { cn } from '@/lib/utils';
+import { show as legacySwissShow } from '@/routes/organization/events/swiss';
 
 interface EventFormCustomCategoriesSectionProps {
+    eventId?: number;
     data: EventFormData;
     setData: (
         key: keyof EventFormData,
@@ -67,6 +70,7 @@ export function EventFormCustomCategoriesSection({
     setData,
     errors,
     venues,
+    eventId,
 }: EventFormCustomCategoriesSectionProps) {
     const now = useMemo(() => new Date(), []);
     const minScheduleDateTime = useMemo(() => {
@@ -188,12 +192,12 @@ export function EventFormCustomCategoriesSection({
     };
 
     return (
-        <div className="space-y-4 rounded-xl border border-border/80 bg-card/60 p-3.5 sm:p-5 shadow-2xs">
+        <div className="space-y-4 rounded-xl border border-border/80 bg-card/60 p-3.5 shadow-2xs sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                     <div className="flex items-center gap-2">
                         <Layers className="h-5 w-5 shrink-0 text-primary" />
-                        <h3 className="text-sm sm:text-base font-semibold">
+                        <h3 className="text-sm font-semibold sm:text-base">
                             Competition Categories ({data.culturals.length})
                         </h3>
                     </div>
@@ -205,7 +209,7 @@ export function EventFormCustomCategoriesSection({
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {data.culturals.length > 1 && (
                         <Button
                             type="button"
@@ -216,7 +220,7 @@ export function EventFormCustomCategoriesSection({
                                     ? collapseAll
                                     : expandAll
                             }
-                            className="h-8 gap-1.5 text-xs cursor-pointer"
+                            className="h-8 cursor-pointer gap-1.5 text-xs"
                         >
                             <ChevronsUpDown className="h-3.5 w-3.5" />
                             {expandedIndices.size === data.culturals.length
@@ -228,7 +232,7 @@ export function EventFormCustomCategoriesSection({
                         type="button"
                         size="sm"
                         onClick={() => addCategory()}
-                        className="h-8 gap-1.5 text-xs cursor-pointer"
+                        className="h-8 cursor-pointer gap-1.5 text-xs"
                     >
                         <Plus className="h-3.5 w-3.5" />
                         Add Category
@@ -240,7 +244,43 @@ export function EventFormCustomCategoriesSection({
 
             <div className="space-y-3">
                 {data.culturals.map((category, index) => {
-                    const isExpanded = expandedIndices.has(index);
+                    if (category.competition_format === 'swiss') {
+                        return (
+                            <div
+                                key={category.id ?? index}
+                                className="space-y-3 rounded-xl border bg-card p-4"
+                            >
+                                <h3 className="font-semibold">
+                                    {category.cultural_type} - Existing Campus
+                                    Swiss tournament
+                                </h3>
+                                <p className="text-sm text-muted-foreground">
+                                    This tournament was created before the
+                                    competition paths were separated. Its
+                                    records are preserved. New Swiss tournaments
+                                    are created through Custom Competition
+                                    activities.
+                                </p>
+                                {eventId && category.id && (
+                                    <Button asChild variant="outline">
+                                        <Link
+                                            href={legacySwissShow([
+                                                eventId,
+                                                category.id,
+                                            ])}
+                                        >
+                                            Open existing Swiss workspace
+                                        </Link>
+                                    </Button>
+                                )}
+                            </div>
+                        );
+                    }
+                    const isExpanded =
+                        expandedIndices.has(index) ||
+                        Object.keys(errors).some((key) =>
+                            key.startsWith('culturals.' + index + '.'),
+                        );
                     const rubrics = category.rubrics ?? [];
                     const totalWeight = rubrics.reduce(
                         (sum, item) => sum + (Number(item.weight) || 0),
@@ -293,7 +333,9 @@ export function EventFormCustomCategoriesSection({
                                             </span>
                                             {category.venue && (
                                                 <>
-                                                    <span className="hidden sm:inline">•</span>
+                                                    <span className="hidden sm:inline">
+                                                        •
+                                                    </span>
                                                     <span className="inline-flex items-center gap-1">
                                                         <MapPin className="h-3 w-3 text-primary/70" />
                                                         {category.venue}
@@ -302,7 +344,9 @@ export function EventFormCustomCategoriesSection({
                                             )}
                                             {category.schedule && (
                                                 <>
-                                                    <span className="hidden sm:inline">•</span>
+                                                    <span className="hidden sm:inline">
+                                                        •
+                                                    </span>
                                                     <span className="inline-flex items-center gap-1">
                                                         <CalendarClock className="h-3 w-3 text-primary/70" />
                                                         {formatSchedulePreview(
@@ -356,6 +400,7 @@ export function EventFormCustomCategoriesSection({
                                             </Label>
                                             <Input
                                                 id={`custom-cat-name-${index}`}
+                                                name={`culturals.${index}.cultural_type`}
                                                 value={category.cultural_type}
                                                 onChange={(e) =>
                                                     updateCategory(index, {
@@ -386,6 +431,7 @@ export function EventFormCustomCategoriesSection({
                                             </Label>
                                             <Input
                                                 id={`custom-cat-slots-${index}`}
+                                                name={`culturals.${index}.max_slots`}
                                                 type="number"
                                                 min={1}
                                                 max={500}
@@ -432,7 +478,8 @@ export function EventFormCustomCategoriesSection({
                                             <Label
                                                 htmlFor={`custom-cat-schedule-${index}`}
                                             >
-                                                Schedule / Date &amp; Time (Optional)
+                                                Schedule / Date &amp; Time
+                                                (Optional)
                                             </Label>
                                             <DateTimePicker
                                                 id={`custom-cat-schedule-${index}`}
@@ -451,7 +498,8 @@ export function EventFormCustomCategoriesSection({
                                                 placeholder="Select category date & time"
                                             />
                                             <p className="text-[11px] text-muted-foreground">
-                                                Defaults to present date &amp; time
+                                                Defaults to present date &amp;
+                                                time
                                             </p>
                                             <FieldError
                                                 message={
@@ -477,6 +525,7 @@ export function EventFormCustomCategoriesSection({
                                         </Label>
                                         <Textarea
                                             id={`custom-cat-rules-${index}`}
+                                            name={`culturals.${index}.rules_guidelines`}
                                             rows={4}
                                             value={
                                                 category.rules_guidelines ?? ''
@@ -552,6 +601,7 @@ export function EventFormCustomCategoriesSection({
                                                 >
                                                     <div className="sm:col-span-8">
                                                         <Input
+                                                            name={`culturals.${index}.rubrics.${rIdx}.name`}
                                                             value={rubric.name}
                                                             onChange={(e) =>
                                                                 updateRubricCriterion(
@@ -600,7 +650,7 @@ export function EventFormCustomCategoriesSection({
                                                                 placeholder="Weight"
                                                                 className="h-8 pr-8 text-xs"
                                                             />
-                                                            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
+                                                            <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[10px] text-muted-foreground">
                                                                 pts
                                                             </span>
                                                         </div>
@@ -647,7 +697,7 @@ export function EventFormCustomCategoriesSection({
                     type="button"
                     variant="outline"
                     onClick={() => addCategory()}
-                    className="w-full border-dashed py-4 text-xs font-medium text-muted-foreground hover:border-primary/50 hover:text-primary cursor-pointer"
+                    className="w-full cursor-pointer border-dashed py-4 text-xs font-medium text-muted-foreground hover:border-primary/50 hover:text-primary"
                 >
                     <Plus className="mr-1.5 h-3.5 w-3.5" />
                     Add another category
@@ -656,4 +706,3 @@ export function EventFormCustomCategoriesSection({
         </div>
     );
 }
-

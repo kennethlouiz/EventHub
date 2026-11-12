@@ -1,4 +1,62 @@
-import type { EventResource } from '@/types';
+import type { EventResource, OrganizationSummary } from '@/types';
+
+export type StudentEventCardVariant = 'browse' | 'my-events' | 'recommendation';
+
+export function getEventOrganizationNames(event: EventResource): string {
+    const organizations = [
+        event.organization,
+        ...(event.collaborators ?? []),
+    ].filter((organization): organization is OrganizationSummary =>
+        Boolean(organization),
+    );
+
+    return (
+        organizations
+            .filter(
+                (organization, index) =>
+                    organizations.findIndex(
+                        (item) => item.id === organization.id,
+                    ) === index,
+            )
+            .map((organization) => organization.name)
+            .join(', ') || 'CSPC Organization'
+    );
+}
+
+export function getStudentEventCardActions(
+    event: EventResource,
+    variant: StudentEventCardVariant,
+) {
+    const myEvents = variant === 'my-events';
+
+    return {
+        attendance:
+            myEvents &&
+            event.my_status === 'upcoming' &&
+            Boolean(event.attendance_required),
+        certificate: myEvents && Boolean(event.is_evaluated),
+        evaluation: myEvents && Boolean(event.has_pending_evaluation),
+        concluded:
+            myEvents &&
+            event.my_status === 'missed' &&
+            !event.has_pending_evaluation,
+        join:
+            variant !== 'recommendation'
+                ? null
+                : isRegistrationClosed(event)
+                  ? 'closed'
+                  : !isDepartmentEligible(event)
+                    ? 'ineligible'
+                    : 'available',
+    } as const;
+}
+
+export function getEventFeeLabel(event: EventResource): string {
+    if (!event.fee || Number(event.fee) <= 0) return 'Free';
+    if (event.is_fee_exempt) return 'Fee Exempt';
+
+    return `₱${Number(event.effective_fee ?? event.fee).toFixed(2)}`;
+}
 
 export function isEventCompleted(event: EventResource): boolean {
     if (event.status === 'completed') {
@@ -82,8 +140,9 @@ export function isEventExclusive(event: EventResource): boolean {
     return (
         event.is_open_to_all_departments === false &&
         Boolean(
-            (event.allowed_departments && event.allowed_departments.length > 0) ||
-                (event.allowed_programs && event.allowed_programs.length > 0),
+            (event.allowed_departments &&
+                event.allowed_departments.length > 0) ||
+            (event.allowed_programs && event.allowed_programs.length > 0),
         )
     );
 }

@@ -32,6 +32,7 @@ class AttendanceSession extends Model
         'event_id',
         'name',
         'status',
+        'session_date',
         'start_time',
         'end_time',
         'opened_at',
@@ -46,6 +47,7 @@ class AttendanceSession extends Model
     protected function casts(): array
     {
         return [
+            'session_date' => 'immutable_date',
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
             'sort_order' => 'integer',
@@ -112,9 +114,65 @@ class AttendanceSession extends Model
 
         $eventStart = CarbonImmutable::instance($eventStart)->timezone((string) config('app.timezone', 'Asia/Manila'));
         $startTime = $this->normalizedStartTime();
-        $sessionStart = $startTime !== null ? $eventStart->setTimeFromTimeString($startTime) : $eventStart;
+        $date = $this->effectiveDate() ?? $eventStart->startOfDay();
+        $sessionStart = $startTime !== null ? $date->setTimeFromTimeString($startTime) : ($this->session_date !== null ? $date : $eventStart);
 
         return $sessionStart->max($eventStart);
+    }
+
+    public function effectiveDate(): ?CarbonImmutable
+    {
+        if ($this->is_system) {
+            return null;
+        }
+
+        $date = $this->session_date?->format('Y-m-d')
+            ?? $this->event?->start_datetime?->timezone((string) config('app.timezone', 'Asia/Manila'))->format('Y-m-d');
+
+        return $date !== null ? CarbonImmutable::parse($date, (string) config('app.timezone', 'Asia/Manila'))->startOfDay() : null;
+    }
+
+    public function formattedSchedule(): ?string
+    {
+        $date = $this->effectiveDate()?->format('M j, Y');
+        $timeframe = $this->formattedTimeframe();
+
+        return $date !== null ? $date.($timeframe !== null ? ' · '.$timeframe : '') : $timeframe;
+    }
+
+    public function displayName(): string
+    {
+        $date = $this->effectiveDate()?->format('M j, Y');
+
+        return $this->name.($date !== null ? ' ('.$date.')' : '');
+    }
+
+    /** @return array{code: string, message: string}|null */
+    public function availabilityError(?CarbonInterface $moment = null): ?array
+    {
+        if ($this->is_system) {
+            return null;
+        }
+
+        $date = $this->effectiveDate();
+        $event = $this->event;
+        $timezone = (string) config('app.timezone', 'Asia/Manila');
+        if ($date === null || $event?->start_datetime === null || $event->end_datetime === null
+            || $date->lessThan(CarbonImmutable::instance($event->start_datetime)->timezone($timezone)->startOfDay())
+            || $date->greaterThan(CarbonImmutable::instance($event->end_datetime)->timezone($timezone)->startOfDay())) {
+            return ['code' => 'session_outside_event', 'message' => 'This session date is outside the event schedule. Update its date before opening attendance.'];
+        }
+
+        if (! $this->hasStarted($moment)) {
+            return ['code' => 'session_not_started', 'message' => $this->notStartedMessage()];
+        }
+
+        $today = CarbonImmutable::instance($moment ?? now())->timezone($timezone)->startOfDay();
+        if (! $date->equalTo($today)) {
+            return ['code' => 'session_wrong_date', 'message' => 'This attendance session is scheduled for '.$date->format('F j, Y').'. Choose a session for today.'];
+        }
+
+        return null;
     }
 
     public function hasStarted(?CarbonInterface $moment = null): bool
@@ -142,11 +200,7 @@ class AttendanceSession extends Model
 
         $moment = CarbonImmutable::instance($checkedInAt ?? now())
             ->timezone((string) config('app.timezone', 'Asia/Manila'));
-        $eventStart = $this->event?->start_datetime;
-
-        $cutoff = $eventStart !== null
-            ? CarbonImmutable::instance($eventStart)->timezone((string) config('app.timezone', 'Asia/Manila'))->setTimeFromTimeString($endTime)->endOfMinute()
-            : null;
+        $cutoff = $this->effectiveDate()?->setTimeFromTimeString($endTime)->endOfMinute();
 
         if ($cutoff !== null ? $moment->greaterThan($cutoff) : $moment->format('H:i') > $endTime) {
             return Attendance::STATUS_LATE;

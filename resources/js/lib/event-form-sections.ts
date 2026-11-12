@@ -1,3 +1,4 @@
+import type { SwissSettings } from '@/lib/swiss';
 import type { CompetitionKind, SportEventFormat } from '@/types/models';
 
 export type EventFormSection = 'sports' | 'cultural' | 'custom';
@@ -8,6 +9,8 @@ export interface EventFormRubricCriterion {
 }
 
 export interface EventFormSportEntry {
+    rules_guidelines?: string;
+    swiss?: SwissSettings;
     id: number | null;
     sport_type: string;
     format: SportEventFormat | '';
@@ -31,6 +34,9 @@ export interface EventFormSportEntry {
 }
 
 export interface EventFormCulturalEntry {
+    uses_quiz_rounds?: boolean;
+    competition_format?: 'judged' | 'swiss';
+    swiss?: SwissSettings;
     id: number | null;
     cultural_type: string;
     venue: string;
@@ -93,7 +99,7 @@ export function createEmptySportEntry(sportType = ''): EventFormSportEntry {
     return {
         id: null,
         sport_type: sportType,
-        format: 'team',
+        format: sportType === 'Chess (Open)' ? 'individual' : 'team',
         sport_venue: '',
         schedule: '',
         officials: '',
@@ -272,6 +278,25 @@ export function stripInactiveFormFields(
             schedule: sport.schedule || null,
             officials: sport.officials || null,
             bracket_format: sport.bracket_format || null,
+            rules_guidelines: sport.rules_guidelines || '',
+            ...(sport.bracket_format === 'swiss' && sport.swiss
+                ? {
+                      swiss: {
+                          round_count: sport.swiss.round_count,
+                          max_players: sport.swiss.max_players,
+                          win_points: sport.swiss.win_points,
+                          draw_points: sport.swiss.draw_points,
+                          loss_points: sport.swiss.loss_points,
+                          bye_points: sport.swiss.bye_points,
+                          tie_breakers: sport.swiss.tie_breakers,
+                          time_control: sport.swiss.time_control,
+                          round_schedule: sport.swiss.round_schedule,
+                          ...(sport.swiss.revision != null
+                              ? { revision: sport.swiss.revision }
+                              : {}),
+                      },
+                  }
+                : {}),
             has_third_place_match: Boolean(sport.has_third_place_match),
             allow_draws: Boolean(sport.allow_draws),
             win_points: Number(sport.win_points || 0),
@@ -296,27 +321,117 @@ export function stripInactiveFormFields(
     ) {
         delete payload.culturals;
     } else if (context.visibleSections.includes('custom')) {
-        payload.culturals = data.culturals.map((cultural) => ({
-            id: cultural.id,
-            cultural_type: cultural.cultural_type,
-            venue: cultural.venue || null,
-            schedule: cultural.schedule || null,
-            max_slots: cultural.max_slots ? Number(cultural.max_slots) : null,
-            rules_guidelines: cultural.rules_guidelines || '',
-            rubrics: (cultural.rubrics ?? []).map((r) => ({
-                name: r.name,
-                weight: r.weight !== '' ? Number(r.weight) : 0,
-            })),
-        }));
+        payload.culturals = data.culturals.map((cultural) => {
+            const category = {
+                id: cultural.id,
+                cultural_type: cultural.cultural_type,
+                venue: cultural.venue || null,
+                schedule: cultural.schedule || null,
+                ...(cultural.competition_format !== undefined
+                    ? { competition_format: cultural.competition_format }
+                    : {}),
+                rules_guidelines: cultural.rules_guidelines || '',
+            };
+
+            if (cultural.competition_format === 'swiss') {
+                return {
+                    ...category,
+                    ...(cultural.swiss
+                        ? {
+                              swiss: {
+                                  round_count: cultural.swiss.round_count,
+                                  max_players: cultural.swiss.max_players,
+                                  win_points: cultural.swiss.win_points,
+                                  draw_points: cultural.swiss.draw_points,
+                                  loss_points: cultural.swiss.loss_points,
+                                  bye_points: cultural.swiss.bye_points,
+                                  tie_breakers: cultural.swiss.tie_breakers,
+                                  time_control: cultural.swiss.time_control,
+                                  round_schedule: cultural.swiss.round_schedule,
+                                  ...(cultural.swiss.revision != null
+                                      ? { revision: cultural.swiss.revision }
+                                      : {}),
+                              },
+                          }
+                        : {}),
+                };
+            }
+
+            return {
+                ...category,
+                max_slots: cultural.max_slots
+                    ? Number(cultural.max_slots)
+                    : null,
+                rubrics: (cultural.rubrics ?? []).map((rubric) => ({
+                    name: rubric.name,
+                    weight: rubric.weight !== '' ? Number(rubric.weight) : 0,
+                })),
+            };
+        });
     } else {
         payload.culturals = data.culturals.map((cultural) => ({
             id: cultural.id,
             cultural_type: cultural.cultural_type,
             venue: cultural.venue || null,
             schedule: cultural.schedule || null,
+            ...(cultural.max_slots
+                ? { max_slots: Number(cultural.max_slots) }
+                : {}),
+            ...(cultural.rules_guidelines
+                ? { rules_guidelines: cultural.rules_guidelines }
+                : {}),
+            ...(cultural.rubrics?.length
+                ? {
+                      rubrics: cultural.rubrics.map((rubric) => ({
+                          name: rubric.name,
+                          weight: Number(rubric.weight),
+                      })),
+                  }
+                : {}),
         }));
     }
 
+    return payload;
+}
+
+export function prepareCompetitionCreatePayload(
+    data: EventFormData,
+): Record<string, unknown> {
+    const payload = stripInactiveFormFields(data);
+    if (data.competition_ruleset === 'cspc_intramurals_2025') {
+        payload.sports = [];
+        payload.culturals = [];
+    }
+    return payload;
+}
+
+export function prepareCompetitionEditPayload(
+    data: EventFormData,
+): Record<string, unknown> {
+    const payload = stripInactiveFormFields(data);
+    if (data.competition_ruleset !== 'cspc_intramurals_2025') {
+        delete payload.selected_sports;
+        delete payload.selected_culturals;
+        return payload;
+    }
+
+    payload.enforce_template_selection = true;
+    if (includesSportsSection(data.category, data.competition_kind)) {
+        payload.sports = (payload.sports as EventFormSportEntry[]).filter(
+            (sport) => data.selected_sports?.includes(sport.sport_type),
+        );
+    } else {
+        delete payload.selected_sports;
+    }
+    if (includesCulturalSection(data.category, data.competition_kind)) {
+        payload.culturals = (
+            payload.culturals as EventFormCulturalEntry[]
+        ).filter((category) =>
+            data.selected_culturals?.includes(category.cultural_type),
+        );
+    } else {
+        delete payload.selected_culturals;
+    }
     return payload;
 }
 
@@ -374,4 +489,34 @@ export function fieldsToClearOnContextChange(
     }
 
     return patch;
+}
+
+export function competitionSetupLabel(data: {
+    competition_kind?: string | null;
+    competition_ruleset?: string | null;
+}): string {
+    if (data.competition_kind === 'custom')
+        return 'Custom Competition — Free Form';
+    return data.competition_ruleset === 'cspc_intramurals_2025'
+        ? 'SIKLAB / Intramurals'
+        : 'Custom Competition — Sports, Cultural, or Both';
+}
+
+/** Preserve empty Swiss collections when file-upload forms are encoded as multipart data. */
+export function competitionFormDataPayload(
+    payload: Record<string, unknown>,
+): Record<string, unknown> {
+    const result = { ...payload };
+    for (const key of ['sports', 'culturals']) {
+        const activities = payload[key];
+        if (Array.isArray(activities)) {
+            result[key] = activities.map((activity) => ({
+                ...activity,
+                ...(activity.swiss
+                    ? { swiss: JSON.stringify(activity.swiss) }
+                    : {}),
+            }));
+        }
+    }
+    return result;
 }

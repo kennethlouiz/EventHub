@@ -17,6 +17,9 @@ class DeclaredTeamRosterService
      */
     public static function provisionTeamsForSport(SportEvent $sportEvent): void
     {
+        if ($sportEvent->isSwiss()) {
+            return;
+        }
         $event = $sportEvent->event ?? Event::find($sportEvent->event_id);
         if (! $event) {
             return;
@@ -341,6 +344,10 @@ class DeclaredTeamRosterService
      */
     public static function provisionEntriesForCulturalEvent(CulturalEvent $culturalEvent): void
     {
+        if ($culturalEvent->isSwiss()) {
+            return;
+        }
+
         $event = $culturalEvent->event ?? Event::find($culturalEvent->event_id);
         if (! $event) {
             return;
@@ -399,6 +406,10 @@ class DeclaredTeamRosterService
      */
     public static function provisionDeclaredTeamForCulturalEvent(CulturalEvent $culturalEvent, CompetitionTeam $declaredTeam): void
     {
+        if ($culturalEvent->isSwiss()) {
+            return;
+        }
+
         $department = Departments::resolveCode($declaredTeam->department)
             ?? Departments::resolveCode($declaredTeam->code)
             ?? Departments::resolveCode($declaredTeam->name)

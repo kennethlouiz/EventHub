@@ -192,7 +192,7 @@ class Event extends Model
 
     public function attendanceSessions(): HasMany
     {
-        return $this->hasMany(AttendanceSession::class)->chaperone('event')->orderBy('sort_order')->orderBy('id');
+        return $this->hasMany(AttendanceSession::class)->chaperone('event')->orderBy('session_date')->orderBy('sort_order')->orderBy('id');
     }
 
     public function openAttendanceSession(): HasOne

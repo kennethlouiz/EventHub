@@ -28,12 +28,15 @@ class CulturalScoringController extends Controller
     /**
      * Show cultural contest workspace with rubric, entries, and judge scorecards.
      */
-    public function show(Request $request, Event $event, CulturalEvent $culturalEvent): Response
+    public function show(Request $request, Event $event, CulturalEvent $culturalEvent): Response|RedirectResponse
     {
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
         abort_unless($culturalEvent->event_id === $event->id, 404);
+        if ($culturalEvent->isSwiss()) {
+            return to_route('organization.events.swiss.show', [$event, $culturalEvent]);
+        }
 
         if ($event->competitionTeams()->exists()) {
             DeclaredTeamRosterService::provisionEntriesForCulturalEvent($culturalEvent);
@@ -149,6 +152,7 @@ class CulturalScoringController extends Controller
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
+        abort_if($culturalEvent->isSwiss(), 404, 'Use the Swiss tournament workspace for this category.');
         abort_unless($culturalEvent->event_id === $event->id, 404);
 
         $validated = $request->validate([
@@ -297,6 +301,7 @@ class CulturalScoringController extends Controller
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
+        abort_if($culturalEvent->isSwiss(), 404, 'Use the Swiss tournament workspace for this category.');
         abort_unless(
             $culturalEvent->event_id === $event->id
             && $entry->cultural_event_id === $culturalEvent->id,
@@ -371,6 +376,7 @@ class CulturalScoringController extends Controller
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
+        abort_if($culturalEvent->isSwiss(), 404, 'Use the Swiss tournament workspace for this category.');
         abort_unless(
             $culturalEvent->event_id === $event->id
             && $entry->cultural_event_id === $culturalEvent->id,
@@ -433,6 +439,7 @@ class CulturalScoringController extends Controller
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
+        abort_if($culturalEvent->isSwiss(), 404, 'Use the Swiss tournament workspace for this category.');
         abort_unless($culturalEvent->event_id === $event->id, 404);
 
         $entries = $culturalEvent->entries()->with('scores')->get();
@@ -519,6 +526,7 @@ class CulturalScoringController extends Controller
                 ];
 
             return [
+                ...(CspcIntramuralsRules::culturalEventSpecs()[$culturalEvent->cultural_type] ?? []),
                 'category' => $event->competition_kind === 'custom' ? 'Custom Category' : 'Cultural',
                 'general_tier' => null,
                 'participants' => $culturalEvent->max_slots !== null ? [

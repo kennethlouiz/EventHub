@@ -12,20 +12,35 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Support\AppDateTime;
+use App\Support\CompetitionConfigurationRules;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use App\Support\EventPersistence;
 use App\Support\OrganizationContext;
+use App\Support\SwissTournamentService;
 use App\Support\Venues;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SportController extends Controller
 {
+    public function rulesDocument(Request $request): BinaryFileResponse
+    {
+        $this->organization($request);
+
+        return response()->file(base_path('Approved-2025-Intramurals-Proposal.pdf'), [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="SIKLAB-Official-Rules.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     /**
      * List each sport tournament and cultural competition the organization manages.
      */
@@ -55,6 +70,9 @@ class SportController extends Controller
                 'sport_type' => $sportEvent->sport_type,
                 'format' => $sportEvent->format,
                 'bracket_format' => $sportEvent->bracket_format,
+                'is_swiss' => $sportEvent->isSwiss(),
+                'swiss' => $sportEvent->isSwiss() && $sportEvent->swissTournament ? app(SwissTournamentService::class)->summary($sportEvent->swissTournament) : null,
+                'workspace_url' => $sportEvent->isSwiss() ? route('organization.events.tournament.swiss.show', [$event->id, $sportEvent->id]) : null,
                 'teams_count' => (int) $sportEvent->teams_count,
                 'matches_count' => (int) $sportEvent->matches_count,
                 'completed_matches_count' => (int) $sportEvent->completed_matches_count,
@@ -82,10 +100,14 @@ class SportController extends Controller
                 'description' => $event->description,
                 'status' => $event->status,
                 'competition_kind' => $event->competition_kind,
+                'competition_ruleset' => $event->competition_ruleset,
                 'cultural_types' => $event->culturalEvents->pluck('cultural_type')->values()->all(),
                 'cultural_events' => $event->culturalEvents->map(fn ($ce) => [
                     'id' => $ce->id,
                     'cultural_type' => $ce->cultural_type,
+                    'competition_format' => $ce->competition_format ?? 'judged',
+                    'workspace_url' => $ce->isSwiss() ? route('organization.events.swiss.show', [$ce->event_id, $ce->id]) : route('organization.events.cultural.show', [$ce->event_id, $ce->id]),
+                    'swiss' => $ce->isSwiss() ? $ce->swissTournament?->configuration : null,
                     'max_slots' => $ce->max_slots,
                     'rules_guidelines' => $ce->rules_guidelines,
                     'rubrics' => $ce->rubrics ?? [],
@@ -122,6 +144,7 @@ class SportController extends Controller
                 'status' => $event->status,
                 'venue' => $event->venue,
                 'competition_kind' => $event->competition_kind,
+                'competition_ruleset' => $event->competition_ruleset,
                 'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                 'end_datetime' => AppDateTime::toAppString($event->end_datetime),
                 'declared_teams' => $event->competitionTeams->map(fn ($team) => [
@@ -136,6 +159,9 @@ class SportController extends Controller
                     'sport_type' => $se->sport_type,
                     'format' => $se->format,
                     'bracket_format' => $se->bracket_format,
+                    'is_swiss' => $se->isSwiss(),
+                    'swiss' => $se->isSwiss() && $se->swissTournament ? app(SwissTournamentService::class)->summary($se->swissTournament) : null,
+                    'workspace_url' => $se->isSwiss() ? route('organization.events.tournament.swiss.show', [$se->event_id, $se->id]) : null,
                     'sport_venue' => $se->sport_venue,
                     'match_duration_minutes' => $se->match_duration_minutes,
                     'teams_count' => (int) $se->teams_count,
@@ -145,6 +171,9 @@ class SportController extends Controller
                 'cultural_events' => $event->culturalEvents->map(fn ($ce) => [
                     'id' => $ce->id,
                     'cultural_type' => $ce->cultural_type,
+                    'competition_format' => $ce->competition_format ?? 'judged',
+                    'workspace_url' => $ce->isSwiss() ? route('organization.events.swiss.show', [$ce->event_id, $ce->id]) : route('organization.events.cultural.show', [$ce->event_id, $ce->id]),
+                    'swiss' => $ce->isSwiss() ? $ce->swissTournament?->configuration : null,
                     'venue' => $ce->venue,
                     'schedule' => $ce->schedule,
                     'max_slots' => $ce->max_slots,
@@ -212,11 +241,13 @@ class SportController extends Controller
         );
         $data['banner_image'] = EventPersistence::storeBannerImage($request);
 
-        $event = $organization->events()->create($data);
-        $event->applyScheduleLifecycleStatus();
-        $event->collaborators()->sync($validated['collaborator_ids'] ?? []);
-        EventPersistence::syncCompetitionSections($event, $validated);
-        app(OrganizationContext::class)->stamp($event);
+        DB::transaction(function () use ($organization, $data, $validated): void {
+            $event = $organization->events()->create($data);
+            $event->applyScheduleLifecycleStatus();
+            $event->collaborators()->sync($validated['collaborator_ids'] ?? []);
+            EventPersistence::syncCompetitionSections($event, $validated);
+            app(OrganizationContext::class)->stamp($event);
+        });
 
         return to_route('organization.sports')
             ->with('toast_success', 'Competition created successfully.');
@@ -278,17 +309,19 @@ class SportController extends Controller
             unset($data['banner_image']);
         }
 
-        $event->update($data);
-        $event->applyScheduleLifecycleStatus();
-        EventPersistence::syncRegistrationFeeWaivers($event);
-        if ($event->organization_id === $this->organization($request)->id
-            && array_key_exists('collaborator_ids', $validated)) {
-            $event->collaborators()->sync($validated['collaborator_ids']);
-        }
-        EventPersistence::syncCompetitionSections($event, $validated);
-        $event->notifyRegistrantsIfCancelled();
-        $event->notifyRegistrantsIfRescheduled($previousSchedule);
-        app(OrganizationContext::class)->stamp($event);
+        DB::transaction(function () use ($event, $data, $validated, $request, $previousSchedule): void {
+            $event->update($data);
+            $event->applyScheduleLifecycleStatus();
+            EventPersistence::syncRegistrationFeeWaivers($event);
+            if ($event->organization_id === $this->organization($request)->id
+                && array_key_exists('collaborator_ids', $validated)) {
+                $event->collaborators()->sync($validated['collaborator_ids']);
+            }
+            EventPersistence::syncCompetitionSections($event, $validated);
+            $event->notifyRegistrantsIfCancelled();
+            $event->notifyRegistrantsIfRescheduled($previousSchedule);
+            app(OrganizationContext::class)->stamp($event);
+        });
 
         return to_route('organization.events.show', $event)
             ->with('toast_success', 'Competition updated successfully.');
@@ -309,12 +342,14 @@ class SportController extends Controller
             'statuses' => StoreEventRequest::STATUSES,
             'sportTypes' => StoreEventRequest::SPORT_TYPES,
             'culturalTypes' => StoreEventRequest::CULTURAL_TYPES,
+            'culturalDefaults' => CompetitionConfigurationRules::culturalDefaults(),
             'competitionKinds' => StoreEventRequest::COMPETITION_KINDS,
             'competitionKindLabels' => StoreEventRequest::COMPETITION_KIND_LABELS,
             'bracketFormats' => StoreEventRequest::BRACKET_FORMATS,
             'bracketFormatLabels' => StoreEventRequest::BRACKET_FORMAT_LABELS,
             'officialSportsTemplates' => CspcIntramuralsRules::getOfficialSportsTemplates(),
             'officialCulturalTemplates' => CspcIntramuralsRules::getOfficialCulturalTemplates(),
+            'siklabRulesCatalog' => CspcIntramuralsRules::rulesCatalog(route('organization.sports.rules.document')),
             'declaredTeams' => $event ? $event->competitionTeams()->get(['id', 'name', 'code', 'color', 'department']) : [],
             'departments' => Departments::options(),
             'venues' => Venues::options(),
@@ -357,6 +392,7 @@ class SportController extends Controller
             'status' => $event->status,
             'venue' => $event->venue,
             'competition_kind' => $event->competition_kind ?? 'sports_and_cultural',
+            'competition_ruleset' => $event->competition_ruleset,
             'start_datetime' => AppDateTime::toAppString($event->start_datetime),
             'end_datetime' => AppDateTime::toAppString($event->end_datetime),
             'declared_teams' => $event->competitionTeams->map(fn ($team) => [
@@ -371,6 +407,9 @@ class SportController extends Controller
                 'sport_type' => $se->sport_type,
                 'format' => $se->format,
                 'bracket_format' => $se->bracket_format,
+                'is_swiss' => $se->isSwiss(),
+                'swiss' => $se->isSwiss() && $se->swissTournament ? app(SwissTournamentService::class)->summary($se->swissTournament) : null,
+                'workspace_url' => $se->isSwiss() ? route('organization.events.tournament.swiss.show', [$se->event_id, $se->id]) : null,
                 'sport_venue' => $se->sport_venue,
                 'match_duration_minutes' => $se->match_duration_minutes,
                 'teams_count' => (int) $se->teams_count,
@@ -380,6 +419,9 @@ class SportController extends Controller
             'cultural_events' => $event->culturalEvents->map(fn ($ce) => [
                 'id' => $ce->id,
                 'cultural_type' => $ce->cultural_type,
+                'competition_format' => $ce->competition_format ?? 'judged',
+                'workspace_url' => $ce->isSwiss() ? route('organization.events.swiss.show', [$ce->event_id, $ce->id]) : route('organization.events.cultural.show', [$ce->event_id, $ce->id]),
+                'swiss' => $ce->isSwiss() ? $ce->swissTournament?->configuration : null,
                 'venue' => $ce->venue,
                 'schedule' => $ce->schedule,
                 'max_slots' => $ce->max_slots,

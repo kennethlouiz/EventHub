@@ -21,6 +21,23 @@ class CulturalEventResource extends JsonResource
     public function toArray(Request $request): array
     {
         $isStudentView = $request->routeIs('student.*');
+        if ($this->isSwiss()) {
+            $tournament = $this->swissTournament;
+
+            return [
+                'id' => $this->id, 'event_id' => $this->event_id, 'cultural_type' => $this->cultural_type,
+                'competition_format' => 'swiss', 'venue' => $this->venue, 'schedule' => $this->schedule,
+                'max_slots' => null, 'rules_guidelines' => $this->rules_guidelines, 'rubrics' => [],
+                'category' => 'Campus Swiss', 'participants' => null, 'info' => [], 'points_table' => [], 'entries' => [],
+                'is_finalized' => $tournament?->status === 'finalized',
+                'swiss' => $tournament === null ? null : [
+                    ...$tournament->configuration, 'revision' => $isStudentView ? null : $tournament->revision,
+                    'state' => $tournament->status, 'locked' => $tournament->hasPublishedRounds(),
+                    'completed_rounds' => $tournament->rounds()->where('status', 'completed')->count(),
+                ],
+                'workspace_url' => route($isStudentView ? 'student.events.swiss.show' : 'organization.events.swiss.show', [$this->event_id, $this->id]),
+            ];
+        }
         $contestInfo = CspcIntramuralsRules::culturalContestInfo($this->cultural_type);
         $isFinalized = $this->relationLoaded('entries')
             && $this->entries->isNotEmpty()
@@ -67,6 +84,7 @@ class CulturalEventResource extends JsonResource
         return [
             'id' => $this->id,
             'event_id' => $this->event_id,
+            'competition_format' => 'judged',
             'cultural_type' => $this->cultural_type,
             'venue' => $this->venue,
             'schedule' => $this->schedule,

@@ -11,6 +11,7 @@ use App\Models\SportMatch;
 use App\Support\AppDateTime;
 use App\Support\DepartmentStandingsCalculator;
 use App\Support\SportStandingsCalculator;
+use App\Support\SwissTournamentService;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -262,6 +263,9 @@ class SportController extends Controller
             'sport_type' => $sportEvent->sport_type,
             'format' => $sportEvent->format,
             'bracket_format' => $sportEvent->bracket_format,
+            'is_swiss' => $sportEvent->isSwiss(),
+            'swiss' => $sportEvent->isSwiss() && $sportEvent->swissTournament ? app(SwissTournamentService::class)->summary($sportEvent->swissTournament, false) : null,
+            'workspace_url' => $sportEvent->isSwiss() ? route('student.events.tournament.swiss.show', [$sportEvent->event_id, $sportEvent->id]) : null,
             'allow_draws' => $sportEvent->allow_draws,
             'win_points' => $sportEvent->win_points,
             'draw_points' => $sportEvent->draw_points,

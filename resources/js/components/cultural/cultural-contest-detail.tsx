@@ -1,9 +1,12 @@
+import { Link } from '@inertiajs/react';
 import { Clock, Info, MapPin, Medal, Trophy, Users } from 'lucide-react';
 import { useMemo } from 'react';
 import { departmentHex } from '@/components/cultural/department-hex';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { show as swissShow } from '@/routes/student/events/swiss';
 import type { CulturalEntry, CulturalEventResource } from '@/types';
 
 interface CulturalContestDetailProps {
@@ -73,6 +76,14 @@ export function CulturalContestDetail({ contest }: CulturalContestDetailProps) {
         participants ? { label: 'Delegation per department', value: participants } : null,
         ...(contest.info ?? []),
     ].filter((row): row is { label: string; value: string } => row !== null);
+
+    if (contest.competition_format === 'swiss' && contest.event_id && contest.id) {
+        return <div className="space-y-4 rounded-xl border bg-card p-5"><h3 className="font-semibold">{contest.cultural_type} ? Campus Swiss</h3><p className="text-sm text-muted-foreground">{contest.swiss?.round_count} rounds ? Up to {contest.swiss?.max_players} players</p><p className="whitespace-pre-wrap text-sm">{contest.rules_guidelines}</p><Button asChild><Link href={swissShow([contest.event_id, contest.id])}>View published pairings and standings</Link></Button></div>;
+    }
+
+    if (contest.competition_format === 'swiss' && contest.event_id && contest.id) {
+        return <div className="space-y-4 rounded-xl border bg-card p-5"><h3 className="font-semibold">{contest.cultural_type} ? Campus Swiss</h3><p className="text-sm text-muted-foreground">{contest.swiss?.round_count} rounds ? Up to {contest.swiss?.max_players} players</p><p className="whitespace-pre-wrap text-sm">{contest.rules_guidelines}</p><Button asChild><Link href={swissShow([contest.event_id, contest.id])}>View published pairings and standings</Link></Button></div>;
+    }
 
     return (
         <div className="space-y-5 animate-in duration-300 fade-in">

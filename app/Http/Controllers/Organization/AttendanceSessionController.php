@@ -15,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class AttendanceSessionController extends Controller
 {
@@ -32,6 +33,7 @@ class AttendanceSessionController extends Controller
         $session = $event->attendanceSessions()->create([
             'name' => $validated['name'],
             'status' => AttendanceSession::STATUS_SCHEDULED,
+            'session_date' => $validated['session_date'] ?? null,
             'start_time' => $validated['start_time'] ?? null,
             'end_time' => $validated['end_time'] ?? null,
             'sort_order' => $sortOrder,
@@ -55,8 +57,16 @@ class AttendanceSessionController extends Controller
 
         $validated = $request->validated();
 
+        if (isset($validated['session_date']) && $validated['session_date'] !== $session->effectiveDate()?->format('Y-m-d')
+            && ($session->isOpen() || $session->attendances()->exists())) {
+            throw ValidationException::withMessages([
+                'session_date' => 'The date cannot change while this session is open or after attendance has been recorded. Create a separate session for another day.',
+            ]);
+        }
+
         $session->update([
             'name' => $validated['name'],
+            'session_date' => $validated['session_date'] ?? $session->session_date,
             'start_time' => array_key_exists('start_time', $validated) ? $validated['start_time'] : $session->start_time,
             'end_time' => array_key_exists('end_time', $validated) ? $validated['end_time'] : $session->end_time,
             'sort_order' => $validated['sort_order'] ?? $session->sort_order,
@@ -104,8 +114,8 @@ class AttendanceSessionController extends Controller
         $this->abortIfSystemSession($session);
 
         $session->setRelation('event', $event);
-        if (! $session->hasStarted()) {
-            return back()->with('toast_error', $session->notStartedMessage());
+        if (($error = $session->availabilityError()) !== null) {
+            return back()->with('toast_error', $error['message']);
         }
 
         if ($session->isOpen()) {

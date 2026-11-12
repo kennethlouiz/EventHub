@@ -108,7 +108,8 @@ class EventController extends Controller
                 'openAttendanceSession',
                 'attendanceSessions' => fn ($query) => $query
                     ->where('is_system', false)
-                    ->withExists(['attendances as has_checked_in' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)]),
+                    ->withExists(['attendances as has_checked_in' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)])
+                    ->withAggregate(['attendances as student_attendance_status' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)], 'status'),
                 'announcements',
             ])
             ->withCount('registrations')
@@ -192,7 +193,8 @@ class EventController extends Controller
                 'evaluationForm',
                 'attendanceSessions' => fn ($query) => $query
                     ->where('is_system', false)
-                    ->withExists(['attendances as has_checked_in' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)]),
+                    ->withExists(['attendances as has_checked_in' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)])
+                    ->withAggregate(['attendances as student_attendance_status' => fn ($attendanceQuery) => $attendanceQuery->where('student_id', $student->id)], 'status'),
             ]);
         } elseif (auth('admin')->check() || auth('organization')->check()) {
             $event->load([

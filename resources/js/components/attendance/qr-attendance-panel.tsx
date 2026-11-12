@@ -35,6 +35,7 @@ import {
     store as storeAttendanceSession,
     update as updateAttendanceSession,
 } from '@/actions/App/Http/Controllers/Organization/AttendanceSessionController';
+import InputError from '@/components/input-error';
 import LastActorNote from '@/components/last-actor-note';
 import ExportRosterDialog, {
     DEFAULT_ROSTER_SORT_OPTIONS,
@@ -444,6 +445,12 @@ export default function QrAttendancePanel({
     const [exportInitialFormat, setExportInitialFormat] =
         useState<ExportFormat>('csv');
     const [sessionToAdd, setSessionToAdd] = useState<string | null>(null);
+    const [addSessionDate, setAddSessionDate] = useState('');
+    const [editSessionDate, setEditSessionDate] = useState('');
+    const [sessionErrors, setSessionErrors] = useState<Record<string, string>>(
+        {},
+    );
+    const [isCreatingSession, setIsCreatingSession] = useState(false);
     const [addStartTime, setAddStartTime] = useState('');
     const [addEndTime, setAddEndTime] = useState('');
     const [sessionToEdit, setSessionToEdit] =
@@ -726,11 +733,11 @@ export default function QrAttendancePanel({
     }, []);
 
     useEffect(() => {
-        if ((!openSession || openSession.has_started === false) && cameraOn) {
+        if ((!openSession || openSession.is_available === false) && cameraOn) {
             void stopCamera();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [openSession?.id, openSession?.has_started]);
+    }, [openSession?.id, openSession?.is_available]);
 
     const selectAttendanceSession = (sessionId: string) => {
         if (!selectedEventId) {
@@ -748,6 +755,8 @@ export default function QrAttendancePanel({
     const openAddSessionDialog = (name: string) => {
         const trimmed = name.trim();
         const preset = PRESET_SESSION_TIMEFRAMES[trimmed];
+        setSessionErrors({});
+        setAddSessionDate(selectedEvent?.start_datetime.slice(0, 10) ?? '');
         setSessionToAdd(trimmed);
         setAddStartTime(preset?.start_time ?? '07:00');
         setAddEndTime(preset?.end_time ?? '09:00');
@@ -766,6 +775,7 @@ export default function QrAttendancePanel({
             storeAttendanceSession.url(selectedEventId),
             {
                 name: name.trim(),
+                session_date: addSessionDate,
                 start_time: startTime || null,
                 end_time: endTime || null,
             },
@@ -775,6 +785,9 @@ export default function QrAttendancePanel({
                     sessionForm.reset('name');
                     setSessionToAdd(null);
                 },
+                onStart: () => setIsCreatingSession(true),
+                onError: (errors) => setSessionErrors(errors),
+                onFinish: () => setIsCreatingSession(false),
             },
         );
     };
@@ -794,7 +807,15 @@ export default function QrAttendancePanel({
     };
 
     const confirmCreateSession = () => {
-        if (!sessionToAdd) {
+        if (!sessionToAdd || isCreatingSession) {
+            return;
+        }
+
+        setSessionErrors({});
+        if (!addSessionDate) {
+            setSessionErrors({
+                session_date: 'Choose a date within the event schedule.',
+            });
             return;
         }
 
@@ -811,6 +832,12 @@ export default function QrAttendancePanel({
     };
 
     const handleEditClick = (session: AttendanceSessionResource) => {
+        setSessionErrors({});
+        setEditSessionDate(
+            session.session_date ??
+                selectedEvent?.start_datetime.slice(0, 10) ??
+                '',
+        );
         setSessionToEdit(session);
         setEditName(session.name);
         setEditStartTime(session.start_time ?? '');
@@ -819,6 +846,14 @@ export default function QrAttendancePanel({
 
     const confirmUpdateSession = () => {
         if (!selectedEventId || !sessionToEdit || !editName.trim()) {
+            return;
+        }
+
+        setSessionErrors({});
+        if (!editSessionDate) {
+            setSessionErrors({
+                session_date: 'Choose a date within the event schedule.',
+            });
             return;
         }
 
@@ -835,6 +870,7 @@ export default function QrAttendancePanel({
             }),
             {
                 name: editName.trim(),
+                session_date: editSessionDate,
                 start_time: editStartTime.trim() || null,
                 end_time: editEndTime.trim() || null,
             },
@@ -844,6 +880,7 @@ export default function QrAttendancePanel({
                     toast.success(`Session "${editName.trim()}" updated.`);
                     setSessionToEdit(null);
                 },
+                onError: (errors) => setSessionErrors(errors),
                 onFinish: () => setIsUpdatingSession(false),
             },
         );
@@ -890,7 +927,7 @@ export default function QrAttendancePanel({
     };
 
     const handleOpenSessionClick = (session: AttendanceSessionResource) => {
-        if (session.has_started === false) {
+        if (session.is_available === false) {
             toast.error(
                 session.opening_blocked_reason ??
                     'This attendance session has not started yet.',
@@ -1040,7 +1077,7 @@ export default function QrAttendancePanel({
         if (
             !openSession ||
             !selectedEventId ||
-            openSession.has_started === false
+            openSession.is_available === false
         ) {
             toast.error('Open an attendance session before scanning.');
             return;
@@ -1103,7 +1140,7 @@ export default function QrAttendancePanel({
             !token ||
             !selectedEventId ||
             !openSession ||
-            openSession.has_started === false ||
+            openSession.is_available === false ||
             eventConcluded ||
             processingScan.current
         ) {
@@ -1292,13 +1329,13 @@ export default function QrAttendancePanel({
                                         <p className="text-sm leading-tight font-semibold">
                                             {openSession?.name ?? 'None'}
                                         </p>
-                                        {openSession?.timeframe_label && (
+                                        {openSession?.schedule_label && (
                                             <Badge
                                                 variant="outline"
                                                 className="gap-1 px-1.5 py-0 text-[10px] font-normal text-muted-foreground"
                                             >
                                                 <Clock className="size-2.5" />
-                                                {openSession.timeframe_label}
+                                                {openSession.schedule_label}
                                             </Badge>
                                         )}
                                     </div>
@@ -1341,7 +1378,7 @@ export default function QrAttendancePanel({
                                 disabled={
                                     !openSession ||
                                     eventConcluded ||
-                                    openSession.has_started === false
+                                    openSession.is_available === false
                                 }
                                 title={
                                     openSession?.opening_blocked_reason ??
@@ -1360,9 +1397,9 @@ export default function QrAttendancePanel({
                                         <span>
                                             {eventConcluded
                                                 ? 'Scanner Unavailable (Event Ended)'
-                                                : openSession?.has_started ===
+                                                : openSession?.is_available ===
                                                     false
-                                                  ? 'Session Has Not Started'
+                                                  ? 'Session Unavailable'
                                                   : openSession
                                                     ? `Start Camera Scanner (${openSession.name})`
                                                     : 'Open a Session to Scan'}
@@ -1392,13 +1429,13 @@ export default function QrAttendancePanel({
                                                 ? 'Recording…'
                                                 : `Scanning: ${openSession?.name ?? ''}`}
                                         </Badge>
-                                        {openSession?.timeframe_label && (
+                                        {openSession?.schedule_label && (
                                             <Badge
                                                 variant="outline"
                                                 className="border-white/20 bg-black/60 text-[11px] text-white/90 backdrop-blur-md"
                                             >
                                                 <Clock className="mr-1 size-3" />
-                                                {openSession.timeframe_label}
+                                                {openSession.schedule_label}
                                             </Badge>
                                         )}
                                     </div>
@@ -1474,12 +1511,7 @@ export default function QrAttendancePanel({
                                         variant="outline"
                                         className="h-7 gap-1 px-2.5 text-xs"
                                         disabled={
-                                            eventConcluded ||
-                                            sessionForm.processing ||
-                                            sessions.some(
-                                                (session) =>
-                                                    session.name === name,
-                                            )
+                                            eventConcluded || isCreatingSession
                                         }
                                         onClick={() => handlePresetClick(name)}
                                     >
@@ -1515,11 +1547,11 @@ export default function QrAttendancePanel({
                                     className="h-8 px-3 text-xs"
                                     disabled={
                                         eventConcluded ||
-                                        sessionForm.processing ||
+                                        isCreatingSession ||
                                         !sessionForm.data.name.trim()
                                     }
                                 >
-                                    {sessionForm.processing ? (
+                                    {isCreatingSession ? (
                                         <LoaderCircle className="size-3.5 animate-spin" />
                                     ) : (
                                         'Add'
@@ -1582,7 +1614,7 @@ export default function QrAttendancePanel({
                                             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                                                 <Clock className="size-3 shrink-0 text-primary/80" />
                                                 <span>
-                                                    {session.timeframe_label ??
+                                                    {session.schedule_label ??
                                                         'Open-ended timeframe'}
                                                 </span>
                                             </div>
@@ -1645,7 +1677,7 @@ export default function QrAttendancePanel({
                                                         className="h-7 px-2.5 text-xs"
                                                         disabled={
                                                             eventConcluded ||
-                                                            session.has_started ===
+                                                            session.is_available ===
                                                                 false
                                                         }
                                                         onClick={() =>
@@ -1715,13 +1747,13 @@ export default function QrAttendancePanel({
                                         Live Sync
                                     </Badge>
                                 )}
-                                {selectedSession?.timeframe_label && (
+                                {selectedSession?.schedule_label && (
                                     <Badge
                                         variant="outline"
                                         className="gap-1 text-[11px] font-normal"
                                     >
                                         <Clock className="size-3 text-primary" />
-                                        {selectedSession.timeframe_label}
+                                        {selectedSession.schedule_label}
                                     </Badge>
                                 )}
                                 {attendees.length > 0 && (
@@ -1780,7 +1812,9 @@ export default function QrAttendancePanel({
                                                 key={session.id}
                                                 value={String(session.id)}
                                             >
-                                                {session.name} (
+                                                {session.display_name ??
+                                                    session.name}{' '}
+                                                (
                                                 {session.attendances_count ?? 0}
                                                 )
                                             </SelectItem>
@@ -2204,7 +2238,7 @@ export default function QrAttendancePanel({
                         { value: 'all', label: 'All Sessions' },
                         ...sessions.map((s) => ({
                             value: String(s.id),
-                            label: `${s.name} (${s.attendances_count ?? 0})`,
+                            label: `${s.display_name ?? s.name} (${s.attendances_count ?? 0})`,
                         })),
                     ],
                 }}
@@ -2214,22 +2248,59 @@ export default function QrAttendancePanel({
             {/* Confirmation Dialog for Adding a Session with Customizable Timeframe */}
             <Dialog
                 open={sessionToAdd !== null}
-                onOpenChange={(open) => !open && setSessionToAdd(null)}
+                onOpenChange={(open) =>
+                    !open && !isCreatingSession && setSessionToAdd(null)
+                }
             >
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <Plus className="size-5 text-primary" />
                             Configure Attendance Session
                         </DialogTitle>
                         <DialogDescription>
-                            Set an optional check-in timeframe. Attendees
-                            scanned after the end time will automatically be
-                            marked as <strong>Check-in, Late</strong>.
+                            Choose a session date and optional check-in
+                            timeframe. Attendees scanned after the cutoff on
+                            that date will be marked as{' '}
+                            <strong>Check-in, Late</strong>.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-4">
+                    <fieldset
+                        disabled={isCreatingSession}
+                        className="space-y-4"
+                    >
+                        <div className="space-y-1.5">
+                            <Label htmlFor="add-session-date">
+                                Session date
+                            </Label>
+                            <Input
+                                id="add-session-date"
+                                type="date"
+                                required
+                                min={selectedEvent?.start_datetime.slice(0, 10)}
+                                max={selectedEvent?.end_datetime.slice(0, 10)}
+                                value={addSessionDate}
+                                onChange={(event) =>
+                                    setAddSessionDate(event.target.value)
+                                }
+                                aria-invalid={Boolean(
+                                    sessionErrors.session_date,
+                                )}
+                                aria-describedby="add-session-date-help add-session-date-error"
+                            />
+                            <p
+                                id="add-session-date-help"
+                                className="text-xs text-muted-foreground"
+                            >
+                                Choose a date within the event schedule. Add a
+                                separate session for each day.
+                            </p>
+                            <InputError
+                                id="add-session-date-error"
+                                message={sessionErrors.session_date}
+                            />
+                        </div>
                         <div className="space-y-2 rounded-lg border bg-muted/40 p-3.5">
                             <div className="flex items-center justify-between text-sm">
                                 <span className="text-muted-foreground">
@@ -2312,22 +2383,30 @@ export default function QrAttendancePanel({
                                     : 'No cut-off time set — all scanned attendees in this session will be marked "Check-in".'}
                             </p>
                         </div>
-                    </div>
+                        <InputError
+                            message={
+                                sessionErrors.name ||
+                                sessionErrors.start_time ||
+                                sessionErrors.end_time
+                            }
+                        />
+                    </fieldset>
 
                     <DialogFooter className="gap-2 sm:gap-0">
                         <Button
                             type="button"
                             variant="outline"
                             onClick={() => setSessionToAdd(null)}
+                            disabled={isCreatingSession}
                         >
                             Cancel
                         </Button>
                         <Button
                             type="button"
                             onClick={confirmCreateSession}
-                            disabled={sessionForm.processing}
+                            disabled={isCreatingSession}
                         >
-                            {sessionForm.processing ? (
+                            {isCreatingSession ? (
                                 <LoaderCircle className="size-4 animate-spin" />
                             ) : (
                                 'Create Session'
@@ -2340,24 +2419,64 @@ export default function QrAttendancePanel({
             {/* Dialog for Editing an Existing Session's Name & Timeframe */}
             <Dialog
                 open={sessionToEdit !== null}
-                onOpenChange={(open) => !open && setSessionToEdit(null)}
+                onOpenChange={(open) =>
+                    !open && !isUpdatingSession && setSessionToEdit(null)
+                }
             >
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <Pencil className="size-4 text-primary" />
                             Edit Session Timeframe
                         </DialogTitle>
                         <DialogDescription>
-                            Update the session name or check-in timeframe.
-                            Existing check-ins for this session will
+                            Update the session name, date, or check-in
+                            timeframe. Existing check-ins for this session will
                             automatically recalculate their{' '}
                             <strong>Check-in</strong> vs{' '}
                             <strong>Check-in, Late</strong> status.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-4">
+                    <fieldset
+                        disabled={isUpdatingSession}
+                        className="space-y-4"
+                    >
+                        <div className="space-y-1.5">
+                            <Label htmlFor="edit-session-date">
+                                Session date
+                            </Label>
+                            <Input
+                                id="edit-session-date"
+                                type="date"
+                                required
+                                min={selectedEvent?.start_datetime.slice(0, 10)}
+                                max={selectedEvent?.end_datetime.slice(0, 10)}
+                                value={editSessionDate}
+                                onChange={(event) =>
+                                    setEditSessionDate(event.target.value)
+                                }
+                                disabled={
+                                    sessionToEdit?.status === 'open' ||
+                                    (sessionToEdit?.attendances_count ?? 0) > 0
+                                }
+                                aria-invalid={Boolean(
+                                    sessionErrors.session_date,
+                                )}
+                                aria-describedby="edit-session-date-help edit-session-date-error"
+                            />
+                            <p
+                                id="edit-session-date-help"
+                                className="text-xs text-muted-foreground"
+                            >
+                                Create another session for another day. A date
+                                is locked while open or after check-ins.
+                            </p>
+                            <InputError
+                                id="edit-session-date-error"
+                                message={sessionErrors.session_date}
+                            />
+                        </div>
                         <div className="space-y-1.5">
                             <Label
                                 htmlFor="edit-session-name"
@@ -2439,7 +2558,14 @@ export default function QrAttendancePanel({
                                     : 'No cut-off time set — all scanned attendees in this session will be marked "Check-in".'}
                             </p>
                         </div>
-                    </div>
+                        <InputError
+                            message={
+                                sessionErrors.name ||
+                                sessionErrors.start_time ||
+                                sessionErrors.end_time
+                            }
+                        />
+                    </fieldset>
 
                     <DialogFooter className="gap-2 sm:gap-0">
                         <Button
@@ -2476,7 +2602,7 @@ export default function QrAttendancePanel({
                     }
                 }}
             >
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-destructive">
                             <ShieldAlert className="size-5 shrink-0" />
@@ -2604,7 +2730,7 @@ export default function QrAttendancePanel({
                     }
                 }}
             >
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             {openSession &&
@@ -2678,7 +2804,7 @@ export default function QrAttendancePanel({
                                 </span>
                                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
                                     <Clock className="size-3 text-primary" />
-                                    {sessionToOpen?.timeframe_label ??
+                                    {sessionToOpen?.schedule_label ??
                                         'Open-ended timeframe'}
                                 </span>
                             </div>
@@ -2747,7 +2873,7 @@ export default function QrAttendancePanel({
                     }
                 }}
             >
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <Lock className="size-5 shrink-0 text-amber-500" />
@@ -2775,7 +2901,7 @@ export default function QrAttendancePanel({
                                 </span>
                                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
                                     <Clock className="size-3 text-primary" />
-                                    {sessionToClose?.timeframe_label ??
+                                    {sessionToClose?.schedule_label ??
                                         'Open-ended timeframe'}
                                 </span>
                             </div>

@@ -6,12 +6,14 @@ use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\Event;
 use App\Models\SportEvent;
 use App\Rules\ImageUpload;
+use App\Support\CompetitionConfigurationRules;
 use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
 use App\Support\EventVenueConflictValidator;
 use App\Support\OrganizationContext;
+use App\Support\SwissConfiguration;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -36,7 +38,7 @@ class StoreCompetitionRequest extends FormRequest
             unset($input['selected_sports'], $input['selected_culturals'], $input['enforce_template_selection']);
         }
 
-        $this->replace($input);
+        $this->replace(CompetitionConfigurationRules::decodeSwissInput($input));
     }
 
     /**
@@ -170,23 +172,37 @@ class StoreCompetitionRequest extends FormRequest
             $rules['culturals'] = ['required', 'array', 'min:1', 'max:50'];
             $rules['culturals.*.id'] = ['nullable', 'integer'];
             $rules['culturals.*.cultural_type'] = ['required', 'string', 'max:255', 'distinct'];
-            $rules['culturals.*.max_slots'] = ['required', 'integer', 'min:1', 'max:500'];
+            $rules['culturals.*.competition_format'] = ['sometimes', Rule::in(['judged', 'swiss'])];
+            $rules['culturals.*.swiss'] = ['sometimes', 'array'];
             $rules['culturals.*.rules_guidelines'] = ['required', 'string', 'max:10000'];
-            $rules['culturals.*.rubrics'] = ['required', 'array', 'min:1', 'max:20'];
-            $rules['culturals.*.rubrics.*.name'] = ['required', 'string', 'max:255'];
-            $rules['culturals.*.rubrics.*.weight'] = ['required', 'numeric', 'min:1', 'max:100'];
+
             $rules['culturals.*.venue'] = ['nullable', 'string', 'max:255'];
             $rules['culturals.*.schedule'] = ['nullable', 'string', 'max:5000'];
 
             $culturals = $this->input('culturals');
             if (is_array($culturals)) {
                 foreach ($culturals as $index => $cultural) {
-                    $rules["culturals.{$index}.rubrics.*.name"] = ['required', 'string', 'max:255', 'distinct'];
+                    $existing = isset($cultural['id']) && $this->route('event') instanceof Event
+                        ? $this->route('event')->culturalEvents()->find($cultural['id']) : null;
+                    $format = $cultural['competition_format'] ?? $existing?->competition_format ?? 'judged';
+                    if ($format === 'swiss') {
+                        $rules["culturals.{$index}.swiss"] = [$existing?->isSwiss() ? 'sometimes' : 'required', 'array'];
+                        if (isset($cultural['swiss'])) {
+                            $rules = array_replace($rules, SwissConfiguration::rules("culturals.{$index}.swiss."));
+                        }
+                        $rules["culturals.{$index}.max_slots"] = ['nullable'];
+                        $rules["culturals.{$index}.rubrics"] = ['nullable', 'array'];
+                    } else {
+                        $rules["culturals.{$index}.max_slots"] = ['required', 'integer', 'min:1', 'max:500'];
+                        $rules["culturals.{$index}.rubrics"] = ['required', 'array', 'min:1', 'max:20'];
+                        $rules["culturals.{$index}.rubrics.*.name"] = ['required', 'string', 'max:255', 'distinct'];
+                        $rules["culturals.{$index}.rubrics.*.weight"] = ['required', 'numeric', 'min:1', 'max:100'];
+                    }
                 }
             }
         }
 
-        return $rules;
+        return CompetitionConfigurationRules::extend($this, $rules);
     }
 
     /**

@@ -9,7 +9,7 @@ use App\Models\Student;
 use App\Services\AttendanceQrService;
 use Illuminate\Support\Carbon;
 
-test('evening scans respect the event date and session start before assigning attendance status', function (string $scanTime, ?string $expectedStatus) {
+test('evening scans respect the event date and session start before assigning attendance status', function (string $scanTime, ?string $expectedStatus, string $errorCode = 'session_not_started') {
     $this->travelTo(Carbon::parse($scanTime));
     $organization = Organization::factory()->create();
     $event = Event::factory()->published()->create([
@@ -27,7 +27,7 @@ test('evening scans respect the event date and session start before assigning at
         'event_id' => $event->id, 'token' => $token,
     ]);
     if ($expectedStatus === null) {
-        $response->assertUnprocessable()->assertJsonPath('code', 'session_not_started');
+        $response->assertUnprocessable()->assertJsonPath('code', $errorCode);
         $this->assertDatabaseCount('attendances', 0);
     } else {
         $response->assertCreated()->assertJsonPath('attendance.status', $expectedStatus);
@@ -47,7 +47,7 @@ test('evening scans respect the event date and session start before assigning at
     ['2026-11-18 20:00:00', Attendance::STATUS_CHECKED_IN],
     ['2026-11-18 23:00:59', Attendance::STATUS_CHECKED_IN],
     ['2026-11-18 23:01:00', Attendance::STATUS_LATE],
-    ['2026-11-19 00:30:00', Attendance::STATUS_LATE],
+    ['2026-11-19 00:30:00', null, 'session_wrong_date'],
 ]);
 
 test('a session cannot accept scans before the event start even when its start time is earlier', function () {

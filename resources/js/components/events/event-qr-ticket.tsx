@@ -30,14 +30,26 @@ interface EventQrTicketProps {
 function sessionBadge(session: AttendanceSessionResource) {
     if (session.has_checked_in) {
         return (
-            <Badge className="border-none bg-green-500/90 text-white">
-                Checked in
+            <Badge
+                className={
+                    session.attendance_status === 'late'
+                        ? 'border-none bg-amber-600 text-white'
+                        : 'border-none bg-green-500/90 text-white'
+                }
+            >
+                {session.attendance_status === 'late'
+                    ? 'Checked in — Late'
+                    : 'Checked in'}
             </Badge>
         );
     }
 
     if (session.status === 'open' && session.has_started === false) {
         return <Badge variant="outline">Not started</Badge>;
+    }
+
+    if (session.is_available === false && session.has_started) {
+        return <Badge variant="secondary">Not checked in</Badge>;
     }
 
     if (session.status === 'open') {
@@ -169,7 +181,8 @@ export function EventQrTicket({
 
                     {activeSession && (
                         <Badge className="border-none bg-blue-500/90 text-white">
-                            Showing QR for {activeSession.name}
+                            Showing QR for{' '}
+                            {activeSession.display_name ?? activeSession.name}
                         </Badge>
                     )}
                 </>
@@ -202,7 +215,12 @@ export function EventQrTicket({
             {sessions.length > 0 && (
                 <div className="w-full space-y-2">
                     <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                        Sessions
+                        Sessions ·{' '}
+                        {
+                            sessions.filter((session) => session.has_checked_in)
+                                .length
+                        }{' '}
+                        of {sessions.length} attended
                     </p>
                     {sessions.map((session) => (
                         <div
@@ -213,9 +231,19 @@ export function EventQrTicket({
                                 {session.has_checked_in && (
                                     <CheckCircle2 className="size-4 shrink-0 text-green-600" />
                                 )}
-                                <span className="truncate font-medium">
-                                    {session.name}
-                                </span>
+                                <div className="min-w-0">
+                                    <p
+                                        className="truncate font-medium"
+                                        title={session.name}
+                                    >
+                                        {session.name}
+                                    </p>
+                                    {session.schedule_label && (
+                                        <p className="text-xs text-muted-foreground">
+                                            {session.schedule_label}
+                                        </p>
+                                    )}
+                                </div>
                             </div>
                             {sessionBadge(session)}
                         </div>

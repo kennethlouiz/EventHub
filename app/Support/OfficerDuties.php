@@ -65,7 +65,7 @@ class OfficerDuties
         self::ATTENDANCE => 'Manage attendance sessions, scan QR codes, and export attendance.',
         self::EVALUATIONS => 'Build evaluation forms and view submitted feedback.',
         self::CERTIFICATES => 'Design certificate templates and export certificates.',
-        self::SPORTS => 'Manage sports, tournaments, teams, and cultural competitions.',
+        self::SPORTS => 'Manage sports, judged contests, teams, and Campus Swiss tournaments.',
         self::REPORTS => 'View analytics and export organization reports.',
     ];
 
@@ -98,6 +98,7 @@ class OfficerDuties
         'organization.events.evaluations' => self::EVALUATIONS,
         'organization.events.certificate' => self::CERTIFICATES,
         'organization.events.tournament' => self::SPORTS,
+        'organization.events.swiss' => self::SPORTS,
         'organization.events.cultural' => self::SPORTS,
         'organization.events.competition-teams' => self::SPORTS,
         'organization.events.competition-details' => self::SPORTS,

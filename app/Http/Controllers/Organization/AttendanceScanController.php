@@ -69,11 +69,10 @@ class AttendanceScanController extends Controller
         }
 
         $session->setRelation('event', $event);
-        if (! $session->hasStarted()) {
+        if (($error = $session->availabilityError()) !== null) {
             return response()->json([
                 'ok' => false,
-                'code' => 'session_not_started',
-                'message' => $session->notStartedMessage(),
+                ...$error,
             ], 422);
         }
 

@@ -1,4 +1,3 @@
-import { useState, useMemo } from 'react';
 import {
     ChevronDown,
     ChevronsUpDown,
@@ -8,6 +7,8 @@ import {
     Sparkles,
     Trash2,
 } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { CulturalJudgingFields } from '@/components/competition/cultural-judging-fields';
 
 import { VenueSelect } from '@/components/events/venue-select';
 import { Badge } from '@/components/ui/badge';
@@ -23,14 +24,21 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { createEmptyCulturalEntry } from '@/lib/event-form-sections';
-import type { EventFormCulturalEntry, EventFormData } from '@/lib/event-form-sections';
+import type {
+    EventFormCulturalEntry,
+    EventFormData,
+} from '@/lib/event-form-sections';
 import { cn } from '@/lib/utils';
 
 interface EventFormCulturalSectionProps {
     data: EventFormData;
-    setData: (key: keyof EventFormData, value: EventFormData[keyof EventFormData]) => void;
+    setData: (
+        key: keyof EventFormData,
+        value: EventFormData[keyof EventFormData],
+    ) => void;
     errors: Partial<Record<string, string>>;
     culturalTypes: string[];
+    defaults?: Record<string, Partial<EventFormCulturalEntry>>;
     venues: string[];
 }
 
@@ -48,6 +56,7 @@ export function EventFormCulturalSection({
     errors,
     culturalTypes,
     venues,
+    defaults = {},
 }: EventFormCulturalSectionProps) {
     // Start collapsed by default if there are more than 3 entries, otherwise start expanded
     const [expandedIndices, setExpandedIndices] = useState<Set<number>>(() => {
@@ -59,19 +68,32 @@ export function EventFormCulturalSection({
     const [searchQuery, setSearchQuery] = useState('');
     const [newlyAddedIndex, setNewlyAddedIndex] = useState<number | null>(null);
 
-    const updateCultural = (index: number, patch: Partial<EventFormCulturalEntry>) => {
+    const updateCultural = (
+        index: number,
+        patch: Partial<EventFormCulturalEntry>,
+    ) => {
         setData(
             'culturals',
-            data.culturals.map((cultural, i) => (i === index ? { ...cultural, ...patch } : cultural)),
+            data.culturals.map((cultural, i) =>
+                i === index ? { ...cultural, ...patch } : cultural,
+            ),
         );
     };
 
     const addCultural = () => {
-        const used = new Set(data.culturals.map((cultural) => cultural.cultural_type));
-        const nextType = culturalTypes.find((type) => !used.has(type)) ?? culturalTypes[0] ?? '';
+        const used = new Set(
+            data.culturals.map((cultural) => cultural.cultural_type),
+        );
+        const nextType =
+            culturalTypes.find((type) => !used.has(type)) ??
+            culturalTypes[0] ??
+            '';
         const newIndex = data.culturals.length;
 
-        setData('culturals', [...data.culturals, createEmptyCulturalEntry(nextType)]);
+        setData('culturals', [
+            ...data.culturals,
+            { ...createEmptyCulturalEntry(nextType), ...defaults[nextType] },
+        ]);
         setExpandedIndices((prev) => new Set([...prev, newIndex]));
         setNewlyAddedIndex(newIndex);
 
@@ -117,7 +139,8 @@ export function EventFormCulturalSection({
     };
 
     const allExpanded =
-        data.culturals.length > 0 && data.culturals.every((_, i) => expandedIndices.has(i));
+        data.culturals.length > 0 &&
+        data.culturals.every((_, i) => expandedIndices.has(i));
 
     const toggleAll = () => {
         if (allExpanded) {
@@ -141,12 +164,18 @@ export function EventFormCulturalSection({
                 const name = cultural.cultural_type.toLowerCase();
                 const venue = (cultural.venue ?? '').toLowerCase();
                 const indexStr = `cultural ${originalIndex + 1}`;
-                return name.includes(q) || venue.includes(q) || indexStr.includes(q);
+                return (
+                    name.includes(q) ||
+                    venue.includes(q) ||
+                    indexStr.includes(q)
+                );
             });
     }, [data.culturals, searchQuery]);
 
     const hasCulturalError = (index: number) => {
-        return Object.keys(errors).some((key) => key.startsWith(`culturals.${index}.`));
+        return Object.keys(errors).some((key) =>
+            key.startsWith(`culturals.${index}.`),
+        );
     };
 
     return (
@@ -161,7 +190,8 @@ export function EventFormCulturalSection({
                         </h3>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        Add each cultural contest in this competition (e.g. Dance, Vocal Solo).
+                        Add each cultural contest in this competition (e.g.
+                        Dance, Vocal Solo).
                     </p>
                 </div>
 
@@ -172,7 +202,7 @@ export function EventFormCulturalSection({
                             variant="outline"
                             size="sm"
                             onClick={toggleAll}
-                            className="h-8 text-xs font-medium cursor-pointer"
+                            className="h-8 cursor-pointer text-xs font-medium"
                         >
                             <ChevronsUpDown className="mr-1.5 size-3.5" />
                             {allExpanded ? 'Collapse All' : 'Expand All'}
@@ -183,7 +213,7 @@ export function EventFormCulturalSection({
                         type="button"
                         size="sm"
                         onClick={addCultural}
-                        className="h-8 text-xs font-semibold cursor-pointer shadow-xs"
+                        className="h-8 cursor-pointer text-xs font-semibold shadow-xs"
                     >
                         <Plus className="mr-1 size-3.5" />
                         Add cultural type
@@ -194,7 +224,7 @@ export function EventFormCulturalSection({
             {/* Quick Filter Bar (when > 3 contests) */}
             {data.culturals.length > 3 && (
                 <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                    <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
@@ -202,8 +232,9 @@ export function EventFormCulturalSection({
                         className="h-8 pl-8 text-xs"
                     />
                     {searchQuery && (
-                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
-                            {filteredCulturals.length} of {data.culturals.length}
+                        <span className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[11px] text-muted-foreground">
+                            {filteredCulturals.length} of{' '}
+                            {data.culturals.length}
                         </span>
                     )}
                 </div>
@@ -215,7 +246,8 @@ export function EventFormCulturalSection({
             <div className="space-y-2.5">
                 {filteredCulturals.map(({ cultural, originalIndex }) => {
                     const hasError = hasCulturalError(originalIndex);
-                    const isExpanded = expandedIndices.has(originalIndex) || hasError;
+                    const isExpanded =
+                        expandedIndices.has(originalIndex) || hasError;
                     const isNewlyAdded = newlyAddedIndex === originalIndex;
 
                     return (
@@ -223,29 +255,30 @@ export function EventFormCulturalSection({
                             key={cultural.id ?? `new-cultural-${originalIndex}`}
                             id={`cultural-item-${originalIndex}`}
                             className={cn(
-                                'rounded-xl border transition-all duration-200 overflow-hidden',
+                                'overflow-hidden rounded-xl border transition-all duration-200',
                                 isExpanded
                                     ? 'border-border/80 bg-muted/20 shadow-2xs'
                                     : 'border-border/50 bg-card hover:border-border/80 hover:bg-muted/10',
-                                isNewlyAdded && 'ring-2 ring-primary ring-offset-2 animate-pulse',
+                                isNewlyAdded &&
+                                    'animate-pulse ring-2 ring-primary ring-offset-2',
                                 hasError && 'border-destructive/70',
                             )}
                         >
                             {/* Interactive Header Bar */}
                             <div
                                 onClick={() => toggleExpand(originalIndex)}
-                                className="flex items-center justify-between gap-3 p-3 cursor-pointer select-none"
+                                className="flex cursor-pointer items-center justify-between gap-3 p-3 select-none"
                             >
-                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                                     <Badge
                                         variant="secondary"
-                                        className="shrink-0 text-[10px] font-mono uppercase px-1.5 py-0.5"
+                                        className="shrink-0 px-1.5 py-0.5 font-mono text-[10px] uppercase"
                                     >
                                         #{originalIndex + 1}
                                     </Badge>
 
-                                    <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
-                                        <span className="text-sm font-semibold truncate text-foreground">
+                                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                                        <span className="truncate text-sm font-semibold text-foreground">
                                             {cultural.cultural_type || (
                                                 <span className="text-muted-foreground italic">
                                                     Unselected Contest
@@ -256,17 +289,17 @@ export function EventFormCulturalSection({
                                         {cultural.venue && (
                                             <Badge
                                                 variant="outline"
-                                                className="text-[11px] font-normal shrink-0 border-border/60 text-muted-foreground flex items-center gap-1"
+                                                className="flex shrink-0 items-center gap-1 border-border/60 text-[11px] font-normal text-muted-foreground"
                                             >
                                                 <MapPin className="size-2.5 text-purple-500" />
-                                                <span className="truncate max-w-[160px]">
+                                                <span className="max-w-[160px] truncate">
                                                     {cultural.venue}
                                                 </span>
                                             </Badge>
                                         )}
 
                                         {cultural.schedule && !isExpanded && (
-                                            <span className="text-[11px] text-muted-foreground truncate max-w-[200px] hidden sm:inline">
+                                            <span className="hidden max-w-[200px] truncate text-[11px] text-muted-foreground sm:inline">
                                                 • {cultural.schedule}
                                             </span>
                                         )}
@@ -274,7 +307,7 @@ export function EventFormCulturalSection({
                                         {hasError && (
                                             <Badge
                                                 variant="destructive"
-                                                className="text-[10px] px-1.5 py-0"
+                                                className="px-1.5 py-0 text-[10px]"
                                             >
                                                 Has error
                                             </Badge>
@@ -282,12 +315,12 @@ export function EventFormCulturalSection({
                                     </div>
                                 </div>
 
-                                <div className="flex items-center gap-1 shrink-0">
+                                <div className="flex shrink-0 items-center gap-1">
                                     <Button
                                         type="button"
                                         variant="ghost"
                                         size="icon"
-                                        className="size-7 text-muted-foreground hover:text-destructive cursor-pointer"
+                                        className="size-7 cursor-pointer text-muted-foreground hover:text-destructive"
                                         disabled={data.culturals.length <= 1}
                                         title="Delete contest"
                                         onClick={(e) => {
@@ -311,18 +344,26 @@ export function EventFormCulturalSection({
 
                             {/* Collapsible Content Body */}
                             {isExpanded && (
-                                <div className="border-t border-border/50 p-4 pt-3 space-y-4 bg-background/50">
+                                <div className="space-y-4 border-t border-border/50 bg-background/50 p-4 pt-3">
                                     <div className="grid gap-4 md:grid-cols-2">
                                         <div className="grid gap-2">
-                                            <Label htmlFor={`cultural_type_${originalIndex}`}>
+                                            <Label
+                                                htmlFor={`cultural_type_${originalIndex}`}
+                                            >
                                                 Cultural Type
                                             </Label>
                                             <Select
                                                 value={cultural.cultural_type}
                                                 onValueChange={(value) =>
-                                                    updateCultural(originalIndex, {
-                                                        cultural_type: value,
-                                                    })
+                                                    updateCultural(
+                                                        originalIndex,
+                                                        {
+                                                            ...defaults[value],
+                                                            cultural_type:
+                                                                value,
+                                                            id: cultural.id,
+                                                        },
+                                                    )
                                                 }
                                             >
                                                 <SelectTrigger
@@ -333,8 +374,13 @@ export function EventFormCulturalSection({
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     {(cultural.cultural_type &&
-                                                    !culturalTypes.includes(cultural.cultural_type)
-                                                        ? [cultural.cultural_type, ...culturalTypes]
+                                                    !culturalTypes.includes(
+                                                        cultural.cultural_type,
+                                                    )
+                                                        ? [
+                                                              cultural.cultural_type,
+                                                              ...culturalTypes,
+                                                          ]
                                                         : culturalTypes
                                                     ).map((culturalType) => (
                                                         <SelectItem
@@ -361,30 +407,61 @@ export function EventFormCulturalSection({
                                             value={cultural.venue}
                                             venues={venues}
                                             onChange={(value) =>
-                                                updateCultural(originalIndex, { venue: value })
+                                                updateCultural(originalIndex, {
+                                                    venue: value,
+                                                })
                                             }
-                                            error={errors[`culturals.${originalIndex}.venue`]}
+                                            error={
+                                                errors[
+                                                    `culturals.${originalIndex}.venue`
+                                                ]
+                                            }
                                             placeholder="Select venue"
                                             customPlaceholder="e.g. Main Auditorium Stage"
                                         />
 
                                         <div className="grid gap-2 md:col-span-2">
-                                            <Label htmlFor={`cultural_schedule_${originalIndex}`}>
+                                            <Label
+                                                htmlFor={`cultural_schedule_${originalIndex}`}
+                                            >
                                                 Schedule notes
                                             </Label>
                                             <Textarea
                                                 id={`cultural_schedule_${originalIndex}`}
                                                 value={cultural.schedule}
                                                 onChange={(e) =>
-                                                    updateCultural(originalIndex, {
-                                                        schedule: e.target.value,
-                                                    })
+                                                    updateCultural(
+                                                        originalIndex,
+                                                        {
+                                                            schedule:
+                                                                e.target.value,
+                                                        },
+                                                    )
                                                 }
                                                 rows={2}
                                                 placeholder="Optional schedule details for this contest"
                                             />
                                         </div>
                                     </div>
+                                    {!data.competition_ruleset && (
+                                        <CulturalJudgingFields
+                                            category={cultural}
+                                            prefix={
+                                                'culturals.' + originalIndex
+                                            }
+                                            update={(patch) =>
+                                                updateCultural(
+                                                    originalIndex,
+                                                    patch,
+                                                )
+                                            }
+                                            quiz={
+                                                defaults[cultural.cultural_type]
+                                                    ?.uses_quiz_rounds
+                                            }
+                                            errors={errors}
+                                        />
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -397,7 +474,7 @@ export function EventFormCulturalSection({
                 <Button
                     type="button"
                     variant="outline"
-                    className="w-full border-dashed py-4 text-xs font-medium text-muted-foreground hover:border-purple-500/50 hover:text-purple-600 dark:hover:text-purple-400 cursor-pointer"
+                    className="w-full cursor-pointer border-dashed py-4 text-xs font-medium text-muted-foreground hover:border-purple-500/50 hover:text-purple-600 dark:hover:text-purple-400"
                     onClick={addCultural}
                 >
                     <Plus className="mr-1.5 size-3.5" />

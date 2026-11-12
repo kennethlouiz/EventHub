@@ -8,6 +8,7 @@ import {
     update,
 } from '@/actions/App/Http/Controllers/Organization/SportController';
 import AlertError from '@/components/alert-error';
+import { SiklabCategorySelector } from '@/components/competition/siklab-category-selector';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
 import { Button } from '@/components/ui/button';
@@ -15,13 +16,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import { toDateTimeLocalValue } from '@/lib/event-datetime';
+import type { EventFormCulturalEntry } from '@/lib/event-form-sections';
+import { competitionSetupLabel } from '@/lib/event-form-sections';
+import { competitionFormDataPayload } from '@/lib/event-form-sections';
 import {
     createEmptyCulturalEntry,
     createEmptyCustomCategoryEntry,
     createEmptySportEntry,
-    stripInactiveFormFields,
+    prepareCompetitionEditPayload,
 } from '@/lib/event-form-sections';
 import { isEventCompleted } from '@/lib/event-registration';
+import type { SiklabRulesCatalog } from '@/lib/siklab-rules';
+import { focusSwissError } from '@/lib/swiss';
 import type {
     BreadcrumbItem,
     EventResource,
@@ -29,11 +35,13 @@ import type {
 } from '@/types';
 
 interface EditCompetitionProps {
+    siklabRulesCatalog: SiklabRulesCatalog;
     event: { data: EventResource };
     categories: string[];
     statuses: string[];
     sportTypes: string[];
     culturalTypes: string[];
+    culturalDefaults?: Record<string, Partial<EventFormCulturalEntry>>;
     competitionKinds: string[];
     competitionKindLabels: Record<string, string>;
     bracketFormats: string[];
@@ -49,9 +57,11 @@ interface EditCompetitionProps {
 
 export default function EditCompetition({
     event,
+    siklabRulesCatalog,
     statuses,
     sportTypes,
     culturalTypes,
+    culturalDefaults = {},
     competitionKinds,
     competitionKindLabels,
     bracketFormats,
@@ -65,7 +75,7 @@ export default function EditCompetition({
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
-        { title: 'Sports and Cultural', href: sportsIndex.url() },
+        { title: 'Competition', href: sportsIndex.url() },
         { title: current.title, href: show.url(current.id) },
         {
             title: concluded ? 'Reschedule' : 'Edit Competition',
@@ -82,6 +92,12 @@ export default function EditCompetition({
                 current.competition_kind ?? competitionKinds[0] ?? 'sports',
             competition_ruleset: current.competition_ruleset ?? '',
             overall_scoring_mode: current.overall_scoring_mode ?? '',
+            selected_sports: (current.sport_events ?? []).map(
+                (sport) => sport.sport_type,
+            ),
+            selected_culturals: (current.cultural_events ?? []).map(
+                (category) => category.cultural_type,
+            ),
             is_published: ['published', 'ongoing', 'completed'].includes(
                 current.status ?? 'draft',
             ),
@@ -108,6 +124,8 @@ export default function EditCompetition({
                 (current.sport_events?.length ?? 0) > 0
                     ? current.sport_events!.map((sport) => ({
                           id: sport.id ?? null,
+                          rules_guidelines: sport.rules_guidelines ?? '',
+                          swiss: sport.swiss ?? undefined,
                           sport_type: sport.sport_type,
                           format: sport.format ?? 'team',
                           sport_venue: sport.sport_venue ?? '',
@@ -214,6 +232,14 @@ export default function EditCompetition({
                 (current.cultural_events?.length ?? 0) > 0
                     ? current.cultural_events!.map((cultural) => ({
                           id: cultural.id ?? null,
+                          competition_format:
+                              cultural.competition_format ?? 'judged',
+                          swiss: cultural.swiss
+                              ? {
+                                    ...cultural.swiss,
+                                    revision: cultural.swiss.revision ?? 0,
+                                }
+                              : undefined,
                           cultural_type: cultural.cultural_type,
                           venue: cultural.venue ?? '',
                           schedule: cultural.schedule ?? '',
@@ -228,7 +254,8 @@ export default function EditCompetition({
                                         name: r.name,
                                         weight: String(r.weight),
                                     }))
-                                  : [{ name: '', weight: '100' }],
+                                  : (culturalDefaults[cultural.cultural_type]
+                                        ?.rubrics ?? []),
                       }))
                     : current.cultural_event
                       ? [
@@ -256,7 +283,10 @@ export default function EditCompetition({
                                                   weight: String(r.weight),
                                               }),
                                           )
-                                        : [{ name: '', weight: '100' }],
+                                        : (culturalDefaults[
+                                              current.cultural_event
+                                                  .cultural_type
+                                          ]?.rubrics ?? []),
                             },
                         ]
                       : [
@@ -285,9 +315,9 @@ export default function EditCompetition({
     };
 
     transform((formData) => {
-        const stripped = stripInactiveFormFields(formData);
+        const stripped = prepareCompetitionEditPayload(formData);
 
-        return {
+        return competitionFormDataPayload({
             ...stripped,
             category: 'competition',
             is_featured: stripped.is_featured ? '1' : '0',
@@ -307,12 +337,15 @@ export default function EditCompetition({
                 ? (stripped.fee_exempted_programs ?? [])
                 : [],
             _method: 'put',
-        };
+        });
     });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        post(update.url(current.id), { forceFormData: true });
+        post(update.url(current.id), {
+            forceFormData: true,
+            onError: (errors) => focusSwissError(errors),
+        });
     };
 
     return (
@@ -326,6 +359,9 @@ export default function EditCompetition({
                                 ? 'Reschedule Competition'
                                 : 'Edit Competition'}
                         </CardTitle>
+                        <p className="text-sm font-medium text-primary">
+                            {competitionSetupLabel(current)}
+                        </p>
                         <p className="text-sm text-muted-foreground">
                             {concluded
                                 ? 'Postpone, move, or extend this concluded competition. Saving a future end date reopens it.'
@@ -334,171 +370,236 @@ export default function EditCompetition({
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={submit} className="grid gap-6">
-                            {Object.keys(errors).length > 0 && (
-                                <AlertError
-                                    title="Please fix the highlighted fields."
-                                    errors={Object.values(errors).filter(
-                                        (message): message is string =>
-                                            typeof message === 'string',
+                            <fieldset
+                                disabled={processing}
+                                className="contents"
+                            >
+                                {Object.keys(errors).length > 0 && (
+                                    <AlertError
+                                        title="Please fix the highlighted fields."
+                                        errors={Object.values(errors).filter(
+                                            (message): message is string =>
+                                                typeof message === 'string',
+                                        )}
+                                    />
+                                )}
+                                {!concluded &&
+                                    data.competition_kind !== 'custom' && (
+                                        <div className="space-y-4">
+                                            <div className="grid gap-3 sm:grid-cols-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setData(
+                                                            'competition_ruleset',
+                                                            'cspc_intramurals_2025',
+                                                        );
+                                                    }}
+                                                    className={`rounded-xl border-2 p-4 text-left transition-colors ${
+                                                        data.competition_ruleset ===
+                                                        'cspc_intramurals_2025'
+                                                            ? 'border-primary bg-primary/10'
+                                                            : 'border-border/70 hover:bg-muted/30'
+                                                    }`}
+                                                >
+                                                    <span className="block font-semibold">
+                                                        SIKLAB Official Rules
+                                                    </span>
+                                                    <span className="mt-1 block text-xs text-muted-foreground">
+                                                        Applies the approved
+                                                        CSPC ruleset to this
+                                                        competition.
+                                                    </span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setData(
+                                                            'competition_ruleset',
+                                                            '',
+                                                        )
+                                                    }
+                                                    className={`rounded-xl border-2 p-4 text-left transition-colors ${
+                                                        data.competition_ruleset ===
+                                                        ''
+                                                            ? 'border-primary bg-primary/10'
+                                                            : 'border-border/70 hover:bg-muted/30'
+                                                    }`}
+                                                >
+                                                    <span className="block font-semibold">
+                                                        Custom Competition
+                                                    </span>
+                                                    <span className="mt-1 block text-xs text-muted-foreground">
+                                                        Keeps this competition
+                                                        independent of
+                                                        SIKLAB-specific rules.
+                                                    </span>
+                                                </button>
+                                            </div>
+
+                                            <div className="space-y-2 rounded-xl border border-border/80 bg-background/50 p-4">
+                                                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                                                    <Scale className="h-4 w-4 text-amber-500" />
+                                                    <span>
+                                                        Overall Competition
+                                                        Scoring System
+                                                    </span>
+                                                </div>
+                                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setData(
+                                                                'overall_scoring_mode',
+                                                                'placement',
+                                                            )
+                                                        }
+                                                        className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-left transition-all ${
+                                                            data.overall_scoring_mode ===
+                                                            'placement'
+                                                                ? 'border-primary bg-primary/10'
+                                                                : 'border-border/70 hover:bg-muted/30'
+                                                        }`}
+                                                    >
+                                                        <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <span className="text-xs font-semibold">
+                                                                    Placement-Based
+                                                                    (Points)
+                                                                </span>
+                                                                {data.overall_scoring_mode ===
+                                                                    'placement' && (
+                                                                    <Check className="h-3.5 w-3.5 text-primary" />
+                                                                )}
+                                                            </div>
+                                                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                                Ranks overall
+                                                                standings by
+                                                                accumulated
+                                                                placement
+                                                                points.
+                                                            </p>
+                                                        </div>
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setData(
+                                                                'overall_scoring_mode',
+                                                                'medals',
+                                                            )
+                                                        }
+                                                        className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-left transition-all ${
+                                                            data.overall_scoring_mode ===
+                                                            'medals'
+                                                                ? 'border-primary bg-primary/10'
+                                                                : 'border-border/70 hover:bg-muted/30'
+                                                        }`}
+                                                    >
+                                                        <Medal className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <span className="text-xs font-semibold">
+                                                                    By Medals
+                                                                    (Gold /
+                                                                    Silver /
+                                                                    Bronze)
+                                                                </span>
+                                                                {data.overall_scoring_mode ===
+                                                                    'medals' && (
+                                                                    <Check className="h-3.5 w-3.5 text-primary" />
+                                                                )}
+                                                            </div>
+                                                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                                Ranks overall
+                                                                standings by
+                                                                Gold, Silver,
+                                                                and Bronze
+                                                                medals.
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
                                     )}
+                                {!concluded &&
+                                    data.competition_ruleset ===
+                                        'cspc_intramurals_2025' && (
+                                        <SiklabCategorySelector
+                                            catalog={siklabRulesCatalog}
+                                            competitionKind={
+                                                data.competition_kind
+                                            }
+                                            selection={{
+                                                selected_sports:
+                                                    data.selected_sports ?? [],
+                                                selected_culturals:
+                                                    data.selected_culturals ??
+                                                    [],
+                                            }}
+                                            onChange={(selection) =>
+                                                setDataMany(selection)
+                                            }
+                                            errors={errors}
+                                        />
+                                    )}
+                                <EventFormFields
+                                    hideCustomEventSections={
+                                        data.competition_ruleset ===
+                                        'cspc_intramurals_2025'
+                                    }
+                                    eventId={current.id}
+                                    data={data}
+                                    setData={setData}
+                                    setDataMany={setDataMany}
+                                    errors={errors}
+                                    categories={['competition']}
+                                    statuses={statuses}
+                                    sportTypes={
+                                        data.competition_ruleset
+                                            ? sportTypes.filter(
+                                                  (type) =>
+                                                      type !== 'Chess (Open)',
+                                              )
+                                            : sportTypes
+                                    }
+                                    culturalTypes={culturalTypes}
+                                    culturalDefaults={culturalDefaults}
+                                    competitionKinds={competitionKinds}
+                                    competitionKindLabels={
+                                        competitionKindLabels
+                                    }
+                                    bracketFormats={bracketFormats}
+                                    bracketFormatLabels={bracketFormatLabels}
+                                    departments={departments}
+                                    venues={venues}
+                                    organizations={organizations}
+                                    lockCategory
+                                    rescheduleOnly={concluded}
+                                    initialBannerUrl={current.banner_image}
                                 />
-                            )}
-                            {!concluded &&
-                                data.competition_kind !== 'custom' && (
-                                <div className="space-y-4">
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    <button
+                                <div className="flex justify-end gap-3 border-t border-border pt-6">
+                                    <Button
                                         type="button"
-                                        onClick={() => {
-                                            setData(
-                                                'competition_ruleset',
-                                                'cspc_intramurals_2025',
-                                            );
-                                        }}
-                                        className={`rounded-xl border-2 p-4 text-left transition-colors ${
-                                            data.competition_ruleset ===
-                                            'cspc_intramurals_2025'
-                                                ? 'border-primary bg-primary/10'
-                                                : 'border-border/70 hover:bg-muted/30'
-                                        }`}
+                                        variant="outline"
+                                        asChild
                                     >
-                                        <span className="block font-semibold">
-                                            SIKLAB 2025 Official Rules
-                                        </span>
-                                        <span className="mt-1 block text-xs text-muted-foreground">
-                                            Applies the approved CSPC ruleset to
-                                            this competition.
-                                        </span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setData('competition_ruleset', '')
-                                        }
-                                        className={`rounded-xl border-2 p-4 text-left transition-colors ${
-                                            data.competition_ruleset === ''
-                                                ? 'border-primary bg-primary/10'
-                                                : 'border-border/70 hover:bg-muted/30'
-                                        }`}
-                                    >
-                                        <span className="block font-semibold">
-                                            Custom Competition
-                                        </span>
-                                        <span className="mt-1 block text-xs text-muted-foreground">
-                                            Keeps this competition independent
-                                            of SIKLAB-specific rules.
-                                        </span>
-                                    </button>
+                                        <Link href={show.url(current.id)}>
+                                            Cancel
+                                        </Link>
+                                    </Button>
+                                    <Button type="submit" disabled={processing}>
+                                        {processing
+                                            ? 'Saving...'
+                                            : concluded
+                                              ? 'Save schedule'
+                                              : 'Save Changes'}
+                                    </Button>
                                 </div>
-
-                                <div className="space-y-2 rounded-xl border border-border/80 bg-background/50 p-4">
-                                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                                        <Scale className="h-4 w-4 text-amber-500" />
-                                        <span>Overall Competition Scoring System</span>
-                                    </div>
-                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setData(
-                                                    'overall_scoring_mode',
-                                                    'placement',
-                                                )
-                                            }
-                                            className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-left transition-all ${
-                                                data.overall_scoring_mode ===
-                                                'placement'
-                                                    ? 'border-primary bg-primary/10'
-                                                    : 'border-border/70 hover:bg-muted/30'
-                                            }`}
-                                        >
-                                            <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className="text-xs font-semibold">
-                                                        Placement-Based (Points)
-                                                    </span>
-                                                    {data.overall_scoring_mode ===
-                                                        'placement' && (
-                                                        <Check className="h-3.5 w-3.5 text-primary" />
-                                                    )}
-                                                </div>
-                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                                    Ranks overall standings by accumulated placement points.
-                                                </p>
-                                            </div>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setData(
-                                                    'overall_scoring_mode',
-                                                    'medals',
-                                                )
-                                            }
-                                            className={`relative flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-left transition-all ${
-                                                data.overall_scoring_mode ===
-                                                'medals'
-                                                    ? 'border-primary bg-primary/10'
-                                                    : 'border-border/70 hover:bg-muted/30'
-                                            }`}
-                                        >
-                                            <Medal className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className="text-xs font-semibold">
-                                                        By Medals (Gold / Silver / Bronze)
-                                                    </span>
-                                                    {data.overall_scoring_mode ===
-                                                        'medals' && (
-                                                        <Check className="h-3.5 w-3.5 text-primary" />
-                                                    )}
-                                                </div>
-                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                                    Ranks overall standings by Gold, Silver, and Bronze medals.
-                                                </p>
-                                            </div>
-                                        </button>
-                                    </div>
-                                </div>
-                                </div>
-                            )}
-                            <EventFormFields
-                                data={data}
-                                setData={setData}
-                                setDataMany={setDataMany}
-                                errors={errors}
-                                categories={['competition']}
-                                statuses={statuses}
-                                sportTypes={sportTypes}
-                                culturalTypes={culturalTypes}
-                                competitionKinds={competitionKinds}
-                                competitionKindLabels={competitionKindLabels}
-                                bracketFormats={bracketFormats}
-                                bracketFormatLabels={bracketFormatLabels}
-                                departments={departments}
-                                venues={venues}
-                                organizations={organizations}
-                                lockCategory
-                                rescheduleOnly={concluded}
-                                eventId={current.id}
-                                initialBannerUrl={current.banner_image}
-                            />
-                            <div className="flex justify-end gap-3 border-t border-border pt-6">
-                                <Button type="button" variant="outline" asChild>
-                                    <Link href={show.url(current.id)}>
-                                        Cancel
-                                    </Link>
-                                </Button>
-                                <Button type="submit" disabled={processing}>
-                                    {processing
-                                        ? 'Saving...'
-                                        : concluded
-                                          ? 'Save schedule'
-                                          : 'Save Changes'}
-                                </Button>
-                            </div>
+                            </fieldset>
                         </form>
                     </CardContent>
                 </Card>

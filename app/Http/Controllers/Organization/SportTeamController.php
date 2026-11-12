@@ -200,6 +200,7 @@ class SportTeamController extends Controller
             abort(404);
         }
 
+        abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss Players view.');
         $event->abortIfConcluded();
     }
 

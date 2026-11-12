@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Event;
 use App\Models\SportEvent;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class EventPersistence
 {
@@ -161,75 +162,64 @@ class EventPersistence
      */
     public static function syncSportEvents(Event $event, array $validated): void
     {
-        $includesSports = EventCompetitionSections::includesSports(
-            $validated['category'] ?? null,
-            $validated['competition_kind'] ?? null,
-        );
-
-        if (! $includesSports) {
-            $event->sportEvents()->delete();
-
-            return;
-        }
-
+        $includes = EventCompetitionSections::includesSports($validated['category'] ?? null, $validated['competition_kind'] ?? null);
         $keptIds = [];
-
-        foreach (array_values($validated['sports'] ?? []) as $sportData) {
-            $isChessTeam = CspcIntramuralsRules::isChessTeamEvent(
-                $sportData['sport_type'] ?? null,
-                $sportData['format'] ?? 'team',
-            );
+        foreach ($includes ? array_values($validated['sports'] ?? []) : [] as $index => $sportData) {
+            $existing = isset($sportData['id']) ? $event->sportEvents()->lockForUpdate()->find($sportData['id']) : null;
+            if (isset($sportData['id']) && $existing === null) {
+                throw ValidationException::withMessages(["sports.$index.id" => 'This activity does not belong to this competition.']);
+            }
+            $bracket = array_key_exists('bracket_format', $sportData) ? $sportData['bracket_format'] : $existing?->bracket_format;
+            $swiss = $bracket === 'swiss';
+            $tournament = $existing?->swissTournament;
+            if ($existing !== null && $swiss !== $existing->isSwiss()
+                && (($tournament?->hasRecords() ?? false) || $existing->teams()->exists() || $existing->matches()->exists())) {
+                throw ValidationException::withMessages(["sports.$index.bracket_format" => 'The format cannot change while player, team, or match records exist.']);
+            }
+            $isChessTeam = CspcIntramuralsRules::isChessTeamEvent($sportData['sport_type'] ?? null, $sportData['format'] ?? 'team');
             $attributes = [
-                'sport_type' => $sportData['sport_type'],
-                'format' => $sportData['format'],
-                'sport_venue' => $sportData['sport_venue'] ?? null,
-                'schedule' => $sportData['schedule'] ?? null,
-                'officials' => $sportData['officials'] ?? null,
-                'bracket_format' => $sportData['bracket_format'] ?? null,
-                'has_third_place_match' => (bool) ($sportData['has_third_place_match'] ?? false),
+                'sport_type' => $sportData['sport_type'], 'format' => $swiss ? 'individual' : $sportData['format'],
+                'sport_venue' => $sportData['sport_venue'] ?? null, 'schedule' => $sportData['schedule'] ?? null,
+                'officials' => $sportData['officials'] ?? null, 'bracket_format' => $bracket,
+                'rules_guidelines' => $swiss && $existing !== null ? $existing->rules_guidelines : ($sportData['rules_guidelines'] ?? $existing?->rules_guidelines),
+                'has_third_place_match' => $swiss ? false : (bool) ($sportData['has_third_place_match'] ?? false),
                 'allow_draws' => (bool) ($sportData['allow_draws'] ?? true),
                 'win_points' => (int) ($sportData['win_points'] ?? ($isChessTeam ? 2 : 3)),
-                'draw_points' => (int) ($sportData['draw_points'] ?? 1),
-                'loss_points' => (int) ($sportData['loss_points'] ?? 0),
-                'tie_breakers' => array_values(
-                    $sportData['tie_breakers'] ?? ($isChessTeam ? CspcIntramuralsRules::CHESS_TIE_BREAKERS : SportEvent::TIE_BREAKERS),
-                ),
-                'playoff_format' => $sportData['playoff_format'] ?? 'none',
-                'playoff_qualifiers' => $sportData['playoff_qualifiers'] ?? null,
-                'schedule_start_time' => $sportData['schedule_start_time'] ?? null,
-                'schedule_end_time' => $sportData['schedule_end_time'] ?? null,
+                'draw_points' => (int) ($sportData['draw_points'] ?? 1), 'loss_points' => (int) ($sportData['loss_points'] ?? 0),
+                'tie_breakers' => array_values($sportData['tie_breakers'] ?? ($isChessTeam ? CspcIntramuralsRules::CHESS_TIE_BREAKERS : SportEvent::TIE_BREAKERS)),
+                'playoff_format' => $swiss ? 'none' : ($sportData['playoff_format'] ?? 'none'),
+                'playoff_qualifiers' => $swiss ? null : ($sportData['playoff_qualifiers'] ?? null),
+                'schedule_start_time' => $sportData['schedule_start_time'] ?? null, 'schedule_end_time' => $sportData['schedule_end_time'] ?? null,
                 'match_duration_minutes' => (int) ($sportData['match_duration_minutes'] ?? 60),
                 'minimum_rest_minutes' => (int) ($sportData['minimum_rest_minutes'] ?? 30),
-                'schedule_venues' => array_values(array_filter(
-                    $sportData['schedule_venues'] ?? [],
-                    fn (mixed $venue): bool => is_string($venue) && trim($venue) !== '',
-                )),
+                'schedule_venues' => array_values(array_filter($sportData['schedule_venues'] ?? [], fn (mixed $venue): bool => is_string($venue) && trim($venue) !== '')),
             ];
-
-            $existingId = $sportData['id'] ?? null;
-
-            if ($existingId !== null) {
-                $existing = $event->sportEvents()->whereKey($existingId)->first();
-
-                if ($existing !== null) {
-                    $existing->update($attributes);
-                    $keptIds[] = $existing->id;
-
-                    continue;
-                }
+            if ($existing !== null) {
+                $existing->update($attributes);
+                $sport = $existing;
+            } else {
+                $sport = $event->sportEvents()->create($attributes);
             }
-
-            $created = $event->sportEvents()->create($attributes);
-            $keptIds[] = $created->id;
+            if ($swiss && (isset($sportData['swiss']) || $tournament === null || (isset($sportData['rules_guidelines']) && $sportData['rules_guidelines'] !== $sport->rules_guidelines))) {
+                try {
+                    app(SwissTournamentService::class)->configure($sport, [...($sportData['swiss'] ?? []), 'rules_guidelines' => $sportData['rules_guidelines'] ?? $sport->rules_guidelines], $sportData['swiss']['revision'] ?? null);
+                } catch (ValidationException $exception) {
+                    throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn ($messages, $key) => ["sports.$index.$key" => $messages])->all());
+                }
+            } elseif (! $swiss && $tournament !== null) {
+                $tournament->delete();
+            }
+            $keptIds[] = $sport->id;
         }
-
-        $event->sportEvents()
-            ->when(
-                $keptIds !== [],
-                fn ($query) => $query->whereNotIn('id', $keptIds),
-                fn ($query) => $query,
-            )
-            ->delete();
+        foreach ($event->sportEvents()->whereNotIn('id', $keptIds)->get() as $sport) {
+            if ($event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025 && $sport->matches()->exists()) {
+                throw ValidationException::withMessages(['selected_sports' => 'An activity with matches cannot be deselected.']);
+            }
+            if ($sport->swissTournament?->hasRecords()) {
+                throw ValidationException::withMessages(['sports' => 'Activities with Swiss players or rounds cannot be removed.']);
+            }
+            $sport->delete();
+        }
     }
 
     /**
@@ -239,66 +229,63 @@ class EventPersistence
      */
     public static function syncCulturalEvents(Event $event, array $validated): void
     {
-        $category = $validated['category'] ?? null;
-        $competitionKind = $validated['competition_kind'] ?? null;
-
-        $includesCultural = EventCompetitionSections::includesCultural($category, $competitionKind)
-            || EventCompetitionSections::includesCustom($category, $competitionKind);
-
-        if (! $includesCultural) {
-            $event->culturalEvents()->delete();
-
-            return;
-        }
-
+        $includes = EventCompetitionSections::includesCultural($validated['category'] ?? null, $validated['competition_kind'] ?? null)
+            || EventCompetitionSections::includesCustom($validated['category'] ?? null, $validated['competition_kind'] ?? null);
         $keptIds = [];
-
-        foreach (array_values($validated['culturals'] ?? []) as $culturalData) {
-            $rubrics = null;
-            if (! empty($culturalData['rubrics']) && is_array($culturalData['rubrics'])) {
-                $rubrics = array_values(array_map(fn (array $rubric) => [
-                    'name' => trim((string) ($rubric['name'] ?? '')),
-                    'weight' => (float) ($rubric['weight'] ?? 0),
-                ], $culturalData['rubrics']));
+        foreach ($includes ? array_values($validated['culturals'] ?? []) : [] as $index => $data) {
+            $existing = isset($data['id']) ? $event->culturalEvents()->lockForUpdate()->find($data['id']) : null;
+            if (isset($data['id']) && $existing === null) {
+                throw ValidationException::withMessages(["culturals.$index.id" => 'This category does not belong to this event.']);
             }
-
+            $format = $data['competition_format'] ?? $existing?->competition_format ?? 'judged';
+            $tournament = $existing?->swissTournament;
+            if ($format === 'swiss' && ! $existing?->isSwiss()) {
+                throw ValidationException::withMessages(["culturals.$index.competition_format" => 'New Swiss tournaments belong to selected Chess activities, not Free Form categories.']);
+            }
+            if ($format === 'swiss' && $event->competition_kind !== 'custom') {
+                throw ValidationException::withMessages(['competition_kind' => 'Swiss categories must remain in a custom competition.']);
+            }
+            if ($existing !== null && $format !== ($existing->competition_format ?? 'judged')
+                && (($tournament?->hasRecords() ?? false) || $existing->entries()->exists())) {
+                throw ValidationException::withMessages(["culturals.$index.competition_format" => 'A category with tournament or judged entry records cannot change format.']);
+            }
             $attributes = [
-                'cultural_type' => trim((string) $culturalData['cultural_type']),
-                'venue' => $culturalData['venue'] ?? null,
-                'schedule' => $culturalData['schedule'] ?? null,
-                'max_slots' => isset($culturalData['max_slots']) && $culturalData['max_slots'] !== ''
-                    ? (int) $culturalData['max_slots']
-                    : null,
-                'rules_guidelines' => isset($culturalData['rules_guidelines']) && trim((string) $culturalData['rules_guidelines']) !== ''
-                    ? trim((string) $culturalData['rules_guidelines'])
-                    : null,
-                'rubrics' => $rubrics,
+                'competition_format' => $format,
+                'cultural_type' => trim($data['cultural_type']),
+                'venue' => $data['venue'] ?? null, 'schedule' => $data['schedule'] ?? null,
+                'max_slots' => $format === 'swiss' ? null : ($data['max_slots'] ?? null),
+                'rules_guidelines' => $format === 'swiss' && $existing !== null ? $existing->rules_guidelines : trim($data['rules_guidelines'] ?? ''),
+                'rubrics' => $format === 'swiss' || empty($data['rubrics']) ? null : array_values(array_map(fn (array $rubric) => ['name' => trim($rubric['name']), 'weight' => (float) $rubric['weight']], $data['rubrics'])),
             ];
-
-            $existingId = $culturalData['id'] ?? null;
-
-            if ($existingId !== null) {
-                $existing = $event->culturalEvents()->whereKey($existingId)->first();
-
-                if ($existing !== null) {
-                    $existing->update($attributes);
-                    $keptIds[] = $existing->id;
-
-                    continue;
-                }
+            if ($existing !== null) {
+                $existing->update($attributes);
+                $category = $existing;
+            } else {
+                $category = $event->culturalEvents()->create($attributes);
             }
-
-            $created = $event->culturalEvents()->create($attributes);
-            $keptIds[] = $created->id;
+            if ($format === 'swiss' && (isset($data['swiss']) || $tournament === null || $attributes['rules_guidelines'] !== trim($data['rules_guidelines'] ?? ''))) {
+                try {
+                    app(SwissTournamentService::class)->configure($category, [...($data['swiss'] ?? []), 'rules_guidelines' => trim($data['rules_guidelines'] ?? '')], $data['swiss']['revision'] ?? null);
+                } catch (ValidationException $exception) {
+                    throw ValidationException::withMessages(
+                        collect($exception->errors())->mapWithKeys(fn ($messages, $key) => ["culturals.$index.$key" => $messages])->all(),
+                    );
+                }
+            } elseif ($format === 'judged' && $tournament !== null) {
+                $tournament->delete();
+            }
+            $keptIds[] = $category->id;
         }
-
-        $event->culturalEvents()
-            ->when(
-                $keptIds !== [],
-                fn ($query) => $query->whereNotIn('id', $keptIds),
-                fn ($query) => $query,
-            )
-            ->delete();
+        $removed = $event->culturalEvents()->whereNotIn('id', $keptIds)->get();
+        foreach ($removed as $category) {
+            if ($event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025 && $category->entries()->exists()) {
+                throw ValidationException::withMessages(['selected_culturals' => 'An activity with entries cannot be deselected.']);
+            }
+            if ($category->swissTournament?->hasRecords()) {
+                throw ValidationException::withMessages(['culturals' => 'Categories with Swiss players or rounds cannot be removed.']);
+            }
+            $category->delete();
+        }
     }
 
     /**

@@ -5,8 +5,6 @@ import {
     Building2,
     Calendar,
     CheckCircle2,
-    CheckSquare,
-    CircleDot,
     ClipboardList,
     Clock,
     ExternalLink,
@@ -29,6 +27,7 @@ import { index as eventsIndex } from '@/actions/App/Http/Controllers/Student/Eve
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
 import { AppearanceToggle } from '@/components/appearance-toggle';
 import { EventBanner } from '@/components/events/event-banner';
+import { EventEligibility } from '@/components/events/event-eligibility';
 import { EventQrTicket } from '@/components/events/event-qr-ticket';
 import { MyEventRecords } from '@/components/events/my-event-records';
 import { QuestionSectionHeading } from '@/components/events/question-section-heading';
@@ -69,7 +68,6 @@ import {
     formatEventTimeRange,
 } from '@/lib/event-datetime';
 import {
-    getAllowedDepartmentLabels,
     getRegistrationBlockedReason,
     isDepartmentEligible,
     isEventCompleted,
@@ -1194,14 +1192,7 @@ export default function EventDashboard({
                                 <CardTitle>Eligibility</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <p className="text-sm text-muted-foreground">
-                                    {getAllowedDepartmentLabels(event).length >
-                                    0
-                                        ? getAllowedDepartmentLabels(
-                                              event,
-                                          ).join(', ')
-                                        : 'Open to all departments'}
-                                </p>
+                                <EventEligibility event={event} />
                             </CardContent>
                         </Card>
 

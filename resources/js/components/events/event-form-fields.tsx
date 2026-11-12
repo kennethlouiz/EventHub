@@ -2,6 +2,7 @@ import { EventFormCulturalSection } from '@/components/events/event-form-cultura
 import { EventFormCustomCategoriesSection } from '@/components/events/event-form-custom-categories-section';
 import { EventFormSharedFields } from '@/components/events/event-form-shared-fields';
 import { EventFormSportsSection } from '@/components/events/event-form-sports-section';
+import type { EventFormCulturalEntry } from '@/lib/event-form-sections';
 import type { EventFormData } from '@/lib/event-form-sections';
 import { resolveFormContext } from '@/lib/event-form-sections';
 import type { OrganizationSummary } from '@/types';
@@ -20,6 +21,10 @@ interface EventFormFieldsProps {
     statuses: string[];
     sportTypes: string[];
     culturalTypes: string[];
+    culturalDefaults?: Record<
+        string,
+        Partial<EventFormCulturalEntry>
+    >;
     competitionKinds: string[];
     competitionKindLabels: Record<string, string>;
     bracketFormats: string[];
@@ -45,6 +50,7 @@ export function EventFormFields({
     statuses,
     sportTypes,
     culturalTypes,
+    culturalDefaults = {},
     competitionKinds,
     competitionKindLabels,
     bracketFormats,
@@ -89,36 +95,44 @@ export function EventFormFields({
                 initialBannerUrl={initialBannerUrl}
             />
 
-            {!rescheduleOnly && !hideCustomEventSections && visibleSections.includes('sports') && (
-                <EventFormSportsSection
-                    data={data}
-                    setData={setData}
-                    errors={errors}
-                    sportTypes={sportTypes}
-                    bracketFormats={bracketFormats}
-                    bracketFormatLabels={bracketFormatLabels}
-                    venues={venues}
-                />
-            )}
+            {!rescheduleOnly &&
+                !hideCustomEventSections &&
+                visibleSections.includes('sports') && (
+                    <EventFormSportsSection
+                        data={data}
+                        setData={setData}
+                        errors={errors}
+                        sportTypes={sportTypes}
+                        bracketFormats={bracketFormats}
+                        bracketFormatLabels={bracketFormatLabels}
+                        venues={venues}
+                    />
+                )}
 
-            {!rescheduleOnly && !hideCustomEventSections && visibleSections.includes('cultural') && (
-                <EventFormCulturalSection
-                    data={data}
-                    setData={setData}
-                    errors={errors}
-                    culturalTypes={culturalTypes}
-                    venues={venues}
-                />
-            )}
+            {!rescheduleOnly &&
+                !hideCustomEventSections &&
+                visibleSections.includes('cultural') && (
+                    <EventFormCulturalSection
+                        defaults={culturalDefaults}
+                        data={data}
+                        setData={setData}
+                        errors={errors}
+                        culturalTypes={culturalTypes}
+                        venues={venues}
+                    />
+                )}
 
-            {!rescheduleOnly && !hideCustomEventSections && visibleSections.includes('custom') && (
-                <EventFormCustomCategoriesSection
-                    data={data}
-                    setData={setData}
-                    errors={errors}
-                    venues={venues}
-                />
-            )}
+            {!rescheduleOnly &&
+                !hideCustomEventSections &&
+                visibleSections.includes('custom') && (
+                    <EventFormCustomCategoriesSection
+                        eventId={eventId}
+                        data={data}
+                        setData={setData}
+                        errors={errors}
+                        venues={venues}
+                    />
+                )}
         </div>
     );
 }

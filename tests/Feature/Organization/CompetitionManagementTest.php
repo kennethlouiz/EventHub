@@ -238,13 +238,15 @@ test('SIKLAB ruleset provisions approved templates while generic competitions st
         ->post(route('organization.sports.store'), [
             ...$base,
             'title' => 'Generic Competition',
+            'sports' => [['sport_type' => "Basketball (Men's)", 'format' => 'team', 'bracket_format' => 'single_elimination']],
+            'culturals' => [['cultural_type' => 'Extemporaneous Speaking']],
         ])
         ->assertRedirect(route('organization.sports'));
 
     $generic = Event::query()->where('title', 'Generic Competition')->firstOrFail();
     expect($generic->competition_ruleset)->toBeNull()
-        ->and($generic->sportEvents()->count())->toBe(0)
-        ->and($generic->culturalEvents()->count())->toBe(0);
+        ->and($generic->sportEvents()->count())->toBe(1)
+        ->and($generic->culturalEvents()->count())->toBe(1);
 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.sports.store'), [
@@ -436,6 +438,7 @@ test('generic cultural competition does not provision SIKLAB templates', functio
     $this->actingAs($organization, 'organization')
         ->post(route('organization.sports.store'), [
             'title' => 'Auto Provisioned Cultural Event',
+            'culturals' => [['cultural_type' => 'Extemporaneous Speaking']],
             'category' => 'competition',
             'competition_kind' => 'cultural',
             'status' => 'published',
@@ -445,7 +448,7 @@ test('generic cultural competition does not provision SIKLAB templates', functio
         ->assertSessionHasNoErrors();
 
     $event = Event::where('title', 'Auto Provisioned Cultural Event')->first();
-    expect($event->culturalEvents()->count())->toBe(0);
+    expect($event->culturalEvents()->count())->toBe(1);
 });
 
 test('generic sports competition does not provision SIKLAB templates', function () {
@@ -454,6 +457,7 @@ test('generic sports competition does not provision SIKLAB templates', function 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.sports.store'), [
             'title' => 'Auto Provisioned Sport Event',
+            'sports' => [['sport_type' => "Basketball (Men's)", 'format' => 'team', 'bracket_format' => 'single_elimination']],
             'category' => 'competition',
             'competition_kind' => 'sports',
             'status' => 'published',
@@ -463,7 +467,7 @@ test('generic sports competition does not provision SIKLAB templates', function 
         ->assertSessionHasNoErrors();
 
     $event = Event::where('title', 'Auto Provisioned Sport Event')->first();
-    expect($event->sportEvents()->count())->toBe(0);
+    expect($event->sportEvents()->count())->toBe(1);
 });
 
 test('organization can attach multiple sports to one competition', function () {

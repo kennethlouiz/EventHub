@@ -537,7 +537,7 @@ export default function CulturalScoringPage({
 
     const breadcrumbs = [
         { title: 'Organization', href: '/organization/dashboard' },
-        { title: 'Sports and Cultural', href: '/organization/sports' },
+        { title: 'Competition', href: '/organization/sports' },
         { title: currentEvent.title, href: showEvent.url(currentEvent.id) },
         { title: `${culturalEvent.cultural_type} Workspace`, href: '#' },
     ];
@@ -723,7 +723,7 @@ export default function CulturalScoringPage({
                                 <CardDescription className="text-xs sm:text-sm">
                                     {spec.rules_guidelines
                                         ? 'Custom competition rules, guidelines, and judging rubrics configured by the organizer.'
-                                        : 'Transcribed directly from the approved 2025 CSPC Intramurals Proposal (SIKLAB 2025).'}
+                                        : 'Transcribed directly from the approved CSPC Intramurals Proposal (SIKLAB).'}
                                 </CardDescription>
                             </div>
                             {!isQuizBowl && (

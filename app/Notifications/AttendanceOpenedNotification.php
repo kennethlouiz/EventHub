@@ -23,7 +23,7 @@ class AttendanceOpenedNotification extends StudentEventNotification
             'event_id' => $event->id,
             'event_title' => $event->title,
             'title' => 'Attendance is open',
-            'body' => "Attendance is now open for {$this->session->name}.",
+            'body' => 'Attendance is now open for '.$this->session->displayName().'.',
             'event_url' => route('student.events.show', $event->id),
         ];
     }

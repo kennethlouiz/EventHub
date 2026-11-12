@@ -41,7 +41,7 @@ class StoreEventRequest extends FormRequest
         'sports' => 'Sports',
         'cultural' => 'Cultural',
         'sports_and_cultural' => 'Sports & Cultural',
-        'custom' => 'Custom Categories',
+        'custom' => 'Free Form',
     ];
 
     /**
@@ -57,6 +57,7 @@ class StoreEventRequest extends FormRequest
      * @var list<string>
      */
     public const SPORT_TYPES = [
+        'Chess (Open)',
         "Basketball (Men's)",
         "Basketball (Women's)",
         "Volleyball (Men's)",

@@ -1,45 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import {
-    Calendar,
-    Clock,
-    MapPin,
-    ChevronRight,
-    CheckCircle2,
-    History,
-    QrCode,
-    XCircle,
-    Star,
-    Timer,
-} from 'lucide-react';
+import { Calendar, ChevronRight, History, Timer } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
-import { index as certificatesIndex } from '@/actions/App/Http/Controllers/Student/CertificateController';
-import { index as evaluationsIndex } from '@/actions/App/Http/Controllers/Student/EvaluationController';
-import { show as eventShow } from '@/actions/App/Http/Controllers/Student/EventController';
-import { EventBanner } from '@/components/events/event-banner';
-import { EventQrTicket } from '@/components/events/event-qr-ticket';
-import { Badge } from '@/components/ui/badge';
+import { StudentEventCard } from '@/components/events/student-event-card';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-    CardFooter,
-} from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from '@/components/ui/dialog';
+import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/app-layout';
-import {
-    formatEventDateRange,
-    formatEventTimeRange,
-} from '@/lib/event-datetime';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -51,164 +16,9 @@ interface MyEventsProps {
     events: { data: EventResource[] };
 }
 
-function organizationName(event: EventResource): string {
-    return event.organization?.name || 'CSPC Organization';
-}
-
-function statusBadge(status: EventResource['my_status']) {
-    switch (status) {
-        case 'upcoming':
-            return (
-                <Badge className="bg-green-500 hover:bg-green-600">
-                    Confirmed
-                </Badge>
-            );
-        case 'attended':
-            return (
-                <Badge className="bg-blue-500 hover:bg-blue-600">
-                    <CheckCircle2 className="mr-1 size-3" /> Attended
-                </Badge>
-            );
-        case 'missed':
-            return (
-                <Badge variant="destructive">
-                    <XCircle className="mr-1 size-3" /> Absent
-                </Badge>
-            );
-        default:
-            return null;
-    }
-}
-
 export default function MyEvents({ events }: MyEventsProps) {
     const [activeTab, setActiveTab] = useState<'upcoming' | 'history'>(
         'upcoming',
-    );
-
-    const EventCard = ({ event }: { event: EventResource }) => (
-        <Card className="flex h-full flex-col overflow-hidden border-border transition-all hover:shadow-md">
-            <div className="relative h-40 w-full">
-                <EventBanner
-                    src={event.banner_image}
-                    alt={event.title}
-                    department={event.organization?.department}
-                    className="h-full w-full"
-                />
-                <div className="absolute top-2 right-2">
-                    {statusBadge(event.my_status)}
-                </div>
-            </div>
-
-            <CardHeader className="pb-2">
-                <CardTitle className="line-clamp-1">{event.title}</CardTitle>
-                <CardDescription className="font-medium text-primary">
-                    {organizationName(event)}
-                </CardDescription>
-            </CardHeader>
-
-            <CardContent className="flex-1 space-y-2">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Calendar className="h-4 w-4" />
-                    {formatEventDateRange(
-                        event.start_datetime,
-                        event.end_datetime,
-                    )}
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Clock className="h-4 w-4" />
-                    {formatEventTimeRange(
-                        event.start_datetime,
-                        event.end_datetime,
-                    )}
-                </div>
-                <div className="line-clamp-1 flex items-center gap-2 text-sm text-muted-foreground">
-                    <MapPin className="h-4 w-4" />
-                    {event.venue ?? 'Venue TBA'}
-                </div>
-            </CardContent>
-
-            <CardFooter className="flex flex-wrap gap-2 border-t bg-muted/30 pt-4">
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    className="flex-1"
-                    asChild
-                >
-                    <Link href={eventShow.url(event.id)}>View Details</Link>
-                </Button>
-                {event.my_status === 'upcoming' &&
-                    event.attendance_required && (
-                        <Dialog>
-                            <DialogTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="flex-1"
-                                >
-                                    <QrCode className="mr-2 size-4" />{' '}
-                                    Attendance
-                                </Button>
-                            </DialogTrigger>
-                            <DialogContent className="sm:max-w-md">
-                                <DialogHeader>
-                                    <DialogTitle>
-                                        Attendance QR Code
-                                    </DialogTitle>
-                                    <DialogDescription>
-                                        Your QR appears only while the
-                                        organization has an attendance session
-                                        open (for example Morning, Noon, or
-                                        Afternoon).
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <EventQrTicket
-                                    eventId={event.id}
-                                    eventTitle={event.title}
-                                    eventSchedule={`${formatEventDateRange(event.start_datetime, event.end_datetime)} • ${formatEventTimeRange(event.start_datetime, event.end_datetime)}`}
-                                    initialSessions={
-                                        event.attendance_sessions ?? []
-                                    }
-                                />
-                            </DialogContent>
-                        </Dialog>
-                    )}
-
-                {event.is_evaluated && (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        asChild
-                    >
-                        <Link
-                            href={certificatesIndex.url({
-                                query: { event: event.id },
-                            })}
-                        >
-                            View Certificate
-                        </Link>
-                    </Button>
-                )}
-                {event.has_pending_evaluation && (
-                    <Button
-                        variant="default"
-                        size="sm"
-                        className="flex-1"
-                        asChild
-                    >
-                        <Link href={evaluationsIndex.url()}>
-                            <Star className="mr-2 size-4" /> Evaluate
-                        </Link>
-                    </Button>
-                )}
-                {event.my_status === 'missed' &&
-                    !event.has_pending_evaluation && (
-                        <p className="w-full text-center text-xs text-muted-foreground italic">
-                            Event concluded.
-                        </p>
-                    )}
-            </CardFooter>
-        </Card>
     );
 
     const filteredEvents = useMemo(() => {
@@ -266,10 +76,14 @@ export default function MyEvents({ events }: MyEventsProps) {
                     </Button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {filteredEvents.length > 0 ? (
                         filteredEvents.map((event) => (
-                            <EventCard key={event.id} event={event} />
+                            <StudentEventCard
+                                key={event.id}
+                                event={event}
+                                variant="my-events"
+                            />
                         ))
                     ) : (
                         <Card className="col-span-full border-dashed">

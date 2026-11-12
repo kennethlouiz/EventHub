@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Http\Requests\Organization\StoreEventRequest;
 use App\Models\Event;
 use App\Support\AppDateTime;
+use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\PublicStoragePath;
 use Illuminate\Http\Request;
@@ -58,6 +59,7 @@ class EventResource extends JsonResource
             'allowed_department_labels' => Departments::labelsFor($this->allowed_departments ?? []),
             'allowed_programs' => $this->allowed_programs ?? [],
             'allowed_program_labels' => $this->allowedProgramLabels(),
+            'eligibility_departments' => $this->eligibilityDepartments(),
             'is_open_to_all_departments' => $this->isOpenToAllDepartments(),
             'can_register' => $this->when(isset($this->can_register), fn () => (bool) $this->can_register),
             'registration_blocked_reason' => $this->when(isset($this->registration_blocked_reason), fn () => $this->registration_blocked_reason),
@@ -148,5 +150,25 @@ class EventResource extends JsonResource
             'updated_at' => optional($this->updated_at)->toIso8601String(),
             'last_actor' => $this->lastActorPayload(),
         ];
+    }
+
+    /** @return list<array{code: string, label: string, programs: list<array{code: string, name: string}>}> */
+    private function eligibilityDepartments(): array
+    {
+        if ($this->isOpenToAllDepartments()) {
+            return [];
+        }
+
+        $programsByDepartment = CourseCatalog::programsByDepartmentCode();
+        $allowedPrograms = $this->allowed_programs ?? [];
+
+        return array_values(array_map(fn (string $code): array => [
+            'code' => $code,
+            'label' => Departments::label($code),
+            'programs' => array_values(array_filter(
+                $programsByDepartment[$code] ?? [],
+                fn (array $program): bool => in_array($program['code'], $allowedPrograms, true),
+            )),
+        ], array_values(array_unique($this->allowed_departments ?? []))));
     }
 }

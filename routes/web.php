@@ -36,6 +36,7 @@ use App\Http\Controllers\Organization\ReportController as OrganizationReportCont
 use App\Http\Controllers\Organization\SportController as OrganizationSportController;
 use App\Http\Controllers\Organization\SportMatchController as OrganizationSportMatchController;
 use App\Http\Controllers\Organization\SportTeamController as OrganizationSportTeamController;
+use App\Http\Controllers\Organization\SwissTournamentController;
 use App\Http\Controllers\Organization\TournamentController as OrganizationTournamentController;
 use App\Http\Controllers\Settings\AvatarController;
 use App\Http\Controllers\Student\AttendanceQrController as StudentAttendanceQrController;
@@ -286,6 +287,31 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'edit'])->name('events.certificate.edit');
         Route::post('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'update'])->name('events.certificate.update');
         Route::get('events/{event}/certificate/export.pdf', [OrganizationCertificateTemplateController::class, 'exportBulkPdf'])->name('events.certificate.export-pdf');
+        Route::get('events/{event}/tournament/{sportEvent}/swiss', [SwissTournamentController::class, 'showSport'])->name('events.tournament.swiss.show');
+        Route::patch('events/{event}/tournament/{sportEvent}/swiss/configuration', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'configuration')->name('events.tournament.swiss.configuration');
+        Route::post('events/{event}/tournament/{sportEvent}/swiss/players', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'players')->name('events.tournament.swiss.players');
+        Route::put('events/{event}/tournament/{sportEvent}/swiss/seeds', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'seeds')->name('events.tournament.swiss.seeds');
+        Route::patch('events/{event}/tournament/{sportEvent}/swiss/players/{player}/withdraw', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'withdraw')->name('events.tournament.swiss.withdraw');
+        Route::delete('events/{event}/tournament/{sportEvent}/swiss/players/{player}', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'remove')->name('events.tournament.swiss.remove');
+        Route::post('events/{event}/tournament/{sportEvent}/swiss/draft', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'draft')->name('events.tournament.swiss.draft');
+        Route::post('events/{event}/tournament/{sportEvent}/swiss/rounds/{round}/publish', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'publish')->name('events.tournament.swiss.publish');
+        Route::patch('events/{event}/tournament/{sportEvent}/swiss/pairings/{pairing}/result', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'result')->name('events.tournament.swiss.result');
+        Route::put('events/{event}/tournament/{sportEvent}/swiss/ties', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'ties')->name('events.tournament.swiss.ties');
+        Route::post('events/{event}/tournament/{sportEvent}/swiss/finalize', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'finalize')->name('events.tournament.swiss.finalize');
+        Route::post('events/{event}/tournament/{sportEvent}/swiss/reopen', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'reopen')->name('events.tournament.swiss.reopen');
+        Route::get('events/{event}/swiss/{culturalEvent}', [SwissTournamentController::class, 'show'])->name('events.swiss.show');
+        Route::patch('events/{event}/swiss/{culturalEvent}/configuration', [SwissTournamentController::class, 'update'])->defaults('operation', 'configuration')->name('events.swiss.configuration');
+        Route::post('events/{event}/swiss/{culturalEvent}/players', [SwissTournamentController::class, 'update'])->defaults('operation', 'players')->name('events.swiss.players');
+        Route::put('events/{event}/swiss/{culturalEvent}/seeds', [SwissTournamentController::class, 'update'])->defaults('operation', 'seeds')->name('events.swiss.seeds');
+        Route::patch('events/{event}/swiss/{culturalEvent}/players/{player}/withdraw', [SwissTournamentController::class, 'update'])->defaults('operation', 'withdraw')->name('events.swiss.withdraw');
+        Route::delete('events/{event}/swiss/{culturalEvent}/players/{player}', [SwissTournamentController::class, 'update'])->defaults('operation', 'remove')->name('events.swiss.remove');
+        Route::post('events/{event}/swiss/{culturalEvent}/draft', [SwissTournamentController::class, 'update'])->defaults('operation', 'draft')->name('events.swiss.draft');
+        Route::post('events/{event}/swiss/{culturalEvent}/rounds/{round}/publish', [SwissTournamentController::class, 'update'])->defaults('operation', 'publish')->name('events.swiss.publish');
+        Route::patch('events/{event}/swiss/{culturalEvent}/pairings/{pairing}/result', [SwissTournamentController::class, 'update'])->defaults('operation', 'result')->name('events.swiss.result');
+        Route::put('events/{event}/swiss/{culturalEvent}/ties', [SwissTournamentController::class, 'update'])->defaults('operation', 'ties')->name('events.swiss.ties');
+        Route::post('events/{event}/swiss/{culturalEvent}/finalize', [SwissTournamentController::class, 'update'])->defaults('operation', 'finalize')->name('events.swiss.finalize');
+        Route::post('events/{event}/swiss/{culturalEvent}/reopen', [SwissTournamentController::class, 'update'])->defaults('operation', 'reopen')->name('events.swiss.reopen');
+
         Route::get('events/{event}/tournament', [OrganizationTournamentController::class, 'index'])->name('events.tournament');
         Route::get('events/{event}/tournament/{sportEvent}', [OrganizationTournamentController::class, 'show'])->name('events.tournament.show');
         Route::post('events/{event}/tournament/{sportEvent}/generate-fixtures', [OrganizationTournamentController::class, 'generateFixtures'])->name('events.tournament.generate-fixtures');
@@ -333,6 +359,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::patch('events/{event}/evaluations/status', [OrganizationEvaluationController::class, 'updateStatus'])->name('events.evaluations.status');
         Route::get('sports', [OrganizationSportController::class, 'index'])->name('sports');
         Route::get('sports/create', [OrganizationSportController::class, 'create'])->name('sports.create');
+        Route::get('sports/rules/document', [OrganizationSportController::class, 'rulesDocument'])->name('sports.rules.document');
         Route::post('sports', [OrganizationSportController::class, 'store'])->name('sports.store');
         Route::get('sports/{event}/edit', [OrganizationSportController::class, 'edit'])->name('sports.edit');
         Route::put('sports/{event}', [OrganizationSportController::class, 'update'])->name('sports.update');
@@ -358,6 +385,8 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('evaluations', [StudentEvaluationController::class, 'index'])->name('evaluations');
         Route::post('events/{event}/evaluations', [StudentEvaluationController::class, 'store'])->name('events.evaluations.store');
         Route::get('certificates', [StudentCertificateController::class, 'index'])->name('certificates');
+        Route::get('events/{event}/tournament/{sportEvent}/swiss', [App\Http\Controllers\Student\SwissTournamentController::class, 'showSport'])->name('events.tournament.swiss.show');
+        Route::get('events/{event}/swiss/{culturalEvent}', [App\Http\Controllers\Student\SwissTournamentController::class, 'show'])->name('events.swiss.show');
         Route::get('sports', [StudentSportController::class, 'index'])->name('sports');
         Route::get('organizations', [StudentOrganizationController::class, 'index'])->name('organizations');
         Route::get('organizations/{organization}', [StudentOrganizationController::class, 'show'])->name('organizations.show');

@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import {
     ArrowLeft,
     Building2,
@@ -15,7 +14,9 @@ import {
     Trophy,
     Users,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
+import { SiklabSelectionSummary } from '@/components/competition/siklab-category-selector';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,6 +28,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import type { EventFormData } from '@/lib/event-form-sections';
+import type { SiklabRulesCatalog } from '@/lib/siklab-rules';
+import { swissTieLabels } from '@/lib/swiss';
 import type { OrganizationSummary } from '@/types';
 
 interface DeclaredTeamPreview {
@@ -50,6 +53,7 @@ interface EventCreationConfirmationModalProps {
     organizations?: OrganizationSummary[];
     isCompetition?: boolean;
     declaredTeams?: DeclaredTeamPreview[];
+    siklabRulesCatalog?: SiklabRulesCatalog;
     officialSportsTemplatesCount?: number;
     officialCulturalTemplatesCount?: number;
 }
@@ -82,6 +86,7 @@ export function EventCreationConfirmationModal({
     organizations = [],
     isCompetition = false,
     declaredTeams = [],
+    siklabRulesCatalog,
     officialSportsTemplatesCount = 0,
     officialCulturalTemplatesCount = 0,
 }: EventCreationConfirmationModalProps) {
@@ -221,7 +226,7 @@ export function EventCreationConfirmationModal({
                                     </span>
                                     <span className="font-semibold text-foreground">
                                         {data.competition_ruleset === 'cspc_intramurals_2025'
-                                            ? 'SIKLAB 2025 Official Rules'
+                                            ? 'SIKLAB Official Rules'
                                             : 'Custom Competition'}
                                     </span>
                                 </div>
@@ -248,7 +253,7 @@ export function EventCreationConfirmationModal({
                             </div>
 
                             {/* Provisioned Templates Summary */}
-                            {data.competition_ruleset === 'cspc_intramurals_2025' && (
+                            {data.competition_ruleset === 'cspc_intramurals_2025' && !siklabRulesCatalog && (
                                 <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 text-xs">
                                     <div className="flex items-center gap-1.5 font-medium text-foreground">
                                         <Layers className="h-3.5 w-3.5 text-primary" />
@@ -262,6 +267,17 @@ export function EventCreationConfirmationModal({
                                               : `${officialCulturalTemplatesCount} Cultural categories selected to be provisioned.`}
                                     </p>
                                 </div>
+                            )}
+
+                            {data.competition_ruleset === 'cspc_intramurals_2025' && siklabRulesCatalog && (
+                                <SiklabSelectionSummary
+                                    catalog={siklabRulesCatalog}
+                                    competitionKind={data.competition_kind}
+                                    selection={{
+                                        selected_sports: data.selected_sports ?? [],
+                                        selected_culturals: data.selected_culturals ?? [],
+                                    }}
+                                />
                             )}
 
                             {/* Declared Participating Teams or Custom Categories Summary */}
@@ -288,7 +304,7 @@ export function EventCreationConfirmationModal({
                                                     {cat.cultural_type.trim() ||
                                                         `Category #${idx + 1}`}
                                                 </span>
-                                                {cat.max_slots && (
+                                                {cat.competition_format !== 'swiss' && cat.max_slots && (
                                                     <span className="font-mono text-[10px] text-muted-foreground">
                                                         ({cat.max_slots} slots)
                                                     </span>
@@ -339,6 +355,36 @@ export function EventCreationConfirmationModal({
                             )}
                         </div>
                     )}
+
+                    {isCompetition && data.competition_kind === 'custom' && <div className="space-y-3">
+                        {data.culturals.map((category, index) => <div key={category.id ?? index} className="space-y-2 rounded-lg border p-3 text-sm">
+                            <h4 className="font-semibold">{category.cultural_type || 'Category ' + (index + 1)} · {category.competition_format === 'swiss' ? 'Campus Swiss' : 'Judged'}</h4>
+                            {category.competition_format === 'swiss' && category.swiss ? <>
+                                <p>{category.swiss.round_count} rounds · Maximum {category.swiss.max_players || '—'} players</p>
+                                <p>Win {category.swiss.win_points} / Draw {category.swiss.draw_points} / Loss {category.swiss.loss_points} / Pairing bye {category.swiss.bye_points}</p>
+                                <p>Tie-breaks: {category.swiss.tie_breakers.map(key => swissTieLabels[key]).join(' → ') || 'Total points only'}</p>
+                                {category.swiss.time_control && <p>Time control: {category.swiss.time_control}</p>}
+                                {category.swiss.round_schedule.filter(s => s.scheduled_at || s.venue).map(s => <p key={s.number}>Round {s.number}: {s.scheduled_at ? formatDisplayDateTime(s.scheduled_at) : 'Time not set'}{s.venue ? ' · ' + s.venue : ''}</p>)}
+                            </> : <p>{category.max_slots} allotted slots per judged entry · {category.rubrics?.length ?? 0} judging criteria</p>}
+                            <p className="whitespace-pre-wrap text-muted-foreground">{category.rules_guidelines || 'Written rules required'}</p>
+                        </div>)}
+                    </div>}
+
+                    {isCompetition && !data.competition_ruleset && data.competition_kind !== 'custom' && <div className="space-y-3">
+                        <h4 className="text-sm font-semibold">Configured activities</h4>
+                        {data.sports.map((sport, index) => <div key={sport.id ?? index} className="space-y-1 rounded-lg border p-3 text-sm">
+                            <p className="font-semibold">{sport.sport_type} · {sport.bracket_format === 'swiss' ? 'Campus Swiss' : sport.bracket_format.replaceAll('_', ' ')}</p>
+                            {sport.bracket_format === 'swiss' && sport.swiss && <>
+                                <p>{sport.swiss.round_count} rounds · Maximum {sport.swiss.max_players || '—'} individual players</p>
+                                <p>Win {sport.swiss.win_points} / Draw {sport.swiss.draw_points} / Loss {sport.swiss.loss_points} / Bye {sport.swiss.bye_points}</p>
+                                <p>Tie-breaks: {sport.swiss.tie_breakers.map(key => swissTieLabels[key]).join(' → ') || 'Total points only'}</p>
+                                {sport.swiss.time_control && <p>Time control: {sport.swiss.time_control}</p>}
+                                {sport.swiss.round_schedule.filter(round => round.scheduled_at || round.venue).map(round => <p key={round.number}>Round {round.number}: {round.scheduled_at ? formatDisplayDateTime(round.scheduled_at) : 'Time not set'} · {round.venue}</p>)}
+                            </>}
+                            {sport.rules_guidelines && <p className="whitespace-pre-wrap text-muted-foreground">{sport.rules_guidelines}</p>}
+                        </div>)}
+                        {data.culturals.map((category, index) => <div key={category.id ?? index} className="space-y-1 rounded-lg border p-3 text-sm"><p className="font-semibold">{category.cultural_type}</p><p>{category.max_slots || 'Default'} student slots per entry · {category.rubrics?.length ?? 0} judging criteria</p><p className="whitespace-pre-wrap text-muted-foreground">{category.rules_guidelines}</p></div>)}
+                    </div>}
 
                     {/* Schedule & Venue Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

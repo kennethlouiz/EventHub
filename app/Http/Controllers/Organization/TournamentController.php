@@ -72,12 +72,15 @@ class TournamentController extends Controller
         SportStandingsCalculator $standingsCalculator,
         SportQualificationService $qualificationService,
         DepartmentStandingsCalculator $deptCalculator,
-    ): Response {
+    ): Response|RedirectResponse {
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('update', $event);
         $this->ensureSportBelongsToEvent($event, $sportEvent);
+        if ($sportEvent->isSwiss()) {
+            return to_route('organization.events.tournament.swiss.show', [$event, $sportEvent]);
+        }
 
         $event->load(['sportEvents', 'culturalEvents'])
             ->loadCount(['registrations', 'attendances']);
@@ -320,6 +323,7 @@ class TournamentController extends Controller
 
         Gate::forUser($organization)->authorize('update', $event);
         $this->ensureSportBelongsToEvent($event, $sportEvent);
+        abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss workspace for this activity.');
         $event->abortIfConcluded();
 
         $validated = $request->validate([
@@ -367,6 +371,7 @@ class TournamentController extends Controller
 
         Gate::forUser($organization)->authorize('update', $event);
         $this->ensureSportBelongsToEvent($event, $sportEvent);
+        abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss workspace for this activity.');
         $event->abortIfConcluded();
 
         try {
@@ -457,6 +462,7 @@ class TournamentController extends Controller
         $organization = app(OrganizationContext::class)->organization();
         Gate::forUser($organization)->authorize('update', $event);
         $this->ensureSportBelongsToEvent($event, $sportEvent);
+        abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss workspace for this activity.');
         $event->abortIfConcluded();
     }
 }

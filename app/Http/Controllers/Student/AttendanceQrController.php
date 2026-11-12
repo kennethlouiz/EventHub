@@ -50,11 +50,10 @@ class AttendanceQrController extends Controller
             ], 403);
         }
 
-        if (! $session->hasStarted()) {
+        if (($error = $session->availabilityError()) !== null) {
             return response()->json([
                 'ok' => false,
-                'code' => 'session_not_started',
-                'message' => $session->notStartedMessage(),
+                ...$error,
                 'session' => (new AttendanceSessionResource($session))->resolve(),
                 'sessions' => $this->sessionSummaries($event, $student->id),
             ], 403);
@@ -94,6 +93,7 @@ class AttendanceQrController extends Controller
         $sessions = $event->attendanceSessions()
             ->where('is_system', false)
             ->withExists(['attendances as has_checked_in' => fn ($query) => $query->where('student_id', $studentId)])
+            ->withAggregate(['attendances as student_attendance_status' => fn ($query) => $query->where('student_id', $studentId)], 'status')
             ->get();
 
         return $sessions->map(function (AttendanceSession $session) {

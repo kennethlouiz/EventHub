@@ -122,9 +122,9 @@ class HelpFaqs
                     'Review the preview and your name, then choose Download PNG.',
                     'If rendering or download is unavailable, ask the organizer to check its saved template. If no certificate is listed, confirm evaluation submission.',
                 ], 'student.certificates', 'Open Certificates'),
-            self::topic('student-competitions', 'Sports and Cultural', 'Where do I view sports and cultural competitions?',
+            self::topic('student-competitions', 'Competition', 'Where do I view sports and cultural competitions?',
                 'Follow the sports and cultural categories configured by the organizers.', [
-                    'Open Sports and Cultural and select a competition.',
+                    'Open Competition and select a competition.',
                     'Open an available category to review its teams, fixtures, brackets, standings, or recorded results.',
                     'Check the displayed schedules. Organization officers manage entries, schedules, and scores.',
                 ], 'student.sports', 'View competitions'),
@@ -213,8 +213,8 @@ class HelpFaqs
                 'Scanning records attendance for the current open session on an attendance-enabled event that has not concluded.', [
                     'Open QR Attendance and select the event, or use its workspace tab.',
                     'Add Morning, Noon, Afternoon, or a custom session and configure its timeframe and cutoff.',
-                    'Sessions use the event’s start date. You can prepare them in advance, but opening and scanning begin at the later of the event start or session start time.',
-                    'Once its start time arrives, open the intended session, use the scan action, and allow camera access when prompted.',
+                    'Choose a session date within the event schedule. For multi-day events, create separate sessions for each day, such as Morning on Day 1 and Morning on Day 2. Existing undated sessions use the event’s start date.',
+                    'Open the intended session on its scheduled date after its start time and the event start. Sessions cannot accept scans on another date. Use the scan action and allow camera access when prompted.',
                     'Scan the student’s current event/session QR. Ask them to refresh an expired code. Scans after the cutoff are marked Check-in, Late.',
                     'Close the session when scanning is finished. Review session attendees and use the available export controls.',
                 ], 'organization.attendance', 'Open QR Attendance', OfficerDuties::ATTENDANCE),
@@ -233,14 +233,16 @@ class HelpFaqs
                     'Preview and save the template. A missing template can prevent students from rendering their certificate.',
                     'Students preview and download PNG. Use the organization’s bulk PDF export for a combined PDF.',
                 ], 'organization.certificates', 'Open Certificates', OfficerDuties::CERTIFICATES),
-            self::topic('organization-competition', 'Sports and Cultural', 'How do I set up sports and cultural competitions?',
-                'Sports and Cultural manages competition events and their configured sports or cultural categories.', [
-                    'Open Sports and Cultural and create or open a competition.',
-                    'Configure the schedule and participating departments or teams, then add the relevant categories.',
+            self::topic('organization-competition', 'Competition', 'How do I set up sports and cultural competitions?',
+                'Competition offers SIKLAB / Intramurals templates, configurable selected sports and cultural activities, and Free Form judged categories.', [
+                    'Open Competition and create or open a competition.',
+                    'Choose SIKLAB / Intramurals for official templates; Custom Competition activities to select Sports, Cultural, or Both; or Free Form for your own judged category names.',
+                    'In Custom Competition activities, configure each selected sport and cultural contest. Choose Swiss for individual Chess, including Chess (Open), and configure its rounds, player capacity, scoring, and rules. Free Form keeps allotted entry slots and judging rubrics.',
+                    'For Swiss, select confirmed event registrants in Players, arrange seeds, and review a draft in Rounds before publishing. Resolve every published game before generating the next round. Review Standings, record reasons for corrections and final tie decisions, and finalize only when every published game is resolved. Early completion and reopening require reasons.',
                     'Open a category to manage its supported teams, entries, schedule, and results.',
                     'Check lifecycle restrictions before editing a concluded competition.',
                 ], 'organization.sports', 'Open competitions', OfficerDuties::SPORTS),
-            self::topic('organization-tournament', 'Sports and Cultural', 'How do I manage fixtures, brackets, and results?',
+            self::topic('organization-tournament', 'Competition', 'How do I manage fixtures, brackets, and results?',
                 'Tournament controls depend on the sport and format. Athletics and cultural categories use their own result tools.', [
                     'Open the competition and select the sport category.',
                     'Review its roster, format, qualification settings, and scheduling controls before generating fixtures.',
@@ -248,7 +250,7 @@ class HelpFaqs
                     'Record scores and match completion through the result controls. Review the updated brackets or standings.',
                     'For athletics, use its results panel rather than a match-based bracket.',
                 ], 'organization.sports', 'Open tournament management', OfficerDuties::SPORTS),
-            self::topic('organization-cultural', 'Sports and Cultural', 'How do I manage cultural entries and scoring?',
+            self::topic('organization-cultural', 'Competition', 'How do I manage cultural entries and scoring?',
                 'Cultural categories use entries and scoring controls instead of sports match fixtures.', [
                     'Open the competition and choose the cultural category.',
                     'Review or add the eligible entries shown for that category.',

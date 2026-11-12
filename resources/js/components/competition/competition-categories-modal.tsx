@@ -1,4 +1,3 @@
-import { useState, useMemo } from 'react';
 import { Link } from '@inertiajs/react';
 import {
     CalendarClock,
@@ -12,6 +11,7 @@ import {
     Trophy,
     Users,
 } from 'lucide-react';
+import { useState, useMemo } from 'react';
 
 import { show as tournamentShow } from '@/actions/App/Http/Controllers/Organization/TournamentController';
 import { Badge } from '@/components/ui/badge';
@@ -25,9 +25,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { competitionSetupLabel } from '@/lib/event-form-sections';
 import { cn } from '@/lib/utils';
+import { show as culturalShow } from '@/routes/organization/events/cultural';
+import { show as swissShow } from '@/routes/organization/events/swiss';
+import { show as sportSwissShow } from '@/routes/organization/events/tournament/swiss';
 
 export interface SportSubEvent {
+    is_swiss?: boolean;
+    swiss?: { round_count: number; players_count: number; completed_rounds: number; max_players: number | string };
     id: number;
     sport_type: string;
     format: string;
@@ -40,6 +46,9 @@ export interface SportSubEvent {
 }
 
 export interface CulturalSubEvent {
+    competition_format?: 'judged' | 'swiss';
+    workspace_url?: string;
+    swiss?: { round_count: number; max_players: number; };
     id: number;
     cultural_type: string;
     venue?: string | null;
@@ -65,6 +74,7 @@ export interface CompetitionEventCard {
     status: string;
     venue: string | null;
     competition_kind: string;
+    competition_ruleset?: string | null;
     start_datetime: string | null;
     end_datetime: string | null;
     declared_teams: DeclaredTeamItem[];
@@ -179,7 +189,7 @@ export function CompetitionCategoriesModal({
                                     {competition.status}
                                 </Badge>
                                 <Badge variant="outline" className="text-[10px]">
-                                    {competition.competition_kind.replaceAll('_', ' ')}
+                                    {competitionSetupLabel(competition)}
                                 </Badge>
                                 <span className="text-xs text-muted-foreground">
                                     {formatDate(competition.start_datetime)} – {formatDate(competition.end_datetime)}
@@ -332,11 +342,11 @@ export function CompetitionCategoriesModal({
                                                                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
                                                                         <span className="flex items-center gap-1">
                                                                             <Users className="size-3" />
-                                                                            {sport.teams_count} {sport.format === 'individual' ? 'athletes' : 'teams'}
+                                                                            {sport.is_swiss ? (sport.swiss?.players_count ?? 0) + ' players' : sport.teams_count + (sport.format === 'individual' ? ' athletes' : ' teams')}
                                                                         </span>
                                                                         <span className="flex items-center gap-1">
                                                                             <CalendarClock className="size-3" />
-                                                                            {sport.completed_matches_count}/{sport.matches_count} matches
+                                                                            {sport.is_swiss ? (sport.swiss?.completed_rounds ?? 0) + '/' + (sport.swiss?.round_count ?? 7) + ' rounds' : sport.completed_matches_count + '/' + sport.matches_count + ' matches'}
                                                                         </span>
                                                                     </div>
                                                                 </div>
@@ -347,13 +357,13 @@ export function CompetitionCategoriesModal({
                                                                     asChild
                                                                 >
                                                                     <Link
-                                                                        href={tournamentShow.url({
+                                                                        href={sport.is_swiss ? sportSwissShow([competition.id, sport.id]) : tournamentShow.url({
                                                                             event: competition.id,
                                                                             sportEvent: sport.id,
                                                                         })}
                                                                         className="flex items-center justify-between w-full min-w-0 px-1"
                                                                     >
-                                                                        <span>Manage Tournament</span>
+                                                                        <span>{sport.is_swiss ? 'Players, Rounds & Standings' : 'Manage Tournament'}</span>
                                                                         <ChevronRight className="size-3.5 ml-1" />
                                                                     </Link>
                                                                 </Button>
@@ -384,7 +394,7 @@ export function CompetitionCategoriesModal({
                                                                 >
                                                                     <Sparkles className="size-2.5 mr-1" />
                                                                     {competition.competition_kind === 'custom'
-                                                                        ? 'Custom Category'
+                                                                        ? (ce.competition_format === 'swiss' ? 'Campus Swiss' : 'Custom Category')
                                                                         : 'Cultural Contest'}
                                                                 </Badge>
                                                                 <div className="flex items-center gap-2">
@@ -393,7 +403,7 @@ export function CompetitionCategoriesModal({
                                                                             {ce.max_slots} {ce.max_slots === 1 ? 'slot' : 'slots'}
                                                                         </span>
                                                                     )}
-                                                                    {ce.entries_count !== undefined && (
+                                                                    {ce.competition_format !== 'swiss' && ce.entries_count !== undefined && (
                                                                         <span className="text-[11px] text-muted-foreground font-medium">
                                                                             {ce.entries_count} {ce.entries_count === 1 ? 'entry' : 'entries'}
                                                                         </span>
@@ -435,12 +445,12 @@ export function CompetitionCategoriesModal({
                                                             asChild
                                                         >
                                                             <Link
-                                                                href={`/organization/events/${competition.id}/cultural/${ce.id}`}
+                                                                href={ce.competition_format === 'swiss' ? swissShow([competition.id, ce.id]) : culturalShow([competition.id, ce.id])}
                                                                 className="flex items-center justify-between w-full min-w-0 px-1"
                                                             >
                                                                 <span className="flex items-center gap-1.5 min-w-0 truncate">
                                                                     <Scale className="size-3.5 shrink-0" />
-                                                                    <span className="truncate">Judging &amp; Scoring Workspace</span>
+                                                                    <span className="truncate">{ce.competition_format === 'swiss' ? 'Players, Rounds & Standings' : 'Judging & Scoring Workspace'}</span>
                                                                 </span>
                                                                 <ChevronRight className="size-3.5 shrink-0 ml-1.5" />
                                                             </Link>
@@ -501,7 +511,7 @@ export function CompetitionCategoriesModal({
                                             })}
                                         >
                                             <Trophy className="size-3.5 mr-1 text-primary" />
-                                            Tournament Workspace
+                                            {competition.sports[0].is_swiss ? 'Campus Swiss Workspace' : 'Tournament Workspace'}
                                         </Link>
                                     </Button>
                                 )}
@@ -513,10 +523,16 @@ export function CompetitionCategoriesModal({
                                         className="text-xs rounded-xl border-purple-500/30 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 hover:border-purple-500/50"
                                     >
                                         <Link
-                                            href={`/organization/events/${competition.id}/cultural/${competition.cultural_events[0].id}`}
+                                            href={competition.cultural_events[0].competition_format === 'swiss'
+                                                ? swissShow([competition.id, competition.cultural_events[0].id])
+                                                : culturalShow([competition.id, competition.cultural_events[0].id])}
                                         >
                                             <Sparkles className="size-3.5 mr-1 text-purple-500" />
-                                            Cultural Workspace
+                                            {competition.cultural_events[0].competition_format === 'swiss'
+                                                ? 'Campus Swiss Workspace'
+                                                : competition.competition_kind === 'custom'
+                                                  ? 'Judging Workspace'
+                                                  : 'Cultural Workspace'}
                                         </Link>
                                     </Button>
                                 )}

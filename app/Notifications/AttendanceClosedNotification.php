@@ -18,7 +18,7 @@ class AttendanceClosedNotification extends StudentEventNotification
             'event_id' => $event->id,
             'event_title' => $event->title,
             'title' => 'Attendance is closed',
-            'body' => "Attendance for {$this->session->name} is now closed.",
+            'body' => 'Attendance for '.$this->session->displayName().' is now closed.',
             'event_url' => route('student.events.show', $event->id),
         ];
     }

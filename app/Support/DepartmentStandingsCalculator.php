@@ -119,7 +119,7 @@ class DepartmentStandingsCalculator
      */
     public function shouldShowOverallTally(Event $event): bool
     {
-        $sportCount = $event->sportEvents()->count();
+        $sportCount = $event->sportEvents()->where(fn ($query) => $query->whereNull('bracket_format')->orWhere('bracket_format', '!=', 'swiss'))->count();
         if (
             $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
             && ($sportCount > 0 || $event->culturalEvents()->exists())
@@ -314,6 +314,9 @@ class DepartmentStandingsCalculator
         }
 
         foreach ($event->sportEvents as $sportEvent) {
+            if ($sportEvent->isSwiss()) {
+                continue;
+            }
             if (CspcIntramuralsRules::isAthletics($sportEvent->sport_type)) {
                 $standings = $this->athleticsCalculator->calculate($sportEvent);
                 $athleticsPartial = $athleticsPartial || $standings['is_partial'];
@@ -511,10 +514,10 @@ class DepartmentStandingsCalculator
             'is_intramurals' => true,
             'overall_scoring_mode' => $scoringMode,
             'is_partial' => $athleticsPartial
-                || $event->sportEvents->contains(fn (SportEvent $sportEvent): bool => ! $this->sportPlacementsAreFinalized($sportEvent))
+                || $event->sportEvents->contains(fn (SportEvent $sportEvent): bool => ! $sportEvent->isSwiss() && ! $this->sportPlacementsAreFinalized($sportEvent))
                 || $event->culturalEvents->contains(fn (CulturalEvent $culturalEvent): bool => ! $this->culturalPlacementsAreFinalized($culturalEvent)),
             'last_updated' => now()->format('F j, Y (g:i a)'),
-            'total_sports' => $event->sportEvents->count() + $event->culturalEvents->count(),
+            'total_sports' => $event->sportEvents->reject(fn (SportEvent $sportEvent): bool => $sportEvent->isSwiss())->count() + $event->culturalEvents->count(),
             'departments' => $departments,
         ];
     }
@@ -1108,6 +1111,7 @@ class DepartmentStandingsCalculator
         /** @var array<string, array<string, mixed>> $deptMap */
         $deptMap = [];
 
+        $sportEvents = $sportEvents->reject(fn (SportEvent $sportEvent): bool => $sportEvent->isSwiss());
         foreach ($sportEvents as $sportEvent) {
             $winPoints = (int) $sportEvent->win_points;
             $drawPoints = (int) $sportEvent->draw_points;

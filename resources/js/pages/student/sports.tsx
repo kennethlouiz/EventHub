@@ -1,4 +1,4 @@
-import { Head, usePoll } from '@inertiajs/react';
+import { Head, usePoll, router } from '@inertiajs/react';
 import {
     Activity,
     ArrowRight,
@@ -26,21 +26,19 @@ import {
     Medal,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { DEPARTMENT_HEX_COLORS, getDepartmentColors, type DepartmentCode } from '@/config/department-colors';
 
 import { CulturalContestDetail } from '@/components/cultural/cultural-contest-detail';
 import { CulturalSection } from '@/components/cultural/cultural-section';
 import { EventBanner } from '@/components/events/event-banner';
 import { DepartmentStandingsCard } from '@/components/tournament/department-standings-card';
-import { PointSystemAndFormatCard } from '@/components/tournament/point-system-and-format-card';
 import { EliminationBracket } from '@/components/tournament/elimination-bracket';
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { TournamentMatchCard } from '@/components/tournament/match-card';
 import type { TournamentDisplayMatch } from '@/components/tournament/match-card';
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
+import { PointSystemAndFormatCard } from '@/components/tournament/point-system-and-format-card';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import { TeamRosterCard } from '@/components/tournament/team-roster-card';
-import { formatMatchSideScore } from '@/lib/chess-scoring';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -66,7 +64,10 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DEPARTMENT_HEX_COLORS, getDepartmentColors  } from '@/config/department-colors';
+import type {DepartmentCode} from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
+import { formatMatchSideScore } from '@/lib/chess-scoring';
 import {
     categoryNoun,
     divisionsForSport,
@@ -75,7 +76,9 @@ import {
 } from '@/lib/cspc-intramurals-rules';
 import { formatEventDateRange } from '@/lib/event-datetime';
 import { isEventCompleted } from '@/lib/event-registration';
+import type { SwissSettings } from '@/lib/swiss';
 import { cn } from '@/lib/utils';
+import { show as studentSwissShow } from '@/routes/student/events/tournament/swiss';
 import type {
     BreadcrumbItem,
     CulturalEventResource,
@@ -90,10 +93,12 @@ import type {
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Student', href: '/student/dashboard' },
-    { title: 'Sports and Cultural', href: '/student/sports' },
+    { title: 'Competition', href: '/student/sports' },
 ];
 
 interface TournamentCard {
+    is_swiss?: boolean;
+    swiss?: SwissSettings;
     id: number;
     event_id: number;
     sport_type: string;
@@ -302,6 +307,15 @@ export default function Sports({
         return Array.from(types).sort();
     }, [events.data, tournaments, liveMatches, upcomingMatches, recentMatches]);
 
+    const openSportTournament = (id: string) => {
+        const target = tournaments.find(item => String(item.id) === id);
+        if (target?.is_swiss) {
+            router.visit(studentSwissShow([target.event_id, target.id]));
+            return;
+        }
+        setSelectedSportTournamentId(id);
+    };
+
     const [statusFilter, setStatusFilter] = useState<'all' | EventPhase>('all');
     const [eventSearch, setEventSearch] = useState('');
     const [eventSort, setEventSort] = useState<'soonest' | 'newest'>('soonest');
@@ -452,7 +466,7 @@ export default function Sports({
                     t.sport_type?.toLowerCase() === match.sport_type?.toLowerCase()),
         );
         if (targetTournament) {
-            setSelectedSportTournamentId(String(targetTournament.id));
+            openSportTournament(String(targetTournament.id));
         } else if (match.tournament_id) {
             setSelectedSportTournamentId(String(match.tournament_id));
         } else {
@@ -948,7 +962,7 @@ export default function Sports({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Sports and Cultural" />
+            <Head title="Competition" />
 
             <div className="mx-auto w-full max-w-7xl space-y-4 p-3 md:p-6">
                 {!selectedEvent && (
@@ -960,7 +974,7 @@ export default function Sports({
                                 </div>
                                 <div>
                                     <h1 className="text-xl leading-none font-bold tracking-tight">
-                                        Sports &amp; Cultural
+                                        Competition
                                     </h1>
                                     <p className="mt-1 text-xs text-muted-foreground">
                                         {filteredEvents.length}{' '}
@@ -1381,7 +1395,7 @@ export default function Sports({
                                                       if (val === 'overview') {
                                                           setSelectedSportTournamentId('');
                                                       } else {
-                                                          setSelectedSportTournamentId(val);
+                                                          openSportTournament(val);
                                                           setMatchStatus('all');
                                                       }
                                                   }}
@@ -1571,7 +1585,7 @@ export default function Sports({
                                                                     match.sport_type?.toLowerCase()),
                                                     );
                                                     if (targetTournament) {
-                                                        setSelectedSportTournamentId(String(targetTournament.id));
+                                                        openSportTournament(String(targetTournament.id));
                                                         setMatchStatus('all');
                                                         window.scrollTo({ top: 0, behavior: 'smooth' });
                                                     }
@@ -1656,14 +1670,14 @@ export default function Sports({
                                                         role="button"
                                                         tabIndex={0}
                                                         onClick={() => {
-                                                            setSelectedSportTournamentId(String(tournament.id));
+                                                            openSportTournament(String(tournament.id));
                                                             setMatchStatus('all');
                                                             window.scrollTo({ top: 0, behavior: 'smooth' });
                                                         }}
                                                         onKeyDown={(e) => {
                                                             if (e.key === 'Enter' || e.key === ' ') {
                                                                 e.preventDefault();
-                                                                setSelectedSportTournamentId(String(tournament.id));
+                                                                openSportTournament(String(tournament.id));
                                                                 setMatchStatus('all');
                                                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                                                             }
@@ -1703,12 +1717,11 @@ export default function Sports({
                                                                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                                                                     <span className="flex items-center gap-1">
                                                                         <Users className="size-3" />
-                                                                        {tournament.teams.length}{' '}
-                                                                        {tournament.format === 'individual' ? 'athletes' : 'teams'}
+                                                                        {tournament.is_swiss ? (tournament.swiss?.players_count ?? 0) + ' players' : tournament.teams.length + (tournament.format === 'individual' ? ' athletes' : ' teams')}
                                                                     </span>
                                                                     <span className="flex items-center gap-1">
                                                                         <CalendarClock className="size-3" />
-                                                                        {tournament.matches.length} matches
+                                                                        {tournament.is_swiss ? (tournament.swiss?.completed_rounds ?? 0) + '/' + (tournament.swiss?.round_count ?? 7) + ' rounds' : tournament.matches.length + ' matches'}
                                                                     </span>
                                                                     {tournament.sport_venue && (
                                                                         <span className="flex items-center gap-1 truncate">
@@ -1724,7 +1737,7 @@ export default function Sports({
                                                                 className="w-full h-8 text-xs font-semibold cursor-pointer rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs mt-2 group-hover:shadow-sm"
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
-                                                                    setSelectedSportTournamentId(String(tournament.id));
+                                                                    openSportTournament(String(tournament.id));
                                                                     setMatchStatus('all');
                                                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                                                 }}

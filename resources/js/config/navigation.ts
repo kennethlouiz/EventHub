@@ -17,7 +17,6 @@ import {
     UserCheck,
     UserCircle,
     GraduationCap,
-    Users,
 } from 'lucide-react';
 import type { NavItem, UserRole } from '@/types';
 
@@ -35,7 +34,7 @@ const adminNavItems: NavItem[] = [
 const organizationNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/organization/dashboard', icon: LayoutGrid },
     { title: 'Events Management', href: '/organization/events', icon: CalendarPlus },
-    { title: 'Sports and Cultural', href: '/organization/sports', icon: Trophy },
+    { title: 'Competition', href: '/organization/sports', icon: Trophy },
     { title: 'Participants', href: '/organization/participants', icon: UserCheck },
     { title: 'QR Attendance', href: '/organization/attendance', icon: QrCode },
     { title: 'Certificates', href: '/organization/certificates', icon: Award },
@@ -49,7 +48,7 @@ const studentNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/student/dashboard', icon: LayoutGrid },
     { title: 'Browse Events', href: '/student/events', icon: Search },
     { title: 'My Events', href: '/student/my-events', icon: CalendarHeart },
-    { title: 'Sports and Cultural', href: '/student/sports', icon: Trophy },
+    { title: 'Competition', href: '/student/sports', icon: Trophy },
     { title: 'Receipts', href: '/student/receipts', icon: Receipt },
     { title: 'Evaluations', href: '/student/evaluations', icon: ClipboardList },
     { title: 'Certificates', href: '/student/certificates', icon: Award },

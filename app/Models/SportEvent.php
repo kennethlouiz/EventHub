@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SportEvent extends Model
 {
@@ -36,6 +37,7 @@ class SportEvent extends Model
     protected $fillable = [
         'event_id',
         'sport_type',
+        'rules_guidelines',
         'format',
         'sport_venue',
         'schedule',
@@ -84,6 +86,16 @@ class SportEvent extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    public function isSwiss(): bool
+    {
+        return $this->bracket_format === 'swiss';
+    }
+
+    public function swissTournament(): HasOne
+    {
+        return $this->hasOne(SwissTournament::class);
     }
 
     public function teams(): HasMany
