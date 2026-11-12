@@ -494,6 +494,9 @@ export interface AttendanceSessionResource {
     start_time?: string | null;
     end_time?: string | null;
     timeframe_label?: string | null;
+    scheduled_start_at?: string | null;
+    has_started?: boolean;
+    opening_blocked_reason?: string | null;
     opened_at: string | null;
     closed_at: string | null;
     sort_order: number;

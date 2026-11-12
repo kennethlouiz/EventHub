@@ -35,6 +35,7 @@ import {
     store as storeAttendanceSession,
     update as updateAttendanceSession,
 } from '@/actions/App/Http/Controllers/Organization/AttendanceSessionController';
+import LastActorNote from '@/components/last-actor-note';
 import ExportRosterDialog, {
     DEFAULT_ROSTER_SORT_OPTIONS,
 } from '@/components/organization/export-roster-dialog';
@@ -43,7 +44,6 @@ import type {
     ExportRosterSubmitPayload,
     RosterSortOption,
 } from '@/components/organization/export-roster-dialog';
-import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -726,11 +726,11 @@ export default function QrAttendancePanel({
     }, []);
 
     useEffect(() => {
-        if (!openSession && cameraOn) {
+        if ((!openSession || openSession.has_started === false) && cameraOn) {
             void stopCamera();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [openSession?.id]);
+    }, [openSession?.id, openSession?.has_started]);
 
     const selectAttendanceSession = (sessionId: string) => {
         if (!selectedEventId) {
@@ -890,6 +890,13 @@ export default function QrAttendancePanel({
     };
 
     const handleOpenSessionClick = (session: AttendanceSessionResource) => {
+        if (session.has_started === false) {
+            toast.error(
+                session.opening_blocked_reason ??
+                    'This attendance session has not started yet.',
+            );
+            return;
+        }
         setSessionToOpen(session);
     };
 
@@ -1030,7 +1037,11 @@ export default function QrAttendancePanel({
     };
 
     const startCamera = async () => {
-        if (!openSession || !selectedEventId) {
+        if (
+            !openSession ||
+            !selectedEventId ||
+            openSession.has_started === false
+        ) {
             toast.error('Open an attendance session before scanning.');
             return;
         }
@@ -1092,6 +1103,7 @@ export default function QrAttendancePanel({
             !token ||
             !selectedEventId ||
             !openSession ||
+            openSession.has_started === false ||
             eventConcluded ||
             processingScan.current
         ) {
@@ -1204,15 +1216,17 @@ export default function QrAttendancePanel({
         }
     };
 
-    const toggleSortColumn = (
-        column: 'name' | 'class' | 'status' | 'time',
-    ) => {
+    const toggleSortColumn = (column: 'name' | 'class' | 'status' | 'time') => {
         if (column === 'name') {
-            setSortBy((prev) => (prev === 'name_asc' ? 'name_desc' : 'name_asc'));
+            setSortBy((prev) =>
+                prev === 'name_asc' ? 'name_desc' : 'name_asc',
+            );
             return;
         }
         if (column === 'time') {
-            setSortBy((prev) => (prev === 'time_desc' ? 'time_asc' : 'time_desc'));
+            setSortBy((prev) =>
+                prev === 'time_desc' ? 'time_asc' : 'time_desc',
+            );
             return;
         }
         if (column === 'status') {
@@ -1224,6 +1238,11 @@ export default function QrAttendancePanel({
 
     return (
         <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+                Sessions use the event’s start date. You can prepare them ahead
+                of time; Open becomes available once both the event and session
+                have started.
+            </p>
             {eventConcluded && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-900 dark:text-amber-200">
                     <div className="flex items-start gap-3">
@@ -1319,7 +1338,15 @@ export default function QrAttendancePanel({
                                 size="default"
                                 variant={cameraOn ? 'destructive' : 'default'}
                                 onClick={() => void toggleCamera()}
-                                disabled={!openSession || eventConcluded}
+                                disabled={
+                                    !openSession ||
+                                    eventConcluded ||
+                                    openSession.has_started === false
+                                }
+                                title={
+                                    openSession?.opening_blocked_reason ??
+                                    undefined
+                                }
                                 className="w-full gap-2 font-medium shadow-sm sm:w-auto"
                             >
                                 {cameraOn ? (
@@ -1333,9 +1360,12 @@ export default function QrAttendancePanel({
                                         <span>
                                             {eventConcluded
                                                 ? 'Scanner Unavailable (Event Ended)'
-                                                : openSession
-                                                  ? `Start Camera Scanner (${openSession.name})`
-                                                  : 'Open a Session to Scan'}
+                                                : openSession?.has_started ===
+                                                    false
+                                                  ? 'Session Has Not Started'
+                                                  : openSession
+                                                    ? `Start Camera Scanner (${openSession.name})`
+                                                    : 'Open a Session to Scan'}
                                         </span>
                                     </>
                                 )}
@@ -1384,8 +1414,8 @@ export default function QrAttendancePanel({
 
                                     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
                                         <span className="rounded-full border border-white/10 bg-black/60 px-3 py-1 text-center text-[11px] text-white/90 backdrop-blur-md">
-                                            Aim at QR code · Hold 20–30 cm
-                                            (8–12 in) away
+                                            Aim at QR code · Hold 20–30 cm (8–12
+                                            in) away
                                         </span>
                                     </div>
                                 </>
@@ -1568,6 +1598,13 @@ export default function QrAttendancePanel({
                                                           : 'Edited'
                                                 }
                                             />
+                                            {session.opening_blocked_reason && (
+                                                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                                                    {
+                                                        session.opening_blocked_reason
+                                                    }
+                                                </p>
+                                            )}
                                         </div>
 
                                         {!session.is_system && (
@@ -1607,12 +1644,18 @@ export default function QrAttendancePanel({
                                                         size="sm"
                                                         className="h-7 px-2.5 text-xs"
                                                         disabled={
-                                                            eventConcluded
+                                                            eventConcluded ||
+                                                            session.has_started ===
+                                                                false
                                                         }
                                                         onClick={() =>
                                                             handleOpenSessionClick(
                                                                 session,
                                                             )
+                                                        }
+                                                        title={
+                                                            session.opening_blocked_reason ??
+                                                            undefined
                                                         }
                                                     >
                                                         Open
@@ -1882,10 +1925,12 @@ export default function QrAttendancePanel({
                                             All Statuses
                                         </SelectItem>
                                         <SelectItem value="checked_in">
-                                            Check-in ({onTimeCountInSelectedSession})
+                                            Check-in (
+                                            {onTimeCountInSelectedSession})
                                         </SelectItem>
                                         <SelectItem value="late">
-                                            Check-in, Late ({lateCountInSelectedSession})
+                                            Check-in, Late (
+                                            {lateCountInSelectedSession})
                                         </SelectItem>
                                     </SelectContent>
                                 </Select>
@@ -2576,8 +2621,7 @@ export default function QrAttendancePanel({
                             </span>
                         </DialogTitle>
                         <DialogDescription>
-                            {openSession &&
-                            openSession.id !== sessionToOpen?.id
+                            {openSession && openSession.id !== sessionToOpen?.id
                                 ? 'Only one attendance session can be open for QR scanning at a time.'
                                 : `Enable live QR code scanning and student check-ins for "${sessionToOpen?.name}".`}
                         </DialogDescription>
@@ -2605,8 +2649,8 @@ export default function QrAttendancePanel({
                                         </strong>{' '}
                                         ({openSession.attendances_count ?? 0}{' '}
                                         recorded check-in
-                                        {(openSession.attendances_count ?? 0) ===
-                                        1
+                                        {(openSession.attendances_count ??
+                                            0) === 1
                                             ? ''
                                             : 's'}{' '}
                                         preserved) and switch active QR scanning
@@ -2707,9 +2751,7 @@ export default function QrAttendancePanel({
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <Lock className="size-5 shrink-0 text-amber-500" />
-                            <span>
-                                Close "{sessionToClose?.name}" Session?
-                            </span>
+                            <span>Close "{sessionToClose?.name}" Session?</span>
                         </DialogTitle>
                         <DialogDescription>
                             Are you sure you want to close attendance scanning

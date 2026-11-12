@@ -103,6 +103,11 @@ class AttendanceSessionController extends Controller
         $event->abortIfConcluded();
         $this->abortIfSystemSession($session);
 
+        $session->setRelation('event', $event);
+        if (! $session->hasStarted()) {
+            return back()->with('toast_error', $session->notStartedMessage());
+        }
+
         if ($session->isOpen()) {
             return back()->with('toast_info', 'This session is already open.');
         }

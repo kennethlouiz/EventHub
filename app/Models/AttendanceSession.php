@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\HasLastActor;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\AttendanceSessionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -102,6 +103,35 @@ class AttendanceSession extends Model
         return null;
     }
 
+    public function scheduledStartAt(): ?CarbonImmutable
+    {
+        $eventStart = $this->event?->start_datetime;
+        if ($eventStart === null) {
+            return null;
+        }
+
+        $eventStart = CarbonImmutable::instance($eventStart)->timezone((string) config('app.timezone', 'Asia/Manila'));
+        $startTime = $this->normalizedStartTime();
+        $sessionStart = $startTime !== null ? $eventStart->setTimeFromTimeString($startTime) : $eventStart;
+
+        return $sessionStart->max($eventStart);
+    }
+
+    public function hasStarted(?CarbonInterface $moment = null): bool
+    {
+        $start = $this->scheduledStartAt();
+
+        return $start !== null && $start->lessThanOrEqualTo($moment ?? now());
+    }
+
+    public function notStartedMessage(): string
+    {
+        $start = $this->scheduledStartAt();
+
+        return 'This attendance session has not started yet.'
+            .($start !== null ? ' It starts on '.$start->format('F j, Y \a\t g:i A').'.' : '');
+    }
+
     public function determineAttendanceStatus(?CarbonInterface $checkedInAt = null): string
     {
         $endTime = $this->normalizedEndTime();
@@ -110,10 +140,15 @@ class AttendanceSession extends Model
             return Attendance::STATUS_CHECKED_IN;
         }
 
-        $moment = ($checkedInAt !== null ? Carbon::instance($checkedInAt) : now())
+        $moment = CarbonImmutable::instance($checkedInAt ?? now())
             ->timezone((string) config('app.timezone', 'Asia/Manila'));
+        $eventStart = $this->event?->start_datetime;
 
-        if ($moment->format('H:i') > $endTime) {
+        $cutoff = $eventStart !== null
+            ? CarbonImmutable::instance($eventStart)->timezone((string) config('app.timezone', 'Asia/Manila'))->setTimeFromTimeString($endTime)->endOfMinute()
+            : null;
+
+        if ($cutoff !== null ? $moment->greaterThan($cutoff) : $moment->format('H:i') > $endTime) {
             return Attendance::STATUS_LATE;
         }
 

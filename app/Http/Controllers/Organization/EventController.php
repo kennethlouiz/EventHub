@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\DeleteEventRequest;
+use App\Http\Requests\Organization\IndexEventsRequest;
 use App\Http\Requests\Organization\StoreEventRequest;
 use App\Http\Requests\Organization\UpdateEventRequest;
 use App\Http\Resources\EventResource;
@@ -26,29 +27,51 @@ class EventController extends Controller
     /**
      * Display the organization's events.
      */
-    public function index(Request $request): Response
+    public function index(IndexEventsRequest $request): Response
     {
         $organization = $this->organization($request);
 
         Event::syncLifecycleStatuses();
 
         $tab = $request->query('tab') === 'archived' ? 'archived' : 'active';
+        $search = trim($request->validated('search') ?? '');
 
         $baseQuery = Event::query()->accessibleTo($organization);
 
         $activeCount = (clone $baseQuery)->notArchived()->count();
         $archivedCount = (clone $baseQuery)->archived()->count();
 
-        $events = (clone $baseQuery)
-            ->when($tab === 'archived', fn ($query) => $query->archived(), fn ($query) => $query->notArchived())
+        $filteredQuery = (clone $baseQuery)
+            ->when($search !== '', fn ($query) => $query->whereLike('title', '%'.$search.'%'))
             ->with(['organization', 'collaborators'])
-            ->withCount(['registrations', 'attendances'])
-            ->latest('start_datetime')
-            ->paginate(9)
-            ->withQueryString();
+            ->withCount(['registrations', 'attendances']);
+
+        $recentEvents = null;
+        $cancelledEvents = null;
+        $completedEvents = null;
+        $archivedEvents = null;
+
+        if ($tab === 'archived') {
+            $archivedEvents = EventResource::collection((clone $filteredQuery)->archived()
+                ->latest('start_datetime')->latest('id')->paginate(6)->withQueryString());
+        } else {
+            $recentEvents = EventResource::collection((clone $filteredQuery)->notArchived()
+                ->whereIn('status', ['draft', 'published', 'ongoing'])
+                ->latest('created_at')->latest('id')->paginate(6, ['*'], 'recent_page')->withQueryString());
+            $cancelledEvents = EventResource::collection((clone $filteredQuery)->notArchived()
+                ->where('status', 'cancelled')
+                ->latest('created_at')->latest('id')->paginate(6, ['*'], 'cancelled_page')->withQueryString());
+            $completedEvents = EventResource::collection((clone $filteredQuery)->notArchived()
+                ->where('status', 'completed')
+                ->latest('end_datetime')->latest('id')->paginate(6, ['*'], 'completed_page')->withQueryString());
+        }
 
         return Inertia::render('organization/events', [
-            'events' => EventResource::collection($events),
+            'recentEvents' => $recentEvents,
+            'cancelledEvents' => $cancelledEvents,
+            'completedEvents' => $completedEvents,
+            'archivedEvents' => $archivedEvents,
+            'filters' => ['search' => $search],
             'categories' => StoreEventRequest::CATEGORIES,
             'statuses' => StoreEventRequest::STATUSES,
             'tab' => $tab,

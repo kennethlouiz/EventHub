@@ -18,6 +18,8 @@ class AttendanceSessionResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $hasStarted = $this->hasStarted();
+
         return [
             'id' => $this->id,
             'event_id' => $this->event_id,
@@ -26,6 +28,9 @@ class AttendanceSessionResource extends JsonResource
             'start_time' => $this->normalizedStartTime(),
             'end_time' => $this->normalizedEndTime(),
             'timeframe_label' => $this->formattedTimeframe(),
+            'scheduled_start_at' => $this->scheduledStartAt()?->toIso8601String(),
+            'has_started' => $hasStarted,
+            'opening_blocked_reason' => ! $hasStarted ? $this->notStartedMessage() : null,
             'opened_at' => optional($this->opened_at)->toIso8601String(),
             'closed_at' => optional($this->closed_at)->toIso8601String(),
             'sort_order' => $this->sort_order,

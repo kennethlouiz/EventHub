@@ -3,8 +3,63 @@
 use App\Models\Attendance;
 use App\Models\AttendanceSession;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
+
+test('a future session cannot open or close another session or notify students', function (string $attemptAt) {
+    $this->travelTo(Carbon::parse($attemptAt));
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id, 'attendance_required' => true,
+        'start_datetime' => '2026-11-18 09:00:00', 'end_datetime' => '2026-11-19 02:00:00',
+    ]);
+    $morning = AttendanceSession::factory()->open()->create(['event_id' => $event->id, 'name' => 'Morning']);
+    $evening = AttendanceSession::factory()->create([
+        'event_id' => $event->id, 'name' => 'Evening', 'start_time' => '19:00', 'end_time' => '23:00',
+    ]);
+    EventRegistration::factory()->create(['event_id' => $event->id, 'status' => 'registered']);
+    Notification::fake();
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.attendance-sessions.open', [$event, $evening]))
+        ->assertRedirect()->assertSessionHas('toast_error', 'This attendance session has not started yet. It starts on November 18, 2026 at 7:00 PM.');
+    expect($evening->fresh()->status)->toBe(AttendanceSession::STATUS_SCHEDULED)
+        ->and($evening->fresh()->opened_at)->toBeNull()
+        ->and($morning->fresh()->status)->toBe(AttendanceSession::STATUS_OPEN);
+    Notification::assertNothingSent();
+})->with(['2026-11-11 20:00:00', '2026-11-18 18:59:59']);
+
+test('evening session can open at its exact start time', function () {
+    $this->travelTo(Carbon::parse('2026-11-18 19:00:00'));
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id, 'attendance_required' => true,
+        'start_datetime' => '2026-11-18 09:00:00', 'end_datetime' => '2026-11-19 02:00:00',
+    ]);
+    $session = AttendanceSession::factory()->create(['event_id' => $event->id, 'start_time' => '19:00', 'end_time' => '23:00']);
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.attendance-sessions.open', [$event, $session]))
+        ->assertRedirect()->assertSessionHas('toast_success');
+    expect($session->fresh()->isOpen())->toBeTrue();
+});
+
+test('future session resource explains the effective opening time', function () {
+    $this->travelTo(Carbon::parse('2026-11-11 12:00:00'));
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id, 'attendance_required' => true,
+        'start_datetime' => '2026-11-18 09:00:00', 'end_datetime' => '2026-11-19 02:00:00',
+    ]);
+    AttendanceSession::factory()->create(['event_id' => $event->id, 'start_time' => '19:00']);
+    $this->actingAs($organization, 'organization')->get(route('organization.events.attendance', $event))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('sessions.0.has_started', false)
+        ->where('sessions.0.scheduled_start_at', Carbon::parse('2026-11-18 19:00:00')->toIso8601String())
+        ->where('sessions.0.opening_blocked_reason', fn ($message) => str_contains($message, 'November 18, 2026 at 7:00 PM'))
+        );
+});
 
 test('organization can create attendance sessions for events with attendance required', function () {
     $organization = Organization::factory()->create();
@@ -46,6 +101,8 @@ test('opening a session closes any previously open session on the same event', f
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
 
     $morning = AttendanceSession::factory()->open()->create([
@@ -73,6 +130,8 @@ test('opening a session notifies active registrants', function () {
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
     $registered = Student::factory()->create();
     $waitlisted = Student::factory()->create();
@@ -508,6 +567,8 @@ test('organization can configure session timeframe and updating end_time recalcu
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
 
     $this->actingAs($organization, 'organization')

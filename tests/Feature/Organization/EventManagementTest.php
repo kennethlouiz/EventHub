@@ -155,7 +155,7 @@ test('collaborator can view and manage a shared event', function () {
         ->get(route('organization.events.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('events.data.0.id', $event->id)
+            ->where('recentEvents.data.0.id', $event->id)
         );
 });
 
@@ -223,9 +223,10 @@ test('past published events are marked completed on events index', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('organization/events')
-            ->where('events.data', fn ($events) => collect($events)->contains(
+            ->where('completedEvents.data', fn ($events) => collect($events)->contains(
                 fn ($event) => $event['id'] === $pastEvent->id && $event['status'] === 'completed'
-            ) && collect($events)->contains(
+            ))
+            ->where('recentEvents.data', fn ($events) => collect($events)->contains(
                 fn ($event) => $event['id'] === $upcomingEvent->id && $event['status'] === 'published'
             ))
         );
@@ -810,8 +811,9 @@ test('organization events index displays active events and archived events in se
             ->where('tab', 'active')
             ->where('activeCount', 1)
             ->where('archivedCount', 1)
-            ->has('events.data', 1)
-            ->where('events.data.0.id', $activeEvent->id)
+            ->has('recentEvents.data', 1)
+            ->where('recentEvents.data.0.id', $activeEvent->id)
+            ->where('archivedEvents', null)
         );
 
     // Archived tab
@@ -822,8 +824,9 @@ test('organization events index displays active events and archived events in se
             ->where('tab', 'archived')
             ->where('activeCount', 1)
             ->where('archivedCount', 1)
-            ->has('events.data', 1)
-            ->where('events.data.0.id', $archivedEvent->id)
+            ->has('archivedEvents.data', 1)
+            ->where('archivedEvents.data.0.id', $archivedEvent->id)
+            ->where('recentEvents', null)
         );
 });
 

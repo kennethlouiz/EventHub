@@ -29,11 +29,23 @@ interface EventQrTicketProps {
 
 function sessionBadge(session: AttendanceSessionResource) {
     if (session.has_checked_in) {
-        return <Badge className="border-none bg-green-500/90 text-white">Checked in</Badge>;
+        return (
+            <Badge className="border-none bg-green-500/90 text-white">
+                Checked in
+            </Badge>
+        );
+    }
+
+    if (session.status === 'open' && session.has_started === false) {
+        return <Badge variant="outline">Not started</Badge>;
     }
 
     if (session.status === 'open') {
-        return <Badge className="border-none bg-blue-500/90 text-white">Open now</Badge>;
+        return (
+            <Badge className="border-none bg-blue-500/90 text-white">
+                Open now
+            </Badge>
+        );
     }
 
     if (session.status === 'closed') {
@@ -53,8 +65,10 @@ export function EventQrTicket({
     const [timeLeft, setTimeLeft] = useState(10);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [activeSession, setActiveSession] = useState<AttendanceSessionResource | null>(null);
-    const [sessions, setSessions] = useState<AttendanceSessionResource[]>(initialSessions);
+    const [activeSession, setActiveSession] =
+        useState<AttendanceSessionResource | null>(null);
+    const [sessions, setSessions] =
+        useState<AttendanceSessionResource[]>(initialSessions);
 
     const fetchQr = useCallback(async () => {
         setIsLoading(true);
@@ -104,7 +118,10 @@ export function EventQrTicket({
             return;
         }
 
-        const timer = setTimeout(() => setTimeLeft((current) => current - 1), 1000);
+        const timer = setTimeout(
+            () => setTimeLeft((current) => current - 1),
+            1000,
+        );
 
         return () => clearTimeout(timer);
     }, [timeLeft, fetchQr, token]);
@@ -129,14 +146,24 @@ export function EventQrTicket({
                         {isLoading && !token ? (
                             <div className="flex size-48 animate-pulse items-center justify-center rounded-lg bg-muted" />
                         ) : (
-                            <QRCode value={token} size={192} bgColor="#ffffff" fgColor="#000000" />
+                            <QRCode
+                                value={token}
+                                size={192}
+                                bgColor="#ffffff"
+                                fgColor="#000000"
+                            />
                         )}
                     </div>
 
                     <div className="flex items-center gap-2 rounded-full border border-border bg-muted/50 px-4 py-1.5 text-[11px] font-medium">
-                        <RefreshCcw className={`h-3 w-3 text-primary ${timeLeft <= 3 ? 'animate-spin' : ''}`} />
+                        <RefreshCcw
+                            className={`h-3 w-3 text-primary ${timeLeft <= 3 ? 'animate-spin' : ''}`}
+                        />
                         <span className="text-muted-foreground">
-                            Refreshing in <span className="font-bold text-primary">{timeLeft}s</span>
+                            Refreshing in{' '}
+                            <span className="font-bold text-primary">
+                                {timeLeft}s
+                            </span>
                         </span>
                     </div>
 
@@ -152,10 +179,16 @@ export function EventQrTicket({
                         <div className="mx-auto size-24 animate-pulse rounded-lg bg-muted" />
                     ) : (
                         <p className="text-sm text-muted-foreground">
-                            {error ?? 'No attendance session is open right now.'}
+                            {error ??
+                                'No attendance session is open right now.'}
                         </p>
                     )}
-                    <Button type="button" variant="outline" size="sm" onClick={() => void fetchQr()}>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void fetchQr()}
+                    >
                         <RefreshCcw className="mr-2 size-3.5" /> Refresh
                     </Button>
                 </div>
@@ -180,7 +213,9 @@ export function EventQrTicket({
                                 {session.has_checked_in && (
                                     <CheckCircle2 className="size-4 shrink-0 text-green-600" />
                                 )}
-                                <span className="truncate font-medium">{session.name}</span>
+                                <span className="truncate font-medium">
+                                    {session.name}
+                                </span>
                             </div>
                             {sessionBadge(session)}
                         </div>

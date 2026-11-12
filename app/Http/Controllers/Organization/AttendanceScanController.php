@@ -68,6 +68,15 @@ class AttendanceScanController extends Controller
             ], 422);
         }
 
+        $session->setRelation('event', $event);
+        if (! $session->hasStarted()) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'session_not_started',
+                'message' => $session->notStartedMessage(),
+            ], 422);
+        }
+
         $studentId = (int) ($payload['student_id'] ?? 0);
         $registrationId = (int) ($payload['registration_id'] ?? 0);
 

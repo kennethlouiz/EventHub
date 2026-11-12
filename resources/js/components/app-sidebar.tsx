@@ -15,23 +15,35 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { getRoleLabel, getRoleNavItems } from '@/config/navigation';
+import { helpAudienceForPage } from '@/lib/help';
 import type { NavItem, UserRole } from '@/types';
 
-const footerNavItems: NavItem[] = [
-    {
-        title: 'Help & Support',
-        href: help(),
-        icon: HelpCircle,
-    },
-];
-
 export function AppSidebar() {
-    const { auth } = usePage().props;
+    const { props, url } = usePage();
+    const { auth } = props;
     const role = (auth.user.role as UserRole) ?? 'student';
     const isOrganizationOfficer =
         role === 'student' && (auth.officer_organizations?.length ?? 0) > 0;
     const mainNavItems = getRoleNavItems(role, { isOrganizationOfficer });
     const groupLabel = getRoleLabel(role);
+    const helpAudience = helpAudienceForPage(
+        role,
+        Boolean(auth.workspace),
+        url,
+        props.audience,
+    );
+    const footerNavItems: NavItem[] = [
+        {
+            title: 'Help & Support',
+            href: help(
+                role === 'student'
+                    ? { query: { audience: helpAudience } }
+                    : undefined,
+            ),
+            isActive: url.split('?')[0] === help.url(),
+            icon: HelpCircle,
+        },
+    ];
 
     return (
         <Sidebar collapsible="icon" variant="inset">

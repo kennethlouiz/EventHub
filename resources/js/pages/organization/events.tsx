@@ -2,41 +2,36 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Archive,
     ArchiveRestore,
-    Calendar,
     CalendarDays,
-    Clock,
+    ChevronDown,
     LayoutGrid,
-    MapPin,
-    Pencil,
+    LoaderCircle,
     Plus,
     Search,
     ShieldAlert,
     Trash2,
+    X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-
+import { index as calendar } from '@/actions/App/Http/Controllers/Organization/CalendarController';
 import {
     archive,
     create,
     destroy,
-    edit,
-    show,
+    index,
     unarchive,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
-import { EventBanner } from '@/components/events/event-banner';
 import InputError from '@/components/input-error';
-import LastActorNote from '@/components/last-actor-note';
+import { OrganizationEventCard } from '@/components/organization/event-card';
 import { Pagination } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
-    Card,
-    CardContent,
-    CardFooter,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
     Dialog,
     DialogContent,
@@ -47,45 +42,151 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
-import {
-    formatEventDateRange,
-    formatEventTimeRange,
-} from '@/lib/event-datetime';
 import type { BreadcrumbItem, EventResource, PaginatedResponse } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Organization', href: '/organization/dashboard' },
-    { title: 'Events Management', href: '/organization/events' },
+    { title: 'Events Management', href: index.url() },
 ];
 
+type EventCollection = PaginatedResponse<EventResource>;
 interface EventsProps {
-    events: PaginatedResponse<EventResource>;
-    tab?: 'active' | 'archived';
-    activeCount?: number;
-    archivedCount?: number;
+    recentEvents: EventCollection | null;
+    cancelledEvents: EventCollection | null;
+    completedEvents: EventCollection | null;
+    archivedEvents: EventCollection | null;
+    filters: { search: string };
+    tab: 'active' | 'archived';
+    activeCount: number;
+    archivedCount: number;
 }
 
-const STATUS_STYLES: Record<string, string> = {
-    draft: 'bg-muted text-muted-foreground',
-    published: 'bg-blue-500/90 text-white border-none',
-    ongoing: 'bg-green-500/90 text-white border-none',
-    completed: 'bg-slate-500/90 text-white border-none',
-    cancelled: 'bg-destructive text-destructive-foreground border-none',
+type EventActions = {
+    onArchive: (event: EventResource) => void;
+    onRestore: (event: EventResource) => void;
+    onDelete: (event: EventResource) => void;
 };
 
-export default function Events({
+function EventSection({
+    id,
+    title,
+    description,
     events,
-    tab = 'active',
-    activeCount = 0,
-    archivedCount = 0,
+    emptyText,
+    collapsed = false,
+    expanded,
+    onExpandedChange,
+    ...actions
+}: EventActions & {
+    id: string;
+    title: string;
+    description: string;
+    events: EventCollection;
+    emptyText: string;
+    collapsed?: boolean;
+    expanded?: boolean;
+    onExpandedChange?: (open: boolean) => void;
+}) {
+    const content = (
+        <div className="space-y-4">
+            {events.data.length > 0 ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {events.data.map((event) => (
+                        <OrganizationEventCard
+                            key={event.id}
+                            event={event}
+                            {...actions}
+                        />
+                    ))}
+                </div>
+            ) : (
+                <p className="rounded-xl border border-dashed border-border px-4 py-7 text-center text-sm text-muted-foreground">
+                    {emptyText}
+                </p>
+            )}
+            <Pagination meta={events.meta} preserveState />
+        </div>
+    );
+    if (collapsed) {
+        return (
+            <Collapsible open={expanded} onOpenChange={onExpandedChange}>
+                <section
+                    id={id}
+                    aria-labelledby={id + '-heading'}
+                    className="rounded-xl border border-border bg-muted/10"
+                >
+                    <h2 id={id + '-heading'}>
+                        <CollapsibleTrigger className="flex w-full items-center gap-2 p-4 text-left text-base font-semibold hover:bg-muted/30 focus-visible:outline-ring">
+                            {title}
+                            <Badge
+                                variant="secondary"
+                                className="rounded-full text-xs"
+                            >
+                                {events.meta.total}
+                            </Badge>
+                            <ChevronDown
+                                className={
+                                    'ml-auto size-4 text-muted-foreground transition-transform motion-reduce:transition-none ' +
+                                    (expanded ? 'rotate-180' : '')
+                                }
+                            />
+                        </CollapsibleTrigger>
+                    </h2>
+                    <CollapsibleContent className="space-y-4 px-4 pb-4">
+                        <p className="text-sm text-muted-foreground">
+                            {description}
+                        </p>
+                        {content}
+                    </CollapsibleContent>
+                </section>
+            </Collapsible>
+        );
+    }
+    return (
+        <section
+            id={id}
+            aria-labelledby={id + '-heading'}
+            className="space-y-4"
+        >
+            <div className="space-y-1">
+                <h2
+                    id={id + '-heading'}
+                    className="flex items-center gap-2 text-lg font-semibold"
+                >
+                    {title}
+                    <Badge variant="secondary" className="rounded-full text-xs">
+                        {events.meta.total}
+                    </Badge>
+                </h2>
+                <p className="text-sm text-muted-foreground">{description}</p>
+            </div>
+            {content}
+        </section>
+    );
+}
+
+export default function Events(props: EventsProps) {
+    return <EventsContent key={props.tab} {...props} />;
+}
+
+function EventsContent({
+    recentEvents,
+    cancelledEvents,
+    completedEvents,
+    archivedEvents,
+    filters,
+    tab,
+    activeCount,
+    archivedCount,
 }: EventsProps) {
     const { auth } = usePage().props;
-    const deptColors = getDepartmentColors(
-        auth.workspace?.department ?? auth.user.department,
+    const [search, setSearch] = useState(filters.search);
+    const [committedSearch, setCommittedSearch] = useState(filters.search);
+    const [isSearching, setIsSearching] = useState(false);
+    const [cancelledExpanded, setCancelledExpanded] = useState(
+        Boolean(filters.search && cancelledEvents?.meta.total),
     );
-    const [search, setSearch] = useState('');
     const [eventToArchive, setEventToArchive] = useState<EventResource | null>(
         null,
     );
@@ -95,24 +196,81 @@ export default function Events({
         null,
     );
     const deleteForm = useForm({ password: '' });
-
+    const searchTimer = useRef<number | null>(null);
+    const searchCancel = useRef<{ cancel: () => void } | null>(null);
+    const searchVersion = useRef(0);
     const isArchivedTab = tab === 'archived';
+    const matchingCount = isArchivedTab
+        ? (archivedEvents?.meta.total ?? 0)
+        : (recentEvents?.meta.total ?? 0) +
+          (cancelledEvents?.meta.total ?? 0) +
+          (completedEvents?.meta.total ?? 0);
 
-    const visibleEvents = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        if (!query) {
-            return events.data;
-        }
-        return events.data.filter((event) =>
-            event.title.toLowerCase().includes(query),
+    if (committedSearch !== filters.search) {
+        setCommittedSearch(filters.search);
+        setSearch(filters.search);
+        setIsSearching(false);
+        setCancelledExpanded(
+            Boolean(filters.search && cancelledEvents?.meta.total),
         );
-    }, [events.data, search]);
+    }
+
+    useEffect(
+        () => () => {
+            if (searchTimer.current !== null)
+                window.clearTimeout(searchTimer.current);
+            searchCancel.current?.cancel();
+        },
+        [],
+    );
+
+    const cancelPendingSearch = () => {
+        searchVersion.current += 1;
+        if (searchTimer.current !== null)
+            window.clearTimeout(searchTimer.current);
+        searchCancel.current?.cancel();
+        searchCancel.current = null;
+    };
+
+    const handleSearchChange = (value: string) => {
+        cancelPendingSearch();
+        setSearch(value);
+        const query = value.trim();
+        if (query === filters.search) {
+            setIsSearching(false);
+            return;
+        }
+        setIsSearching(true);
+        const version = searchVersion.current;
+        searchTimer.current = window.setTimeout(() => {
+            router.get(
+                index.url(),
+                { tab, search: query || undefined },
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onCancelToken: (token) => {
+                        searchCancel.current = token;
+                    },
+                    onFinish: () => {
+                        if (version === searchVersion.current) {
+                            searchCancel.current = null;
+                            setIsSearching(false);
+                        }
+                    },
+                },
+            );
+        }, 300);
+    };
 
     const handleTabChange = (nextTab: 'active' | 'archived') => {
+        if (nextTab === tab) return;
+        cancelPendingSearch();
         router.get(
-            '/organization/events',
-            { tab: nextTab },
-            { preserveState: true, replace: true },
+            index.url(),
+            { tab: nextTab, search: search.trim() || undefined },
+            { preserveState: true, preserveScroll: true },
         );
     };
 
@@ -166,359 +324,238 @@ export default function Events({
         );
     };
 
+    const actions: EventActions = {
+        onArchive: setEventToArchive,
+        onRestore: setEventToUnarchive,
+        onDelete: openDelete,
+    };
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Events Management" />
             <div className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-8">
-                <div className="flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-center">
+                <header className="flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-center">
                     <div>
-                        <h2 className="text-3xl font-bold tracking-tight">
+                        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
                             Events Management
-                        </h2>
-                        <p className="mt-1 text-sm text-muted-foreground md:text-base">
-                            Create, edit, and manage your organization&apos;s
+                        </h1>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Create, edit, and manage your organization’s
                             activities.
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex items-center rounded-lg border border-border bg-muted/40 p-1 shadow-2xs">
+                        <div className="flex items-center rounded-lg border border-border bg-muted/40 p-1">
                             <Button
+                                type="button"
                                 variant="secondary"
                                 size="sm"
-                                className="h-9 gap-1.5 text-xs font-semibold shadow-xs"
+                                className="gap-1.5 text-xs"
+                                aria-pressed="true"
                             >
-                                <LayoutGrid className="h-3.5 w-3.5" />
-                                <span>List View</span>
+                                <LayoutGrid className="size-3.5" />
+                                List View
                             </Button>
                             <Button
                                 asChild
                                 variant="ghost"
                                 size="sm"
-                                className="h-9 gap-1.5 text-xs font-medium"
+                                className="gap-1.5 text-xs"
                             >
-                                <Link href="/organization/calendar">
-                                    <CalendarDays className="h-3.5 w-3.5" />
-                                    <span>Calendar View</span>
+                                <Link href={calendar.url()}>
+                                    <CalendarDays className="size-3.5" />
+                                    Calendar View
                                 </Link>
                             </Button>
                         </div>
-
-                        <Button
-                            size="default"
-                            className="h-9 gap-2 px-4"
-                            asChild
-                        >
+                        <Button asChild size="sm">
                             <Link href={create.url()}>
-                                <Plus className="h-4 w-4" />
+                                <Plus className="size-4" />
                                 Create New Event
                             </Link>
                         </Button>
                     </div>
-                </div>
-
-                {/* Section Tabs: Active Events vs Archived Events */}
-                <div className="flex gap-2 border-b border-border">
-                    <button
-                        type="button"
-                        onClick={() => handleTabChange('active')}
-                        className={`flex cursor-pointer items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition-all ${
-                            !isArchivedTab
-                                ? 'border-primary text-primary'
-                                : 'border-transparent text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                        <span>Active Events</span>
-                        <Badge
-                            variant={!isArchivedTab ? 'default' : 'secondary'}
-                            className="rounded-full px-2 py-0 text-xs"
+                </header>
+                <nav
+                    aria-label="Event lists"
+                    className="flex gap-2 border-b border-border"
+                >
+                    {(
+                        [
+                            {
+                                key: 'active',
+                                label: 'Events',
+                                count: activeCount,
+                            },
+                            {
+                                key: 'archived',
+                                label: 'Archived Events',
+                                count: archivedCount,
+                            },
+                        ] as const
+                    ).map((item) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => handleTabChange(item.key)}
+                            aria-current={tab === item.key ? 'page' : undefined}
+                            className={
+                                'flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition-colors focus-visible:outline-ring ' +
+                                (tab === item.key
+                                    ? 'border-primary text-primary'
+                                    : 'border-transparent text-muted-foreground hover:text-foreground')
+                            }
                         >
-                            {activeCount}
-                        </Badge>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => handleTabChange('archived')}
-                        className={`flex cursor-pointer items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition-all ${
-                            isArchivedTab
-                                ? 'border-primary text-primary'
-                                : 'border-transparent text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                        <Archive className="h-4 w-4" />
-                        <span>Archived Events</span>
-                        <Badge
-                            variant={isArchivedTab ? 'default' : 'secondary'}
-                            className="rounded-full px-2 py-0 text-xs"
-                        >
-                            {archivedCount}
-                        </Badge>
-                    </button>
-                </div>
-
-                <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
-                    <div className="relative w-full md:w-96">
-                        <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                            {item.key === 'archived' && (
+                                <Archive className="size-4" />
+                            )}
+                            {item.label}
+                            <Badge
+                                variant={
+                                    tab === item.key ? 'default' : 'secondary'
+                                }
+                                className="rounded-full text-xs"
+                            >
+                                {item.count}
+                            </Badge>
+                        </button>
+                    ))}
+                </nav>
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="relative w-full sm:max-w-sm">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
+                            aria-label={
+                                isArchivedTab
+                                    ? 'Search archived events'
+                                    : 'Search your events'
+                            }
                             placeholder={
                                 isArchivedTab
                                     ? 'Search archived events...'
                                     : 'Search your events...'
                             }
-                            className="h-11 pl-10"
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
+                            maxLength={100}
+                            onChange={(event) =>
+                                handleSearchChange(event.target.value)
+                            }
+                            className="h-10 pr-9 pl-9"
                         />
+                        {search && (
+                            <button
+                                type="button"
+                                aria-label="Clear search"
+                                onClick={() => handleSearchChange('')}
+                                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-ring"
+                            >
+                                <X className="size-4" />
+                            </button>
+                        )}
                     </div>
-                    <p className="text-sm text-muted-foreground">
-                        {events.meta.total}{' '}
-                        {isArchivedTab
-                            ? 'archived event(s)'
-                            : 'active event(s)'}
+                    <p
+                        className="flex items-center gap-2 text-xs text-muted-foreground"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        {isSearching ? (
+                            <>
+                                <LoaderCircle className="size-3.5 animate-spin" />
+                                Searching...
+                            </>
+                        ) : (
+                            <>
+                                {matchingCount}{' '}
+                                {filters.search ? 'matching ' : ''}
+                                {matchingCount === 1 ? 'event' : 'events'}
+                            </>
+                        )}
                     </p>
                 </div>
-
-                {visibleEvents.length === 0 ? (
-                    isArchivedTab ? (
-                        <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-border/70 py-20 text-center">
-                            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                                <Archive className="h-7 w-7" />
-                            </div>
-                            <span className="mt-4 text-lg font-semibold">
-                                No archived events
-                            </span>
-                            <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-                                Events that your organization archives will be
-                                safely stored here. They remain accessible and
-                                visible to registered students in their records.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-border/70 py-20 text-center">
-                            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
-                                <Plus className="h-8 w-8" />
-                            </div>
-                            <span className="mt-4 text-lg font-semibold">
-                                No events yet
-                            </span>
-                            <p className="mt-2 max-w-[260px] text-sm text-muted-foreground">
-                                Create your first event to start gathering
-                                participants.
-                            </p>
-                            <Button className="mt-4" asChild>
-                                <Link href={create.url()}>
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    Create New Event
-                                </Link>
+                {matchingCount === 0 ? (
+                    <div className="rounded-xl border border-dashed border-border px-5 py-10 text-center">
+                        <h2 className="text-base font-semibold">
+                            {filters.search
+                                ? 'No events found'
+                                : isArchivedTab
+                                  ? 'No archived events'
+                                  : 'No events yet'}
+                        </h2>
+                        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                            {filters.search
+                                ? 'Try another event title or clear the search.'
+                                : isArchivedTab
+                                  ? 'Archived events appear here. They remain separate from the Events list.'
+                                  : 'Create your first event to start gathering participants.'}
+                        </p>
+                        {filters.search ? (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="mt-4"
+                                onClick={() => handleSearchChange('')}
+                            >
+                                Clear search
                             </Button>
-                        </div>
+                        ) : (
+                            !isArchivedTab && (
+                                <Button asChild className="mt-4">
+                                    <Link href={create.url()}>
+                                        <Plus className="size-4" />
+                                        Create New Event
+                                    </Link>
+                                </Button>
+                            )
+                        )}
+                    </div>
+                ) : isArchivedTab ? (
+                    archivedEvents && (
+                        <EventSection
+                            id="archived-events"
+                            title="Archived Events"
+                            description="Previously archived events. Restore an event to return it to the appropriate section."
+                            events={archivedEvents}
+                            emptyText="No archived events on this page."
+                            {...actions}
+                        />
                     )
                 ) : (
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                        {visibleEvents.map((event) => {
-                            const registered = event.registrations_count ?? 0;
-                            const capacity = event.max_participants ?? 0;
-                            const progress =
-                                capacity > 0
-                                    ? Math.min(
-                                          100,
-                                          (registered / capacity) * 100,
-                                      )
-                                    : 0;
-                            const isEventArchived =
-                                Boolean(event.is_archived) || isArchivedTab;
-                            const currentOrgId =
-                                auth.workspace?.id ?? auth.user?.id;
-                            const isOwner =
-                                !event.organization_id ||
-                                event.organization_id === currentOrgId;
-
-                            return (
-                                <Card
-                                    key={event.id}
-                                    className={`group flex flex-col overflow-hidden border-border/70 transition-all duration-300 hover:border-primary/50 ${
-                                        isEventArchived ? 'opacity-90' : ''
-                                    }`}
-                                >
-                                    <Link
-                                        href={show.url(event.id)}
-                                        className="flex flex-1 flex-col"
-                                    >
-                                        <div className="relative h-48 w-full overflow-hidden bg-muted">
-                                            <EventBanner
-                                                src={event.banner_image}
-                                                alt={event.title}
-                                                department={
-                                                    event.organization
-                                                        ?.department
-                                                }
-                                                className="h-full w-full"
-                                            />
-                                            <div className="absolute top-4 right-4 flex items-center gap-1.5">
-                                                {isEventArchived && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="border-amber-500/40 bg-amber-500/20 font-semibold text-amber-500 backdrop-blur-sm"
-                                                    >
-                                                        <Archive className="mr-1 h-3 w-3" />
-                                                        Archived
-                                                    </Badge>
-                                                )}
-                                                <Badge
-                                                    className={
-                                                        STATUS_STYLES[
-                                                            event.status
-                                                        ] ?? ''
-                                                    }
-                                                >
-                                                    <span className="capitalize">
-                                                        {event.status ===
-                                                        'completed'
-                                                            ? 'Completed'
-                                                            : event.status}
-                                                    </span>
-                                                </Badge>
-                                            </div>
-                                            <div className="absolute top-4 left-4">
-                                                <Badge
-                                                    variant="outline"
-                                                    className="bg-background/80 capitalize backdrop-blur-sm"
-                                                >
-                                                    {event.category}
-                                                </Badge>
-                                            </div>
-                                        </div>
-
-                                        <CardHeader className="p-5 pb-2">
-                                            <CardTitle className="line-clamp-1 text-xl">
-                                                {event.title}
-                                            </CardTitle>
-                                            <LastActorNote
-                                                actor={event.last_actor}
-                                            />
-                                        </CardHeader>
-
-                                        <CardContent className="flex flex-1 flex-col gap-4 p-5 pt-2">
-                                            <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-                                                <div className="flex items-center gap-2">
-                                                    <Calendar className="h-4 w-4 text-primary" />
-                                                    <span>
-                                                        {formatEventDateRange(
-                                                            event.start_datetime,
-                                                            event.end_datetime,
-                                                        )}
-                                                    </span>
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    <Clock className="h-4 w-4 text-primary" />
-                                                    <span>
-                                                        {formatEventTimeRange(
-                                                            event.start_datetime,
-                                                            event.end_datetime,
-                                                        )}
-                                                    </span>
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    <MapPin className="h-4 w-4 text-primary" />
-                                                    <span>
-                                                        {event.venue ??
-                                                            'Venue TBA'}
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <div className="mt-auto flex flex-col gap-2 pt-4">
-                                                <div className="flex items-center justify-between text-xs font-medium tracking-wider text-muted-foreground uppercase">
-                                                    <span>Registered</span>
-                                                    <span>
-                                                        {registered}
-                                                        {capacity > 0
-                                                            ? ` / ${capacity}`
-                                                            : ''}
-                                                    </span>
-                                                </div>
-                                                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                                                    <div
-                                                        className={`h-full ${deptColors?.className || 'bg-primary'}`}
-                                                        style={{
-                                                            width: `${progress}%`,
-                                                        }}
-                                                    />
-                                                </div>
-                                            </div>
-                                        </CardContent>
-                                    </Link>
-
-                                    <CardFooter className="gap-2 border-t border-border/50 bg-muted/20 p-4">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="flex-1"
-                                            asChild
-                                        >
-                                            <Link href={show.url(event.id)}>
-                                                <LayoutGrid className="mr-2 h-4 w-4" />
-                                                Overview
-                                            </Link>
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-9 w-9"
-                                            asChild
-                                        >
-                                            <Link href={edit.url(event.id)}>
-                                                <Pencil className="h-4 w-4" />
-                                            </Link>
-                                        </Button>
-                                        {isEventArchived ? (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className="h-9 gap-1.5 px-3 text-xs text-muted-foreground hover:bg-primary/10 hover:text-primary"
-                                                title="Restore from archive"
-                                                onClick={() =>
-                                                    setEventToUnarchive(event)
-                                                }
-                                            >
-                                                <ArchiveRestore className="h-4 w-4" />
-                                                <span className="hidden sm:inline">
-                                                    Restore
-                                                </span>
-                                            </Button>
-                                        ) : (
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-9 w-9 text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600"
-                                                title="Archive event"
-                                                onClick={() =>
-                                                    setEventToArchive(event)
-                                                }
-                                            >
-                                                <Archive className="h-4 w-4" />
-                                            </Button>
-                                        )}
-                                        {isOwner && (
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-9 w-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                                title="Delete event"
-                                                onClick={() =>
-                                                    openDelete(event)
-                                                }
-                                            >
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        )}
-                                    </CardFooter>
-                                </Card>
-                            );
-                        })}
+                    <div className="space-y-8">
+                        {recentEvents && (
+                            <EventSection
+                                id="recent-events"
+                                title="Recent Events"
+                                description="Draft, published, and ongoing events, with the newest created first."
+                                events={recentEvents}
+                                emptyText="No recent events match this view."
+                                {...actions}
+                            />
+                        )}
+                        {cancelledEvents && cancelledEvents.meta.total > 0 && (
+                            <EventSection
+                                id="cancelled-events"
+                                title="Cancelled Events"
+                                description="Cancelled events, with the newest created first."
+                                events={cancelledEvents}
+                                emptyText="No cancelled events on this page."
+                                collapsed
+                                expanded={cancelledExpanded}
+                                onExpandedChange={setCancelledExpanded}
+                                {...actions}
+                            />
+                        )}
+                        {completedEvents && (
+                            <EventSection
+                                id="completed-events"
+                                title="Completed Events"
+                                description="Completed events, with the most recently ended first."
+                                events={completedEvents}
+                                emptyText="No completed events match this view."
+                                {...actions}
+                            />
+                        )}
                     </div>
                 )}
-
-                <Pagination meta={events.meta} />
             </div>
 
             {/* Archive Confirmation Dialog */}
@@ -530,9 +567,7 @@ export default function Events({
                     {eventToArchive &&
                         (() => {
                             const currentOrgId =
-                                (auth as any).workspace?.id ??
-                                (auth as any).organization?.id ??
-                                auth.user?.id;
+                                auth.workspace?.id ?? auth.user.id;
                             const creatorOrgName =
                                 eventToArchive.organization?.name ||
                                 'the primary organization';
@@ -705,7 +740,7 @@ export default function Events({
                                 <DialogDescription className="pt-2">
                                     Restore &ldquo;
                                     <strong>{eventToUnarchive.title}</strong>
-                                    &rdquo; to your active events list?
+                                    &rdquo; to your events list?
                                 </DialogDescription>
                             </DialogHeader>
                             <DialogFooter className="gap-2 sm:gap-0">

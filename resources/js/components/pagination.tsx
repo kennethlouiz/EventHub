@@ -6,9 +6,14 @@ import type { PaginationMeta } from '@/types';
 interface PaginationProps {
     meta: PaginationMeta;
     className?: string;
+    preserveState?: boolean;
 }
 
-export function Pagination({ meta, className }: PaginationProps) {
+export function Pagination({
+    meta,
+    className,
+    preserveState = false,
+}: PaginationProps) {
     if (meta.last_page <= 1) {
         return null;
     }
@@ -30,6 +35,7 @@ export function Pagination({ meta, className }: PaginationProps) {
                         key={`${link.label}-${idx}`}
                         href={link.url ?? '#'}
                         preserveScroll
+                        preserveState={preserveState}
                         className={cn(
                             'inline-flex h-9 min-w-9 items-center justify-center rounded-md border border-border px-3 text-sm transition-colors',
                             link.active &&

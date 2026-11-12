@@ -1,667 +1,579 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import {
-    Award,
+    ArrowDown,
+    ArrowRight,
     BookOpen,
-    Building2,
-    CalendarDays,
     Check,
-    CheckCircle2,
     ChevronDown,
     ChevronUp,
     Copy,
     GraduationCap,
     HelpCircle,
     Lightbulb,
-    ListOrdered,
     Mail,
-    QrCode,
-    Receipt,
     Search,
     ShieldCheck,
-    Sparkles,
-    Trophy,
     Users,
     X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-
+import { useState } from 'react';
 import { index as help } from '@/actions/App/Http/Controllers/HelpController';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Collapsible,
     CollapsibleContent,
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
-import { getRoleLabel } from '@/config/navigation';
 import AppLayout from '@/layouts/app-layout';
-import type { BreadcrumbItem, UserRole } from '@/types';
+import { filterHelpItems } from '@/lib/help';
+import type { FaqItem, HelpAudience, HelpPageProps } from '@/types';
 
-export type FaqItem = {
-    category: string;
-    question: string;
-    answer: string;
-    steps?: string[];
-    tip?: string;
+const AUDIENCE_LABELS: Record<HelpAudience, string> = {
+    student: 'Student guide',
+    organization: 'Organization guide',
+    admin: 'Administrator guide',
+    officer: 'Officer guide',
 };
 
-export type FaqGroup = {
-    category: string;
-    items: FaqItem[];
-};
-
-interface HelpPageProps {
-    role: UserRole;
-    faqs: FaqItem[];
-    support_email: string;
+export default function Help(props: HelpPageProps) {
+    return (
+        <HelpContent
+            key={props.audience + ':' + (props.workspace?.id ?? '')}
+            {...props}
+        />
+    );
 }
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Help & Support', href: help() },
-];
-
-function groupFaqs(faqs: FaqItem[]): FaqGroup[] {
-    const groups: FaqGroup[] = [];
-
-    for (const faq of faqs) {
-        const existing = groups.find((group) => group.category === faq.category);
-
-        if (existing) {
-            existing.items.push(faq);
-        } else {
-            groups.push({ category: faq.category, items: [faq] });
-        }
-    }
-
-    return groups;
-}
-
-export default function Help({ role, faqs, support_email }: HelpPageProps) {
+function HelpContent({
+    audience,
+    available_audiences,
+    workspace,
+    title,
+    description,
+    faqs,
+    workflows,
+    quick_topics,
+    support_email,
+}: HelpPageProps) {
     const [searchQuery, setSearchQuery] = useState('');
-    const [selectedCategory, setSelectedCategory] = useState<string>('all');
+    const [selectedCategory, setSelectedCategory] = useState('all');
     const [openItems, setOpenItems] = useState<Record<string, boolean>>({});
     const [copiedEmail, setCopiedEmail] = useState(false);
+    const [copyError, setCopyError] = useState(false);
+    const filteredFaqs = filterHelpItems(faqs, searchQuery, selectedCategory);
+    const filteredSteps = filterHelpItems(
+        workflows,
+        searchQuery,
+        selectedCategory,
+    );
+    const categories = quick_topics.filter((topic) =>
+        faqs.some((faq) => faq.category === topic.id),
+    );
+    const groups = categories
+        .map((category) => ({
+            ...category,
+            items: filteredFaqs.filter((faq) => faq.category === category.id),
+        }))
+        .filter((group) => group.items.length > 0);
+    const Icon =
+        audience === 'admin'
+            ? ShieldCheck
+            : audience === 'officer' || audience === 'organization'
+              ? Users
+              : GraduationCap;
+    const isOpen = (id: string) =>
+        openItems[id] ?? searchQuery.trim().length > 0;
 
-    const query = searchQuery.trim().toLowerCase();
-
-    // Collect all available unique categories
-    const categories = useMemo(() => {
-        const set = new Set<string>();
-        for (const item of faqs) {
-            set.add(item.category);
-        }
-        return Array.from(set);
-    }, [faqs]);
-
-    // Filter FAQs based on search query and category filter
-    const filteredFaqs = useMemo(() => {
-        return faqs.filter((faq) => {
-            const matchesCategory =
-                selectedCategory === 'all' || faq.category === selectedCategory;
-
-            if (!matchesCategory) {
-                return false;
-            }
-
-            if (query === '') {
-                return true;
-            }
-
-            const stepsHaystack = faq.steps ? faq.steps.join(' ') : '';
-            const tipHaystack = faq.tip || '';
-            const haystack = `${faq.category} ${faq.question} ${faq.answer} ${stepsHaystack} ${tipHaystack}`.toLowerCase();
-
-            return haystack.includes(query);
+    const openTopic = (topic: FaqItem) => {
+        setSearchQuery('');
+        setSelectedCategory('all');
+        setOpenItems((previous) => ({ ...previous, [topic.id]: true }));
+        window.requestAnimationFrame(() => {
+            const target = document.getElementById('question-' + topic.id);
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({
+                block: 'start',
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)')
+                    .matches
+                    ? 'instant'
+                    : 'smooth',
+            });
         });
-    }, [faqs, selectedCategory, query]);
-
-    const groups = useMemo(() => groupFaqs(filteredFaqs), [filteredFaqs]);
-
-    // Check if an item is open
-    const isItemOpen = (question: string) => {
-        // If user searched or explicitly set, respect openItems
-        if (openItems[question] !== undefined) {
-            return openItems[question];
-        }
-        // Auto-expand if searching with a query
-        if (query !== '') {
-            return true;
-        }
-        return false;
     };
 
-    const toggleItem = (question: string) => {
-        setOpenItems((prev) => ({
-            ...prev,
-            [question]: !isItemOpen(question),
+    const setVisibleOpen = (open: boolean) => {
+        setOpenItems((previous) => ({
+            ...previous,
+            ...Object.fromEntries(filteredFaqs.map((faq) => [faq.id, open])),
         }));
     };
 
-    const expandAll = () => {
-        const updated: Record<string, boolean> = {};
-        for (const faq of filteredFaqs) {
-            updated[faq.question] = true;
-        }
-        setOpenItems(updated);
-    };
-
-    const collapseAll = () => {
-        const updated: Record<string, boolean> = {};
-        for (const faq of filteredFaqs) {
-            updated[faq.question] = false;
-        }
-        setOpenItems(updated);
-    };
-
-    const copySupportEmail = async () => {
+    const copyEmail = async () => {
+        if (!support_email) return;
         try {
             await navigator.clipboard.writeText(support_email);
             setCopiedEmail(true);
-            setTimeout(() => setCopiedEmail(false), 2500);
+            setCopyError(false);
         } catch {
-            // Clipboard fallback
+            setCopyError(true);
         }
     };
 
-    // Role-specific config and quick topics
-    const roleConfig = useMemo(() => {
-        switch (role) {
-            case 'admin':
-                return {
-                    badge: 'System Administrator',
-                    title: 'Administrator Help & Support',
-                    description:
-                        'Step-by-step operating procedures for managing organizations, user accounts, campus events, and platform configurations.',
-                    icon: ShieldCheck,
-                    quickCards: [
-                        {
-                            title: 'Organizations',
-                            description: 'Review and approve campus organizations',
-                            category: 'Organizations',
-                            icon: Building2,
-                        },
-                        {
-                            title: 'User Management',
-                            description: 'Manage student, org, and admin accounts',
-                            category: 'Users',
-                            icon: Users,
-                        },
-                        {
-                            title: 'Platform Settings',
-                            description: 'Configure academic term & event rules',
-                            category: 'Settings',
-                            icon: BookOpen,
-                        },
-                        {
-                            title: 'Calendar & Venues',
-                            description: 'Inspect event calendar & resolve conflicts',
-                            category: 'Calendar',
-                            icon: CalendarDays,
-                        },
-                    ],
-                };
-            case 'organization':
-                return {
-                    badge: 'Organization Officer Portal',
-                    title: 'Organization Help & Support',
-                    description:
-                        'Comprehensive step-by-step guides for creating campus events, running QR attendance, designing certificates, and managing tournaments.',
-                    icon: Building2,
-                    quickCards: [
-                        {
-                            title: 'Create Events',
-                            description: 'Set up schedules, venues, and banners',
-                            category: 'Events',
-                            icon: CalendarDays,
-                        },
-                        {
-                            title: 'QR Attendance',
-                            description: 'Launch check-in scanner sessions',
-                            category: 'Attendance',
-                            icon: QrCode,
-                        },
-                        {
-                            title: 'Issue Certificates',
-                            description: 'Configure dynamic certificate templates',
-                            category: 'Certificates',
-                            icon: Award,
-                        },
-                        {
-                            title: 'Sports & Cultural',
-                            description: 'Organize brackets, fixtures, and scores',
-                            category: 'Sports',
-                            icon: Trophy,
-                        },
-                    ],
-                };
-            case 'student':
-            default:
-                return {
-                    badge: 'Student Portal Guide',
-                    title: 'Student Help & Support',
-                    description:
-                        'Clear step-by-step instructions for finding campus events, QR check-in, claiming certificates, submitting evaluations, and viewing receipts.',
-                    icon: GraduationCap,
-                    quickCards: [
-                        {
-                            title: 'Browse & Register',
-                            description: 'Find campus activities and secure slots',
-                            category: 'Events',
-                            icon: CalendarDays,
-                        },
-                        {
-                            title: 'Attendance QR',
-                            description: 'Check in with your personal QR code',
-                            category: 'Attendance',
-                            icon: QrCode,
-                        },
-                        {
-                            title: 'Certificates',
-                            description: 'Evaluate events and download certificates',
-                            category: 'Certificates',
-                            icon: Award,
-                        },
-                        {
-                            title: 'Payment Receipts',
-                            description: 'View and print official payment receipts',
-                            category: 'Receipts',
-                            icon: Receipt,
-                        },
-                    ],
-                };
-        }
-    }, [role]);
-
-    const RoleIcon = roleConfig.icon;
-
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Help & Support" />
-
-            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col space-y-8 p-4 md:p-8">
-                {/* Hero Header */}
-                <div className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-card via-card to-muted/40 p-6 md:p-8 shadow-xs">
-                    <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+        <AppLayout
+            breadcrumbs={[
+                {
+                    title: 'Help & Support',
+                    href: help({ query: { audience } }),
+                },
+            ]}
+        >
+            <Head title={title} />
+            <div className="mx-auto w-full max-w-6xl space-y-7 p-4 md:p-8">
+                <header className="space-y-5 rounded-2xl border border-border bg-linear-to-br from-card via-card to-primary/5 p-5 sm:p-7">
+                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                         <div className="space-y-3">
-                            <div className="flex items-center gap-2">
-                                <Badge variant="secondary" className="gap-1.5 font-medium">
-                                    <RoleIcon className="size-3.5 text-primary" />
-                                    {roleConfig.badge}
-                                </Badge>
-                                <span className="text-xs text-muted-foreground">
-                                    Role: {getRoleLabel(role)}
-                                </span>
-                            </div>
-
-                            <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-                                {roleConfig.title}
+                            <Badge variant="secondary" className="gap-1.5">
+                                <Icon className="size-3.5 text-primary" />
+                                {AUDIENCE_LABELS[audience]}
+                            </Badge>
+                            <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+                                {title}
                             </h1>
-
-                            <p className="max-w-2xl text-sm text-muted-foreground leading-relaxed">
-                                {roleConfig.description}
+                            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                                {description}
                             </p>
                         </div>
-
-                        {/* Search Bar */}
-                        <div className="relative w-full shrink-0 md:w-80">
-                            <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                            <Input
-                                placeholder="Search guides, steps, topics..."
-                                className="pl-9 pr-9 bg-background/80"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                            {searchQuery && (
-                                <button
-                                    type="button"
-                                    onClick={() => setSearchQuery('')}
-                                    className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                                    aria-label="Clear search"
-                                >
-                                    <X className="size-4" />
-                                </button>
-                            )}
+                        <span className="hidden size-12 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/5 text-primary sm:flex">
+                            <HelpCircle className="size-6" />
+                        </span>
+                    </div>
+                    {audience === 'officer' && workspace && (
+                        <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+                            <p className="font-semibold">{workspace.name}</p>
+                            <p className="mt-1 text-muted-foreground">
+                                {workspace.position} &middot; Overview always
+                                included &middot; {workspace.duties.length}{' '}
+                                optional{' '}
+                                {workspace.duties.length === 1
+                                    ? 'duty'
+                                    : 'duties'}
+                            </p>
                         </div>
-                    </div>
-
-                    {/* Quick Jump Cards */}
-                    <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        {roleConfig.quickCards.map((card) => {
-                            const CardIcon = card.icon;
-                            const isSelected = selectedCategory === card.category;
-
-                            return (
-                                <button
-                                    key={card.title}
-                                    type="button"
-                                    onClick={() => {
-                                        setSelectedCategory(
-                                            isSelected ? 'all' : card.category,
-                                        );
-                                        setSearchQuery('');
-                                    }}
-                                    className={`group flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all hover:border-primary/50 hover:bg-muted/50 ${
-                                        isSelected
-                                            ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
-                                            : 'border-border/80 bg-background/60'
-                                    }`}
+                    )}
+                    {available_audiences.length > 1 && (
+                        <nav
+                            aria-label="Help guide"
+                            className="flex flex-wrap gap-2"
+                        >
+                            {available_audiences.map((option) => (
+                                <Button
+                                    key={option}
+                                    variant={
+                                        audience === option
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    size="sm"
+                                    asChild
                                 >
-                                    <div
-                                        className={`rounded-lg p-2 transition-colors ${
-                                            isSelected
-                                                ? 'bg-primary text-primary-foreground'
-                                                : 'bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground'
-                                        }`}
+                                    <Link
+                                        href={help({
+                                            query: { audience: option },
+                                        })}
+                                        aria-current={
+                                            audience === option
+                                                ? 'page'
+                                                : undefined
+                                        }
                                     >
-                                        <CardIcon className="size-4.5" />
-                                    </div>
-                                    <div className="space-y-0.5 overflow-hidden">
-                                        <h2 className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
-                                            {card.title}
-                                        </h2>
-                                        <p className="line-clamp-1 text-[11px] text-muted-foreground">
-                                            {card.description}
-                                        </p>
-                                    </div>
-                                </button>
-                            );
-                        })}
+                                        {AUDIENCE_LABELS[option]}
+                                    </Link>
+                                </Button>
+                            ))}
+                        </nav>
+                    )}
+                    <div className="relative">
+                        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="search"
+                            aria-label="Search help"
+                            placeholder="Search workflows, questions, prerequisites..."
+                            value={searchQuery}
+                            onChange={(event) =>
+                                setSearchQuery(event.target.value)
+                            }
+                            className="h-11 bg-background/80 pr-10 pl-10"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery('')}
+                                className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-ring"
+                                aria-label="Clear search"
+                            >
+                                <X className="size-4" />
+                            </button>
+                        )}
                     </div>
-                </div>
+                </header>
 
-                {/* Filter and Control Bar */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    {/* Category Filter Pills */}
-                    <div className="flex flex-wrap items-center gap-1.5">
+                <section aria-label="Help topics" className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                        <h2 className="text-sm font-semibold">Browse topics</h2>
+                        <p
+                            className="text-xs text-muted-foreground"
+                            role="status"
+                            aria-live="polite"
+                        >
+                            {filteredSteps.length} workflow steps &middot;{' '}
+                            {filteredFaqs.length} questions
+                        </p>
+                    </div>
+                    <div className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:thin] sm:flex-wrap">
                         <Button
-                            variant={selectedCategory === 'all' ? 'default' : 'outline'}
+                            type="button"
                             size="sm"
-                            className="h-8 text-xs rounded-full gap-1.5"
+                            className="shrink-0 rounded-full text-xs"
+                            variant={
+                                selectedCategory === 'all'
+                                    ? 'default'
+                                    : 'outline'
+                            }
+                            aria-pressed={selectedCategory === 'all'}
                             onClick={() => setSelectedCategory('all')}
                         >
-                            <span>All Topics</span>
-                            <Badge
-                                variant={selectedCategory === 'all' ? 'secondary' : 'outline'}
-                                className="px-1.5 py-0 text-[10px] h-4"
-                            >
-                                {faqs.length}
-                            </Badge>
+                            All topics{' '}
+                            <span className="opacity-75">{faqs.length}</span>
                         </Button>
-
-                        {categories.map((cat) => {
-                            const count = faqs.filter(
-                                (faq) => faq.category === cat,
-                            ).length;
-                            const isSelected = selectedCategory === cat;
-
-                            return (
-                                <Button
-                                    key={cat}
-                                    variant={isSelected ? 'default' : 'outline'}
-                                    size="sm"
-                                    className="h-8 text-xs rounded-full gap-1.5"
-                                    onClick={() => setSelectedCategory(cat)}
-                                >
-                                    <span>{cat}</span>
-                                    <Badge
-                                        variant={isSelected ? 'secondary' : 'outline'}
-                                        className="px-1.5 py-0 text-[10px] h-4"
-                                    >
-                                        {count}
-                                    </Badge>
-                                </Button>
-                            );
-                        })}
-                    </div>
-
-                    {/* View Controls: Expand / Collapse All */}
-                    <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                        <span className="text-xs text-muted-foreground mr-1">
-                            {filteredFaqs.length}{' '}
-                            {filteredFaqs.length === 1 ? 'guide' : 'guides'}
-                        </span>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={expandAll}
-                            className="h-8 text-xs gap-1"
-                        >
-                            <ChevronDown className="size-3.5" />
-                            Expand All
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={collapseAll}
-                            className="h-8 text-xs gap-1"
-                        >
-                            <ChevronUp className="size-3.5" />
-                            Collapse All
-                        </Button>
-                    </div>
-                </div>
-
-                {/* FAQ Groups and Guides */}
-                {groups.length === 0 ? (
-                    <Card className="border-dashed py-12 text-center">
-                        <CardContent className="space-y-3">
-                            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-muted">
-                                <Search className="size-6 text-muted-foreground" />
-                            </div>
-                            <div className="space-y-1">
-                                <CardTitle className="text-base">No guides found</CardTitle>
-                                <CardDescription className="text-xs">
-                                    No instructions match your current search or category
-                                    filter.
-                                </CardDescription>
-                            </div>
+                        {categories.map((topic) => (
                             <Button
-                                variant="outline"
+                                key={topic.id}
+                                type="button"
                                 size="sm"
+                                className="shrink-0 rounded-full text-xs"
+                                variant={
+                                    selectedCategory === topic.id
+                                        ? 'default'
+                                        : 'outline'
+                                }
+                                aria-pressed={selectedCategory === topic.id}
+                                onClick={() => setSelectedCategory(topic.id)}
+                            >
+                                {topic.label}
+                                <span className="opacity-75">
+                                    {topic.count}
+                                </span>
+                            </Button>
+                        ))}
+                    </div>
+                </section>
+
+                {filteredSteps.length > 0 && (
+                    <section
+                        className="space-y-4"
+                        aria-labelledby="workflow-title"
+                    >
+                        <div>
+                            <h2
+                                id="workflow-title"
+                                className="flex items-center gap-2 text-lg font-semibold"
+                            >
+                                <BookOpen className="size-5 text-primary" />
+                                Your workflow
+                            </h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Follow the steps that apply to your task.
+                                Prerequisites explain when each step is
+                                available.
+                            </p>
+                            {audience === 'officer' && (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Only workflow tasks included in your current
+                                    duties are shown.
+                                </p>
+                            )}
+                        </div>
+                        <ol className="grid gap-3 md:grid-cols-2">
+                            {filteredSteps.map((step) => (
+                                <li
+                                    key={step.id}
+                                    value={step.number}
+                                    className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5"
+                                >
+                                    <div className="flex items-start gap-3">
+                                        <span
+                                            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+                                            aria-hidden="true"
+                                        >
+                                            {step.number}
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <h3 className="text-sm font-semibold">
+                                                <span className="sr-only">
+                                                    Step {step.number}:{' '}
+                                                </span>
+                                                {step.title}
+                                            </h3>
+                                            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                                                <span className="font-medium text-foreground">
+                                                    Before you start:{' '}
+                                                </span>
+                                                {step.prerequisite}
+                                            </p>
+                                            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                                                <span className="font-medium text-foreground">
+                                                    Result:{' '}
+                                                </span>
+                                                {step.result}
+                                            </p>
+                                            <div className="mt-3 flex flex-wrap gap-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-8 text-xs"
+                                                    onClick={() => {
+                                                        const topic = faqs.find(
+                                                            (faq) =>
+                                                                faq.id ===
+                                                                step.topic_id,
+                                                        );
+                                                        if (topic)
+                                                            openTopic(topic);
+                                                    }}
+                                                >
+                                                    Read steps
+                                                    <ArrowDown className="size-3.5" />
+                                                </Button>
+                                                {step.action && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                        asChild
+                                                    >
+                                                        <Link
+                                                            href={
+                                                                step.action.href
+                                                            }
+                                                        >
+                                                            {step.action.label}
+                                                            <ArrowRight className="size-3.5" />
+                                                        </Link>
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </li>
+                            ))}
+                        </ol>
+                    </section>
+                )}
+
+                {filteredFaqs.length > 0 && (
+                    <section className="space-y-4" aria-labelledby="faq-title">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <h2
+                                id="faq-title"
+                                className="text-lg font-semibold"
+                            >
+                                Questions &amp; troubleshooting
+                            </h2>
+                            <div className="flex gap-1">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-xs"
+                                    onClick={() => setVisibleOpen(true)}
+                                >
+                                    <ChevronDown className="size-3.5" />
+                                    Expand all
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-xs"
+                                    onClick={() => setVisibleOpen(false)}
+                                >
+                                    <ChevronUp className="size-3.5" />
+                                    Collapse all
+                                </Button>
+                            </div>
+                        </div>
+                        {groups.map((group) => (
+                            <section
+                                key={group.id}
+                                className="space-y-2"
+                                aria-label={group.label}
+                            >
+                                <h3 className="text-sm font-semibold text-muted-foreground">
+                                    {group.label}
+                                </h3>
+                                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                                    {group.items.map((faq) => (
+                                        <Collapsible
+                                            key={faq.id}
+                                            open={isOpen(faq.id)}
+                                            onOpenChange={(open) =>
+                                                setOpenItems((previous) => ({
+                                                    ...previous,
+                                                    [faq.id]: open,
+                                                }))
+                                            }
+                                        >
+                                            <CollapsibleTrigger
+                                                id={'question-' + faq.id}
+                                                className="flex w-full scroll-mt-24 items-center justify-between gap-4 p-4 text-left text-sm font-medium transition-colors hover:bg-muted/40 focus-visible:outline-ring sm:px-5"
+                                            >
+                                                {faq.question}
+                                                <ChevronDown
+                                                    className={
+                                                        'size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ' +
+                                                        (isOpen(faq.id)
+                                                            ? 'rotate-180'
+                                                            : '')
+                                                    }
+                                                    aria-hidden="true"
+                                                />
+                                            </CollapsibleTrigger>
+                                            <CollapsibleContent>
+                                                <div className="space-y-4 px-4 pb-5 sm:px-5">
+                                                    <p className="text-sm leading-relaxed text-muted-foreground">
+                                                        {faq.answer}
+                                                    </p>
+                                                    <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-foreground/90">
+                                                        {faq.steps.map(
+                                                            (step, index) => (
+                                                                <li
+                                                                    key={
+                                                                        faq.id +
+                                                                        '-' +
+                                                                        index
+                                                                    }
+                                                                    className="pl-1"
+                                                                >
+                                                                    {step}
+                                                                </li>
+                                                            ),
+                                                        )}
+                                                    </ol>
+                                                    {faq.tip && (
+                                                        <p className="flex items-start gap-2 rounded-lg border border-primary/15 bg-primary/5 p-3 text-xs leading-relaxed">
+                                                            <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" />
+                                                            {faq.tip}
+                                                        </p>
+                                                    )}
+                                                    {faq.action && (
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            asChild
+                                                        >
+                                                            <Link
+                                                                href={
+                                                                    faq.action
+                                                                        .href
+                                                                }
+                                                            >
+                                                                {
+                                                                    faq.action
+                                                                        .label
+                                                                }
+                                                                <ArrowRight className="size-4" />
+                                                            </Link>
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </CollapsibleContent>
+                                        </Collapsible>
+                                    ))}
+                                </div>
+                            </section>
+                        ))}
+                    </section>
+                )}
+
+                {filteredSteps.length === 0 && filteredFaqs.length === 0 && (
+                    <Card className="border-dashed py-8 text-center">
+                        <CardContent className="space-y-3">
+                            <Search className="mx-auto size-7 text-muted-foreground" />
+                            <h2 className="font-semibold">No guides found</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Try another word or choose All topics.
+                            </p>
+                            <Button
+                                type="button"
+                                variant="outline"
                                 onClick={() => {
                                     setSearchQuery('');
                                     setSelectedCategory('all');
                                 }}
                             >
-                                Reset Filters
+                                Reset search and topics
                             </Button>
                         </CardContent>
                     </Card>
-                ) : (
-                    <div className="space-y-8">
-                        {groups.map((group) => (
-                            <section key={group.category} className="space-y-3">
-                                <div className="flex items-center justify-between border-b border-border/60 pb-2">
-                                    <div className="flex items-center gap-2">
-                                        <Sparkles className="size-4 text-primary" />
-                                        <h2 className="text-sm font-semibold tracking-wide text-foreground uppercase">
-                                            {group.category}
-                                        </h2>
-                                    </div>
-                                    <span className="text-xs text-muted-foreground">
-                                        {group.items.length}{' '}
-                                        {group.items.length === 1
-                                            ? 'instruction'
-                                            : 'instructions'}
-                                    </span>
-                                </div>
-
-                                <div className="space-y-3">
-                                    {group.items.map((faq) => {
-                                        const isOpen = isItemOpen(faq.question);
-
-                                        return (
-                                            <Card
-                                                key={faq.question}
-                                                className={`transition-colors overflow-hidden ${
-                                                    isOpen
-                                                        ? 'border-primary/40 shadow-xs'
-                                                        : 'hover:border-border/80'
-                                                }`}
-                                            >
-                                                <Collapsible
-                                                    open={isOpen}
-                                                    onOpenChange={() =>
-                                                        toggleItem(faq.question)
-                                                    }
-                                                >
-                                                    <CollapsibleTrigger asChild>
-                                                        <button
-                                                            type="button"
-                                                            className="flex w-full items-center justify-between gap-4 p-5 text-left cursor-pointer transition-colors hover:bg-muted/30 focus-visible:outline-hidden"
-                                                        >
-                                                            <div className="space-y-1">
-                                                                <div className="flex items-center gap-2">
-                                                                    <Badge
-                                                                        variant="outline"
-                                                                        className="text-[10px] py-0 px-1.5 h-4.5 text-muted-foreground font-normal"
-                                                                    >
-                                                                        {faq.category}
-                                                                    </Badge>
-                                                                    {faq.steps && faq.steps.length > 0 && (
-                                                                        <span className="text-[11px] text-primary font-medium flex items-center gap-1">
-                                                                            <CheckCircle2 className="size-3" />
-                                                                            {faq.steps.length} Steps
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                                <h3 className="text-base font-semibold text-foreground">
-                                                                    {faq.question}
-                                                                </h3>
-                                                            </div>
-
-                                                            <div className="rounded-full border border-border p-1 text-muted-foreground transition-transform shrink-0">
-                                                                <ChevronDown
-                                                                    className={`size-4 transition-transform duration-200 ${
-                                                                        isOpen ? 'rotate-180 text-primary' : ''
-                                                                    }`}
-                                                                />
-                                                            </div>
-                                                        </button>
-                                                    </CollapsibleTrigger>
-
-                                                    <CollapsibleContent>
-                                                        <div className="border-t border-border/50 bg-card/60 p-5 md:p-6 space-y-5">
-                                                            {/* Brief Summary Answer */}
-                                                            <p className="text-sm text-muted-foreground leading-relaxed font-normal">
-                                                                {faq.answer}
-                                                            </p>
-
-                                                            {/* Step-by-Step Instructions */}
-                                                            {faq.steps && faq.steps.length > 0 && (
-                                                                <div className="rounded-xl border border-border/80 bg-muted/30 p-4 md:p-5 space-y-3.5">
-                                                                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-foreground">
-                                                                        <ListOrdered className="size-4 text-primary" />
-                                                                        <span>
-                                                                            Step-by-Step Instructions
-                                                                        </span>
-                                                                    </div>
-
-                                                                    <ol className="space-y-3">
-                                                                        {faq.steps.map(
-                                                                            (step, stepIndex) => (
-                                                                                <li
-                                                                                    key={stepIndex}
-                                                                                    className="flex items-start gap-3.5"
-                                                                                >
-                                                                                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary dark:bg-primary/20">
-                                                                                        {stepIndex + 1}
-                                                                                    </span>
-                                                                                    <span className="pt-0.5 text-sm leading-relaxed text-foreground/90">
-                                                                                        {step}
-                                                                                    </span>
-                                                                                </li>
-                                                                            ),
-                                                                        )}
-                                                                    </ol>
-                                                                </div>
-                                                            )}
-
-                                                            {/* Pro Tip */}
-                                                            {faq.tip && (
-                                                                <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
-                                                                    <Lightbulb className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                                                                    <div className="leading-relaxed">
-                                                                        <span className="font-semibold">
-                                                                            Pro Tip:{' '}
-                                                                        </span>
-                                                                        <span>{faq.tip}</span>
-                                                                    </div>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </CollapsibleContent>
-                                                </Collapsible>
-                                            </Card>
-                                        );
-                                    })}
-                                </div>
-                            </section>
-                        ))}
-                    </div>
                 )}
 
-                {/* Need Still Help Section */}
-                <Card className="border-border bg-gradient-to-br from-card via-card to-muted/20">
-                    <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                        <div className="bg-primary/10 text-primary rounded-xl p-3 shrink-0">
-                            <HelpCircle className="size-6" />
-                        </div>
-                        <div className="space-y-1 flex-1">
-                            <CardTitle className="text-lg font-bold">Still need help?</CardTitle>
-                            <CardDescription className="text-sm leading-relaxed">
-                                If these step-by-step instructions do not resolve your issue,
-                                reach out directly to the official university platform support
-                                team.
-                            </CardDescription>
-                        </div>
+                <Card className="border-primary/15 bg-primary/5">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <Mail className="size-4 text-primary" />
+                            Still need help?
+                        </CardTitle>
                     </CardHeader>
-                    <CardContent className="space-y-4 pt-0">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <Button asChild className="gap-2">
-                                <a href={`mailto:${support_email}`}>
-                                    <Mail className="size-4" />
-                                    Email Support ({support_email})
+                    <CardContent className="space-y-3 text-sm">
+                        <p className="leading-relaxed text-muted-foreground">
+                            For registration, payments, attendance, evaluations,
+                            or templates, contact the event organizer first. For
+                            account or platform issues, contact support with the
+                            page, error code, and action attempted. Keep
+                            passwords and verification codes private.
+                        </p>
+                        {support_email ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <a
+                                    className="min-w-0 font-medium break-all text-primary underline-offset-4 hover:underline"
+                                    href={'mailto:' + support_email}
+                                >
+                                    {support_email}
                                 </a>
-                            </Button>
-
-                            <Button
-                                variant="outline"
-                                onClick={copySupportEmail}
-                                className="gap-2"
-                            >
-                                {copiedEmail ? (
-                                    <>
-                                        <Check className="size-4 text-emerald-500" />
-                                        <span>Copied to Clipboard!</span>
-                                    </>
-                                ) : (
-                                    <>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={copyEmail}
+                                >
+                                    {copiedEmail ? (
+                                        <Check className="size-4" />
+                                    ) : (
                                         <Copy className="size-4" />
-                                        <span>Copy Email</span>
-                                    </>
-                                )}
-                            </Button>
-                        </div>
-
-                        <div className="rounded-lg border border-border/60 bg-muted/30 p-3.5 text-xs text-muted-foreground space-y-1">
-                            <p className="font-semibold text-foreground">
-                                When emailing support, please include:
+                                    )}
+                                    {copiedEmail ? 'Copied' : 'Copy email'}
+                                </Button>
+                            </div>
+                        ) : (
+                            <p className="text-muted-foreground">
+                                Ask your organization or campus administrator
+                                for the current support contact.
                             </p>
-                            <ul className="list-disc list-inside space-y-0.5 pl-1">
-                                <li>Your registered Full Name and Student ID or Organization Name</li>
-                                <li>The relevant Event Title, date, and specific issue encountered</li>
-                                <li>Screenshots or error messages to help us diagnose and fix problems faster</li>
-                            </ul>
-                        </div>
+                        )}
+                        {copyError && (
+                            <p
+                                role="status"
+                                className="text-xs text-muted-foreground"
+                            >
+                                Copy is unavailable. Select the email address to
+                                copy it, or open the email link.
+                            </p>
+                        )}
                     </CardContent>
                 </Card>
             </div>

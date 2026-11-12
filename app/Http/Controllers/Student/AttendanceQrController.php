@@ -50,6 +50,16 @@ class AttendanceQrController extends Controller
             ], 403);
         }
 
+        if (! $session->hasStarted()) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'session_not_started',
+                'message' => $session->notStartedMessage(),
+                'session' => (new AttendanceSessionResource($session))->resolve(),
+                'sessions' => $this->sessionSummaries($event, $student->id),
+            ], 403);
+        }
+
         $alreadyCheckedIn = $session->attendances()
             ->where('student_id', $student->id)
             ->exists();

@@ -30,10 +30,12 @@ export function NavFooter({
                         <SidebarMenuItem key={item.title}>
                             <SidebarMenuButton
                                 asChild
-                                isActive={isCurrentUrl(item.href)}
+                                isActive={
+                                    item.isActive ?? isCurrentUrl(item.href)
+                                }
                                 className="text-sidebar-foreground/80 hover:text-sidebar-foreground"
                             >
-                                <Link href={item.href} prefetch>
+                                <Link href={item.href}>
                                     {item.icon && (
                                         <item.icon className="h-5 w-5" />
                                     )}

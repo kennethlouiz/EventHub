@@ -81,7 +81,7 @@ test('officer with events duty can create an event stamped with their name', fun
         ->get(route('organization.events.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('events.data', fn ($events) => collect($events)->contains(
+            ->where('recentEvents.data', fn ($events) => collect($events)->contains(
                 fn ($item) => $item['title'] === 'Officer Workshop'
                     && $item['last_actor']['name'] === 'Ana Cruz'
             ))

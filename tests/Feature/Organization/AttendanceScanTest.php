@@ -7,12 +7,81 @@ use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
 use App\Services\AttendanceQrService;
+use Illuminate\Support\Carbon;
+
+test('evening scans respect the event date and session start before assigning attendance status', function (string $scanTime, ?string $expectedStatus) {
+    $this->travelTo(Carbon::parse($scanTime));
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'attendance_required' => true,
+        'start_datetime' => '2026-11-18 09:00:00',
+        'end_datetime' => '2026-11-19 02:00:00',
+    ]);
+    $session = AttendanceSession::factory()->open()->create([
+        'event_id' => $event->id, 'name' => 'Evening', 'start_time' => '19:00', 'end_time' => '23:00',
+    ]);
+    $registration = EventRegistration::factory()->create(['event_id' => $event->id, 'status' => 'registered']);
+    $token = app(AttendanceQrService::class)->generate($registration, $session)['token'];
+    $response = $this->actingAs($organization, 'organization')->postJson(route('organization.attendance.scan'), [
+        'event_id' => $event->id, 'token' => $token,
+    ]);
+    if ($expectedStatus === null) {
+        $response->assertUnprocessable()->assertJsonPath('code', 'session_not_started');
+        $this->assertDatabaseCount('attendances', 0);
+    } else {
+        $response->assertCreated()->assertJsonPath('attendance.status', $expectedStatus);
+        $this->assertDatabaseCount('attendances', 1);
+        $this->assertDatabaseHas('attendances', [
+            'attendance_session_id' => $session->id,
+            'student_id' => $registration->student_id,
+            'checked_in_at' => $scanTime,
+            'status' => $expectedStatus,
+        ]);
+    }
+})->with([
+    ['2026-11-11 20:00:00', null],
+    ['2026-11-17 23:30:00', null],
+    ['2026-11-18 18:59:59', null],
+    ['2026-11-18 19:00:00', Attendance::STATUS_CHECKED_IN],
+    ['2026-11-18 20:00:00', Attendance::STATUS_CHECKED_IN],
+    ['2026-11-18 23:00:59', Attendance::STATUS_CHECKED_IN],
+    ['2026-11-18 23:01:00', Attendance::STATUS_LATE],
+    ['2026-11-19 00:30:00', Attendance::STATUS_LATE],
+]);
+
+test('a session cannot accept scans before the event start even when its start time is earlier', function () {
+    $this->travelTo(Carbon::parse('2026-11-18 19:30:00'));
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id, 'attendance_required' => true,
+        'start_datetime' => '2026-11-18 20:00:00', 'end_datetime' => '2026-11-19 02:00:00',
+    ]);
+    $session = AttendanceSession::factory()->open()->create(['event_id' => $event->id, 'start_time' => '19:00']);
+    $registration = EventRegistration::factory()->create(['event_id' => $event->id]);
+    $this->actingAs($organization, 'organization')->postJson(route('organization.attendance.scan'), [
+        'event_id' => $event->id, 'token' => app(AttendanceQrService::class)->generate($registration, $session)['token'],
+    ])->assertUnprocessable()->assertJsonPath('code', 'session_not_started');
+    $this->assertDatabaseCount('attendances', 0);
+});
+
+test('sessions without a start time use the event start and compare instants across timezones', function () {
+    $event = Event::factory()->published()->create([
+        'start_datetime' => '2026-11-18 19:00:00', 'end_datetime' => '2026-11-19 02:00:00',
+    ]);
+    $session = AttendanceSession::factory()->create(['event_id' => $event->id]);
+    $start = Carbon::parse('2026-11-18 19:00:00', config('app.timezone'));
+    expect($session->hasStarted($start->copy()->subSecond()->utc()))->toBeFalse()
+        ->and($session->hasStarted($start->copy()->utc()))->toBeTrue();
+});
 
 test('organization can scan a valid qr token for an open session', function () {
     $organization = Organization::factory()->create();
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
     $session = AttendanceSession::factory()->open()->create([
         'event_id' => $event->id,
@@ -64,6 +133,8 @@ test('duplicate scan returns already checked in without creating another row', f
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
     $session = AttendanceSession::factory()->open()->create([
         'event_id' => $event->id,
@@ -105,6 +176,8 @@ test('scan rejects invalid tokens', function () {
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
     AttendanceSession::factory()->open()->create(['event_id' => $event->id]);
 
@@ -125,6 +198,8 @@ test('scan rejects tokens when the session is closed', function () {
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
     $session = AttendanceSession::factory()->closed()->create([
         'event_id' => $event->id,
@@ -156,6 +231,8 @@ test('scan accepts tokens longer than 255 characters', function () {
         'id' => 98765,
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
     $session = AttendanceSession::factory()->open()->create([
         'id' => 87654,
@@ -193,6 +270,8 @@ test('scanning within session timeframe records status as checked_in and scannin
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->addDays(2),
     ]);
     $session = AttendanceSession::factory()->open()->create([
         'event_id' => $event->id,

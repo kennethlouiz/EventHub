@@ -9,11 +9,34 @@ use App\Models\Student;
 use App\Services\AttendanceQrService;
 use Illuminate\Support\Carbon;
 
+test('students cannot obtain a qr before the effective session start even for an old open session', function (string $attemptAt, bool $allowed) {
+    $this->travelTo(Carbon::parse($attemptAt));
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create([
+        'attendance_required' => true, 'start_datetime' => '2026-11-18 09:00:00', 'end_datetime' => '2026-11-19 02:00:00',
+    ]);
+    AttendanceSession::factory()->open()->create([
+        'event_id' => $event->id, 'name' => 'Evening', 'start_time' => '19:00', 'end_time' => '23:00',
+    ]);
+    EventRegistration::factory()->create(['event_id' => $event->id, 'student_id' => $student->id, 'status' => 'registered']);
+    $response = $this->actingAs($student, 'student')->getJson(route('student.events.attendance-qr', $event));
+    if ($allowed) {
+        $response->assertOk()->assertJsonPath('ok', true)->assertJsonStructure(['token']);
+    } else {
+        $response->assertForbidden()->assertJsonPath('code', 'session_not_started')->assertJsonMissingPath('token');
+    }
+    $this->assertDatabaseCount('attendances', 0);
+})->with([
+    ['2026-11-11 20:00:00', false],
+    ['2026-11-18 18:59:59', false],
+    ['2026-11-18 19:00:00', true],
+]);
+
 test('registered student can fetch attendance qr when a session is open', function () {
     $student = Student::factory()->create();
     $event = Event::factory()->published()->create([
         'attendance_required' => true,
-        'start_datetime' => now()->addDay(),
+        'start_datetime' => now()->startOfDay(),
         'end_datetime' => now()->addDay()->addHours(3),
     ]);
     $session = AttendanceSession::factory()->open()->create([
@@ -113,7 +136,7 @@ test('student cannot fetch attendance qr after already checking in for the open 
     $student = Student::factory()->create();
     $event = Event::factory()->published()->create([
         'attendance_required' => true,
-        'start_datetime' => now()->addDay(),
+        'start_datetime' => now()->startOfDay(),
         'end_datetime' => now()->addDay()->addHours(3),
     ]);
     $session = AttendanceSession::factory()->open()->create([
