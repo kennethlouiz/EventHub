@@ -88,6 +88,8 @@ export interface EventPerformanceRow {
     competition_kind: string | null;
     start_datetime: string | null;
     end_datetime: string | null;
+    schedule_mode?: 'continuous' | 'specific_days';
+    schedule_days?: { date: string; start_time: string; end_time: string }[];
     status: string;
     registrations: number;
     confirmed: number;
@@ -137,6 +139,8 @@ export interface EventReportEvent {
     organization: string | null;
     start_datetime: string | null;
     end_datetime: string | null;
+    schedule_mode?: 'continuous' | 'specific_days';
+    schedule_days?: { date: string; start_time: string; end_time: string }[];
 }
 
 export interface SportReport {

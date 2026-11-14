@@ -31,6 +31,7 @@ class UpdateRegistrationFormRequest extends FormRequest
             'questions.*.options' => ['nullable', 'array'],
             'questions.*.options.*' => ['string', 'max:255'],
             'questions.*.is_required' => ['required', 'boolean'],
+            'questions.*.allows_other' => ['sometimes', 'boolean'],
             'questions.*.order' => ['nullable', 'integer', 'min:0'],
             ...$this->formSectionRules('registration_questions', 'registration_form_sections', 'event_id', $eventId),
         ];
@@ -51,6 +52,10 @@ class UpdateRegistrationFormRequest extends FormRequest
                 }
 
                 $type = $question['type'] ?? null;
+
+                if (($question['allows_other'] ?? false) && ! in_array($type, ['multiple_choice', 'checkbox'], true)) {
+                    $validator->errors()->add("questions.{$index}.allows_other", 'Other is only available for multiple choice and checkbox questions.');
+                }
 
                 if (! in_array($type, [
                     RegistrationQuestion::TYPE_MULTIPLE_CHOICE,

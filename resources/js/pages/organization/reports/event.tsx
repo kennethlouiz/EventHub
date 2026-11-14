@@ -58,6 +58,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { formatEventScheduleDetails } from '@/lib/event-datetime';
 import type { BreadcrumbItem } from '@/types';
 import type { EventReportProps, ReportBreakdown } from '@/types/reports';
 
@@ -182,9 +183,7 @@ export default function EventReport({ report }: PageProps) {
                     </CardHeader>
                     <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <InfoBlock icon={CalendarDays} label="Date & time">
-                            {fmtDateTime(event.start_datetime)}
-                            <span className="text-muted-foreground"> → </span>
-                            {fmtDateTime(event.end_datetime)}
+                            {formatEventScheduleDetails(event).map((line) => <p key={line}>{line}</p>)}
                         </InfoBlock>
                         <InfoBlock icon={MapPin} label="Venue">
                             {event.venue ?? 'Not set'}

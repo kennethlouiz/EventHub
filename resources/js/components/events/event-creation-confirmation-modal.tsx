@@ -27,6 +27,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { formatEventScheduleDetails } from '@/lib/event-datetime';
 import type { EventFormData } from '@/lib/event-form-sections';
 import type { SiklabRulesCatalog } from '@/lib/siklab-rules';
 import { swissTieLabels } from '@/lib/swiss';
@@ -394,18 +395,7 @@ export function EventCreationConfirmationModal({
                                 <span>Schedule</span>
                             </div>
                             <div className="space-y-1 text-xs">
-                                <div>
-                                    <span className="text-muted-foreground text-[11px] block">Start:</span>
-                                    <span className="font-medium text-foreground">
-                                        {formatDisplayDateTime(data.start_datetime)}
-                                    </span>
-                                </div>
-                                <div>
-                                    <span className="text-muted-foreground text-[11px] block">End:</span>
-                                    <span className="font-medium text-foreground">
-                                        {formatDisplayDateTime(data.end_datetime)}
-                                    </span>
-                                </div>
+                                {formatEventScheduleDetails(data).map((line) => <p className="font-medium text-foreground" key={line}>{line}</p>)}
                                 {data.registration_deadline && (
                                     <div>
                                         <span className="text-muted-foreground text-[11px] block">Registration Deadline:</span>

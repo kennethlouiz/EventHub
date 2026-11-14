@@ -105,6 +105,8 @@ export default function EditCompetition({
             location_url: current.location_url ?? '',
             start_datetime: toDateTimeLocalValue(current.start_datetime),
             end_datetime: toDateTimeLocalValue(current.end_datetime),
+            schedule_mode: current.schedule_mode ?? 'continuous',
+            schedule_days: current.schedule_days ?? [],
             registration_deadline: toDateTimeLocalValue(
                 current.registration_deadline,
             ),

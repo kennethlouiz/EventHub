@@ -128,6 +128,7 @@ class EventController extends Controller
             $startDatetime,
             $endDatetime,
             $ignoreEventId,
+            $request->query('schedule_mode') === 'specific_days' ? $request->query('schedule_days', []) : null,
         );
 
         return response()->json([

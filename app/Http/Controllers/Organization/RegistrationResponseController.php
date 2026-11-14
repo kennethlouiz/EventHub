@@ -13,7 +13,9 @@ use App\Models\RegistrationAnswer;
 use App\Models\RegistrationQuestion;
 use App\Support\CourseCatalog;
 use App\Support\OrganizationContext;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -171,6 +173,41 @@ class RegistrationResponseController extends Controller
     }
 
     /**
+     * Download all active registration responses with their exact answers.
+     */
+    public function exportPdf(Request $request, Event $event): HttpResponse
+    {
+        $organization = app(OrganizationContext::class)->organization();
+        Gate::forUser($organization)->authorize('view', $event);
+
+        $event->loadMissing('organization:id,name');
+        $questions = $event->registrationQuestions()->with('section')->orderBy('order')->get();
+        $sections = $event->registrationSections()->orderBy('order')->get();
+        $registrations = $event->registrations()
+            ->whereIn('status', ['registered', 'waitlisted'])
+            ->with(['student', 'answers.question'])
+            ->latest('registered_at')->get();
+        $groups = collect([['id' => null, 'title' => null, 'description' => null]])
+            ->concat($sections->map(fn ($section): array => ['id' => $section->id, 'title' => $section->title, 'description' => $section->description]))
+            ->map(fn (array $section): array => [
+                ...$section,
+                'questions' => $questions->where('section_id', $section['id'])->values(),
+            ])->filter(fn (array $section): bool => $section['questions']->isNotEmpty())->values();
+
+        $pdf = Pdf::loadView('reports.registration-responses', [
+            'event' => $event,
+            'groups' => $groups,
+            'questionsCount' => $questions->count(),
+            'responses' => $this->buildIndividualResponses($questions, $registrations),
+            'generatedAt' => now(),
+        ])->setPaper('a4', 'portrait');
+        $pdf->render();
+        $pdf->getDomPDF()->getCanvas()->page_text(455, 815, 'Page {PAGE_NUM} of {PAGE_COUNT}', $pdf->getDomPDF()->getFontMetrics()->getFont('DejaVu Sans'), 8);
+
+        return $pdf->download(Str::slug($event->title).'-registration-responses.pdf');
+    }
+
+    /**
      * Compute aggregated question statistics across all registrations.
      *
      * @param  Collection<int, RegistrationQuestion>  $questions
@@ -205,6 +242,9 @@ class RegistrationResponseController extends Controller
                 foreach ($configuredOptions as $opt) {
                     $optionCounts[(string) $opt] = 0;
                 }
+                if ($question->allows_other) {
+                    $optionCounts['Other'] ??= 0;
+                }
             }
 
             $textAnswers = [];
@@ -221,20 +261,17 @@ class RegistrationResponseController extends Controller
                 $answerText = trim((string) $ans->answer_text);
                 $totalAnswers++;
 
-                if ($question->type === RegistrationQuestion::TYPE_CHECKBOX) {
-                    $selectedParts = array_filter(
-                        array_map('trim', explode(',', $answerText)),
-                        fn (string $item) => $item !== '',
-                    );
-
-                    foreach ($selectedParts as $selected) {
+                if ($question->hasOptions()) {
+                    foreach ($ans->selectedOptions($question) as $selected) {
                         $optionCounts[$selected] = ($optionCounts[$selected] ?? 0) + 1;
                     }
-                } elseif ($question->type === RegistrationQuestion::TYPE_MULTIPLE_CHOICE || $question->type === RegistrationQuestion::TYPE_DROPDOWN) {
-                    $optionCounts[$answerText] = ($optionCounts[$answerText] ?? 0) + 1;
-                } elseif ($question->type === RegistrationQuestion::TYPE_TEXT) {
+                    if ($ans->other_text !== null) {
+                        $optionCounts['Other'] = ($optionCounts['Other'] ?? 0) + 1;
+                    }
+                }
+                if ($question->type === RegistrationQuestion::TYPE_TEXT || $ans->other_text !== null) {
                     $textAnswers[] = [
-                        'answer_text' => $answerText,
+                        'answer_text' => $ans->other_text ?? $answerText,
                         'student_name' => $reg->student?->name ?? 'Student',
                         'student_number' => $reg->student?->student_number ?? '—',
                         'department' => $reg->student?->department,
@@ -305,12 +342,9 @@ class RegistrationResponseController extends Controller
                 $ans = $answersByQuestion->get($question->id);
                 $rawText = $ans?->answer_text;
 
-                $selectedOptions = [];
-                if ($question->type === RegistrationQuestion::TYPE_CHECKBOX && $rawText !== null && trim($rawText) !== '') {
-                    $selectedOptions = array_values(array_filter(
-                        array_map('trim', explode(',', $rawText)),
-                        fn (string $item) => $item !== '',
-                    ));
+                $selectedOptions = $ans?->selectedOptions($question) ?? [];
+                if ($ans?->other_text !== null) {
+                    $selectedOptions[] = 'Other: '.$ans->other_text;
                 }
 
                 return [
@@ -321,6 +355,7 @@ class RegistrationResponseController extends Controller
                     'section_title' => $question->section?->title,
                     'answer_text' => $rawText,
                     'selected_options' => $selectedOptions,
+                    'other_text' => $ans?->other_text,
                 ];
             })->values()->all();
 

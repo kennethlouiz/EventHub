@@ -32,8 +32,8 @@ import {
 import { getDepartmentColors } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import {
-    formatEventDateRange,
-    formatEventTimeRange,
+    formatEventSchedule,
+    formatEventScheduleTime,
 } from '@/lib/event-datetime';
 import {
     isDepartmentEligible,
@@ -599,19 +599,13 @@ export default function StudentDashboard({
                                     <div className="flex items-center gap-2">
                                         <Calendar className="size-3.5 text-primary shrink-0" />
                                         <span className="font-medium text-foreground">
-                                            {formatEventDateRange(
-                                                confirmEvent.start_datetime,
-                                                confirmEvent.end_datetime,
-                                            )}
+                                            {formatEventSchedule(confirmEvent)}
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <Clock className="size-3.5 text-primary shrink-0" />
                                         <span className="font-medium text-foreground">
-                                            {formatEventTimeRange(
-                                                confirmEvent.start_datetime,
-                                                confirmEvent.end_datetime,
-                                            )}
+                                            {formatEventScheduleTime(confirmEvent)}
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-2">

@@ -19,6 +19,7 @@ class EventVenueConflictValidator
         CarbonInterface|string|null $startDatetime,
         CarbonInterface|string|null $endDatetime,
         ?int $ignoreEventId = null,
+        ?array $scheduleDays = null,
     ): array {
         if ($venue === null || trim($venue) === '') {
             return [
@@ -63,18 +64,33 @@ class EventVenueConflictValidator
 
         $normalizedVenue = mb_strtolower(trim($venue));
 
+        $candidateDates = $scheduleDays === null ? null : collect($scheduleDays)->pluck('date')->filter(fn ($date) => is_string($date))->all();
         /** @var Event|null $conflictingEvent */
         $conflictingEvent = Event::query()
             ->whereNotIn('status', ['cancelled'])
             ->whereNotNull('venue')
             ->whereRaw('LOWER(TRIM(venue)) = ?', [$normalizedVenue])
             ->when($ignoreEventId !== null, fn (Builder $query) => $query->where('id', '!=', $ignoreEventId))
-            ->where(function (Builder $query) use ($startDate, $endDate): void {
-                $query->whereDate('start_datetime', '<=', $endDate)
-                    ->whereDate('end_datetime', '>=', $startDate);
-            })
+            ->whereDate('start_datetime', '<=', $endDate)
+            ->whereDate('end_datetime', '>=', $startDate)
             ->with('organization')
-            ->first();
+            ->get()
+            ->first(function (Event $event) use ($candidateDates, $startDate, $endDate): bool {
+                if ($candidateDates !== null) {
+                    foreach ($candidateDates as $date) {
+                        if ($event->occursOn($date)) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }
+                if ($event->schedule_mode === 'specific_days') {
+                    return collect($event->scheduleDaysPayload())->contains(fn (array $day): bool => $day['date'] >= $startDate && $day['date'] <= $endDate);
+                }
+
+                return true;
+            });
 
         if (! $conflictingEvent) {
             return [

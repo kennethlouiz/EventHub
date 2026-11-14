@@ -1,0 +1,126 @@
+name: eventhub
+
+x-application: &application
+  image: eventhub:${IMAGE_TAG:-local}
+  build:
+    context: .
+    target: production
+    args:
+      VITE_APP_NAME: ${VITE_APP_NAME:-EventHub}
+  env_file: .env.docker
+  environment:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    DB_CONNECTION: mysql
+    DB_HOST: database
+    DB_PORT: "3306"
+    DB_DATABASE: ${DB_DATABASE:-eventhub}
+    DB_USERNAME: ${DB_USERNAME:-eventhub}
+    DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.docker}
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    MAIL_NOTIFICATION_QUEUE: database
+    LOG_CHANNEL: stderr
+    INERTIA_SSR_URL: http://ssr:13714
+  volumes:
+    - application-storage:/var/www/html/storage
+  restart: unless-stopped
+  init: true
+  stop_signal: SIGTERM
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  database:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-eventhub}
+      MYSQL_USER: ${DB_USERNAME:-eventhub}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.docker}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env.docker}
+    volumes:
+      - database-data:/var/lib/mysql
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1" > /dev/null 2>&1']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  migrate:
+    <<: *application
+    # The historical sport_teams filename sorts before sport_events.
+    # Laravel records these prerequisite migrations under their original names.
+    command:
+      - sh
+      - -ec
+      - |
+        php artisan migrate --force --no-interaction \
+          --path=database/migrations/2026_03_02_000002_create_organizations_table.php \
+          --path=database/migrations/2026_04_25_131440_create_events_table.php \
+          --path=database/migrations/2026_05_17_083954_create_sport_events_table.php
+        exec php artisan migrate --force --no-interaction
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+
+  ssr:
+    <<: *application
+    command: [php, artisan, inertia:start-ssr]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, php, artisan, inertia:check-ssr]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  app:
+    <<: *application
+    stop_signal: SIGWINCH
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      ssr:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:8080/up]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  queue:
+    <<: *application
+    command: [php, artisan, queue:work, --sleep=3, --tries=3, --timeout=60, --max-time=3600, --no-interaction]
+    stop_grace_period: 90s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *application
+    command: [php, artisan, schedule:work, --no-interaction]
+    stop_grace_period: 90s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  database-data:
+  application-storage:

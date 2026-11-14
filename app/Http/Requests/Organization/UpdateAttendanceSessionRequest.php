@@ -4,6 +4,7 @@ namespace App\Http\Requests\Organization;
 
 use App\Models\Event;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UpdateAttendanceSessionRequest extends FormRequest
 {
@@ -29,7 +30,12 @@ class UpdateAttendanceSessionRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100'],
             'session_date' => [
-                'sometimes', 'required', 'date_format:Y-m-d',
+                'bail', 'sometimes', 'required', 'date_format:Y-m-d',
+                function (string $attribute, mixed $value, \Closure $fail) use ($event): void {
+                    if ($event->schedule_mode === 'specific_days' && ! $event->occursOn($value)) {
+                        $fail('Choose one of the selected event days.');
+                    }
+                },
                 'after_or_equal:'.$event->start_datetime->timezone($timezone)->format('Y-m-d'),
                 'before_or_equal:'.$event->end_datetime->timezone($timezone)->format('Y-m-d'),
             ],
@@ -37,5 +43,24 @@ class UpdateAttendanceSessionRequest extends FormRequest
             'end_time' => $endTimeRules,
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:999'],
         ];
+    }
+
+    /** @return list<callable> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $event = $this->route('event');
+            if ($event->schedule_mode !== 'specific_days' || $validator->errors()->isNotEmpty()) {
+                return;
+            }
+            $session = $this->route('session');
+            $date = $this->input('session_date', $session?->effectiveDate()?->format('Y-m-d') ?? $event->start_datetime->format('Y-m-d'));
+            foreach (['start_time', 'end_time'] as $field) {
+                $time = $this->input($field, $session?->{$field});
+                if ($time !== null && ! $event->containsScheduleWindow($date.' '.$time, $date.' '.$time)) {
+                    $validator->errors()->add($field, 'The session time must be within the selected event day.');
+                }
+            }
+        }];
     }
 }

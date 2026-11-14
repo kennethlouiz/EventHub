@@ -50,6 +50,7 @@ import {
 } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { formatEventSchedule, formatEventScheduleDetails } from '@/lib/event-datetime';
 import type { BreadcrumbItem, EventResource, PaginatedResponse } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -200,8 +201,7 @@ function EventDetailsModal({
                             <div>
                                 <p className="font-semibold text-xs text-muted-foreground uppercase tracking-wider">Date &amp; Time</p>
                                 <p className="font-medium text-sm text-foreground">
-                                    {formatDate(event.start_datetime)}
-                                    {event.end_datetime && ` — ${formatDate(event.end_datetime)}`}
+                                    {formatEventScheduleDetails(event).map((line) => <span className="block" key={line}>{line}</span>)}
                                 </p>
                             </div>
                         </div>
@@ -385,7 +385,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
             e.title ?? '',
             e.category_label || e.category || '',
             organizationLabel(e),
-            e.start_datetime ? formatDate(e.start_datetime) : 'TBA',
+            formatEventSchedule(e),
             e.registrations_count ?? 0,
             e.max_participants ?? 'Unlimited',
             e.status ?? '',
@@ -847,7 +847,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
                                                 </div>
                                             </TableCell>
                                             <TableCell className="text-sm text-muted-foreground">
-                                                {formatDate(event.start_datetime)}
+                                                {formatEventSchedule(event)}
                                             </TableCell>
                                             <TableCell className="text-center">
                                                 <div className="flex items-center justify-center gap-1.5">

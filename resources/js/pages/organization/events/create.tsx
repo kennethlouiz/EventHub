@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Globe, Sparkles } from 'lucide-react';
+import { useState } from 'react';
 
 import {
     index,
@@ -54,6 +54,8 @@ export default function CreateEvent({
             venue: '',
             start_datetime: '',
             end_datetime: '',
+            schedule_mode: 'continuous',
+            schedule_days: [],
             registration_deadline: '',
             accepts_registrations: true,
             max_participants: '',

@@ -81,6 +81,8 @@ class SportController extends Controller
                     'title' => $event->title,
                     'description' => $event->description,
                     'status' => $event->status,
+                    'schedule_mode' => $event->schedule_mode,
+                    'schedule_days' => $event->scheduleDaysPayload(),
                     'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                     'end_datetime' => AppDateTime::toAppString($event->end_datetime),
                 ],
@@ -112,6 +114,8 @@ class SportController extends Controller
                     'rules_guidelines' => $ce->rules_guidelines,
                     'rubrics' => $ce->rubrics ?? [],
                 ])->values()->all(),
+                'schedule_mode' => $event->schedule_mode,
+                'schedule_days' => $event->scheduleDaysPayload(),
                 'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                 'end_datetime' => AppDateTime::toAppString($event->end_datetime),
             ]);
@@ -145,6 +149,8 @@ class SportController extends Controller
                 'venue' => $event->venue,
                 'competition_kind' => $event->competition_kind,
                 'competition_ruleset' => $event->competition_ruleset,
+                'schedule_mode' => $event->schedule_mode,
+                'schedule_days' => $event->scheduleDaysPayload(),
                 'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                 'end_datetime' => AppDateTime::toAppString($event->end_datetime),
                 'declared_teams' => $event->competitionTeams->map(fn ($team) => [
@@ -393,6 +399,8 @@ class SportController extends Controller
             'venue' => $event->venue,
             'competition_kind' => $event->competition_kind ?? 'sports_and_cultural',
             'competition_ruleset' => $event->competition_ruleset,
+            'schedule_mode' => $event->schedule_mode,
+            'schedule_days' => $event->scheduleDaysPayload(),
             'start_datetime' => AppDateTime::toAppString($event->start_datetime),
             'end_datetime' => AppDateTime::toAppString($event->end_datetime),
             'declared_teams' => $event->competitionTeams->map(fn ($team) => [

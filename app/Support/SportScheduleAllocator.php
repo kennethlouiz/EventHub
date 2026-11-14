@@ -232,6 +232,11 @@ class SportScheduleAllocator
         $slots = collect();
 
         while ($date->lessThanOrEqualTo($lastDate)) {
+            if ($sportEvent->event->schedule_mode === 'specific_days' && ! $sportEvent->event->occursOn($date)) {
+                $date = $date->addDay();
+
+                continue;
+            }
             $windowStart = CarbonImmutable::parse(
                 $date->toDateString().' '.$startTime,
                 $timezone,
@@ -246,6 +251,9 @@ class SportScheduleAllocator
                 $candidate->addMinutes($duration)->lessThanOrEqualTo($windowEnd);
                 $candidate = $candidate->addMinutes(15)
             ) {
+                if ($sportEvent->event->schedule_mode === 'specific_days' && ! $sportEvent->event->containsScheduleWindow($candidate, $candidate->addMinutes($duration))) {
+                    continue;
+                }
                 foreach ($venues as $venue) {
                     $slots->push([
                         'scheduled_at' => $candidate,

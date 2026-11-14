@@ -26,8 +26,8 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import {
-    formatEventDateRange,
-    formatEventTimeRange,
+    formatEventSchedule,
+    formatEventScheduleTime,
 } from '@/lib/event-datetime';
 import {
     getEventFeeLabel,
@@ -181,19 +181,13 @@ export function StudentEventCard({
                         <p className="flex items-center gap-2">
                             <Calendar className="size-3.5 shrink-0 text-primary" />
                             <span>
-                                {formatEventDateRange(
-                                    event.start_datetime,
-                                    event.end_datetime,
-                                )}
+                                {formatEventSchedule(event)}
                             </span>
                         </p>
                         <p className="flex items-center gap-2">
                             <Clock className="size-3.5 shrink-0 text-primary" />
                             <span>
-                                {formatEventTimeRange(
-                                    event.start_datetime,
-                                    event.end_datetime,
-                                )}
+                                {formatEventScheduleTime(event)}
                             </span>
                         </p>
                         <p className="flex min-w-0 items-center gap-2">
@@ -258,15 +252,9 @@ export function StudentEventCard({
                                         eventId={event.id}
                                         eventTitle={event.title}
                                         eventSchedule={
-                                            formatEventDateRange(
-                                                event.start_datetime,
-                                                event.end_datetime,
-                                            ) +
+                                            formatEventSchedule(event) +
                                             ' · ' +
-                                            formatEventTimeRange(
-                                                event.start_datetime,
-                                                event.end_datetime,
-                                            )
+                                            formatEventScheduleTime(event)
                                         }
                                         initialSessions={
                                             event.attendance_sessions ?? []

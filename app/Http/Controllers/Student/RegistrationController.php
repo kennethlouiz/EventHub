@@ -68,10 +68,10 @@ class RegistrationController extends Controller
 
             $registration->answers()->delete();
 
-            foreach ($answers as $questionId => $answerText) {
+            foreach ($answers as $questionId => $answerAttributes) {
                 $registration->answers()->create([
                     'registration_question_id' => $questionId,
-                    'answer_text' => $answerText,
+                    ...$answerAttributes,
                 ]);
             }
 

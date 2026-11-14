@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\RegistrationQuestion;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
@@ -72,6 +73,11 @@ class SyncFormQuestions
                     ? ($sectionIdsByKey[$questionData['section_key']] ?? null)
                     : $question?->section_id,
             ];
+
+            if ($questions->getRelated() instanceof RegistrationQuestion) {
+                $attributes['allows_other'] = in_array($questionData['type'], ['multiple_choice', 'checkbox'], true)
+                    && (bool) ($questionData['allows_other'] ?? $question?->allows_other ?? false);
+            }
 
             if ($question !== null) {
                 $question->update($attributes);

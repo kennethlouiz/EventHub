@@ -7,7 +7,7 @@ use App\Rules\ImageUpload;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
-use App\Support\EventVenueConflictValidator;
+use App\Support\EventSchedule;
 use App\Support\OrganizationContext;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -229,6 +229,16 @@ class StoreEventRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->replace(EventCompetitionSections::stripInactiveInput($this->all()));
+        EventSchedule::prepare($this);
+    }
+
+    protected function getValidatorInstance(): \Illuminate\Contracts\Validation\Validator
+    {
+        $validator = parent::getValidatorInstance();
+        $validator->addRules(EventSchedule::rules());
+        $validator->after(fn (Validator $validator) => EventSchedule::validate($this, $validator));
+
+        return $validator;
     }
 
     /**
@@ -300,11 +310,7 @@ class StoreEventRequest extends FormRequest
                     return;
                 }
 
-                $conflict = app(EventVenueConflictValidator::class)->check(
-                    $this->input('venue'),
-                    $this->input('start_datetime'),
-                    $this->input('end_datetime'),
-                );
+                $conflict = EventSchedule::venueConflict($this, null);
 
                 if ($conflict['has_conflict']) {
                     $validator->errors()->add('venue', $conflict['message']);

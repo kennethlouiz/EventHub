@@ -60,6 +60,8 @@ export interface EventFormData {
     location_url?: string;
     start_datetime: string;
     end_datetime: string;
+    schedule_mode?: 'continuous' | 'specific_days';
+    schedule_days?: Array<{ date: string; start_time: string; end_time: string }>;
     registration_deadline: string;
     accepts_registrations?: boolean;
     max_participants: string;

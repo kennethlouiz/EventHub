@@ -50,7 +50,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
-import { formatEventDateRange } from '@/lib/event-datetime';
+import { formatEventSchedule } from '@/lib/event-datetime';
 import { cn } from '@/lib/utils';
 import type {
     BreadcrumbItem,
@@ -389,10 +389,7 @@ export default function Evaluations({
                                             <CardContent className="flex-1 space-y-2 text-sm text-muted-foreground">
                                                 <p className="flex items-center gap-2">
                                                     <Calendar className="size-4 shrink-0" />
-                                                    {formatEventDateRange(
-                                                        item.start_datetime,
-                                                        item.end_datetime,
-                                                    )}
+                                                    {formatEventSchedule(item)}
                                                 </p>
                                                 <p className="flex items-center gap-2">
                                                     <MapPin className="size-4 shrink-0" />

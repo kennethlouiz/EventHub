@@ -23,14 +23,8 @@ class EventRescheduledNotification extends StudentEventNotification
         $details = [];
 
         if ($this->datesChanged()) {
-            $details['Previously'] = $this->describeRange(
-                $this->previousSchedule['start'],
-                $this->previousSchedule['end'],
-            );
-            $details['Now'] = $this->describeRange(
-                $this->event->start_datetime?->toIso8601String(),
-                $this->event->end_datetime?->toIso8601String(),
-            );
+            $details['Previously'] = $this->describePreviousSchedule();
+            $details['Now'] = $this->event->scheduleDescription();
         }
 
         if ($this->venueChanged()) {
@@ -48,7 +42,7 @@ class EventRescheduledNotification extends StudentEventNotification
         $datesChanged = $this->datesChanged();
 
         $body = $datesChanged
-            ? "{$this->event->title} has been rescheduled to {$this->formatDateTime($this->event->start_datetime)}."
+            ? "{$this->event->title} has been rescheduled to {$this->event->scheduleDescription()}."
             : "The venue for {$this->event->title} changed to {$this->event->venue}.";
 
         return [
@@ -64,12 +58,25 @@ class EventRescheduledNotification extends StudentEventNotification
     private function datesChanged(): bool
     {
         return $this->previousSchedule['start'] !== $this->event->start_datetime?->toIso8601String()
-            || $this->previousSchedule['end'] !== $this->event->end_datetime?->toIso8601String();
+            || $this->previousSchedule['end'] !== $this->event->end_datetime?->toIso8601String()
+            || ($this->previousSchedule['mode'] ?? 'continuous') !== $this->event->schedule_mode
+            || ($this->previousSchedule['days'] ?? []) !== $this->event->scheduleDaysPayload();
     }
 
     private function venueChanged(): bool
     {
         return $this->previousSchedule['venue'] !== $this->event->venue;
+    }
+
+    private function describePreviousSchedule(): ?string
+    {
+        if (($this->previousSchedule['mode'] ?? 'continuous') === 'specific_days') {
+            return collect($this->previousSchedule['days'] ?? [])->map(fn (array $day): string => Carbon::parse($day['date'].' '.$day['start_time'], config('app.timezone'))->format('M j, Y g:i A')
+                .' to '.Carbon::parse($day['date'].' '.$day['end_time'], config('app.timezone'))->format('g:i A')
+            )->implode('; ');
+        }
+
+        return $this->describeRange($this->previousSchedule['start'], $this->previousSchedule['end']);
     }
 
     private function describeRange(?string $start, ?string $end): ?string

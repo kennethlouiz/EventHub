@@ -115,6 +115,10 @@ class AttendanceSession extends Model
         $eventStart = CarbonImmutable::instance($eventStart)->timezone((string) config('app.timezone', 'Asia/Manila'));
         $startTime = $this->normalizedStartTime();
         $date = $this->effectiveDate() ?? $eventStart->startOfDay();
+        if ($startTime === null && $this->event?->schedule_mode === 'specific_days') {
+            $day = collect($this->event->scheduleDaysPayload())->firstWhere('date', $date->format('Y-m-d'));
+            $startTime = $day['start_time'] ?? null;
+        }
         $sessionStart = $startTime !== null ? $date->setTimeFromTimeString($startTime) : ($this->session_date !== null ? $date : $eventStart);
 
         return $sessionStart->max($eventStart);
@@ -150,6 +154,9 @@ class AttendanceSession extends Model
     /** @return array{code: string, message: string}|null */
     public function availabilityError(?CarbonInterface $moment = null): ?array
     {
+        if ($this->event?->schedule_mode === 'specific_days' && ! $this->event->occursOn($this->is_system ? ($moment ?? now()) : ($this->effectiveDate() ?? now()))) {
+            return ['code' => 'session_outside_event', 'message' => 'Attendance is unavailable on a gap day. Choose one of the selected event days.'];
+        }
         if ($this->is_system) {
             return null;
         }

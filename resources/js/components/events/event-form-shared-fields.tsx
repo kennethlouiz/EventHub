@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from 'react';
 import {
     CalendarDays,
     CreditCard,
@@ -10,11 +9,13 @@ import {
     Sparkles,
     Star,
 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { BannerImageUploader } from '@/components/events/banner-image-uploader';
 import { EventFormCollaboratorsSection } from '@/components/events/event-form-collaborators-section';
 import { EventFormDepartmentSection } from '@/components/events/event-form-department-section';
 import { EventFormFeeExemptionSection } from '@/components/events/event-form-fee-exemption-section';
+import { EventScheduleFields } from '@/components/events/event-schedule-fields';
 import { VenueSelect } from '@/components/events/venue-select';
 import { Badge } from '@/components/ui/badge';
 import { DateTimePicker, resolveDateTime } from '@/components/ui/date-time-picker';
@@ -30,6 +31,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { EventFormData } from '@/lib/event-form-sections';
 import { fieldsToClearOnContextChange, resolveFormContext } from '@/lib/event-form-sections';
+import { checkVenue } from '@/routes/organization/events';
 import type { OrganizationSummary } from '@/types';
 
 interface EventFormSharedFieldsProps {
@@ -94,7 +96,6 @@ export function EventFormSharedFields({
     useEffect(() => {
         const venue = data.venue?.trim();
         if (!venue || !data.start_datetime || !data.end_datetime) {
-            setVenueConflictWarning(null);
             return;
         }
 
@@ -106,11 +107,17 @@ export function EventFormSharedFields({
                     start_datetime: data.start_datetime,
                     end_datetime: data.end_datetime,
                 });
+                params.append('schedule_mode', data.schedule_mode ?? 'continuous');
+                if (data.schedule_mode === 'specific_days') {
+                    (data.schedule_days ?? []).forEach((day, index) => {
+                        Object.entries(day).forEach(([key, value]) => params.append(`schedule_days[${index}][${key}]`, value));
+                    });
+                }
                 if (eventId) {
                     params.append('ignore_event_id', String(eventId));
                 }
 
-                const res = await fetch(`/organization/events/check-venue?${params.toString()}`, {
+                const res = await fetch(`${checkVenue.url()}?${params.toString()}`, {
                     signal: controller.signal,
                     headers: {
                         Accept: 'application/json',
@@ -134,7 +141,7 @@ export function EventFormSharedFields({
             clearTimeout(timer);
             controller.abort();
         };
-    }, [data.venue, data.start_datetime, data.end_datetime, eventId]);
+    }, [data.venue, data.start_datetime, data.end_datetime, data.schedule_mode, data.schedule_days, eventId]);
 
     const now = useMemo(() => new Date(), []);
     const minStart = (isCreate || rescheduleOnly) ? now : undefined;
@@ -341,12 +348,15 @@ export function EventFormSharedFields({
                         venues={venues}
                         onChange={(value) => setData('venue', value)}
                         error={errors.venue}
-                        conflictWarning={venueConflictWarning ?? undefined}
+                        conflictWarning={data.venue && data.start_datetime && data.end_datetime ? venueConflictWarning ?? undefined : undefined}
                         placeholder="Type specific venue or choose a campus preset below"
                         customPlaceholder="e.g. Building A Room 101"
                     />
 
+                    <EventScheduleFields data={data} onChange={setDataMany} errors={errors} />
+
                     <div className={`grid gap-4 ${context.showCompetitionType ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
+                        {data.schedule_mode !== 'specific_days' && <>
                         <div className="grid gap-2">
                             <div className="flex items-center gap-1.5">
                                 <Label htmlFor="start_datetime" className="text-sm font-medium">Starts</Label>
@@ -376,6 +386,8 @@ export function EventFormSharedFields({
                             />
                             <FieldError message={errors.end_datetime} />
                         </div>
+
+                        </>}
 
                         {!context.showCompetitionType && (
                             <div className="grid gap-2 sm:col-span-2 lg:col-span-1">

@@ -15,6 +15,7 @@ class EventStartedNotification extends StudentEventNotification
     {
         return [
             'Venue' => $this->event->venue,
+            'Schedule' => $this->event->scheduleDescription(),
             'Ends' => $this->formatDateTime($this->event->end_datetime),
         ];
     }

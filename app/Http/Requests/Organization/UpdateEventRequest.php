@@ -8,7 +8,7 @@ use App\Rules\ImageUpload;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
-use App\Support\EventVenueConflictValidator;
+use App\Support\EventSchedule;
 use App\Support\OrganizationContext;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -22,6 +22,16 @@ class UpdateEventRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->replace(EventCompetitionSections::stripInactiveInput($this->all()));
+        EventSchedule::prepare($this);
+    }
+
+    protected function getValidatorInstance(): \Illuminate\Contracts\Validation\Validator
+    {
+        $validator = parent::getValidatorInstance();
+        $validator->addRules(EventSchedule::rules());
+        $validator->after(fn (Validator $validator) => EventSchedule::validate($this, $validator));
+
+        return $validator;
     }
 
     /**
@@ -115,12 +125,7 @@ class UpdateEventRequest extends FormRequest
                 $ignoreEventId = $event instanceof Event ? $event->id : null;
                 $venue = $this->has('venue') ? $this->input('venue') : ($event instanceof Event ? $event->venue : null);
 
-                $conflict = app(EventVenueConflictValidator::class)->check(
-                    $venue,
-                    $this->input('start_datetime'),
-                    $this->input('end_datetime'),
-                    $ignoreEventId,
-                );
+                $conflict = EventSchedule::venueConflict($this, $ignoreEventId);
 
                 if ($conflict['has_conflict']) {
                     $validator->errors()->add('venue', $conflict['message']);

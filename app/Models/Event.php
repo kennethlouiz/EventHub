@@ -11,6 +11,8 @@ use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
 use App\Support\DeclaredTeamRosterService;
 use App\Support\Departments;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -59,6 +61,8 @@ class Event extends Model
         'overall_scoring_mode',
         'venue',
         'location_url',
+        'schedule_mode',
+        'schedule_days',
         'start_datetime',
         'end_datetime',
         'registration_deadline',
@@ -103,6 +107,111 @@ class Event extends Model
             'certificate_name_offset_x' => 'integer',
             'certificate_name_font_size' => 'integer',
         ];
+    }
+
+    protected $attributes = ['schedule_mode' => 'continuous'];
+
+    protected $with = ['scheduleDays'];
+
+    /** @var list<array{date:string,start_time:string,end_time:string}>|null */
+    protected ?array $pendingScheduleDays = null;
+
+    public function scheduleDays(): HasMany
+    {
+        return $this->hasMany(EventScheduleDay::class)->orderBy('date');
+    }
+
+    /** @param list<array{date:string,start_time:string,end_time:string}> $days */
+    public function setScheduleDaysAttribute(array $days): void
+    {
+        $this->pendingScheduleDays = $days;
+    }
+
+    /** @return list<array{date:string,start_time:string,end_time:string}> */
+    public function scheduleDaysPayload(): array
+    {
+        if ($this->pendingScheduleDays !== null) {
+            return collect($this->pendingScheduleDays)->sortBy('date')->values()->all();
+        }
+
+        return $this->scheduleDays->map(fn (EventScheduleDay $day): array => [
+            'date' => $day->date->format('Y-m-d'),
+            'start_time' => substr($day->start_time, 0, 5),
+            'end_time' => substr($day->end_time, 0, 5),
+        ])->all();
+    }
+
+    public function save(array $options = []): bool
+    {
+        if ($this->pendingScheduleDays === null) {
+            return parent::save($options);
+        }
+
+        return $this->getConnection()->transaction(function () use ($options): bool {
+            $saved = parent::save($options);
+            if ($saved) {
+                $this->scheduleDays()->delete();
+                if ($this->schedule_mode === 'specific_days') {
+                    $this->scheduleDays()->createMany($this->pendingScheduleDays);
+                }
+                $this->pendingScheduleDays = null;
+                $this->load('scheduleDays');
+            }
+
+            return $saved;
+        });
+    }
+
+    public function occursOn(CarbonInterface|string $date): bool
+    {
+        $date = CarbonImmutable::parse($date, config('app.timezone'))->format('Y-m-d');
+        if ($this->schedule_mode === 'specific_days') {
+            return collect($this->scheduleDaysPayload())->contains('date', $date);
+        }
+
+        return $this->start_datetime !== null && $this->end_datetime !== null
+            && $date >= $this->start_datetime->format('Y-m-d') && $date <= $this->end_datetime->format('Y-m-d');
+    }
+
+    public function containsScheduleWindow(CarbonInterface|string $start, CarbonInterface|string $end): bool
+    {
+        $start = CarbonImmutable::parse($start, config('app.timezone'));
+        $end = CarbonImmutable::parse($end, config('app.timezone'));
+        if ($this->schedule_mode !== 'specific_days') {
+            return $start >= $this->start_datetime && $end <= $this->end_datetime;
+        }
+        foreach ($this->scheduleDaysPayload() as $day) {
+            $from = CarbonImmutable::parse($day['date'].' '.$day['start_time'], config('app.timezone'));
+            $until = CarbonImmutable::parse($day['date'].' '.$day['end_time'], config('app.timezone'));
+            if ($start >= $from && $end <= $until) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function nextScheduleStart(): ?CarbonImmutable
+    {
+        foreach ($this->scheduleDaysPayload() as $day) {
+            $start = CarbonImmutable::parse($day['date'].' '.$day['start_time'], config('app.timezone'));
+            if ($start->isFuture()) {
+                return $start;
+            }
+        }
+
+        return null;
+    }
+
+    public function scheduleDescription(): string
+    {
+        if ($this->schedule_mode !== 'specific_days') {
+            return $this->start_datetime?->format('M j, Y g:i A').' to '.$this->end_datetime?->format('M j, Y g:i A');
+        }
+
+        return collect($this->scheduleDaysPayload())->map(fn (array $day): string => CarbonImmutable::parse($day['date'].' '.$day['start_time'], config('app.timezone'))->format('M j, Y g:i A')
+            .' to '.CarbonImmutable::parse($day['date'].' '.$day['end_time'], config('app.timezone'))->format('g:i A')
+        )->implode('; ');
     }
 
     protected static function booted(): void
@@ -472,6 +581,8 @@ class Event extends Model
     public function reschedule(array $attributes): void
     {
         $this->fill([
+            'schedule_mode' => $attributes['schedule_mode'] ?? $this->schedule_mode,
+            'schedule_days' => $attributes['schedule_days'] ?? $this->scheduleDaysPayload(),
             'start_datetime' => $attributes['start_datetime'],
             'end_datetime' => $attributes['end_datetime'],
             'venue' => array_key_exists('venue', $attributes) ? $attributes['venue'] : $this->venue,
@@ -757,11 +868,13 @@ class Event extends Model
     /**
      * Capture the schedule fields students care about so a later change can be detected.
      *
-     * @return array{start: ?string, end: ?string, venue: ?string}
+     * @return array{mode: string, days: list<array{date:string,start_time:string,end_time:string}>, start: ?string, end: ?string, venue: ?string}
      */
     public function scheduleSnapshot(): array
     {
         return [
+            'mode' => $this->schedule_mode,
+            'days' => $this->scheduleDaysPayload(),
             'start' => $this->start_datetime?->toIso8601String(),
             'end' => $this->end_datetime?->toIso8601String(),
             'venue' => $this->venue,
@@ -771,7 +884,7 @@ class Event extends Model
     /**
      * Tell active registrants when the dates or venue differ from an earlier snapshot.
      *
-     * @param  array{start: ?string, end: ?string, venue: ?string}  $previousSchedule
+     * @param  array{mode: string, days: list<array{date:string,start_time:string,end_time:string}>, start: ?string, end: ?string, venue: ?string}  $previousSchedule
      */
     public function notifyRegistrantsIfRescheduled(array $previousSchedule): void
     {

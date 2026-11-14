@@ -51,6 +51,8 @@ test('opening an attendance session emails active registrants', function () {
     $event = Event::factory()->published()->create([
         'organization_id' => $organization->id,
         'attendance_required' => true,
+        'start_datetime' => now()->startOfDay(),
+        'end_datetime' => now()->endOfDay(),
     ]);
     $registered = registerStudentFor($event);
     $cancelled = registerStudentFor($event, 'cancelled');
@@ -266,4 +268,28 @@ test('organization adding a student as officer emails the student', function () 
         ->and(implode(' ', $mail->introLines))->toContain('Computer Society')
         ->and(implode(' ', $mail->introLines))->toContain('Vice President')
         ->and($mail->actionText)->toBe('View organization');
+});
+
+test('middle event day changes appear in reschedule notification and email details', function () {
+    $event = Event::factory()->create([
+        'start_datetime' => '2027-11-17 08:00:00',
+        'end_datetime' => '2027-11-24 17:00:00',
+        'schedule_mode' => 'specific_days',
+        'schedule_days' => [
+            ['date' => '2027-11-17', 'start_time' => '08:00', 'end_time' => '17:00'],
+            ['date' => '2027-11-20', 'start_time' => '09:00', 'end_time' => '16:00'],
+            ['date' => '2027-11-24', 'start_time' => '08:00', 'end_time' => '17:00'],
+        ],
+    ]);
+    $previous = $event->scheduleSnapshot();
+    $days = $event->scheduleDaysPayload();
+    $days[1]['date'] = '2027-11-21';
+    $event->update(['schedule_days' => $days]);
+    $student = Student::factory()->create();
+    $notification = new EventRescheduledNotification($event, $previous);
+
+    expect($notification->toDatabase($student)['title'])->toBe('Event rescheduled')
+        ->and($notification->toDatabase($student)['body'])->toContain('Nov 21, 2027');
+    $mail = implode(' ', $notification->toMail($student)->introLines);
+    expect($mail)->toContain('Nov 20, 2027')->toContain('Nov 21, 2027')->toContain('Nov 24, 2027');
 });

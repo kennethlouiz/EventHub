@@ -51,6 +51,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -63,9 +64,10 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import {
     formatEventDate,
-    formatEventDateRange,
+    formatEventSchedule,
+    formatEventScheduleDetails,
     formatEventDateWithWeekday,
-    formatEventTimeRange,
+    formatEventScheduleTime,
 } from '@/lib/event-datetime';
 import {
     getRegistrationBlockedReason,
@@ -73,6 +75,11 @@ import {
     isEventCompleted,
     isRegistrationClosed,
 } from '@/lib/event-registration';
+import { choiceAnswer, otherAnswerError } from '@/lib/registration-answers';
+import type {
+    ChoiceAnswer,
+    OtherAnswerDraft,
+} from '@/lib/registration-answers';
 import type {
     AnnouncementResource,
     BreadcrumbItem,
@@ -89,9 +96,7 @@ type AnswerErrors = Record<string, string>;
 
 function hasQuestionOptions(type: string): boolean {
     return (
-        type === 'multiple_choice' ||
-        type === 'dropdown' ||
-        type === 'checkbox'
+        type === 'multiple_choice' || type === 'dropdown' || type === 'checkbox'
     );
 }
 
@@ -179,6 +184,9 @@ export default function EventDashboard({
 }: EventDashboardProps) {
     const event = eventProp.data;
     const [answers, setAnswers] = useState<AnswerMap>({});
+    const [otherAnswers, setOtherAnswers] = useState<
+        Record<string, OtherAnswerDraft>
+    >({});
     const [answerErrors, setAnswerErrors] = useState<AnswerErrors>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [qrOpen, setQrOpen] = useState(false);
@@ -202,26 +210,26 @@ export default function EventDashboard({
 
     const breadcrumbs: BreadcrumbItem[] = isGuest
         ? [
-            { title: 'Home', href: '/' },
-            { title: event.title, href: event.share_url },
-        ]
+              { title: 'Home', href: '/' },
+              { title: event.title, href: event.share_url },
+          ]
         : isAdmin
-        ? [
-            { title: 'Admin', href: '/admin/dashboard' },
-            { title: 'Events', href: '/admin/events' },
-            { title: event.title, href: `/student/events/${event.id}` },
-        ]
-        : isOrg
-        ? [
-            { title: 'Organization', href: '/organization/dashboard' },
-            { title: 'Events', href: '/organization/events' },
-            { title: event.title, href: `/student/events/${event.id}` },
-        ]
-        : [
-            { title: 'Student', href: '/student/dashboard' },
-            { title: 'Browse Events', href: eventsIndex.url() },
-            { title: event.title, href: `/student/events/${event.id}` },
-        ];
+          ? [
+                { title: 'Admin', href: '/admin/dashboard' },
+                { title: 'Events', href: '/admin/events' },
+                { title: event.title, href: `/student/events/${event.id}` },
+            ]
+          : isOrg
+            ? [
+                  { title: 'Organization', href: '/organization/dashboard' },
+                  { title: 'Events', href: '/organization/events' },
+                  { title: event.title, href: `/student/events/${event.id}` },
+              ]
+            : [
+                  { title: 'Student', href: '/student/dashboard' },
+                  { title: 'Browse Events', href: eventsIndex.url() },
+                  { title: event.title, href: `/student/events/${event.id}` },
+              ];
 
     const backHref = isGuest
         ? '/'
@@ -235,16 +243,23 @@ export default function EventDashboard({
         const publicUrl = event.share_url;
 
         if (navigator?.clipboard?.writeText) {
-            navigator.clipboard.writeText(publicUrl).then(() => {
-                toast.success('Event link copied to clipboard!');
-            }).catch(() => {
-                toast.info(`Event link: ${publicUrl}`);
-            });
+            navigator.clipboard
+                .writeText(publicUrl)
+                .then(() => {
+                    toast.success('Event link copied to clipboard!');
+                })
+                .catch(() => {
+                    toast.info(`Event link: ${publicUrl}`);
+                });
         }
     };
 
     const setAnswer = (questionId: number, value: string) => {
         setAnswers((current) => ({ ...current, [String(questionId)]: value }));
+        setOtherAnswers((current) => ({
+            ...current,
+            [String(questionId)]: { selected: false, text: '' },
+        }));
         setAnswerErrors((current) => {
             const next = { ...current };
             delete next[`answers.${questionId}`];
@@ -283,6 +298,12 @@ export default function EventDashboard({
 
         for (const question of eventQuestions(event)) {
             const raw = answers[String(question.id)];
+            const other = otherAnswers[String(question.id)];
+            if (question.allows_other && other?.selected) {
+                const message = otherAnswerError(other);
+                if (message) errors[`answers.${question.id}`] = message;
+                if (question.type === 'multiple_choice') continue;
+            }
 
             if (question.type === 'checkbox') {
                 const selected = Array.isArray(raw)
@@ -290,7 +311,11 @@ export default function EventDashboard({
                     : typeof raw === 'string' && raw
                       ? [raw]
                       : [];
-                if (question.is_required && selected.length === 0) {
+                if (
+                    question.is_required &&
+                    selected.length === 0 &&
+                    !other?.selected
+                ) {
                     errors[`answers.${question.id}`] =
                         'Please select at least one option.';
                 }
@@ -312,9 +337,20 @@ export default function EventDashboard({
 
         setIsSubmitting(true);
 
-        const payloadAnswers: Record<string, string | string[]> = {};
+        const payloadAnswers: Record<string, string | string[] | ChoiceAnswer> =
+            {};
         for (const question of eventQuestions(event)) {
             const raw = answers[String(question.id)];
+            if (
+                question.allows_other &&
+                ['multiple_choice', 'checkbox'].includes(question.type)
+            ) {
+                payloadAnswers[String(question.id)] = choiceAnswer(
+                    raw,
+                    otherAnswers[String(question.id)],
+                );
+                continue;
+            }
             if (question.type === 'checkbox') {
                 const selected = Array.isArray(raw)
                     ? raw
@@ -343,6 +379,7 @@ export default function EventDashboard({
                 onSuccess: () => {
                     setRegisterModalOpen(false);
                     setAnswers({});
+                    setOtherAnswers({});
                     setAnswerErrors({});
                 },
                 onFinish: () => {
@@ -364,13 +401,12 @@ export default function EventDashboard({
         isAcceptingRegistrations &&
         isDepartmentEligible(event);
 
-    const blockedReason =
-        !isAcceptingRegistrations
-            ? 'The organizers are currently not accepting new registrations for this event.'
-            : (getRegistrationBlockedReason(event) ??
-               (isRegistrationClosed(event)
-                   ? 'Registration for this event has ended.'
-                   : null));
+    const blockedReason = !isAcceptingRegistrations
+        ? 'The organizers are currently not accepting new registrations for this event.'
+        : (getRegistrationBlockedReason(event) ??
+          (isRegistrationClosed(event)
+              ? 'Registration for this event has ended.'
+              : null));
 
     const registrationsCount = event.registrations_count ?? 0;
     const slotsLeft =
@@ -428,7 +464,7 @@ export default function EventDashboard({
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 self-start shrink-0">
+                        <div className="flex shrink-0 items-center gap-2 self-start">
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -458,6 +494,15 @@ export default function EventDashboard({
                                 <CardTitle>Schedule &amp; Venue</CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4">
+                                {event.schedule_mode === 'specific_days' && (
+                                    <ul className="space-y-1 text-sm">
+                                        {formatEventScheduleDetails(event).map(
+                                            (label) => (
+                                                <li key={label}>{label}</li>
+                                            ),
+                                        )}
+                                    </ul>
+                                )}
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div className="flex items-start gap-3 text-sm">
                                         <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -466,10 +511,7 @@ export default function EventDashboard({
                                                 Date
                                             </span>
                                             <span className="font-medium">
-                                                {formatEventDateRange(
-                                                    event.start_datetime,
-                                                    event.end_datetime,
-                                                )}
+                                                {formatEventSchedule(event)}
                                             </span>
                                         </div>
                                     </div>
@@ -480,10 +522,7 @@ export default function EventDashboard({
                                                 Time
                                             </span>
                                             <span className="font-medium">
-                                                {formatEventTimeRange(
-                                                    event.start_datetime,
-                                                    event.end_datetime,
-                                                )}
+                                                {formatEventScheduleTime(event)}
                                             </span>
                                         </div>
                                     </div>
@@ -553,9 +592,19 @@ export default function EventDashboard({
                                             </span>
                                             {event.is_fee_exempt ? (
                                                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">Free</span>
-                                                    <span className="text-xs text-muted-foreground line-through">₱{Number(event.fee).toFixed(2)}</span>
-                                                    <Badge variant="outline" className="text-[10px] py-0 px-1 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-medium">
+                                                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                                        Free
+                                                    </span>
+                                                    <span className="text-xs text-muted-foreground line-through">
+                                                        ₱
+                                                        {Number(
+                                                            event.fee,
+                                                        ).toFixed(2)}
+                                                    </span>
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="border-emerald-500/30 px-1 py-0 text-[10px] font-medium text-emerald-600 dark:text-emerald-400"
+                                                    >
                                                         Fee Exempted
                                                     </Badge>
                                                 </div>
@@ -670,7 +719,8 @@ export default function EventDashboard({
                                                         className="text-[11px]"
                                                     >
                                                         {cultural.max_slots}{' '}
-                                                        {cultural.max_slots === 1
+                                                        {cultural.max_slots ===
+                                                        1
                                                             ? 'slot'
                                                             : 'slots'}{' '}
                                                         allotted
@@ -689,7 +739,9 @@ export default function EventDashboard({
                                                         Rules &amp; Guidelines
                                                     </p>
                                                     <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">
-                                                        {cultural.rules_guidelines}
+                                                        {
+                                                            cultural.rules_guidelines
+                                                        }
                                                     </p>
                                                 </div>
                                             )}
@@ -748,64 +800,99 @@ export default function EventDashboard({
                                             <ClipboardList className="size-5 text-primary" />
                                             Registration questions
                                         </CardTitle>
-                                        <Badge variant="secondary" className="text-xs">
-                                            {eventQuestions(event).length} question
-                                            {eventQuestions(event).length === 1 ? '' : 's'}
+                                        <Badge
+                                            variant="secondary"
+                                            className="text-xs"
+                                        >
+                                            {eventQuestions(event).length}{' '}
+                                            question
+                                            {eventQuestions(event).length === 1
+                                                ? ''
+                                                : 's'}
                                         </Badge>
                                     </div>
                                     <CardDescription>
-                                        Questions required during event registration.
+                                        Questions required during event
+                                        registration.
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-2.5">
-                                    {eventQuestions(event).map((question, index) => (
-                                        <Fragment key={question.id}>
-                                            <QuestionSectionHeading sectionId={question.section_id} previousSectionId={eventQuestions(event)[index - 1]?.section_id} sections={event.registration_sections} />
-                                        <div
-                                            key={question.id}
-                                            className="rounded-lg border border-border/70 bg-muted/30 p-3 text-sm space-y-1.5"
-                                        >
-                                            <div className="flex items-start justify-between gap-2">
-                                                <span className="font-medium text-foreground">
-                                                    {question.question_text}
-                                                </span>
-                                                <div className="flex items-center gap-1.5 shrink-0">
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="text-[10px]"
-                                                    >
-                                                        {questionTypeLabel(question.type)}
-                                                    </Badge>
-                                                    <Badge
-                                                        variant={
-                                                            question.is_required
-                                                                ? 'default'
-                                                                : 'secondary'
-                                                        }
-                                                        className="text-[10px]"
-                                                    >
-                                                        {question.is_required
-                                                            ? 'Required'
-                                                            : 'Optional'}
-                                                    </Badge>
-                                                </div>
-                                            </div>
-                                            {hasQuestionOptions(question.type) &&
-                                                (question.options?.length ?? 0) > 0 && (
-                                                    <div className="flex flex-wrap gap-1 pt-0.5">
-                                                        {question.options.map((opt) => (
-                                                            <span
-                                                                key={opt}
-                                                                className="rounded bg-muted/80 border border-border/50 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                    {eventQuestions(event).map(
+                                        (question, index) => (
+                                            <Fragment key={question.id}>
+                                                <QuestionSectionHeading
+                                                    sectionId={
+                                                        question.section_id
+                                                    }
+                                                    previousSectionId={
+                                                        eventQuestions(event)[
+                                                            index - 1
+                                                        ]?.section_id
+                                                    }
+                                                    sections={
+                                                        event.registration_sections
+                                                    }
+                                                />
+                                                <div
+                                                    key={question.id}
+                                                    className="space-y-1.5 rounded-lg border border-border/70 bg-muted/30 p-3 text-sm"
+                                                >
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <span className="font-medium text-foreground">
+                                                            {
+                                                                question.question_text
+                                                            }
+                                                        </span>
+                                                        <div className="flex shrink-0 items-center gap-1.5">
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="text-[10px]"
                                                             >
-                                                                {opt}
-                                                            </span>
-                                                        ))}
+                                                                {questionTypeLabel(
+                                                                    question.type,
+                                                                )}
+                                                            </Badge>
+                                                            <Badge
+                                                                variant={
+                                                                    question.is_required
+                                                                        ? 'default'
+                                                                        : 'secondary'
+                                                                }
+                                                                className="text-[10px]"
+                                                            >
+                                                                {question.is_required
+                                                                    ? 'Required'
+                                                                    : 'Optional'}
+                                                            </Badge>
+                                                        </div>
                                                     </div>
-                                                )}
-                                        </div>
-                                        </Fragment>
-                                    ))}
+                                                    {hasQuestionOptions(
+                                                        question.type,
+                                                    ) &&
+                                                        (question.options
+                                                            ?.length ?? 0) >
+                                                            0 && (
+                                                            <div className="flex flex-wrap gap-1 pt-0.5">
+                                                                {question.options.map(
+                                                                    (opt) => (
+                                                                        <span
+                                                                            key={
+                                                                                opt
+                                                                            }
+                                                                            className="rounded border border-border/50 bg-muted/80 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                                                        >
+                                                                            {
+                                                                                opt
+                                                                            }
+                                                                        </span>
+                                                                    ),
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                </div>
+                                            </Fragment>
+                                        ),
+                                    )}
                                 </CardContent>
                             </Card>
                         )}
@@ -816,10 +903,14 @@ export default function EventDashboard({
                             <Card className="border-border shadow-sm">
                                 <CardHeader>
                                     <div className="flex items-center justify-between">
-                                        <CardTitle className="text-base flex items-center gap-2">
-                                            <ShieldCheck className="h-5 w-5 text-primary" /> Admin Overview
+                                        <CardTitle className="flex items-center gap-2 text-base">
+                                            <ShieldCheck className="h-5 w-5 text-primary" />{' '}
+                                            Admin Overview
                                         </CardTitle>
-                                        <Badge variant="secondary" className="capitalize">
+                                        <Badge
+                                            variant="secondary"
+                                            className="capitalize"
+                                        >
                                             {event.status}
                                         </Badge>
                                     </div>
@@ -829,62 +920,123 @@ export default function EventDashboard({
                                 </CardHeader>
                                 <CardContent className="space-y-4">
                                     <div className="space-y-2 text-sm">
-                                        <div className="flex justify-between py-1.5 border-b border-border/60">
-                                            <span className="text-muted-foreground">Total Registrations</span>
-                                            <span className="font-bold">{registrationsCount}</span>
+                                        <div className="flex justify-between border-b border-border/60 py-1.5">
+                                            <span className="text-muted-foreground">
+                                                Total Registrations
+                                            </span>
+                                            <span className="font-bold">
+                                                {registrationsCount}
+                                            </span>
                                         </div>
-                                        <div className="flex justify-between py-1.5 border-b border-border/60">
-                                            <span className="text-muted-foreground">Max Capacity</span>
-                                            <span className="font-medium">{event.max_participants ? `${event.max_participants} slots` : 'Unlimited'}</span>
+                                        <div className="flex justify-between border-b border-border/60 py-1.5">
+                                            <span className="text-muted-foreground">
+                                                Max Capacity
+                                            </span>
+                                            <span className="font-medium">
+                                                {event.max_participants
+                                                    ? `${event.max_participants} slots`
+                                                    : 'Unlimited'}
+                                            </span>
                                         </div>
-                                        <div className="flex justify-between py-1.5 border-b border-border/60">
-                                            <span className="text-muted-foreground">Attendance</span>
-                                            <span className="font-medium">{event.attendance_required ? 'Required' : 'Optional'}</span>
+                                        <div className="flex justify-between border-b border-border/60 py-1.5">
+                                            <span className="text-muted-foreground">
+                                                Attendance
+                                            </span>
+                                            <span className="font-medium">
+                                                {event.attendance_required
+                                                    ? 'Required'
+                                                    : 'Optional'}
+                                            </span>
                                         </div>
-                                        <div className="flex justify-between items-center py-1.5 border-b border-border/60">
-                                            <span className="text-muted-foreground">Registration Fee</span>
+                                        <div className="flex items-center justify-between border-b border-border/60 py-1.5">
+                                            <span className="text-muted-foreground">
+                                                Registration Fee
+                                            </span>
                                             <div className="flex items-center gap-1.5 font-medium">
                                                 {event.is_fee_exempt ? (
                                                     <>
-                                                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">Free</span>
-                                                        <span className="text-xs text-muted-foreground line-through">₱{Number(event.fee).toFixed(2)}</span>
-                                                        <Badge variant="outline" className="text-[10px] py-0 px-1 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-medium">
+                                                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                                            Free
+                                                        </span>
+                                                        <span className="text-xs text-muted-foreground line-through">
+                                                            ₱
+                                                            {Number(
+                                                                event.fee,
+                                                            ).toFixed(2)}
+                                                        </span>
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="border-emerald-500/30 px-1 py-0 text-[10px] font-medium text-emerald-600 dark:text-emerald-400"
+                                                        >
                                                             Exempted
                                                         </Badge>
                                                     </>
                                                 ) : (
-                                                    <span>{Number(event.fee) > 0 ? `₱${event.fee}` : 'Free'}</span>
+                                                    <span>
+                                                        {Number(event.fee) > 0
+                                                            ? `₱${event.fee}`
+                                                            : 'Free'}
+                                                    </span>
                                                 )}
                                             </div>
                                         </div>
-                                        <div className="flex justify-between py-1.5 border-b border-border/60">
-                                            <span className="text-muted-foreground">Featured Event</span>
-                                            <span className="font-medium">{event.is_featured ? '⭐ Featured' : 'Standard'}</span>
+                                        <div className="flex justify-between border-b border-border/60 py-1.5">
+                                            <span className="text-muted-foreground">
+                                                Featured Event
+                                            </span>
+                                            <span className="font-medium">
+                                                {event.is_featured
+                                                    ? '⭐ Featured'
+                                                    : 'Standard'}
+                                            </span>
                                         </div>
                                     </div>
 
-                                    {(event.attendance_sessions?.length ?? 0) > 0 && (
+                                    {(event.attendance_sessions?.length ?? 0) >
+                                        0 && (
                                         <div className="space-y-2 pt-2">
                                             <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
-                                                Attendance Sessions ({event.attendance_sessions?.length})
+                                                Attendance Sessions (
+                                                {
+                                                    event.attendance_sessions
+                                                        ?.length
+                                                }
+                                                )
                                             </p>
-                                            {event.attendance_sessions?.map((session) => (
-                                                <div
-                                                    key={session.id}
-                                                    className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm"
-                                                >
-                                                    <span className="font-medium">{session.name}</span>
-                                                    <Badge variant={session.status === 'open' ? 'default' : 'outline'} className="capitalize text-xs">
-                                                        {session.status}
-                                                    </Badge>
-                                                </div>
-                                            ))}
+                                            {event.attendance_sessions?.map(
+                                                (session) => (
+                                                    <div
+                                                        key={session.id}
+                                                        className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm"
+                                                    >
+                                                        <span className="font-medium">
+                                                            {session.name}
+                                                        </span>
+                                                        <Badge
+                                                            variant={
+                                                                session.status ===
+                                                                'open'
+                                                                    ? 'default'
+                                                                    : 'outline'
+                                                            }
+                                                            className="text-xs capitalize"
+                                                        >
+                                                            {session.status}
+                                                        </Badge>
+                                                    </div>
+                                                ),
+                                            )}
                                         </div>
                                     )}
 
-                                    <Button className="w-full mt-2" variant="outline" asChild>
+                                    <Button
+                                        className="mt-2 w-full"
+                                        variant="outline"
+                                        asChild
+                                    >
                                         <Link href="/admin/events">
-                                            <ArrowLeft className="mr-2 h-4 w-4" /> Back to Events Management
+                                            <ArrowLeft className="mr-2 h-4 w-4" />{' '}
+                                            Back to Events Management
                                         </Link>
                                     </Button>
                                 </CardContent>
@@ -895,7 +1047,8 @@ export default function EventDashboard({
                                     <CardTitle>Registration</CardTitle>
                                     {event.accepts_registrations === false ? (
                                         <CardDescription className="text-amber-600 dark:text-amber-400">
-                                            Registration is currently closed by the organizer.
+                                            Registration is currently closed by
+                                            the organizer.
                                         </CardDescription>
                                     ) : canStillRegister ? (
                                         <CardDescription>
@@ -905,7 +1058,8 @@ export default function EventDashboard({
                                         </CardDescription>
                                     ) : isGuest ? (
                                         <CardDescription>
-                                            Sign in with your CSPC student email to participate.
+                                            Sign in with your CSPC student email
+                                            to participate.
                                         </CardDescription>
                                     ) : null}
                                 </CardHeader>
@@ -926,7 +1080,10 @@ export default function EventDashboard({
                                                         Registration Paused
                                                     </p>
                                                     <p className="leading-relaxed">
-                                                        The organizers are currently not accepting new registrations for this event.
+                                                        The organizers are
+                                                        currently not accepting
+                                                        new registrations for
+                                                        this event.
                                                     </p>
                                                 </div>
                                             </div>
@@ -949,11 +1106,14 @@ export default function EventDashboard({
                                                         Registration Fee
                                                     </span>
                                                     <span className="font-semibold text-foreground">
-                                                        {event.fee && Number(event.fee) > 0 ? (
+                                                        {event.fee &&
+                                                        Number(event.fee) >
+                                                            0 ? (
                                                             `₱${Number(event.effective_fee ?? event.fee).toFixed(2)}`
                                                         ) : (
                                                             <span className="font-semibold text-emerald-500">
-                                                                Free Registration
+                                                                Free
+                                                                Registration
                                                             </span>
                                                         )}
                                                     </span>
@@ -964,7 +1124,9 @@ export default function EventDashboard({
                                                             Deadline
                                                         </span>
                                                         <span className="font-medium text-foreground">
-                                                            {formatEventDate(event.registration_deadline)}
+                                                            {formatEventDate(
+                                                                event.registration_deadline,
+                                                            )}
                                                         </span>
                                                     </div>
                                                 )}
@@ -974,12 +1136,16 @@ export default function EventDashboard({
                                                 className="w-full font-bold shadow-sm shadow-primary/20"
                                                 asChild
                                             >
-                                                <Link href={`/login?redirect=${encodeURIComponent(event.share_url)}`}>
+                                                <Link
+                                                    href={`/login?redirect=${encodeURIComponent(event.share_url)}`}
+                                                >
                                                     Sign in to Register
                                                 </Link>
                                             </Button>
                                             <p className="text-center text-xs text-muted-foreground">
-                                                Use your <strong>@my.cspc.edu.ph</strong> account to sign in and register.
+                                                Use your{' '}
+                                                <strong>@my.cspc.edu.ph</strong>{' '}
+                                                account to sign in and register.
                                             </p>
                                         </div>
                                     ) : canStillRegister ? (
@@ -1223,7 +1389,7 @@ export default function EventDashboard({
                     <EventQrTicket
                         eventId={event.id}
                         eventTitle={event.title}
-                        eventSchedule={`${formatEventDateRange(event.start_datetime, event.end_datetime)} • ${formatEventTimeRange(event.start_datetime, event.end_datetime)}`}
+                        eventSchedule={`${formatEventSchedule(event)} • ${formatEventScheduleTime(event)}`}
                         initialSessions={event.attendance_sessions ?? []}
                     />
                 </DialogContent>
@@ -1253,33 +1419,27 @@ export default function EventDashboard({
 
                     <div className="space-y-4 py-1">
                         {/* Event Quick Info Strip */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs">
+                        <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs sm:grid-cols-2">
                             <div className="flex items-center gap-2">
-                                <Calendar className="size-3.5 text-primary shrink-0" />
-                                <span className="font-medium text-foreground truncate">
-                                    {formatEventDateRange(
-                                        event.start_datetime,
-                                        event.end_datetime,
-                                    )}
+                                <Calendar className="size-3.5 shrink-0 text-primary" />
+                                <span className="truncate font-medium text-foreground">
+                                    {formatEventSchedule(event)}
                                 </span>
                             </div>
                             <div className="flex items-center gap-2">
-                                <Clock className="size-3.5 text-primary shrink-0" />
-                                <span className="font-medium text-foreground truncate">
-                                    {formatEventTimeRange(
-                                        event.start_datetime,
-                                        event.end_datetime,
-                                    )}
+                                <Clock className="size-3.5 shrink-0 text-primary" />
+                                <span className="truncate font-medium text-foreground">
+                                    {formatEventScheduleTime(event)}
                                 </span>
                             </div>
                             <div className="flex items-center gap-2">
-                                <MapPin className="size-3.5 text-primary shrink-0" />
-                                <span className="font-medium text-foreground truncate">
+                                <MapPin className="size-3.5 shrink-0 text-primary" />
+                                <span className="truncate font-medium text-foreground">
                                     {event.venue ?? 'Campus Venue TBA'}
                                 </span>
                             </div>
                             <div className="flex items-center gap-2">
-                                <Ticket className="size-3.5 text-primary shrink-0" />
+                                <Ticket className="size-3.5 shrink-0 text-primary" />
                                 <span className="font-medium text-foreground">
                                     {event.fee && Number(event.fee) > 0 ? (
                                         event.is_fee_exempt ? (
@@ -1302,7 +1462,7 @@ export default function EventDashboard({
                         {eventQuestions(event).length > 0 ? (
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between border-b border-border/60 pb-2">
-                                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                                    <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-muted-foreground uppercase">
                                         <ClipboardList className="size-3.5 text-primary" />
                                         Registration Questionnaire (
                                         {eventQuestions(event).length})
@@ -1317,200 +1477,371 @@ export default function EventDashboard({
                                 </div>
 
                                 <div className="space-y-3.5">
-                                    {eventQuestions(event).map((question, index) => {
-                                        const rawAnswer =
-                                            answers[String(question.id)];
-                                        const stringVal =
-                                            typeof rawAnswer === 'string'
+                                    {eventQuestions(event).map(
+                                        (question, index) => {
+                                            const rawAnswer =
+                                                answers[String(question.id)];
+                                            const stringVal =
+                                                typeof rawAnswer === 'string'
+                                                    ? rawAnswer
+                                                    : '';
+                                            const selectedArray = Array.isArray(
+                                                rawAnswer,
+                                            )
                                                 ? rawAnswer
-                                                : '';
-                                        const selectedArray = Array.isArray(
-                                            rawAnswer,
-                                        )
-                                            ? rawAnswer
-                                            : typeof rawAnswer === 'string' &&
-                                                rawAnswer
-                                              ? [rawAnswer]
-                                              : [];
-                                        const errorMsg =
-                                            answerErrors[
-                                                `answers.${question.id}`
-                                            ];
+                                                : typeof rawAnswer ===
+                                                        'string' && rawAnswer
+                                                  ? [rawAnswer]
+                                                  : [];
+                                            const errorMsg =
+                                                answerErrors[
+                                                    `answers.${question.id}`
+                                                ];
 
-                                        return (
-                                            <Fragment key={question.id}>
-                                                <QuestionSectionHeading sectionId={question.section_id} previousSectionId={eventQuestions(event)[index - 1]?.section_id} sections={event.registration_sections} />
-                                            <div
-                                                key={question.id}
-                                                className="space-y-2 rounded-lg border border-border/70 bg-card p-3.5"
-                                            >
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <Label
-                                                        htmlFor={`modal-answer-${question.id}`}
-                                                        className="text-sm font-semibold leading-relaxed"
-                                                    >
-                                                        {index + 1}.{' '}
-                                                        {question.question_text}
-                                                        {question.is_required ? (
-                                                            <span className="ml-1 font-bold text-destructive">
-                                                                *
-                                                            </span>
-                                                        ) : (
-                                                            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                                                                (optional)
-                                                            </span>
-                                                        )}
-                                                    </Label>
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="text-[10px] shrink-0"
-                                                    >
-                                                        {questionTypeLabel(
-                                                            question.type,
-                                                        )}
-                                                    </Badge>
-                                                </div>
-
-                                                {/* Type: text */}
-                                                {question.type === 'text' && (
-                                                    <Textarea
-                                                        id={`modal-answer-${question.id}`}
-                                                        value={stringVal}
-                                                        onChange={(e) =>
-                                                            setAnswer(
-                                                                question.id,
-                                                                e.target.value,
-                                                            )
+                                            return (
+                                                <Fragment key={question.id}>
+                                                    <QuestionSectionHeading
+                                                        sectionId={
+                                                            question.section_id
                                                         }
-                                                        rows={2}
-                                                        maxLength={5000}
-                                                        placeholder="Type your answer here..."
-                                                        className="text-sm resize-none"
+                                                        previousSectionId={
+                                                            eventQuestions(
+                                                                event,
+                                                            )[index - 1]
+                                                                ?.section_id
+                                                        }
+                                                        sections={
+                                                            event.registration_sections
+                                                        }
                                                     />
-                                                )}
-
-                                                {/* Type: multiple_choice */}
-                                                {question.type ===
-                                                    'multiple_choice' && (
-                                                    <div className="space-y-1.5 pt-1">
-                                                        {question.options.map(
-                                                            (option) => (
-                                                                <label
-                                                                    key={option}
-                                                                    className={`flex items-center gap-2.5 rounded-lg border p-2.5 text-xs sm:text-sm cursor-pointer transition-colors ${
-                                                                        stringVal ===
-                                                                        option
-                                                                            ? 'border-primary bg-primary/5 text-foreground font-medium'
-                                                                            : 'border-border/60 hover:bg-muted/40 text-muted-foreground'
-                                                                    }`}
-                                                                >
-                                                                    <input
-                                                                        type="radio"
-                                                                        name={`modal-q-${question.id}`}
-                                                                        value={
-                                                                            option
-                                                                        }
-                                                                        checked={
-                                                                            stringVal ===
-                                                                            option
-                                                                        }
-                                                                        onChange={() =>
-                                                                            setAnswer(
-                                                                                question.id,
-                                                                                option,
-                                                                            )
-                                                                        }
-                                                                        className="size-4 text-primary accent-primary cursor-pointer"
-                                                                    />
-                                                                    <span>
-                                                                        {option}
-                                                                    </span>
-                                                                </label>
-                                                            ),
-                                                        )}
-                                                    </div>
-                                                )}
-
-                                                {/* Type: dropdown */}
-                                                {question.type ===
-                                                    'dropdown' && (
-                                                    <Select
-                                                        value={stringVal}
-                                                        onValueChange={(val) =>
-                                                            setAnswer(
-                                                                question.id,
-                                                                val,
-                                                            )
-                                                        }
+                                                    <div
+                                                        key={question.id}
+                                                        className="space-y-2 rounded-lg border border-border/70 bg-card p-3.5"
                                                     >
-                                                        <SelectTrigger
-                                                            id={`modal-answer-${question.id}`}
-                                                            className="w-full"
-                                                        >
-                                                            <SelectValue placeholder="Select an option..." />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {question.options.map(
-                                                                (option) => (
-                                                                    <SelectItem
-                                                                        key={
-                                                                            option
-                                                                        }
-                                                                        value={
-                                                                            option
-                                                                        }
-                                                                    >
-                                                                        {option}
-                                                                    </SelectItem>
-                                                                ),
-                                                            )}
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-
-                                                {/* Type: checkbox */}
-                                                {question.type ===
-                                                    'checkbox' && (
-                                                    <div className="space-y-1.5 pt-1">
-                                                        {question.options.map(
-                                                            (option) => (
-                                                                <label
-                                                                    key={option}
-                                                                    className={`flex items-center gap-2.5 rounded-lg border p-2.5 text-xs sm:text-sm cursor-pointer transition-colors ${
-                                                                        selectedArray.includes(
-                                                                            option,
-                                                                        )
-                                                                            ? 'border-primary bg-primary/5 text-foreground font-medium'
-                                                                            : 'border-border/60 hover:bg-muted/40 text-muted-foreground'
-                                                                    }`}
-                                                                >
-                                                                    <Checkbox
-                                                                        checked={selectedArray.includes(
-                                                                            option,
-                                                                        )}
-                                                                        onCheckedChange={() =>
-                                                                            toggleCheckboxAnswer(
-                                                                                question.id,
-                                                                                option,
-                                                                            )
-                                                                        }
-                                                                    />
-                                                                    <span>
-                                                                        {option}
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <Label
+                                                                htmlFor={`modal-answer-${question.id}`}
+                                                                className="text-sm leading-relaxed font-semibold"
+                                                            >
+                                                                {index + 1}.{' '}
+                                                                {
+                                                                    question.question_text
+                                                                }
+                                                                {question.is_required ? (
+                                                                    <span className="ml-1 font-bold text-destructive">
+                                                                        *
                                                                     </span>
-                                                                </label>
-                                                            ),
-                                                        )}
-                                                    </div>
-                                                )}
+                                                                ) : (
+                                                                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                                                                        (optional)
+                                                                    </span>
+                                                                )}
+                                                            </Label>
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="shrink-0 text-[10px]"
+                                                            >
+                                                                {questionTypeLabel(
+                                                                    question.type,
+                                                                )}
+                                                            </Badge>
+                                                        </div>
 
-                                                <InputError
-                                                    message={errorMsg}
-                                                />
-                                            </div>
-                                            </Fragment>
-                                        );
-                                    })}
+                                                        {/* Type: text */}
+                                                        {question.type ===
+                                                            'text' && (
+                                                            <Textarea
+                                                                id={`modal-answer-${question.id}`}
+                                                                value={
+                                                                    stringVal
+                                                                }
+                                                                onChange={(e) =>
+                                                                    setAnswer(
+                                                                        question.id,
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                rows={2}
+                                                                maxLength={5000}
+                                                                placeholder="Type your answer here..."
+                                                                className="resize-none text-sm"
+                                                            />
+                                                        )}
+
+                                                        {/* Type: multiple_choice */}
+                                                        {question.type ===
+                                                            'multiple_choice' && (
+                                                            <div className="space-y-1.5 pt-1">
+                                                                {question.options.map(
+                                                                    (
+                                                                        option,
+                                                                    ) => (
+                                                                        <label
+                                                                            key={
+                                                                                option
+                                                                            }
+                                                                            className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-2.5 text-xs transition-colors sm:text-sm ${
+                                                                                stringVal ===
+                                                                                option
+                                                                                    ? 'border-primary bg-primary/5 font-medium text-foreground'
+                                                                                    : 'border-border/60 text-muted-foreground hover:bg-muted/40'
+                                                                            }`}
+                                                                        >
+                                                                            <input
+                                                                                type="radio"
+                                                                                name={`modal-q-${question.id}`}
+                                                                                value={
+                                                                                    option
+                                                                                }
+                                                                                checked={
+                                                                                    stringVal ===
+                                                                                    option
+                                                                                }
+                                                                                onChange={() =>
+                                                                                    setAnswer(
+                                                                                        question.id,
+                                                                                        option,
+                                                                                    )
+                                                                                }
+                                                                                className="size-4 cursor-pointer text-primary accent-primary"
+                                                                            />
+                                                                            <span>
+                                                                                {
+                                                                                    option
+                                                                                }
+                                                                            </span>
+                                                                        </label>
+                                                                    ),
+                                                                )}
+                                                            </div>
+                                                        )}
+
+                                                        {/* Type: dropdown */}
+                                                        {question.type ===
+                                                            'dropdown' && (
+                                                            <Select
+                                                                value={
+                                                                    stringVal
+                                                                }
+                                                                onValueChange={(
+                                                                    val,
+                                                                ) =>
+                                                                    setAnswer(
+                                                                        question.id,
+                                                                        val,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <SelectTrigger
+                                                                    id={`modal-answer-${question.id}`}
+                                                                    className="w-full"
+                                                                >
+                                                                    <SelectValue placeholder="Select an option..." />
+                                                                </SelectTrigger>
+                                                                <SelectContent>
+                                                                    {question.options.map(
+                                                                        (
+                                                                            option,
+                                                                        ) => (
+                                                                            <SelectItem
+                                                                                key={
+                                                                                    option
+                                                                                }
+                                                                                value={
+                                                                                    option
+                                                                                }
+                                                                            >
+                                                                                {
+                                                                                    option
+                                                                                }
+                                                                            </SelectItem>
+                                                                        ),
+                                                                    )}
+                                                                </SelectContent>
+                                                            </Select>
+                                                        )}
+
+                                                        {/* Type: checkbox */}
+                                                        {question.type ===
+                                                            'checkbox' && (
+                                                            <div className="space-y-1.5 pt-1">
+                                                                {question.options.map(
+                                                                    (
+                                                                        option,
+                                                                    ) => (
+                                                                        <label
+                                                                            key={
+                                                                                option
+                                                                            }
+                                                                            className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-2.5 text-xs transition-colors sm:text-sm ${
+                                                                                selectedArray.includes(
+                                                                                    option,
+                                                                                )
+                                                                                    ? 'border-primary bg-primary/5 font-medium text-foreground'
+                                                                                    : 'border-border/60 text-muted-foreground hover:bg-muted/40'
+                                                                            }`}
+                                                                        >
+                                                                            <Checkbox
+                                                                                checked={selectedArray.includes(
+                                                                                    option,
+                                                                                )}
+                                                                                onCheckedChange={() =>
+                                                                                    toggleCheckboxAnswer(
+                                                                                        question.id,
+                                                                                        option,
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                            <span>
+                                                                                {
+                                                                                    option
+                                                                                }
+                                                                            </span>
+                                                                        </label>
+                                                                    ),
+                                                                )}
+                                                            </div>
+                                                        )}
+
+                                                        {question.allows_other &&
+                                                            [
+                                                                'multiple_choice',
+                                                                'checkbox',
+                                                            ].includes(
+                                                                question.type,
+                                                            ) && (
+                                                                <div className={"space-y-3 rounded-lg border p-3 transition-colors " + (otherAnswers[String(question.id)]?.selected ? "border-primary/50 bg-primary/5" : "border-border/60")}>
+                                                                    <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                                                                        <input
+                                                                            type={
+                                                                                question.type ===
+                                                                                'checkbox'
+                                                                                    ? 'checkbox'
+                                                                                    : 'radio'
+                                                                            }
+                                                                            name={`modal-q-${question.id}`}
+                                                                            checked={
+                                                                                otherAnswers[
+                                                                                    String(
+                                                                                        question.id,
+                                                                                    )
+                                                                                ]
+                                                                                    ?.selected ??
+                                                                                false
+                                                                            }
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) => {
+                                                                                const selected =
+                                                                                    e
+                                                                                        .target
+                                                                                        .checked;
+                                                                                setOtherAnswers(
+                                                                                    (
+                                                                                        current,
+                                                                                    ) => ({
+                                                                                        ...current,
+                                                                                        [String(
+                                                                                            question.id,
+                                                                                        )]:
+                                                                                            {
+                                                                                                selected,
+                                                                                                text: selected
+                                                                                                    ? (current[
+                                                                                                          String(
+                                                                                                              question.id,
+                                                                                                          )
+                                                                                                      ]
+                                                                                                          ?.text ??
+                                                                                                      '')
+                                                                                                    : '',
+                                                                                            },
+                                                                                    }),
+                                                                                );
+                                                                                if (
+                                                                                    question.type ===
+                                                                                    'multiple_choice'
+                                                                                )
+                                                                                    setAnswers(
+                                                                                        (
+                                                                                            current,
+                                                                                        ) => ({
+                                                                                            ...current,
+                                                                                            [String(
+                                                                                                question.id,
+                                                                                            )]:
+                                                                                                '',
+                                                                                        }),
+                                                                                    );
+                                                                                setAnswerErrors(
+                                                                                    (
+                                                                                        current,
+                                                                                    ) => ({
+                                                                                        ...current,
+                                                                                        [`answers.${question.id}`]:
+                                                                                            '',
+                                                                                    }),
+                                                                                );
+                                                                            }}
+                                                                            className="size-4 accent-primary"
+                                                                        />
+                                                                        <span className="font-medium">Other</span><span className="ml-auto text-xs text-muted-foreground">Please specify</span>
+                                                                    </label>
+                                                                    {otherAnswers[
+                                                                        String(
+                                                                            question.id,
+                                                                        )
+                                                                    ]
+                                                                        ?.selected && (
+                                                                        <Input
+                                                                            aria-label={`Other answer for ${question.question_text}`}
+                                                                            value={
+                                                                                otherAnswers[
+                                                                                    String(
+                                                                                        question.id,
+                                                                                    )
+                                                                                ]
+                                                                                    ?.text ??
+                                                                                ''
+                                                                            }
+                                                                            maxLength={
+                                                                                1000
+                                                                            }
+                                                                            className="bg-background text-sm"
+                                                                            placeholder="Enter your answer..."
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) =>
+                                                                                setOtherAnswers(
+                                                                                    (
+                                                                                        current,
+                                                                                    ) => ({
+                                                                                        ...current,
+                                                                                        [String(
+                                                                                            question.id,
+                                                                                        )]:
+                                                                                            {
+                                                                                                selected: true,
+                                                                                                text: e
+                                                                                                    .target
+                                                                                                    .value,
+                                                                                            },
+                                                                                    }),
+                                                                                )
+                                                                            }
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        <InputError
+                                                            message={errorMsg}
+                                                        />
+                                                    </div>
+                                                </Fragment>
+                                            );
+                                        },
+                                    )}
                                 </div>
                             </div>
                         ) : (
@@ -1521,7 +1852,7 @@ export default function EventDashboard({
                         )}
 
                         {/* Confirmation notice */}
-                        <div className="rounded-lg bg-primary/5 border border-primary/15 p-3 text-xs text-muted-foreground leading-relaxed">
+                        <div className="rounded-lg border border-primary/15 bg-primary/5 p-3 text-xs leading-relaxed text-muted-foreground">
                             Registering as:{' '}
                             <strong className="text-foreground">
                                 {auth.user.name}
@@ -1532,7 +1863,7 @@ export default function EventDashboard({
                         </div>
                     </div>
 
-                    <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                    <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                         <Button
                             variant="outline"
                             type="button"
@@ -1543,7 +1874,7 @@ export default function EventDashboard({
                         </Button>
                         <Button
                             type="button"
-                            className="font-bold shadow-sm shadow-primary/20 gap-1.5"
+                            className="gap-1.5 font-bold shadow-sm shadow-primary/20"
                             onClick={handleConfirmSubmit}
                             disabled={isSubmitting}
                         >
@@ -1569,16 +1900,27 @@ export default function EventDashboard({
         return (
             <div className="min-h-screen bg-background">
                 <FlashMessageListener />
-                <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md border-border/50 transition-all">
+                <header className="sticky top-0 z-50 w-full border-b border-border/50 bg-background/80 backdrop-blur-md transition-all">
                     <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
-                        <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity shrink-0">
-                            <img src="/logo.png" alt="CSPC EventHub" className="h-8 w-8 rounded object-contain shrink-0" />
-                            <span className="text-lg font-bold tracking-tight text-primary">EventHub</span>
+                        <Link
+                            href="/"
+                            className="flex shrink-0 items-center gap-2 transition-opacity hover:opacity-80"
+                        >
+                            <img
+                                src="/logo.png"
+                                alt="CSPC EventHub"
+                                className="h-8 w-8 shrink-0 rounded object-contain"
+                            />
+                            <span className="text-lg font-bold tracking-tight text-primary">
+                                EventHub
+                            </span>
                         </Link>
-                        <nav className="flex items-center gap-2 shrink-0">
+                        <nav className="flex shrink-0 items-center gap-2">
                             <AppearanceToggle />
                             <Button variant="outline" size="sm" asChild>
-                                <Link href={`/login?redirect=${encodeURIComponent(event.share_url)}`}>
+                                <Link
+                                    href={`/login?redirect=${encodeURIComponent(event.share_url)}`}
+                                >
                                     Log in
                                 </Link>
                             </Button>
@@ -1590,9 +1932,5 @@ export default function EventDashboard({
         );
     }
 
-    return (
-        <AppLayout breadcrumbs={breadcrumbs}>
-            {content}
-        </AppLayout>
-    );
+    return <AppLayout breadcrumbs={breadcrumbs}>{content}</AppLayout>;
 }

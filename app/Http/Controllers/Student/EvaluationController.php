@@ -56,6 +56,8 @@ class EvaluationController extends Controller
                 'department' => $event->organization?->department,
                 'banner_image' => PublicStoragePath::toUrl($event->banner_image),
                 'venue' => $event->venue,
+                'schedule_mode' => $event->schedule_mode,
+                'schedule_days' => $event->scheduleDaysPayload(),
                 'start_datetime' => optional($event->start_datetime)->toIso8601String(),
                 'end_datetime' => optional($event->end_datetime)->toIso8601String(),
                 'form' => (new EvaluationFormResource($event->evaluationForm))->resolve(),

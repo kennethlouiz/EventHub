@@ -4,6 +4,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Support\OrganizationReportService;
 
 test('dashboard csv export contains all report sections', function () {
     $organization = Organization::factory()->create(['department' => 'CCS']);
@@ -95,4 +96,27 @@ test('export routes are forbidden for events outside the organization', function
     $this->actingAs($organization, 'organization')
         ->get(route('organization.reports.events.export.pdf', ['event' => $foreignEvent->id]))
         ->assertForbidden();
+});
+
+test('event reports and csv include every selected schedule day', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'start_datetime' => '2027-11-17 08:00:00',
+        'end_datetime' => '2027-11-20 16:00:00',
+        'schedule_mode' => 'specific_days',
+        'schedule_days' => [
+            ['date' => '2027-11-17', 'start_time' => '08:00', 'end_time' => '12:00'],
+            ['date' => '2027-11-20', 'start_time' => '10:00', 'end_time' => '16:00'],
+        ],
+    ]);
+
+    $report = app(OrganizationReportService::class)->eventReport($event);
+    expect($report['event']['schedule_days'])->toHaveCount(2)
+        ->and($report['event']['schedule_description'])->toContain('Nov 17, 2027')->toContain('Nov 20, 2027')
+        ->and($report['event']['schedule_description'])->not->toContain('Nov 18');
+    $content = $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.export.csv', ['event' => $event->id]))
+        ->streamedContent();
+    expect($content)->toContain('Full Schedule')->toContain('Nov 17, 2027')->toContain('Nov 20, 2027');
 });

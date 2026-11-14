@@ -40,6 +40,10 @@ class SportScheduleConflictValidator
             $messages[] = 'The match must be scheduled on one of the event dates.';
         }
 
+        if ($sportEvent->event->schedule_mode === 'specific_days' && ! $sportEvent->event->containsScheduleWindow($start, $end)) {
+            $messages[] = 'The full match must fit within a selected event day and time.';
+        }
+
         if ($sportEvent->schedule_start_time && $sportEvent->schedule_end_time) {
             $windowStart = CarbonImmutable::parse(
                 $start->toDateString().' '.$sportEvent->schedule_start_time,

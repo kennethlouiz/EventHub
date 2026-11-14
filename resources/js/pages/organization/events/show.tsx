@@ -42,6 +42,7 @@ import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout'
 import {
     formatEventDateWithWeekday,
     formatEventTimeRange,
+    formatEventScheduleDetails,
 } from '@/lib/event-datetime';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
@@ -210,6 +211,11 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                             </CardHeader>
                             <CardContent>
                                 <dl>
+                                    {event.schedule_mode === 'specific_days' ? (
+                                        <DetailRow label="Scheduled days" value={
+                                            <div className="space-y-2">{formatEventScheduleDetails(event).map((line) => <p key={line}>{line}</p>)}</div>
+                                        } />
+                                    ) : (<>
                                     <DetailRow
                                         label="Starts"
                                         value={
@@ -244,6 +250,7 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                             </span>
                                         }
                                     />
+                                    </>)}
                                     {event.category !== 'competition' && (
                                         <DetailRow
                                             label="Registration deadline"

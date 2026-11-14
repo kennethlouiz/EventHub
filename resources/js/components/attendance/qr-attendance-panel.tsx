@@ -35,6 +35,7 @@ import {
     store as storeAttendanceSession,
     update as updateAttendanceSession,
 } from '@/actions/App/Http/Controllers/Organization/AttendanceSessionController';
+import { ScheduleDayLabel } from '@/components/attendance/schedule-day-label';
 import InputError from '@/components/input-error';
 import LastActorNote from '@/components/last-actor-note';
 import ExportRosterDialog, {
@@ -2274,6 +2275,14 @@ export default function QrAttendancePanel({
                             <Label htmlFor="add-session-date">
                                 Session date
                             </Label>
+                            {selectedEvent?.schedule_mode === 'specific_days' ? (
+                                <Select value={addSessionDate} onValueChange={setAddSessionDate}>
+                                    <SelectTrigger id="add-session-date" className="h-auto! min-h-14 w-full [&_[data-slot=select-value]]:line-clamp-none" aria-invalid={Boolean(sessionErrors.session_date)}><SelectValue placeholder="Choose an event day" /></SelectTrigger>
+                                    <SelectContent>
+                                        {(selectedEvent.schedule_days ?? []).map((day) => <SelectItem key={day.date} value={day.date} className="py-2.5"><ScheduleDayLabel day={day} /></SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            ) : (
                             <Input
                                 id="add-session-date"
                                 type="date"
@@ -2289,6 +2298,7 @@ export default function QrAttendancePanel({
                                 )}
                                 aria-describedby="add-session-date-help add-session-date-error"
                             />
+                            )}
                             <p
                                 id="add-session-date-help"
                                 className="text-xs text-muted-foreground"
@@ -2446,6 +2456,14 @@ export default function QrAttendancePanel({
                             <Label htmlFor="edit-session-date">
                                 Session date
                             </Label>
+                            {selectedEvent?.schedule_mode === 'specific_days' ? (
+                                <Select value={editSessionDate} onValueChange={setEditSessionDate} disabled={sessionToEdit?.status === 'open' || (sessionToEdit?.attendances_count ?? 0) > 0}>
+                                    <SelectTrigger id="edit-session-date" className="h-auto! min-h-14 w-full [&_[data-slot=select-value]]:line-clamp-none" aria-invalid={Boolean(sessionErrors.session_date)}><SelectValue placeholder="Choose an event day" /></SelectTrigger>
+                                    <SelectContent>
+                                        {(selectedEvent.schedule_days ?? []).map((day) => <SelectItem key={day.date} value={day.date} className="py-2.5"><ScheduleDayLabel day={day} /></SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            ) : (
                             <Input
                                 id="edit-session-date"
                                 type="date"
@@ -2465,6 +2483,7 @@ export default function QrAttendancePanel({
                                 )}
                                 aria-describedby="edit-session-date-help edit-session-date-error"
                             />
+                            )}
                             <p
                                 id="edit-session-date-help"
                                 className="text-xs text-muted-foreground"

@@ -18,6 +18,7 @@ class RegistrationStatusNotification extends StudentEventNotification
         return [
             'Status' => ucfirst((string) $this->registration->status),
             'Starts' => $this->formatDateTime($event->start_datetime),
+            'Schedule' => $event->scheduleDescription(),
             'Venue' => $event->venue,
         ];
     }

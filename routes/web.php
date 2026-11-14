@@ -282,6 +282,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::put('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'update'])->name('events.registration-form.update');
         Route::get('events/{event}/registration-responses', [OrganizationRegistrationResponseController::class, 'show'])->name('events.registration-responses');
         Route::get('events/{event}/registration-responses/export', [OrganizationRegistrationResponseController::class, 'export'])->name('events.registration-responses.export');
+        Route::get('events/{event}/registration-responses/export.pdf', [OrganizationRegistrationResponseController::class, 'exportPdf'])->name('events.registration-responses.export-pdf');
         Route::get('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'edit'])->name('events.evaluation-form.edit');
         Route::put('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'update'])->name('events.evaluation-form.update');
         Route::get('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'edit'])->name('events.certificate.edit');

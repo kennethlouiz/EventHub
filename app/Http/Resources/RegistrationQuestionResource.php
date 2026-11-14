@@ -24,6 +24,7 @@ class RegistrationQuestionResource extends JsonResource
             'question_text' => $this->question_text,
             'type' => $this->type,
             'options' => $this->options ?? [],
+            'allows_other' => (bool) $this->allows_other,
             'is_required' => (bool) $this->is_required,
             'order' => (int) $this->order,
         ];

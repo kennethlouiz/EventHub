@@ -25,7 +25,6 @@ import {
     MapPin,
     RotateCcw,
     Search,
-    Sparkles,
     Users,
     X,
 } from 'lucide-react';
@@ -44,7 +43,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { formatEventDateRange, formatEventTimeRange } from '@/lib/event-datetime';
+import { eventOccursOnDate, eventScheduleStatusLabel, formatEventSchedule, formatEventScheduleDetails, formatEventScheduleTime } from '@/lib/event-datetime';
 import type { EventResource } from '@/types';
 
 interface EventCalendarProps {
@@ -169,7 +168,6 @@ export default function EventCalendar({
     events,
     role,
     currentOrganizationId,
-    currentOrganizationName,
 }: EventCalendarProps) {
     const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
     const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
@@ -240,45 +238,17 @@ export default function EventCalendar({
     }, [calendarStart, calendarEnd]);
 
     // Helper to get events occurring on a specific day
-    const getEventsForDay = (day: Date) => {
-        return filteredEvents.filter((event) => {
-            if (!event.start_datetime) return false;
-            try {
-                const start = parseISO(event.start_datetime);
-                const end = event.end_datetime ? parseISO(event.end_datetime) : start;
-                return isSameDay(day, start) || (day >= start && day <= end);
-            } catch {
-                return false;
-            }
-        });
+    const getEventsForDay = (day: Date) => filteredEvents.filter((event) => eventOccursOnDate(event, day));
+
+    const selectMonth = (month: Date) => {
+        setCurrentMonth(month);
+        const firstEventDay = eachDayOfInterval({ start: startOfMonth(month), end: endOfMonth(month) })
+            .find((day) => filteredEvents.some((event) => eventOccursOnDate(event, day)));
+        setSelectedDate(firstEventDay ?? startOfMonth(month));
     };
 
-    const handlePrevMonth = () => {
-        const next = subMonths(currentMonth, 1);
-        setCurrentMonth(next);
-        // Find if this month has any events; if so, select the first one for immediate feedback
-        const monthEvs = filteredEvents.filter(
-            (e) => e.start_datetime && isSameMonth(parseISO(e.start_datetime), next)
-        );
-        if (monthEvs.length > 0 && monthEvs[0].start_datetime) {
-            setSelectedDate(parseISO(monthEvs[0].start_datetime));
-        } else {
-            setSelectedDate(startOfMonth(next));
-        }
-    };
-
-    const handleNextMonth = () => {
-        const next = addMonths(currentMonth, 1);
-        setCurrentMonth(next);
-        const monthEvs = filteredEvents.filter(
-            (e) => e.start_datetime && isSameMonth(parseISO(e.start_datetime), next)
-        );
-        if (monthEvs.length > 0 && monthEvs[0].start_datetime) {
-            setSelectedDate(parseISO(monthEvs[0].start_datetime));
-        } else {
-            setSelectedDate(startOfMonth(next));
-        }
-    };
+    const handlePrevMonth = () => selectMonth(subMonths(currentMonth, 1));
+    const handleNextMonth = () => selectMonth(addMonths(currentMonth, 1));
 
     const handleToday = () => {
         const today = new Date();
@@ -693,7 +663,7 @@ export default function EventCalendar({
                                                                 {style.label}
                                                             </Badge>
                                                             <Badge variant="outline" className={`text-[10px] ${statusBadge.className}`}>
-                                                                {statusBadge.label}
+                                                                {eventScheduleStatusLabel(event, statusBadge.label)}
                                                             </Badge>
                                                             {isRegistered && (
                                                                 <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 ml-auto">
@@ -709,7 +679,7 @@ export default function EventCalendar({
                                                         <div className="text-[11px] text-muted-foreground space-y-1 pt-0.5">
                                                             <div className="flex items-center gap-1.5">
                                                                 <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                                                                <span className="truncate">{formatEventTimeRange(event.start_datetime, event.end_datetime)}</span>
+                                                                <span className="truncate">{formatEventScheduleTime(event, selectedDate ?? undefined)}</span>
                                                             </div>
                                                             {event.venue && (
                                                                 <div className="flex items-center gap-1.5">
@@ -794,7 +764,7 @@ export default function EventCalendar({
                                                         {style.label}
                                                     </Badge>
                                                     <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${statusBadge.className}`}>
-                                                        {statusBadge.label}
+                                                        {eventScheduleStatusLabel(event, statusBadge.label)}
                                                     </Badge>
                                                     {isRegistered && (
                                                         <Badge className="text-[10px] bg-emerald-600 text-white gap-1 px-1.5 py-0">
@@ -810,7 +780,7 @@ export default function EventCalendar({
                                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                                                     <span className="flex items-center gap-1">
                                                         <Clock className="h-3 w-3 text-muted-foreground shrink-0" />
-                                                        <span>{formatEventTimeRange(event.start_datetime, event.end_datetime)}</span>
+                                                        <span>{formatEventScheduleTime(event)}</span>
                                                     </span>
                                                     {event.venue && (
                                                         <span className="flex items-center gap-1">
@@ -875,7 +845,7 @@ export default function EventCalendar({
                                             {getEventCategoryStyle(selectedEvent).label}
                                         </Badge>
                                         <Badge variant="outline" className={`text-xs ${STATUS_BADGES[selectedEvent.status]?.className}`}>
-                                            {STATUS_BADGES[selectedEvent.status]?.label ?? selectedEvent.status}
+                                            {eventScheduleStatusLabel(selectedEvent, STATUS_BADGES[selectedEvent.status]?.label ?? selectedEvent.status)}
                                         </Badge>
                                         {role === 'student' && selectedEvent.is_registered && (
                                             <Badge className="text-xs bg-emerald-600 text-white gap-1">
@@ -897,8 +867,8 @@ export default function EventCalendar({
                                     <div className="flex items-start gap-2 text-foreground">
                                         <CalendarDays className="h-4 w-4 text-primary shrink-0 mt-0.5" />
                                         <div>
-                                            <div className="font-semibold">{formatEventDateRange(selectedEvent.start_datetime, selectedEvent.end_datetime)}</div>
-                                            <div className="text-muted-foreground">{formatEventTimeRange(selectedEvent.start_datetime, selectedEvent.end_datetime)}</div>
+                                            <div className="font-semibold">{formatEventSchedule(selectedEvent)}</div>
+                                            <div className="space-y-1 text-muted-foreground">{formatEventScheduleDetails(selectedEvent).map((line) => <p key={line}>{line}</p>)}</div>
                                         </div>
                                     </div>
 

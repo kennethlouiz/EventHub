@@ -61,17 +61,27 @@ class RegistrationQuestion extends Model
         'type',
         'options',
         'is_required',
+        'allows_other',
         'order',
     ];
 
     /**
-     * @return array<string, string>
+     * @var array<string, mixed>
      */
+    protected $attributes = ['allows_other' => false];
+
+    public function supportsOther(): bool
+    {
+        return in_array($this->type, [self::TYPE_MULTIPLE_CHOICE, self::TYPE_CHECKBOX], true);
+    }
+
+    /** @return array<string, string> */
     protected function casts(): array
     {
         return [
             'options' => 'array',
             'is_required' => 'boolean',
+            'allows_other' => 'boolean',
             'order' => 'integer',
             'section_id' => 'integer',
         ];

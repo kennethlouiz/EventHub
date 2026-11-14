@@ -74,7 +74,7 @@ import {
     isCategorizedIndividualSport,
     participantCategory,
 } from '@/lib/cspc-intramurals-rules';
-import { formatEventDateRange } from '@/lib/event-datetime';
+import { eventScheduleStatusLabel, formatEventSchedule } from '@/lib/event-datetime';
 import { isEventCompleted } from '@/lib/event-registration';
 import type { SwissSettings } from '@/lib/swiss';
 import { cn } from '@/lib/utils';
@@ -846,7 +846,7 @@ export default function Sports({
                         <div className="flex flex-wrap items-center gap-1.5">
                             <Badge variant="outline" className={cn('gap-1.5 text-[10px] font-semibold', meta.badge)}>
                                 <span className={cn('size-1.5 rounded-full', meta.dot)} />
-                                {meta.label}
+                                {eventScheduleStatusLabel(event, meta.label)}
                             </Badge>
                             {hasSports && (
                                 <Badge variant="secondary" className="text-[10px] font-semibold">
@@ -884,7 +884,7 @@ export default function Sports({
                     <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1">
                             <Calendar className="size-3 shrink-0 text-primary/70" />
-                            <span className="truncate">{formatEventDateRange(event.start_datetime, event.end_datetime)}</span>
+                            <span className="truncate">{formatEventSchedule(event)}</span>
                         </span>
                         <span className="flex items-center gap-1">
                             <MapPin className="size-3 shrink-0 text-primary/70" />

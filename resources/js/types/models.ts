@@ -230,6 +230,7 @@ export interface RegistrationQuestionResource {
     question_text: string;
     type: RegistrationQuestionType;
     options: string[];
+    allows_other?: boolean;
     is_required: boolean;
     order: number;
 }
@@ -440,6 +441,10 @@ export interface EventResource {
     location_url: string | null;
     start_datetime: string;
     end_datetime: string;
+    schedule_mode?: 'continuous' | 'specific_days';
+    schedule_days?: Array<{ date: string; start_time: string; end_time: string }>;
+    is_schedule_active?: boolean;
+    next_schedule_start?: string | null;
     registration_deadline: string | null;
     registration_closed?: boolean;
     accepts_registrations?: boolean;

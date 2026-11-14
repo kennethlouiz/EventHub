@@ -47,7 +47,7 @@ class AttendanceController extends Controller
                 'openAttendanceSession',
             ])
             ->orderByDesc('start_datetime')
-            ->get(['id', 'organization_id', 'title', 'status', 'start_datetime', 'end_datetime', 'attendance_required', 'category', 'competition_kind', 'venue']);
+            ->get(['id', 'organization_id', 'title', 'status', 'schedule_mode', 'start_datetime', 'end_datetime', 'attendance_required', 'category', 'competition_kind', 'venue']);
 
         $selectedEventId = $request->has('event') && $request->integer('event')
             ? $request->integer('event')
@@ -70,6 +70,8 @@ class AttendanceController extends Controller
                 'id' => $event->id,
                 'title' => $event->title,
                 'status' => $event->status,
+                'schedule_mode' => $event->schedule_mode,
+                'schedule_days' => $event->scheduleDaysPayload(),
                 'start_datetime' => optional($event->start_datetime)->toIso8601String(),
                 'end_datetime' => optional($event->end_datetime)->toIso8601String(),
                 'category' => $event->category,

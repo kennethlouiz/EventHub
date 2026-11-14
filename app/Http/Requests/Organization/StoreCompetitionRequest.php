@@ -11,7 +11,7 @@ use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
 use App\Support\EventCompetitionSections;
-use App\Support\EventVenueConflictValidator;
+use App\Support\EventSchedule;
 use App\Support\OrganizationContext;
 use App\Support\SwissConfiguration;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -39,6 +39,16 @@ class StoreCompetitionRequest extends FormRequest
         }
 
         $this->replace(CompetitionConfigurationRules::decodeSwissInput($input));
+        EventSchedule::prepare($this);
+    }
+
+    protected function getValidatorInstance(): \Illuminate\Contracts\Validation\Validator
+    {
+        $validator = parent::getValidatorInstance();
+        $validator->addRules(EventSchedule::rules());
+        $validator->after(fn (Validator $validator) => EventSchedule::validate($this, $validator));
+
+        return $validator;
     }
 
     /**
@@ -213,11 +223,7 @@ class StoreCompetitionRequest extends FormRequest
         return [
             function (Validator $validator): void {
                 if (! $validator->errors()->has('venue') && ! $validator->errors()->has('start_datetime') && ! $validator->errors()->has('end_datetime')) {
-                    $conflict = app(EventVenueConflictValidator::class)->check(
-                        $this->input('venue'),
-                        $this->input('start_datetime'),
-                        $this->input('end_datetime'),
-                    );
+                    $conflict = EventSchedule::venueConflict($this, null);
 
                     if ($conflict['has_conflict']) {
                         $validator->errors()->add('venue', $conflict['message']);

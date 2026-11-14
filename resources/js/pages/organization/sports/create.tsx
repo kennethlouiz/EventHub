@@ -279,6 +279,8 @@ export default function CreateCompetition({
             venue: '',
             start_datetime: '',
             end_datetime: '',
+            schedule_mode: 'continuous',
+            schedule_days: [],
             registration_deadline: '',
             max_participants: '',
             is_featured: false,

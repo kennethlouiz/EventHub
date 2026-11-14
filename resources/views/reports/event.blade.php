@@ -182,7 +182,7 @@
     <table class="styled-table">
         <tr>
             <th style="width: 15%;">Schedule</th>
-            <td style="width: 35%;">{{ $event['start_datetime'] ? \Carbon\Carbon::parse($event['start_datetime'])->format('M d, Y h:i A') : 'Not set' }} to {{ $event['end_datetime'] ? \Carbon\Carbon::parse($event['end_datetime'])->format('M d, Y h:i A') : 'Not set' }}</td>
+            <td style="width: 35%;">{{ $event['schedule_description'] ?? 'Not set' }}</td>
             <th style="width: 15%;">Venue</th>
             <td style="width: 35%;">{{ $event['venue'] ?? 'Campus Grounds' }}</td>
         </tr>

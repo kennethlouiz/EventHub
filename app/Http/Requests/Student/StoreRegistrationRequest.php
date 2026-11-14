@@ -15,15 +15,10 @@ class StoreRegistrationRequest extends FormRequest
         return $this->user('student') !== null;
     }
 
-    /**
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
+    /** @return array<string, ValidationRule|array<mixed>|string> */
     public function rules(): array
     {
-        return [
-            'answers' => ['nullable', 'array'],
-            'answers.*' => ['nullable'],
-        ];
+        return ['answers' => ['nullable', 'array'], 'answers.*' => ['nullable']];
     }
 
     public function withValidator(Validator $validator): void
@@ -32,134 +27,98 @@ class StoreRegistrationRequest extends FormRequest
             /** @var Event $event */
             $event = $this->route('event');
             $questions = $event->registrationQuestions()->get()->keyBy('id');
-            $answers = collect($this->input('answers', []));
+            $answers = $this->input('answers', []) ?? [];
+            if (! is_array($answers)) {
+                return;
+            }
 
             foreach ($questions as $question) {
-                $raw = $answers->get((string) $question->id, $answers->get($question->id));
-
-                if ($question->type === RegistrationQuestion::TYPE_CHECKBOX) {
-                    $selected = [];
-                    if (is_array($raw)) {
-                        $selected = collect($raw)
-                            ->filter(fn ($v) => is_string($v) && trim($v) !== '')
-                            ->map(fn ($v) => trim((string) $v))
-                            ->values()
-                            ->all();
-                    } elseif (is_string($raw) && trim($raw) !== '') {
-                        $selected = [trim($raw)];
-                    }
-
-                    if ($question->is_required && count($selected) === 0) {
-                        $validator->errors()->add(
-                            "answers.{$question->id}",
-                            'Please select at least one option.',
-                        );
-
-                        continue;
-                    }
-
-                    if (count($selected) > 0) {
-                        $validOptions = collect($question->options ?? []);
-                        $hasInvalid = false;
-                        foreach ($selected as $choice) {
-                            if (! $validOptions->contains($choice)) {
-                                $hasInvalid = true;
-                                break;
-                            }
-                        }
-
-                        if ($hasInvalid) {
-                            $validator->errors()->add(
-                                "answers.{$question->id}",
-                                'Please select valid option(s).',
-                            );
-                        }
+                $raw = $answers[$question->id] ?? null;
+                $key = "answers.{$question->id}";
+                if (! $question->hasOptions()) {
+                    if ($raw !== null && ! is_string($raw)) {
+                        $validator->errors()->add($key, 'Please enter a text answer.');
+                    } elseif ($question->is_required && trim($raw ?? '') === '') {
+                        $validator->errors()->add($key, 'This question is required.');
                     }
 
                     continue;
                 }
 
-                $value = is_string($raw) ? trim($raw) : '';
-
-                if ($question->is_required && $value === '') {
-                    $validator->errors()->add(
-                        "answers.{$question->id}",
-                        'This question is required.',
-                    );
+                $structured = is_array($raw) && ! array_is_list($raw);
+                if ($structured && (! $question->supportsOther()
+                    || array_diff(array_keys($raw), ['selected_options', 'other_selected', 'other_text']) !== []
+                    || ! is_array($raw['selected_options'] ?? null)
+                    || ! array_is_list($raw['selected_options'])
+                    || ! is_bool($raw['other_selected'] ?? null)
+                    || (isset($raw['other_text']) && ! is_string($raw['other_text'])))) {
+                    $validator->errors()->add($key, 'Please select a valid answer.');
 
                     continue;
                 }
 
-                if ($value === '') {
-                    continue;
-                }
-
-                if (in_array($question->type, [
-                    RegistrationQuestion::TYPE_MULTIPLE_CHOICE,
-                    RegistrationQuestion::TYPE_DROPDOWN,
-                ], true)) {
-                    $options = collect($question->options ?? []);
-
-                    if (! $options->contains($value)) {
-                        $validator->errors()->add(
-                            "answers.{$question->id}",
-                            'Please select a valid option.',
-                        );
+                $selected = $structured ? $raw['selected_options'] : (is_array($raw) ? $raw : (is_string($raw) && trim($raw) !== '' ? [$raw] : []));
+                $otherSelected = $structured && $raw['other_selected'];
+                $otherText = $structured ? trim($raw['other_text'] ?? '') : '';
+                $hasInvalid = $raw !== null && ! is_string($raw) && ! is_array($raw);
+                foreach ($selected as $choice) {
+                    if (! is_string($choice) || ! in_array(trim($choice), $question->options ?? [], true)) {
+                        $hasInvalid = true;
                     }
+                }
+                $normalizedSelected = array_map(fn (mixed $choice): mixed => is_string($choice) ? trim($choice) : $choice, $selected);
+                if ($hasInvalid || count($selected) !== count(array_unique($normalizedSelected, SORT_REGULAR))) {
+                    $validator->errors()->add($key, 'Please select valid option(s).');
+                }
+                if ($otherSelected && (! $question->allows_other || ! $question->supportsOther())) {
+                    $validator->errors()->add($key, 'Other is not enabled for this question.');
+                } elseif ($otherSelected && ($otherText === '' || mb_strlen($otherText) > 1000)) {
+                    $validator->errors()->add($key, 'Please specify Other using 1 to 1,000 characters.');
+                }
+                if ($question->type !== RegistrationQuestion::TYPE_CHECKBOX && count($selected) + (int) $otherSelected > 1) {
+                    $validator->errors()->add($key, 'Please select only one answer.');
+                }
+                if ($question->is_required && count($selected) === 0 && ! $otherSelected) {
+                    $validator->errors()->add($key, 'This question is required.');
                 }
             }
 
-            foreach ($answers->keys() as $key) {
-                if (! $questions->has((int) $key)) {
-                    $validator->errors()->add(
-                        "answers.{$key}",
-                        'This question does not belong to this event.',
-                    );
+            foreach (array_keys($answers) as $key) {
+                if (! ctype_digit((string) $key) || ! $questions->has((int) $key)) {
+                    $validator->errors()->add("answers.{$key}", 'This question does not belong to this event.');
                 }
             }
         });
     }
 
-    /**
-     * @return array<int, string>
-     */
+    /** @return array<int, array{answer_text: string, selected_options: ?array, other_text: ?string}> */
     public function normalizedAnswers(): array
     {
         /** @var Event $event */
         $event = $this->route('event');
-        $questions = $event->registrationQuestions()->get()->keyBy('id');
-        $rawAnswers = collect($this->input('answers', []));
+        $rawAnswers = $this->validated('answers', []) ?? [];
         $normalized = [];
 
-        foreach ($questions as $question) {
-            $raw = $rawAnswers->get((string) $question->id, $rawAnswers->get($question->id));
-
-            if ($question->type === RegistrationQuestion::TYPE_CHECKBOX) {
-                $selected = [];
-                if (is_array($raw)) {
-                    $selected = collect($raw)
-                        ->filter(fn ($v) => is_string($v) && trim($v) !== '')
-                        ->map(fn ($v) => trim((string) $v))
-                        ->values()
-                        ->all();
-                } elseif (is_string($raw) && trim($raw) !== '') {
-                    $selected = [trim($raw)];
+        foreach ($event->registrationQuestions()->get() as $question) {
+            $raw = $rawAnswers[$question->id] ?? null;
+            $selected = null;
+            $otherText = null;
+            if ($question->hasOptions()) {
+                $structured = is_array($raw) && ! array_is_list($raw);
+                $selected = $structured ? $raw['selected_options'] : (is_array($raw) ? $raw : (is_string($raw) && trim($raw) !== '' ? [$raw] : []));
+                $selected = array_values(array_map(trim(...), $selected));
+                $otherText = $structured && $raw['other_selected'] ? trim($raw['other_text']) : null;
+                $parts = $selected;
+                if ($otherText !== null) {
+                    $parts[] = 'Other: '.$otherText;
                 }
-
-                if (count($selected) > 0) {
-                    $normalized[$question->id] = implode(', ', $selected);
-                }
-
-                continue;
+                $text = implode(', ', $parts);
+            } else {
+                $text = is_string($raw) ? trim($raw) : '';
             }
-
-            $value = is_string($raw) ? trim($raw) : '';
-
-            if ($value === '') {
-                continue;
+            if ($text !== '') {
+                $normalized[$question->id] = ['answer_text' => $text, 'selected_options' => $selected, 'other_text' => $otherText];
             }
-
-            $normalized[$question->id] = $value;
         }
 
         return $normalized;
