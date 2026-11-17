@@ -32,6 +32,7 @@ import {
     index as tournamentIndex,
     show as tournamentShow,
 } from '@/actions/App/Http/Controllers/Organization/TournamentController';
+import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
 import InputError from '@/components/input-error';
 import {
     AthleticsResultsPanel
@@ -321,6 +322,7 @@ export default function TournamentPage({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
+            <CompetitionLiveRegion eventIds={[event.id]} only={['event', 'sportEvent', 'sports', 'teams', 'matches', 'standings', 'overallDepartmentStandings', 'registeredStudents', 'declaredTeams', 'canGenerateFixtures', 'canGeneratePlayoffs', 'playoffsGenerated', 'qualification', 'subpointStandings', 'generatableDivisions', 'lockedDisciplines', 'athleticsResults']} blocked={fixtureForm.processing || playoffForm.processing || rosterProcessing}>
             <Head title={`${event.title} · ${sportEvent.sport_type}`} />
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 {/* Header with Back Button */}
@@ -1093,6 +1095,7 @@ export default function TournamentPage({
                     </DialogContent>
                 </Dialog>
             </div>
+            </CompetitionLiveRegion>
         </AppLayout>
     );
 }

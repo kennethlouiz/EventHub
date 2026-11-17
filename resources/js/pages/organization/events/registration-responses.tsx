@@ -3,7 +3,6 @@ import {
     BarChart3,
     ChevronLeft,
     ChevronRight,
-    FileEdit,
     Layers,
     ListChecks,
     Search,
@@ -287,7 +286,8 @@ export default function RegistrationResponsesPage({
         { title: 'Organization', href: '/organization/dashboard' },
         { title: 'Events Management', href: eventsIndex.url() },
         { title: event.title, href: eventOverview.url(event.id) },
-        { title: 'Registration Responses', href: '#' },
+        { title: 'Registration', href: registrationForm.url(event.id) },
+        { title: 'Responses', href: '#' },
     ];
     const departments = [
         ...new Set(
@@ -357,12 +357,7 @@ export default function RegistrationResponsesPage({
                         </div>
                         <div className="flex flex-wrap gap-2">
                             <RegistrationDownloadMenu eventId={event.id} />
-                            <Button variant="outline" size="sm" asChild>
-                                <Link href={registrationForm.url(event.id)}>
-                                    <FileEdit className="size-4" />
-                                    Edit Form
-                                </Link>
-                            </Button>
+
                             <Button variant="outline" size="sm" asChild>
                                 <Link href={eventParticipants.url(event.id)}>
                                     <Users className="size-4" />

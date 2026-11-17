@@ -10,8 +10,10 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Notifications\PaymentUpdatedNotification;
+use App\Services\ReceiptService;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -35,7 +37,7 @@ class ParticipantController extends Controller
         $organization = app(OrganizationContext::class)->organization();
 
         $events = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::PARTICIPANTS)
             ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])
             ->orderBy('start_datetime', 'desc')
             ->get();
@@ -435,6 +437,7 @@ class ParticipantController extends Controller
                 'fee_paid_at' => null,
                 'payment_status' => 'waived',
                 'payment_remarks' => $remarks ?? 'Fee Waived / Exempted',
+                'receipt_snapshot' => null,
             ]);
             app(OrganizationContext::class)->stamp($registration);
             $this->notifyPaymentUpdate($registration);
@@ -443,11 +446,15 @@ class ParticipantController extends Controller
         }
 
         if ($status === 'paid') {
+            $alreadyPaid = $registration->fee_paid_at !== null && $registration->payment_status !== 'waived';
+            $snapshot = $alreadyPaid ? app(ReceiptService::class)->snapshot($registration)->receipt_snapshot : null;
             $registration->update([
-                'fee_paid_at' => now(),
+                'fee_paid_at' => $alreadyPaid ? $registration->fee_paid_at : now(),
                 'payment_status' => 'paid',
                 'payment_remarks' => $remarks,
+                'receipt_snapshot' => $snapshot,
             ]);
+            app(ReceiptService::class)->snapshot($registration->fresh());
             app(OrganizationContext::class)->stamp($registration);
             $this->notifyPaymentUpdate($registration);
 
@@ -459,6 +466,7 @@ class ParticipantController extends Controller
                 'fee_paid_at' => null,
                 'payment_status' => 'unpaid',
                 'payment_remarks' => null,
+                'receipt_snapshot' => null,
             ]);
             app(OrganizationContext::class)->stamp($registration);
 
@@ -471,6 +479,7 @@ class ParticipantController extends Controller
                 'fee_paid_at' => null,
                 'payment_status' => 'unpaid',
                 'payment_remarks' => null,
+                'receipt_snapshot' => null,
             ]);
             app(OrganizationContext::class)->stamp($registration);
 
@@ -481,7 +490,9 @@ class ParticipantController extends Controller
             'fee_paid_at' => now(),
             'payment_status' => 'paid',
             'payment_remarks' => $remarks,
+            'receipt_snapshot' => null,
         ]);
+        app(ReceiptService::class)->snapshot($registration->fresh());
         app(OrganizationContext::class)->stamp($registration);
         $this->notifyPaymentUpdate($registration);
 

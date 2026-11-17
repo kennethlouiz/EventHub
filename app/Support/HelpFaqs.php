@@ -168,8 +168,8 @@ class HelpFaqs
                     'Choose whether to publish or keep a draft, then click Create Event.',
                 ], 'organization.events.index', 'Open Events Management', OfficerDuties::EVENTS),
             self::topic('organization-registration-form', 'Registration Form', 'How do I build a registration form with sections?',
-                'The Registration Form tab collects additional answers. Sections are optional; students submit one questionnaire.', [
-                    'Open the event through Overview and select Registration Form.',
+                'Registration > Form collects additional answers. Sections are optional; students submit one questionnaire.', [
+                    'Open the event, select Registration, then Form.',
                     'Use Add question in the bottom toolbar. It adds to the selected section and focuses the new question.',
                     'Use Add section for a required title and optional description. Click or edit a section to select it.',
                     'Configure question type, options, and Required. Use Up/Down and Move to section to organize questions.',
@@ -191,7 +191,7 @@ class HelpFaqs
                 ], 'organization.events.index', 'Open registration controls', OfficerDuties::REGISTRATION_FORM),
             self::topic('organization-responses', 'Registration Responses', 'Where do I review registration answers?',
                 'Registration Responses contains questionnaire answers; Participants manages the roster and payment records.', [
-                    'Open the event and select Registration Responses.',
+                    'Open the event, select Registration, then Responses.',
                     'Use the available response views, search, and filters to review submissions.',
                     'Use this page’s export controls to export registration answers.',
                 ], 'organization.events.index', 'Open registration responses', OfficerDuties::REGISTRATION_RESPONSES),
@@ -220,10 +220,10 @@ class HelpFaqs
                 ], 'organization.attendance', 'Open QR Attendance', OfficerDuties::ATTENDANCE),
             self::topic('organization-evaluation', 'Evaluation Form', 'How do I prepare evaluations and review results?',
                 'Manage evaluation forms for published, ongoing, or completed events. Students respond after the start time while responses are accepted.', [
-                    'Open Evaluation Form, set its title and description, and use the bottom Add question and Add section controls.',
+                    'Open Evaluation, select Form, set its title and description, and use the bottom Add question and Add section controls.',
                     'Configure required rating, text, or multiple-choice questions. Use Up/Down and Move to section, then Save.',
                     'Enable Accepting responses and save when feedback should open. Students must be registered and have recorded attendance.',
-                    'Use Evaluations to review responses and analysis. Turn Accepting responses off and save when closing feedback.',
+                    'Within the event, open Evaluation > Responses to review feedback and analysis. Turn Accept Responses off when closing feedback.',
                     'Use the selected event’s available result export controls.',
                 ], 'organization.evaluations', 'Open Evaluations', OfficerDuties::EVALUATIONS),
             self::topic('organization-certificate', 'Certificate', 'How do I prepare certificates and export them?',

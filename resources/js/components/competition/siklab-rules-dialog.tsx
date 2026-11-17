@@ -22,6 +22,49 @@ interface Props {
     returnFocus: RefObject<HTMLButtonElement | null>;
 }
 
+export function SiklabSourceReference({
+    pages,
+    documentUrl,
+}: {
+    pages: number[];
+    documentUrl: string;
+}) {
+    const sortedPages = [...new Set(pages)].sort((a, b) => a - b);
+    if (sortedPages.length === 0) {
+        return null;
+    }
+
+    const ranges: string[] = [];
+    for (let index = 0; index < sortedPages.length; index++) {
+        const first = sortedPages[index];
+        let last = first;
+        while (sortedPages[index + 1] === last + 1) {
+            last = sortedPages[++index];
+        }
+        ranges.push(first === last ? String(first) : `${first}\u2013${last}`);
+    }
+
+    return (
+        <footer className="border-t pt-4 text-xs text-muted-foreground">
+            <a
+                href={`${documentUrl}#page=${sortedPages[0]}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline"
+            >
+                <ExternalLink
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                />
+                Source: approved proposal (
+                {sortedPages.length === 1 ? 'page' : 'pages'}{' '}
+                {ranges.join(', ')})
+                <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+        </footer>
+    );
+}
+
 export function SiklabRulesDialog({
     catalog,
     categoryId,
@@ -44,22 +87,11 @@ export function SiklabRulesDialog({
         contentRef.current?.scrollTo({ top: 0 });
         contentRef.current?.focus({ preventScroll: true });
     };
-    const sourceLinks = (pages: number[]) => (
-        <div className="flex flex-wrap gap-2">
-            {pages.map((page) => (
-                <a
-                    key={page}
-                    href={catalog.source_document_url + '#page=' + page}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm text-primary underline underline-offset-4"
-                >
-                    PDF page {page}
-                    <span className="sr-only"> (opens in a new tab)</span>
-                </a>
-            ))}
-        </div>
-    );
+    const sourcePages = category
+        ? category.source_pages
+        : selected === 'points'
+          ? [4]
+          : [...catalog.general_source_pages, 19];
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -231,7 +263,6 @@ export function SiklabRulesDialog({
                                 <h3 className="text-lg font-semibold">
                                     General guidelines
                                 </h3>
-                                {sourceLinks(catalog.general_source_pages)}
                                 <ol className="list-decimal space-y-4 pl-6 text-sm leading-relaxed">
                                     {catalog.general_guidelines.map((rule) => (
                                         <li
@@ -245,7 +276,6 @@ export function SiklabRulesDialog({
                                 <h3 className="text-lg font-semibold">
                                     Socio-Cultural and Special Events
                                 </h3>
-                                {sourceLinks([19])}
                                 <ul className="list-disc space-y-2 pl-6 text-sm">
                                     {catalog.cultural_guidelines.map((rule) => (
                                         <li key={rule}>{rule}</li>
@@ -258,7 +288,6 @@ export function SiklabRulesDialog({
                                 <h3 className="text-lg font-semibold">
                                     Overall scoring tables
                                 </h3>
-                                {sourceLinks([4])}
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     {catalog.overall_points.map((tier) => (
                                         <section
@@ -312,7 +341,6 @@ export function SiklabRulesDialog({
                                         {category.participation}
                                     </p>
                                 </div>
-                                {sourceLinks(category.source_pages)}
                                 {category.confirmation_required && (
                                     <p
                                         role="note"
@@ -389,6 +417,10 @@ export function SiklabRulesDialog({
                                 )}
                             </>
                         )}
+                        <SiklabSourceReference
+                            pages={sourcePages}
+                            documentUrl={catalog.source_document_url}
+                        />
                     </div>
                 </div>
             </DialogContent>

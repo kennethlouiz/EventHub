@@ -23,6 +23,10 @@ x-application: &application
     MAIL_NOTIFICATION_QUEUE: database
     LOG_CHANNEL: stderr
     INERTIA_SSR_URL: http://ssr:13714
+    BROADCAST_CONNECTION: reverb
+    REVERB_HOST: reverb
+    REVERB_PORT: "8080"
+    REVERB_SCHEME: http
   volumes:
     - application-storage:/var/www/html/storage
   restart: unless-stopped
@@ -36,6 +40,7 @@ x-application: &application
 
 services:
   database:
+    container_name: eventhub-db
     image: mysql:8.4
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-eventhub}
@@ -59,6 +64,7 @@ services:
 
   migrate:
     <<: *application
+    container_name: eventhub-migrate
     # The historical sport_teams filename sorts before sport_events.
     # Laravel records these prerequisite migrations under their original names.
     command:
@@ -77,6 +83,7 @@ services:
 
   ssr:
     <<: *application
+    container_name: eventhub-ssr
     command: [php, artisan, inertia:start-ssr]
     depends_on:
       migrate:
@@ -90,6 +97,7 @@ services:
 
   app:
     <<: *application
+    container_name: eventhub-app
     stop_signal: SIGWINCH
     ports:
       - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
@@ -107,14 +115,32 @@ services:
 
   queue:
     <<: *application
+    container_name: eventhub-queue
     command: [php, artisan, queue:work, --sleep=3, --tries=3, --timeout=60, --max-time=3600, --no-interaction]
     stop_grace_period: 90s
     depends_on:
       migrate:
         condition: service_completed_successfully
 
+  reverb:
+    <<: *application
+    container_name: eventhub-reverb
+    command: [php, artisan, reverb:start, --host=0.0.0.0, --port=8080, --no-interaction]
+    ports:
+      - "${REVERB_BIND_ADDRESS:-127.0.0.1}:${REVERB_BIND_PORT:-8081}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:8080/up]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
   scheduler:
     <<: *application
+    container_name: eventhub-scheduler
     command: [php, artisan, schedule:work, --no-interaction]
     stop_grace_period: 90s
     depends_on:

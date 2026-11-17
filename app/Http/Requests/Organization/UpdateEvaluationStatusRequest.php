@@ -17,6 +17,7 @@ class UpdateEvaluationStatusRequest extends FormRequest
     {
         return [
             'is_active' => ['required', 'boolean'],
+            'return_to' => ['sometimes', 'in:event'],
         ];
     }
 }

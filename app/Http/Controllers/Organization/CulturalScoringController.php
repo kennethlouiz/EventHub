@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\StoreQuizScoreRequest;
 use App\Http\Resources\EventResource;
@@ -290,6 +291,8 @@ class CulturalScoringController extends Controller
 
         $entry->calculateFinalScore();
 
+        CompetitionUpdated::dispatch($event->id);
+
         return back()->with('toast_success', "Entry for {$validated['department']} saved.");
     }
 
@@ -365,6 +368,8 @@ class CulturalScoringController extends Controller
         $entry->load('scores');
         $entry->calculateFinalScore();
 
+        CompetitionUpdated::dispatch($event->id);
+
         return back()->with('toast_success', "Score by {$validated['judge_name']} recorded.");
     }
 
@@ -428,6 +433,8 @@ class CulturalScoringController extends Controller
 
         $entry->calculateFinalScore();
 
+        CompetitionUpdated::dispatch($event->id);
+
         return back()->with('toast_success', 'Quiz score recorded.');
     }
 
@@ -464,6 +471,8 @@ class CulturalScoringController extends Controller
                 $entry->update(['rank' => null]);
             }
         }
+
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Cultural contest scores and rankings finalized.');
     }

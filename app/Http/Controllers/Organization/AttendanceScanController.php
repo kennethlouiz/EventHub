@@ -11,6 +11,8 @@ use App\Models\EventRegistration;
 use App\Models\Student;
 use App\Services\AttendanceQrService;
 use App\Support\CourseCatalog;
+use App\Support\EventCollaboration;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -31,6 +33,7 @@ class AttendanceScanController extends Controller
         $event = Event::query()->findOrFail($request->validated('event_id'));
 
         Gate::forUser($organization)->authorize('update', $event);
+        EventCollaboration::authorize($event, OfficerDuties::ATTENDANCE);
 
         abort_unless($event->attendance_required, 403, 'Attendance is not required for this event.');
 

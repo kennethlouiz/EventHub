@@ -1,5 +1,4 @@
-import { Link, Head } from '@inertiajs/react';
-import { index as evaluationResults } from '@/actions/App/Http/Controllers/Organization/EvaluationController';
+import { Head } from '@inertiajs/react';
 import {
     edit,
     update,
@@ -10,7 +9,6 @@ import {
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { FormQuestionBuilder } from '@/components/events/form-question-builder';
 import LastActorNote from '@/components/last-actor-note';
-import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import type {
@@ -32,7 +30,8 @@ export default function EvaluationFormPage({
         { title: 'Organization', href: '/organization/dashboard' },
         { title: 'Events Management', href: eventsIndex.url() },
         { title: event.title, href: show.url(event.id) },
-        { title: 'Evaluation Form', href: edit.url(event.id) },
+        { title: 'Evaluation', href: edit.url(event.id) },
+        { title: 'Form', href: edit.url(event.id) },
     ];
 
     return (
@@ -51,15 +50,7 @@ export default function EvaluationFormPage({
                         </p>
                         <LastActorNote actor={form.last_actor} />
                     </div>
-                    <Button asChild variant="outline">
-                        <Link
-                            href={evaluationResults.url({
-                                query: { event: event.id },
-                            })}
-                        >
-                            View evaluation results
-                        </Link>
-                    </Button>
+
                     <FormQuestionBuilder
                         key={event.id}
                         mode="evaluation"

@@ -40,6 +40,7 @@ class EventPersistence
 
         unset($data['restrict_departments']);
         unset($data['collaborator_ids']);
+        unset($data['collaborator_duties']);
         unset($data['is_published']);
         unset($data['selected_sports']);
         unset($data['selected_culturals']);

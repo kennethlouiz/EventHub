@@ -10,6 +10,7 @@ use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\OrganizationOfficer;
 use App\Models\Student;
+use App\Support\EventCollaboration;
 use App\Support\OrganizationContext;
 use Illuminate\Support\Facades\View;
 
@@ -54,6 +55,16 @@ test('organization evaluation results include response counts and averages', fun
             ->where('selected.form.responses.0.student.name', 'Evaluator One')
             ->where('selected.form.aggregates.0.average_rating', 4)
             ->where('selected.form.aggregates.0.rating_counts.4', 1)
+        );
+
+    $this->get(route('organization.events.evaluation-responses', $event))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->component('organization/events/evaluation-responses')
+        ->where('event.data.id', $event->id)
+        ->where('selected.id', $event->id)
+        ->where('selected.form.responses.0.student.name', 'Evaluator One')
+        ->where('selected.form.aggregates.0.average_rating', 4)
+        ->where('averageRating', 4)
         );
 });
 
@@ -501,4 +512,44 @@ test('individual PDF requires current evaluation duty and follows export availab
     $officer->update(['duties' => ['evaluations']]);
     $withoutForm = Event::factory()->completed()->create(['organization_id' => $officer->organization_id]);
     $this->get(route('organization.events.evaluations.export-pdf', ['event' => $withoutForm->id, 'individual' => true]))->assertNotFound();
+});
+
+test('event evaluation responses preserve lifecycle rules without creating missing forms', function (string $status, bool $allowed) {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create([
+        'organization_id' => $organization->id, 'status' => $status,
+        'start_datetime' => $status === 'completed' ? now()->subDays(2) : ($status === 'ongoing' ? now()->subHour() : now()->addDay()),
+        'end_datetime' => $status === 'completed' ? now()->subDay() : now()->addDays(2),
+    ]);
+    $response = $this->actingAs($organization, 'organization')->get(route('organization.events.evaluation-responses', $event));
+    if ($allowed) {
+        $response->assertOk()->assertInertia(fn ($page) => $page
+            ->component('organization/events/evaluation-responses')
+            ->where('selected.form', null)->where('averageRating', null)
+        );
+    } else {
+        $response->assertForbidden();
+    }
+    $this->assertDatabaseMissing('evaluation_forms', ['event_id' => $event->id]);
+})->with([['published', true], ['ongoing', true], ['completed', true], ['draft', false], ['cancelled', false]]);
+
+test('event evaluation responses are scoped to accessible events and allow existing collaborators', function () {
+    $owner = Organization::factory()->create();
+    $other = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $owner->id]);
+    $this->actingAs($other, 'organization')->get(route('organization.events.evaluation-responses', $event))->assertForbidden();
+    $event->collaborators()->attach($other->id, ['duties' => json_encode(EventCollaboration::all())]);
+    $this->get(route('organization.events.evaluation-responses', $event))->assertOk();
+});
+
+test('response availability changes return to the event workspace when requested', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $organization->id]);
+    $form = EvaluationForm::factory()->create(['event_id' => $event->id, 'is_active' => false]);
+    $this->actingAs($organization, 'organization')->patch(route('organization.events.evaluations.status', $event), ['is_active' => true, 'return_to' => 'event'])
+        ->assertRedirect(route('organization.events.evaluation-responses', $event));
+    expect($form->fresh()->is_active)->toBeTrue();
+    $this->patch(route('organization.events.evaluations.status', $event), ['is_active' => false, 'return_to' => 'https://example.com'])
+        ->assertSessionHasErrors('return_to');
+    expect($form->fresh()->is_active)->toBeTrue();
 });

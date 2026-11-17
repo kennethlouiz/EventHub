@@ -33,7 +33,7 @@ class OrganizationReportService
     public function dashboard(Organization $organization, array $filters): array
     {
         $allAccessibleEvents = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::REPORTS)
             ->orderByDesc('start_datetime')
             ->get(['id', 'title', 'category', 'competition_kind']);
         $events = $this->filteredEventQuery($organization, $filters)
@@ -176,7 +176,7 @@ class OrganizationReportService
         Event::syncLifecycleStatuses();
 
         return Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::REPORTS)
             ->when($filters['event_id'], fn (Builder $query, int $eventId): Builder => $query->whereKey($eventId))
             ->when($filters['category'], function (Builder $query, string $category): void {
                 $query->where(function (Builder $query) use ($category): void {

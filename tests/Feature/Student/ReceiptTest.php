@@ -88,3 +88,73 @@ test('student attendance route no longer exists', function () {
         ->get('/student/attendance')
         ->assertNotFound();
 });
+
+test('student can open a dedicated receipt for their paid registration', function (string $status) {
+    $student = Student::factory()->create(['name' => 'Receipt Owner']);
+    $organization = Organization::factory()->create(['name' => 'Computer Science Society']);
+    $event = Event::factory()->published()->create([
+        'organization_id' => $organization->id,
+        'title' => 'EventHub Summit',
+        'fee' => 250,
+    ]);
+    $registration = EventRegistration::factory()->feePaid()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => $status,
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.receipts.show', $registration))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('student/receipt')
+            ->where('receipt.data.id', $registration->id)
+            ->where('receipt.data.receipt_number', sprintf('EH-%06d', $registration->id))
+            ->where('receipt.data.fee', 250)
+            ->where('receipt.data.event.title', 'EventHub Summit')
+            ->where('receipt.data.event.organization.name', 'Computer Science Society')
+            ->where('receipt.data.paid_at', $registration->fee_paid_at->toIso8601String())
+            ->where('auth.user.name', 'Receipt Owner')
+        );
+})->with(['registered', 'waitlisted']);
+
+test('student cannot open another students receipt', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create(['fee' => 250]);
+    $registration = EventRegistration::factory()->feePaid()->create(['event_id' => $event->id]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.receipts.show', $registration))
+        ->assertNotFound();
+});
+
+test('student cannot open an ineligible receipt', function (string $status, ?int $fee, bool $paid) {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->create(['fee' => $fee]);
+    $registration = EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => $status,
+        'fee_paid_at' => $paid ? now() : null,
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.receipts.show', $registration))
+        ->assertNotFound();
+})->with([
+    'unpaid' => ['registered', 250, false],
+    'free' => ['registered', null, true],
+    'zero fee' => ['registered', 0, true],
+    'cancelled' => ['cancelled', 250, true],
+]);
+
+test('missing receipts return not found and guests must sign in', function () {
+    $registration = EventRegistration::factory()->create();
+
+    $this->get(route('student.receipts.show', $registration))
+        ->assertRedirect(route('login'));
+
+    $this->actingAs(Student::factory()->create(), 'student')
+        ->get(route('student.receipts.show', 999999))
+        ->assertNotFound();
+});

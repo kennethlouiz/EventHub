@@ -35,6 +35,7 @@ import {
     storeScore,
 } from '@/actions/App/Http/Controllers/Organization/CulturalScoringController';
 import { show as showEvent } from '@/actions/App/Http/Controllers/Organization/EventController';
+import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -563,6 +564,7 @@ export default function CulturalScoringPage({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
+            <CompetitionLiveRegion eventIds={[currentEvent.id]} only={['event', 'culturalEvent', 'spec', 'allCulturalEvents', 'registeredStudents']} blocked={isEntryModalOpen || isScoreModalOpen || isQuizModalOpen || isFinalizeModalOpen || entryForm.processing || scoreForm.processing || quizForm.processing || finalizeForm.processing}>
             <Head
                 title={`${culturalEvent.cultural_type} - Official Judging & Scoring`}
             />
@@ -2259,6 +2261,7 @@ export default function CulturalScoringPage({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            </CompetitionLiveRegion>
         </AppLayout>
     );
 }

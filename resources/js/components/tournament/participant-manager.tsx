@@ -1,3 +1,4 @@
+import { useCompetitionEditor } from '@/components/competition/competition-live-region';
 import { router, useForm } from '@inertiajs/react';
 import {
     AlertTriangle,
@@ -180,6 +181,8 @@ export function ParticipantManager({
         isAccount: boolean;
         studentNumber?: string | null;
     }
+
+    useCompetitionEditor(isFormOpen || isDeclareTeamModalOpen || isDeclaringTeam || form.processing);
 
     const [chessLineup, setChessLineup] = useState<RosterPlayer[]>([]);
 

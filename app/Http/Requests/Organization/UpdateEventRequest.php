@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Rules\ImageUpload;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
+use App\Support\EventCollaboration;
 use App\Support\EventCompetitionSections;
 use App\Support\EventSchedule;
 use App\Support\OrganizationContext;
@@ -27,7 +28,10 @@ class UpdateEventRequest extends FormRequest
 
     protected function getValidatorInstance(): \Illuminate\Contracts\Validation\Validator
     {
+        EventCollaboration::prepare($this);
         $validator = parent::getValidatorInstance();
+        $validator->addRules(EventCollaboration::rules());
+        $validator->after(fn (Validator $validator) => EventCollaboration::validateAssignments($this, $validator));
         $validator->addRules(EventSchedule::rules());
         $validator->after(fn (Validator $validator) => EventSchedule::validate($this, $validator));
 

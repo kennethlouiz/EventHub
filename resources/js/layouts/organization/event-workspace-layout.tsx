@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import { showForEvent as eventAttendance } from '@/actions/App/Http/Controllers/Organization/AttendanceController';
 import { edit as certificateTemplate } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
+import { showForEvent as evaluationResponses } from '@/actions/App/Http/Controllers/Organization/EvaluationController';
 import { edit as evaluationForm } from '@/actions/App/Http/Controllers/Organization/EvaluationFormController';
 import { index as announcementsIndex } from '@/actions/App/Http/Controllers/Organization/EventAnnouncementController';
 import {
@@ -15,6 +16,7 @@ import {
     toggleRegistration,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { showForEvent as eventParticipants } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import { edit as receiptTemplate } from '@/actions/App/Http/Controllers/Organization/ReceiptTemplateController';
 import { edit as registrationForm } from '@/actions/App/Http/Controllers/Organization/RegistrationFormController';
 import { show as registrationResponses } from '@/actions/App/Http/Controllers/Organization/RegistrationResponseController';
 import {
@@ -28,12 +30,14 @@ import type {
     SportSubEvent,
     CulturalSubEvent,
 } from '@/components/competition/competition-categories-modal';
+import { EventSectionNav } from '@/components/events/event-section-nav';
 import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useOfficerAccess } from '@/hooks/use-officer-access';
 import { isEventCompleted } from '@/lib/event-registration';
+import { eventWorkspaceSections } from '@/lib/event-workspace-sections';
 import { cn, toUrl } from '@/lib/utils';
 import type { EventResource } from '@/types';
 
@@ -50,6 +54,7 @@ interface EventWorkspaceNavItem {
     href?: string;
     onClick?: () => void;
     isActive?: boolean;
+    restricted?: boolean;
 }
 
 interface EventWorkspaceLayoutProps extends PropsWithChildren {
@@ -60,8 +65,8 @@ export default function EventWorkspaceLayout({
     event,
     children,
 }: EventWorkspaceLayoutProps) {
-    const { isCurrentUrl } = useCurrentUrl();
-    const { can, tabDuty } = useOfficerAccess();
+    const { isCurrentUrl, currentUrl } = useCurrentUrl();
+    const { can, tabDuty, isOfficer } = useOfficerAccess();
     const isCompetition =
         event.category === 'competition' ||
         Boolean(event.is_sport_event) ||
@@ -190,23 +195,39 @@ export default function EventWorkspaceLayout({
         };
     }, [competitionModalData, event]);
 
+    const sections = eventWorkspaceSections({
+        currentUrl,
+        status: event.status,
+        urls: {
+            registrationForm: registrationForm.url(event.id),
+            registrationResponses: registrationResponses.url(event.id),
+            evaluationForm: evaluationForm.url(event.id),
+            evaluationResponses: evaluationResponses.url(event.id),
+        },
+        access: {
+            registrationForm: can(tabDuty('Registration Form')),
+            registrationResponses: can(tabDuty('Registration Responses')),
+            evaluation: can(tabDuty('Evaluation')),
+        },
+    });
     const navItems: EventWorkspaceNavItem[] = [
         {
             title: 'Overview',
             href: show.url(event.id),
         },
-        {
-            title: 'Registration Form',
-            href: registrationForm.url(event.id),
-        },
-        {
-            title: 'Registration Responses',
-            href: registrationResponses.url(event.id),
-        },
+        sections.registration,
         {
             title: 'Participants',
             href: eventParticipants.url(event.id),
         },
+        ...(!isOfficer
+            ? [
+                  {
+                      title: 'Receipt Template',
+                      href: receiptTemplate.url(event.id),
+                  },
+              ]
+            : []),
         {
             title: 'Announcements',
             href: announcementsIndex.url(event.id),
@@ -221,10 +242,7 @@ export default function EventWorkspaceLayout({
             : []),
         ...(['published', 'ongoing', 'completed'].includes(event.status)
             ? [
-                  {
-                      title: 'Evaluation Form',
-                      href: evaluationForm.url(event.id),
-                  },
+                  sections.evaluation,
                   {
                       title: 'Certificate',
                       href: certificateTemplate.url(event.id),
@@ -249,6 +267,9 @@ export default function EventWorkspaceLayout({
             href: isCompetition
                 ? sportsEdit.url(event.id)
                 : eventEdit.url(event.id),
+            restricted: isCompetition
+                ? !(can('events') || (!concluded && can('sports')))
+                : !can('events'),
         },
     ];
 
@@ -416,13 +437,16 @@ export default function EventWorkspaceLayout({
                             const active =
                                 item.isActive ??
                                 (item.href ? isCurrentUrl(item.href) : false);
-                            const restricted = !can(
-                                tabDuty(
-                                    item.title === 'Reschedule' && isCompetition
-                                        ? 'Edit Competition'
-                                        : item.title,
-                                ),
-                            );
+                            const restricted =
+                                item.restricted ??
+                                !can(
+                                    tabDuty(
+                                        item.title === 'Reschedule' &&
+                                            isCompetition
+                                            ? 'Edit Competition'
+                                            : item.title,
+                                    ),
+                                );
 
                             if (item.onClick) {
                                 return (
@@ -505,7 +529,12 @@ export default function EventWorkspaceLayout({
                         })}
                     </div>
                 </nav>
-
+                {sections.section && (
+                    <EventSectionNav
+                        section={sections.section}
+                        links={sections.innerLinks}
+                    />
+                )}
                 <div className="min-w-0">{children}</div>
             </div>
 

@@ -1,3 +1,4 @@
+import { useCompetitionEditor } from '@/components/competition/competition-live-region';
 import { useForm } from '@inertiajs/react';
 import {
     AlertTriangle,
@@ -206,6 +207,8 @@ export function AthleticsResultsPanel({
     );
     const [drafts, setDrafts] = useState<Record<string, ResultRow[]>>({});
     const [editing, setEditing] = useState<Record<string, boolean>>({});
+
+    useCompetitionEditor(Object.keys(drafts).length > 0 || Object.values(editing).some(Boolean) || form.processing);
 
     const isPlayoff = selected === playoffDiscipline;
     const discipline = disciplines.find((item) => item.name === selected);

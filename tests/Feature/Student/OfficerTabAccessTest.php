@@ -53,6 +53,7 @@ test('event tab duties are independent and restricted panels retain safe event c
     ['organization.events.announcements.index', 'announcements'],
     ['organization.events.attendance', 'attendance'],
     ['organization.events.evaluation-form.edit', 'evaluations'],
+    ['organization.events.evaluation-responses', 'evaluations'],
     ['organization.events.certificate.edit', 'certificates'],
     ['organization.events.edit', 'events'],
 ]);

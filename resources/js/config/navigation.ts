@@ -33,12 +33,24 @@ const adminNavItems: NavItem[] = [
 // ─── Organization Navigation ───────────────────────────────────
 const organizationNavItems: NavItem[] = [
     { title: 'Dashboard', href: '/organization/dashboard', icon: LayoutGrid },
-    { title: 'Events Management', href: '/organization/events', icon: CalendarPlus },
+    {
+        title: 'Events Management',
+        href: '/organization/events',
+        icon: CalendarPlus,
+    },
     { title: 'Competition', href: '/organization/sports', icon: Trophy },
-    { title: 'Participants', href: '/organization/participants', icon: UserCheck },
+    {
+        title: 'Participants',
+        href: '/organization/participants',
+        icon: UserCheck,
+    },
     { title: 'QR Attendance', href: '/organization/attendance', icon: QrCode },
     { title: 'Certificates', href: '/organization/certificates', icon: Award },
-    { title: 'Evaluations', href: '/organization/evaluations', icon: ClipboardCheck },
+    {
+        title: 'Evaluations',
+        href: '/organization/evaluations',
+        icon: ClipboardCheck,
+    },
     { title: 'Reports', href: '/organization/reports', icon: BarChart3 },
     { title: 'My Organization', href: '/organization/profile', icon: Building },
 ];
@@ -62,7 +74,10 @@ type NavOptions = {
 /**
  * Get the sidebar navigation items for the given user role.
  */
-export function getRoleNavItems(role: UserRole, options: NavOptions = {}): NavItem[] {
+export function getRoleNavItems(
+    role: UserRole,
+    options: NavOptions = {},
+): NavItem[] {
     switch (role) {
         case 'admin':
             return adminNavItems;
@@ -75,7 +90,9 @@ export function getRoleNavItems(role: UserRole, options: NavOptions = {}): NavIt
             }
 
             const items = [...studentNavItems];
-            const profileIndex = items.findIndex((item) => item.title === 'Profile');
+            const profileIndex = items.findIndex(
+                (item) => item.title === 'Profile',
+            );
             const myOrganization: NavItem = {
                 title: 'My Organization',
                 href: '/student/organizations',
@@ -126,6 +143,8 @@ export const roleAccentClasses: Record<UserRole, string> = {
  */
 export const roleIconBgClasses: Record<UserRole, string> = {
     admin: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
-    organization: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
-    student: 'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
+    organization:
+        'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
+    student:
+        'bg-blue-950/10 text-blue-900 dark:bg-blue-400/20 dark:text-blue-300',
 };

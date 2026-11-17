@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\StoreCompetitionRequest;
 use App\Http\Requests\Organization\StoreEventRequest;
@@ -15,7 +16,9 @@ use App\Support\AppDateTime;
 use App\Support\CompetitionConfigurationRules;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
+use App\Support\EventCollaboration;
 use App\Support\EventPersistence;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use App\Support\SwissTournamentService;
 use App\Support\Venues;
@@ -52,7 +55,7 @@ class SportController extends Controller
         Event::syncLifecycleStatuses();
 
         $sportEvents = SportEvent::query()
-            ->whereHas('event', fn ($query) => $query->accessibleTo($organization))
+            ->whereHas('event', fn ($query) => $query->accessibleForDuty($organization, OfficerDuties::SPORTS))
             ->with(['event'])
             ->withCount([
                 'teams',
@@ -90,7 +93,7 @@ class SportController extends Controller
         });
 
         $culturalCompetitions = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::SPORTS)
             ->where('category', 'competition')
             ->whereIn('competition_kind', ['cultural', 'custom'])
             ->with('culturalEvents')
@@ -121,7 +124,7 @@ class SportController extends Controller
             ]);
 
         $events = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::SPORTS)
             ->where('category', 'competition')
             ->with([
                 'sportEvents' => fn ($query) => $query->withCount([
@@ -250,9 +253,10 @@ class SportController extends Controller
         DB::transaction(function () use ($organization, $data, $validated): void {
             $event = $organization->events()->create($data);
             $event->applyScheduleLifecycleStatus();
-            $event->collaborators()->sync($validated['collaborator_ids'] ?? []);
+            EventCollaboration::sync($event, $validated);
             EventPersistence::syncCompetitionSections($event, $validated);
             app(OrganizationContext::class)->stamp($event);
+            CompetitionUpdated::dispatch($event->id);
         });
 
         return to_route('organization.sports')
@@ -289,6 +293,7 @@ class SportController extends Controller
         }
 
         $validated = $request->validated();
+        EventCollaboration::authorizeCompetitionChanges($event, $validated, $request);
 
         $previousSchedule = $event->scheduleSnapshot();
 
@@ -296,6 +301,7 @@ class SportController extends Controller
             $event->reschedule($validated);
             $event->notifyRegistrantsIfRescheduled($previousSchedule);
             app(OrganizationContext::class)->stamp($event);
+            CompetitionUpdated::dispatch($event->id);
 
             return to_route('organization.events.show', $event)
                 ->with('toast_success', $event->hasConcluded()
@@ -321,12 +327,15 @@ class SportController extends Controller
             EventPersistence::syncRegistrationFeeWaivers($event);
             if ($event->organization_id === $this->organization($request)->id
                 && array_key_exists('collaborator_ids', $validated)) {
-                $event->collaborators()->sync($validated['collaborator_ids']);
+                EventCollaboration::sync($event, $validated);
             }
-            EventPersistence::syncCompetitionSections($event, $validated);
+            if (EventCollaboration::allows($event, OfficerDuties::SPORTS)) {
+                EventPersistence::syncCompetitionSections($event, $validated);
+            }
             $event->notifyRegistrantsIfCancelled();
             $event->notifyRegistrantsIfRescheduled($previousSchedule);
             app(OrganizationContext::class)->stamp($event);
+            CompetitionUpdated::dispatch($event->id);
         });
 
         return to_route('organization.events.show', $event)

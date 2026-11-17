@@ -1,12 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import {
-    Award,
-    Download,
-    ExternalLink,
-    Printer,
-    Receipt,
-    Star,
-} from 'lucide-react';
+import { Award, Download, ExternalLink, Receipt, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 
@@ -18,8 +11,8 @@ import {
 import {
     formatReceiptCurrency,
     formatReceiptDate,
-    ReceiptPreview,
 } from '@/components/receipts/receipt-preview';
+import { ReceiptPreviewDialog } from '@/components/receipts/receipt-preview-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -269,35 +262,14 @@ export function MyEventRecords({
                 </CardContent>
             </Card>
 
-            <Dialog open={openDialog === 'receipt'} onOpenChange={closeDialog}>
-                <DialogContent className="overflow-hidden p-0 sm:max-w-2xl">
-                    <DialogHeader className="sr-only">
-                        <DialogTitle>Receipt Preview</DialogTitle>
-                        <DialogDescription>
-                            Payment receipt for {event.title}
-                        </DialogDescription>
-                    </DialogHeader>
-                    {receipt && (
-                        <ReceiptPreview
-                            receipt={receipt}
-                            studentName={auth.user.name}
-                            studentNumber={auth.user.student_number ?? null}
-                            department={auth.user.department ?? null}
-                        />
-                    )}
-                    <div className="flex justify-between gap-4 border-t bg-background p-4">
-                        <Button
-                            variant="outline"
-                            onClick={() => setOpenDialog(null)}
-                        >
-                            Close
-                        </Button>
-                        <Button onClick={() => window.print()}>
-                            <Printer className="mr-2 size-4" /> Print
-                        </Button>
-                    </div>
-                </DialogContent>
-            </Dialog>
+            <ReceiptPreviewDialog
+                receipt={receipt}
+                open={openDialog === 'receipt'}
+                onOpenChange={closeDialog}
+                studentName={auth.user.name}
+                studentNumber={auth.user.student_number ?? null}
+                department={auth.user.department ?? null}
+            />
 
             <Dialog
                 open={openDialog === 'evaluation'}

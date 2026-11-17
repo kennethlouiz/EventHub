@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\StoreSportMatchRequest;
 use App\Http\Requests\Organization\UpdateSportMatchRequest;
@@ -41,6 +42,8 @@ class SportMatchController extends Controller
             'score_details' => $validated['score_details'] ?? null,
         ]);
         app(OrganizationContext::class)->stamp($match);
+
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Match scheduled.');
     }
@@ -149,6 +152,8 @@ class SportMatchController extends Controller
         });
         app(OrganizationContext::class)->stamp($match->fresh());
 
+        CompetitionUpdated::dispatch($event->id);
+
         return back()->with('toast_success', 'Match updated.');
     }
 
@@ -164,6 +169,8 @@ class SportMatchController extends Controller
         }
 
         $match->newQuery()->whereKey($match->getKey())->delete();
+
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Match removed.');
     }

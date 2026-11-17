@@ -10,8 +10,10 @@ use App\Support\CompetitionConfigurationRules;
 use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
+use App\Support\EventCollaboration;
 use App\Support\EventCompetitionSections;
 use App\Support\EventSchedule;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use App\Support\SwissConfiguration;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -44,7 +46,10 @@ class UpdateCompetitionRequest extends FormRequest
 
     protected function getValidatorInstance(): \Illuminate\Contracts\Validation\Validator
     {
+        EventCollaboration::prepare($this);
         $validator = parent::getValidatorInstance();
+        $validator->addRules(EventCollaboration::rules());
+        $validator->after(fn (Validator $validator) => EventCollaboration::validateAssignments($this, $validator));
         $validator->addRules(EventSchedule::rules());
         $validator->after(fn (Validator $validator) => EventSchedule::validate($this, $validator));
 
@@ -227,7 +232,14 @@ class UpdateCompetitionRequest extends FormRequest
             }
         }
 
-        return CompetitionConfigurationRules::extend($this, $rules);
+        $rules = CompetitionConfigurationRules::extend($this, $rules);
+        if ($event instanceof Event && ! EventCollaboration::allows($event, OfficerDuties::SPORTS)) {
+            foreach (['sports', 'culturals'] as $key) {
+                $rules[$key] = ['sometimes', ...$rules[$key]];
+            }
+        }
+
+        return $rules;
     }
 
     /**

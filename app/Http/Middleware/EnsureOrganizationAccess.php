@@ -46,6 +46,10 @@ class EnsureOrganizationAccess
         $organization = $context->organization();
 
         $duty = OfficerDuties::forRoute($request->route()?->getName());
+        if (in_array($request->route()?->getName(), ['organization.sports.edit', 'organization.sports.update'], true)
+            && $context->hasDuty(OfficerDuties::EVENTS)) {
+            $duty = OfficerDuties::EVENTS;
+        }
 
         if ($duty !== null && ! $context->hasDuty($duty)) {
             $event = $request->route('event');

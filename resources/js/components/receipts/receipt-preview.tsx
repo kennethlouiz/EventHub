@@ -1,27 +1,16 @@
-import { Calendar, MapPin, Receipt } from 'lucide-react';
+import { CheckCircle2, Receipt } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { ReceiptTemplateCanvas } from '@/components/receipts/receipt-template-canvas';
+import {
+    formatReceiptDate,
+    receiptTemplateValues,
+} from '@/lib/receipt-template';
 import type { ReceiptResource } from '@/types';
 
-function organizationName(receipt: ReceiptResource): string {
-    return receipt.event.organization?.name || 'CSPC Organization';
-}
-
-export function formatReceiptDate(iso: string | null): string {
-    if (!iso) {
-        return '—';
-    }
-
-    return new Date(iso).toLocaleDateString('en-US', {
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-    });
-}
-
-export function formatReceiptCurrency(amount: number): string {
-    return `₱${amount.toFixed(2)}`;
-}
+export {
+    formatReceiptCurrency,
+    formatReceiptDate,
+} from '@/lib/receipt-template';
 
 export function ReceiptPreview({
     receipt,
@@ -34,72 +23,145 @@ export function ReceiptPreview({
     studentNumber: string | null;
     department: string | null;
 }) {
+    const values = receiptTemplateValues(
+        receipt,
+        studentName,
+        studentNumber,
+        department,
+    );
+    const issuer = values.organization_name;
+    const amount = values.amount;
+
+    if (receipt.template) {
+        return (
+            <article className="receipt-preview">
+                <ReceiptTemplateCanvas
+                    template={receipt.template}
+                    values={values}
+                />
+            </article>
+        );
+    }
+
     return (
-        <div className="receipt-preview bg-stone-50 p-8 md:p-10 relative overflow-hidden text-slate-800">
-            <div className="absolute inset-4 border border-dashed border-slate-300" />
-            <div className="relative z-10 space-y-6">
-                <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
-                    <div>
-                        <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">CSPC EventHub</p>
-                        <h3 className="text-2xl font-bold text-slate-900 mt-1">Payment Receipt</h3>
-                    </div>
-                    <Receipt className="h-10 w-10 text-slate-400 shrink-0" />
+        <article className="receipt-preview space-y-8 bg-white p-6 text-slate-900 sm:p-12 print:p-0">
+            <header className="space-y-6 border-b-2 border-slate-900 pb-6">
+                <div className="flex items-center justify-between gap-4">
+                    <p className="text-sm font-bold tracking-widest uppercase">
+                        CSPC EventHub
+                    </p>
+                    <Receipt
+                        className="size-8 shrink-0 text-slate-500"
+                        aria-hidden="true"
+                    />
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                    <div>
-                        <p className="text-xs uppercase font-bold text-slate-500">Receipt No.</p>
-                        <p className="font-mono font-semibold">{receipt.receipt_number}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs uppercase font-bold text-slate-500">Date Paid</p>
-                        <p className="font-semibold">{formatReceiptDate(receipt.paid_at)}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs uppercase font-bold text-slate-500">Student</p>
-                        <p className="font-semibold">{studentName}</p>
-                        {studentNumber && <p className="text-slate-600">{studentNumber}</p>}
-                    </div>
-                    <div>
-                        <p className="text-xs uppercase font-bold text-slate-500">Department</p>
-                        <p className="font-semibold">{department ?? '—'}</p>
-                    </div>
+                <div className="space-y-2">
+                    <h1 className="text-2xl leading-tight font-bold sm:text-3xl">
+                        Event Registration Fee Receipt
+                    </h1>
+                    <p className="text-sm text-slate-600">
+                        Issued by{' '}
+                        <span className="font-semibold text-slate-900">
+                            {issuer}
+                        </span>
+                    </p>
                 </div>
-
-                <div className="rounded-lg border border-slate-200 bg-card p-4 space-y-3 dark:bg-white">
-                    <div className="flex items-start justify-between gap-4">
-                        <div>
-                            <p className="text-xs uppercase font-bold text-slate-500">Event</p>
-                            <p className="font-bold text-lg">{receipt.event.title}</p>
-                            <p className="text-sm text-slate-600">{organizationName(receipt)}</p>
-                        </div>
-                        <Badge variant="outline" className="capitalize shrink-0">
-                            {receipt.event.category}
-                        </Badge>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-slate-600">
-                        <div className="flex items-center gap-2">
-                            <Calendar className="h-4 w-4 shrink-0" />
-                            {formatReceiptDate(receipt.event.start_datetime)}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <MapPin className="h-4 w-4 shrink-0" />
-                            {receipt.event.venue ?? 'Venue TBA'}
-                        </div>
-                    </div>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-slate-200 pt-4">
-                    <span className="text-sm font-bold uppercase tracking-wider text-slate-500">Amount Paid</span>
-                    <span className="text-3xl font-black text-slate-900">
-                        {receipt.fee != null ? formatReceiptCurrency(receipt.fee) : '—'}
+                <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
+                    <p>
+                        Receipt No.{' '}
+                        <span className="font-mono font-bold">
+                            {receipt.receipt_number}
+                        </span>
+                    </p>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                        <CheckCircle2 className="size-4" aria-hidden="true" />{' '}
+                        Paid
                     </span>
                 </div>
-
-                <p className="text-xs text-slate-500 text-center">
-                    Registered on {formatReceiptDate(receipt.registered_at)} • Issued via CSPC EventHub
+            </header>
+            <dl className="grid grid-cols-1 gap-5 text-sm sm:grid-cols-2 print:grid-cols-2">
+                <div className="space-y-1">
+                    <dt className="font-semibold text-slate-500">
+                        Received from
+                    </dt>
+                    <dd className="font-semibold break-words">
+                        {values.student_name}
+                    </dd>
+                    {(receipt.payer
+                        ? receipt.payer.student_number
+                        : studentNumber) && <dd>{values.student_number}</dd>}
+                </div>
+                <div className="space-y-1">
+                    <dt className="font-semibold text-slate-500">Date paid</dt>
+                    <dd>{formatReceiptDate(receipt.paid_at)}</dd>
+                </div>
+                <div className="space-y-1">
+                    <dt className="font-semibold text-slate-500">Department</dt>
+                    <dd>{values.department}</dd>
+                </div>
+                <div className="space-y-1">
+                    <dt className="font-semibold text-slate-500">
+                        Date registered
+                    </dt>
+                    <dd>{formatReceiptDate(receipt.registered_at)}</dd>
+                </div>
+            </dl>
+            <section className="space-y-2 text-sm" aria-label="Event details">
+                <h2 className="font-semibold text-slate-500">Event</h2>
+                <p className="text-lg font-bold break-words">
+                    {receipt.event.title}
                 </p>
-            </div>
-        </div>
+                <p>
+                    {formatReceiptDate(receipt.event.start_datetime)} |{' '}
+                    {receipt.event.venue ?? 'Venue TBA'}
+                </p>
+            </section>
+            <table className="w-full table-fixed border-collapse text-sm">
+                <caption className="sr-only">
+                    Registration fee payment breakdown
+                </caption>
+                <thead>
+                    <tr className="border-y border-slate-300">
+                        <th
+                            scope="col"
+                            className="w-2/3 py-3 text-left font-semibold"
+                        >
+                            Description
+                        </th>
+                        <th
+                            scope="col"
+                            className="py-3 text-right font-semibold"
+                        >
+                            Amount
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr className="border-b border-slate-300">
+                        <td className="py-5 pr-4">Event registration fee</td>
+                        <td className="py-5 text-right tabular-nums">
+                            {amount}
+                        </td>
+                    </tr>
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row" className="py-5 text-left font-bold">
+                            Total amount paid
+                        </th>
+                        <td className="py-5 text-right text-xl font-bold tabular-nums">
+                            {amount}
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+            <footer className="border-t border-slate-200 pt-5 text-xs leading-relaxed text-slate-500">
+                <p>
+                    Payment confirmed by {issuer} for the event registration
+                    listed above.
+                </p>
+                <p>Generated through CSPC EventHub.</p>
+            </footer>
+        </article>
     );
 }

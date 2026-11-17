@@ -71,6 +71,7 @@ export default function CreateEvent({
             allowed_departments: [],
             allowed_programs: [],
             collaborator_ids: [],
+            collaborator_duties: {},
             banner_image: null,
         });
 
@@ -88,7 +89,8 @@ export default function CreateEvent({
 
         return {
             ...stripped,
-            accepts_registrations: stripped.accepts_registrations !== false ? '1' : '0',
+            accepts_registrations:
+                stripped.accepts_registrations !== false ? '1' : '0',
             is_featured: stripped.is_featured ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',
@@ -123,58 +125,76 @@ export default function CreateEvent({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Create Event" />
-            <div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8 pb-24">
+            <div className="mx-auto w-full max-w-5xl space-y-6 p-4 pb-24 md:p-8">
                 {/* Header section with status summary badges */}
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                        <Button variant="ghost" size="icon" asChild className="shrink-0">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            asChild
+                            className="shrink-0"
+                        >
                             <Link href={index.url()}>
                                 <ArrowLeft className="h-5 w-5" />
                             </Link>
                         </Button>
                         <div>
                             <div className="flex items-center gap-2">
-                                <h1 className="text-2xl font-bold tracking-tight md:text-3xl text-foreground">
+                                <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
                                     Create Event
                                 </h1>
-                                <Badge variant="outline" className="capitalize text-xs font-medium">
+                                <Badge
+                                    variant="outline"
+                                    className="text-xs font-medium capitalize"
+                                >
                                     {data.category}
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground md:text-sm">
-                                Configure your event schedule, venue, audience, and registration preferences.
+                                Configure your event schedule, venue, audience,
+                                and registration preferences.
                             </p>
                         </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pl-12 sm:pl-0">
                         {data.is_published ? (
-                            <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-xs gap-1 font-medium">
+                            <Badge className="gap-1 border-emerald-500/20 bg-emerald-500/10 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                                 <Globe className="h-3 w-3" />
                                 Will Publish
                             </Badge>
                         ) : (
-                            <Badge variant="secondary" className="text-xs font-medium">
+                            <Badge
+                                variant="secondary"
+                                className="text-xs font-medium"
+                            >
                                 Draft
                             </Badge>
                         )}
 
                         {data.has_fee ? (
-                            <Badge className="bg-primary/10 text-primary border-primary/20 text-xs font-medium">
+                            <Badge className="border-primary/20 bg-primary/10 text-xs font-medium text-primary">
                                 {data.fee ? `₱${data.fee}` : 'Paid Event'}
                             </Badge>
                         ) : (
-                            <Badge variant="outline" className="text-xs text-muted-foreground font-medium">
+                            <Badge
+                                variant="outline"
+                                className="text-xs font-medium text-muted-foreground"
+                            >
                                 Free Entry
                             </Badge>
                         )}
 
                         {data.restrict_departments ? (
-                            <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 text-xs font-medium">
+                            <Badge className="border-amber-500/20 bg-amber-500/10 text-xs font-medium text-amber-600 dark:text-amber-400">
                                 Exclusive
                             </Badge>
                         ) : (
-                            <Badge variant="outline" className="text-xs text-muted-foreground font-medium">
+                            <Badge
+                                variant="outline"
+                                className="text-xs font-medium text-muted-foreground"
+                            >
                                 Campus-wide
                             </Badge>
                         )}
@@ -213,7 +233,7 @@ export default function CreateEvent({
 
                     {/* Sticky Bottom Actions Bar */}
                     <div className="sticky bottom-4 z-20 flex items-center justify-between gap-4 rounded-xl border border-border/80 bg-background/90 p-4 shadow-xl backdrop-blur-md">
-                        <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground">
+                        <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
                             <Sparkles className="h-4 w-4 text-primary" />
                             <span>
                                 {data.is_published
@@ -222,11 +242,15 @@ export default function CreateEvent({
                             </span>
                         </div>
 
-                        <div className="flex w-full sm:w-auto items-center justify-end gap-3">
+                        <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
                             <Button type="button" variant="outline" asChild>
                                 <Link href={index.url()}>Cancel</Link>
                             </Button>
-                            <Button type="submit" disabled={processing} className="min-w-[120px] cursor-pointer">
+                            <Button
+                                type="submit"
+                                disabled={processing}
+                                className="min-w-[120px] cursor-pointer"
+                            >
                                 {processing ? 'Creating...' : 'Create Event'}
                             </Button>
                         </div>

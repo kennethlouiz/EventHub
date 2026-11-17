@@ -295,6 +295,7 @@ export default function CreateCompetition({
             allowed_departments: [],
             allowed_programs: [],
             collaborator_ids: [],
+            collaborator_duties: {},
             banner_image: null,
             declared_teams: [],
         });

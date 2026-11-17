@@ -1,4 +1,4 @@
-import { Head, usePoll, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import {
     Activity,
     ArrowRight,
@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
 import { CulturalContestDetail } from '@/components/cultural/cultural-contest-detail';
 import { CulturalSection } from '@/components/cultural/cultural-section';
 import { EventBanner } from '@/components/events/event-banner';
@@ -257,9 +258,6 @@ export default function Sports({
     overallStandingsByEvent,
     culturalStandingsByEvent,
 }: SportsProps) {
-    usePoll(3000, {
-        only: ['liveMatches', 'upcomingMatches', 'recentMatches', 'tournaments'],
-    });
 
     const tournaments = useMemo(
         () =>
@@ -962,6 +960,7 @@ export default function Sports({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
+            <CompetitionLiveRegion eventIds={events.data.map((event) => event.id)} only={['events', 'liveMatches', 'upcomingMatches', 'recentMatches', 'tournaments', 'eventStats', 'overallStandingsByEvent', 'culturalStandingsByEvent']}>
             <Head title="Competition" />
 
             <div className="mx-auto w-full max-w-7xl space-y-4 p-3 md:p-6">
@@ -2185,6 +2184,7 @@ export default function Sports({
     </div>
 )}
             </div>
+            </CompetitionLiveRegion>
         </AppLayout>
     );
 }

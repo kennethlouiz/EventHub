@@ -65,6 +65,7 @@ class Organization extends Authenticatable implements MustVerifyEmail
         'email_verified_at',
         'profile_completed_at',
         'suspended_at',
+        'receipt_template',
     ];
 
     /**
@@ -94,6 +95,7 @@ class Organization extends Authenticatable implements MustVerifyEmail
             'suspended_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'receipt_template' => 'array',
         ];
     }
 

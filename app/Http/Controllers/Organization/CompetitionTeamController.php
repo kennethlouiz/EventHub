@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\CompetitionTeam;
 use App\Models\Event;
@@ -37,6 +38,8 @@ class CompetitionTeamController extends Controller
 
         $declaredTeam = $event->competitionTeams()->create($validated);
         app(DeclaredTeamRosterService::class)->provisionDeclaredTeam($declaredTeam);
+
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', "Declared team '{$validated['name']}' added to competition.");
     }
@@ -75,6 +78,8 @@ class CompetitionTeamController extends Controller
             $team->delete();
         });
         $competitionTeam->delete();
+
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Declared team removed.');
     }

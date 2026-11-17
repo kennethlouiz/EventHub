@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\StoreSportTeamRequest;
 use App\Http\Requests\Organization\UpdateSportTeamRequest;
@@ -58,6 +59,8 @@ class SportTeamController extends Controller
 
         app(OrganizationContext::class)->stamp($team);
 
+        CompetitionUpdated::dispatch($event->id);
+
         return back()->with('toast_success', $sportEvent->format === 'individual'
             ? 'Individual added.'
             : 'Team added.');
@@ -104,6 +107,8 @@ class SportTeamController extends Controller
 
         app(OrganizationContext::class)->stamp($team);
 
+        CompetitionUpdated::dispatch($event->id);
+
         return back()->with('toast_success', $sportEvent->format === 'individual'
             ? 'Individual updated.'
             : 'Team updated.');
@@ -139,6 +144,8 @@ class SportTeamController extends Controller
         $team->delete();
         app(CompetitionRosterAttendanceService::class)
             ->revokeIfNoLongerRostered($event, $studentIds);
+
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', $sportEvent->format === 'individual'
             ? 'Individual removed.'
@@ -179,6 +186,8 @@ class SportTeamController extends Controller
 
             app(SportFixtureGenerator::class)->advanceWinner($match);
         }
+
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', $sportEvent->format === 'individual'
             ? 'Individual marked as withdrawn.'

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Student;
+use App\Support\EventCollaboration;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Illuminate\Http\Request;
@@ -44,12 +45,17 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'realtime' => [
+                ...config('realtime'),
+                'authEndpoint' => '/broadcasting/auth',
+            ],
             'auth' => [
                 'user' => $user,
                 'officer_organizations' => fn () => $this->officerOrganizations($user),
                 'workspace' => fn () => app(OrganizationContext::class)->inertiaWorkspace(),
                 'duty_options' => OfficerDuties::options(),
                 'tab_duties' => OfficerDuties::TAB_DUTIES,
+                'collaborator_duty_options' => EventCollaboration::options(),
             ],
             'studentNotifications' => fn () => $user instanceof Student
                 ? [

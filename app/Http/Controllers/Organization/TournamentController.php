@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\FinalizeSportQualificationRequest;
 use App\Http\Requests\Organization\UpdateSportScheduleSettingsRequest;
@@ -283,6 +284,7 @@ class TournamentController extends Controller
         }
 
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Qualification finalized and playoff seeds saved.');
     }
@@ -304,6 +306,7 @@ class TournamentController extends Controller
         }
 
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Qualification review reset.');
     }
@@ -347,6 +350,7 @@ class TournamentController extends Controller
             $allocator->allocate($sportEvent, $matches);
         } catch (InvalidArgumentException $exception) {
             app(OrganizationContext::class)->stamp($event);
+            CompetitionUpdated::dispatch($event->id);
 
             return back()->with(
                 'toast_warning',
@@ -355,6 +359,7 @@ class TournamentController extends Controller
         }
 
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Matchup pairings generated and schedules auto-assigned.');
     }
@@ -386,6 +391,7 @@ class TournamentController extends Controller
             $allocator->allocate($sportEvent, $matches);
         } catch (InvalidArgumentException $exception) {
             app(OrganizationContext::class)->stamp($event);
+            CompetitionUpdated::dispatch($event->id);
 
             return back()->with(
                 'toast_warning',
@@ -394,6 +400,7 @@ class TournamentController extends Controller
         }
 
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Playoff bracket generated and schedules auto-assigned.');
     }
@@ -411,6 +418,7 @@ class TournamentController extends Controller
         $sportEvent->update($request->validated());
 
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Schedule settings saved.');
     }
@@ -439,6 +447,7 @@ class TournamentController extends Controller
         }
 
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         if ($count === 0) {
             return back()->with('toast_info', 'No pending matches needed scheduling.');

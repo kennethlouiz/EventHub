@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\SaveAthleticsResultsRequest;
 use App\Models\Event;
@@ -50,6 +51,7 @@ class AthleticsResultController extends Controller
         });
 
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with(
             'toast_success',

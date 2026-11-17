@@ -42,6 +42,10 @@ class ParticipantResource extends JsonResource
             'payment_remarks' => $paymentRemarks,
             'is_fee_paid' => $this->fee_paid_at !== null || $paymentStatus === 'paid',
             'is_fee_waived' => $isFeeWaived,
+            'has_receipt' => in_array($this->status, ['registered', 'waitlisted'], true)
+                && $this->fee_paid_at !== null
+                && ! $isFeeWaived
+                && ($this->receipt_snapshot !== null || ($event !== null && $event->hasFee())),
             'last_actor' => $this->lastActorPayload(),
             'has_attended' => (bool) ($this->has_attended ?? false),
             'last_activity_at' => optional($this->last_activity_at)->toIso8601String(),

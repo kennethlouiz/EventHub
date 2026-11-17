@@ -4,6 +4,7 @@ namespace App\Http\Requests\Organization;
 
 use App\Models\Event;
 use App\Support\Departments;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -88,7 +89,7 @@ class ReportFilterRequest extends FormRequest
     {
         $organization = app(OrganizationContext::class)->organization();
         $events = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::REPORTS)
             ->get(['category', 'competition_kind']);
 
         return $events

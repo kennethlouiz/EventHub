@@ -52,6 +52,7 @@ export type Auth = {
     officer_organizations?: OfficerOrganization[];
     workspace?: OfficerWorkspace | null;
     duty_options?: DutyOption[];
+    collaborator_duty_options?: DutyOption[];
     tab_duties?: Record<string, string>;
 };
 

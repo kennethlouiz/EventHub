@@ -297,7 +297,7 @@ export default function Sports({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Competition Competitions" />
+            <Head title="Competition" />
 
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 {/* Header */}

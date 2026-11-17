@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\HasLastActor;
 use Database\Factories\EventRegistrationFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,7 @@ class EventRegistration extends Model
         'fee_paid_at',
         'payment_status',
         'payment_remarks',
+        'receipt_snapshot',
     ];
 
     /**
@@ -35,6 +37,7 @@ class EventRegistration extends Model
         return [
             'registered_at' => 'datetime',
             'fee_paid_at' => 'datetime',
+            'receipt_snapshot' => 'array',
         ];
     }
 
@@ -42,6 +45,13 @@ class EventRegistration extends Model
     public function scopeFeePaid($query): void
     {
         $query->whereNotNull('fee_paid_at');
+    }
+
+    public function scopeReceiptable(Builder $query): void
+    {
+        $query->active()->feePaid()
+            ->where(fn (Builder $payment) => $payment->whereNull('payment_status')->orWhere('payment_status', '!=', 'waived'))
+            ->where(fn (Builder $fee) => $fee->whereNotNull('receipt_snapshot')->orWhereHas('event', fn (Builder $event) => $event->where('fee', '>', 0)));
     }
 
     public function event(): BelongsTo

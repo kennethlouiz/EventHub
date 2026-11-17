@@ -61,7 +61,11 @@ export interface EventFormData {
     start_datetime: string;
     end_datetime: string;
     schedule_mode?: 'continuous' | 'specific_days';
-    schedule_days?: Array<{ date: string; start_time: string; end_time: string }>;
+    schedule_days?: Array<{
+        date: string;
+        start_time: string;
+        end_time: string;
+    }>;
     registration_deadline: string;
     accepts_registrations?: boolean;
     max_participants: string;
@@ -77,6 +81,7 @@ export interface EventFormData {
     allowed_departments: string[];
     allowed_programs: string[];
     collaborator_ids: number[];
+    collaborator_duties?: Record<number, string[]>;
     banner_image: File | null;
     declared_teams?: Array<{
         name: string;
@@ -248,7 +253,8 @@ export function stripInactiveFormFields(
     const context = resolveFormContext(data.category, data.competition_kind);
     const payload: Record<string, unknown> = {
         ...data,
-        collaborator_ids: data.collaborator_ids,
+        collaborator_ids: JSON.stringify(data.collaborator_ids ?? []),
+        collaborator_duties: JSON.stringify(data.collaborator_duties ?? {}),
         competition_kind:
             data.category === 'competition' ? data.competition_kind : '',
     };

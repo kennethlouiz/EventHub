@@ -93,6 +93,7 @@ export default function EditEvent({
             restrict_departments: current.is_open_to_all_departments === false,
             allowed_departments: current.allowed_departments ?? [],
             allowed_programs: current.allowed_programs ?? [],
+            collaborator_duties: current.collaborator_duties ?? {},
             collaborator_ids:
                 current.collaborators?.map((organization) => organization.id) ??
                 [],
@@ -113,7 +114,8 @@ export default function EditEvent({
 
         return {
             ...stripped,
-            accepts_registrations: stripped.accepts_registrations !== false ? '1' : '0',
+            accepts_registrations:
+                stripped.accepts_registrations !== false ? '1' : '0',
             is_featured: stripped.is_featured ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',

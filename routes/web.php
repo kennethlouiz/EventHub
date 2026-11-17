@@ -25,11 +25,14 @@ use App\Http\Controllers\Organization\DashboardController as OrganizationDashboa
 use App\Http\Controllers\Organization\EvaluationController as OrganizationEvaluationController;
 use App\Http\Controllers\Organization\EvaluationFormController as OrganizationEvaluationFormController;
 use App\Http\Controllers\Organization\EventAnnouncementController as OrganizationEventAnnouncementController;
+use App\Http\Controllers\Organization\EventCollaboratorController;
 use App\Http\Controllers\Organization\EventController as OrganizationEventController;
 use App\Http\Controllers\Organization\OfficerController as OrganizationOfficerController;
 use App\Http\Controllers\Organization\ParticipantController as OrganizationParticipantController;
 use App\Http\Controllers\Organization\ProfileCompletionController as OrganizationProfileCompletionController;
 use App\Http\Controllers\Organization\ProfileController as OrganizationProfileController;
+use App\Http\Controllers\Organization\ReceiptController as OrganizationReceiptController;
+use App\Http\Controllers\Organization\ReceiptTemplateController as OrganizationReceiptTemplateController;
 use App\Http\Controllers\Organization\RegistrationFormController as OrganizationRegistrationFormController;
 use App\Http\Controllers\Organization\RegistrationResponseController as OrganizationRegistrationResponseController;
 use App\Http\Controllers\Organization\ReportController as OrganizationReportController;
@@ -52,6 +55,7 @@ use App\Http\Controllers\Student\ReceiptController as StudentReceiptController;
 use App\Http\Controllers\Student\RegistrationController as StudentRegistrationController;
 use App\Http\Controllers\Student\SportController as StudentSportController;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -251,9 +255,12 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
     });
 
     // ─── Organization account-only ─────────────────────────────
-    Route::middleware(['role:organization', 'organization.approved'])->prefix('organization')->name('organization.')->group(function () {
+    Route::middleware(['role:organization', 'organization.approved', 'event.duty'])->prefix('organization')->name('organization.')->group(function () {
         Route::get('dashboard', [OrganizationDashboardController::class, 'index'])->name('dashboard');
         Route::get('profile', [OrganizationProfileController::class, 'edit'])->name('profile');
+        Route::get('receipt-template', fn (): RedirectResponse => to_route('organization.events.index'))->name('receipt-template.legacy');
+        Route::get('events/{event}/receipt-template', [OrganizationReceiptTemplateController::class, 'edit'])->name('events.receipt-template.edit');
+        Route::post('events/{event}/receipt-template', [OrganizationReceiptTemplateController::class, 'update'])->name('events.receipt-template.update');
         Route::patch('profile', [OrganizationProfileController::class, 'update'])->name('profile.update');
         Route::delete('profile/update-requests/{updateRequest}', [OrganizationProfileController::class, 'cancelUpdateRequest'])->name('profile.update-requests.cancel');
         Route::get('officers/students', [OrganizationOfficerController::class, 'searchStudents'])->name('officers.students');
@@ -263,7 +270,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
     });
 
     // ─── Organization tools (org account or assigned student officer) ─
-    Route::middleware(['organization.access', 'organization.approved'])->prefix('organization')->name('organization.')->group(function () {
+    Route::middleware(['organization.access', 'organization.approved', 'event.duty'])->prefix('organization')->name('organization.')->group(function () {
         Route::get('reports', [OrganizationReportController::class, 'index'])->name('reports');
         Route::get('reports/export', [OrganizationReportController::class, 'exportCsv'])->name('reports.export');
         Route::get('reports/export.pdf', [OrganizationReportController::class, 'exportPdf'])->name('reports.export.pdf');
@@ -277,6 +284,8 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::patch('events/{event}/toggle-registration', [OrganizationEventController::class, 'toggleRegistration'])->name('events.toggle-registration');
         Route::resource('events', OrganizationEventController::class);
         Route::get('events/{event}/participants', [OrganizationParticipantController::class, 'showForEvent'])->name('events.participants');
+        Route::put('events/{event}/collaborators', [EventCollaboratorController::class, 'update'])->name('events.collaborators.update');
+        Route::get('events/{event}/registrations/{registration}/receipt', [OrganizationReceiptController::class, 'show'])->name('registrations.receipt.show');
         Route::get('events/{event}/participants/export', [OrganizationParticipantController::class, 'export'])->name('events.participants.export');
         Route::get('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'edit'])->name('events.registration-form.edit');
         Route::put('events/{event}/registration-form', [OrganizationRegistrationFormController::class, 'update'])->name('events.registration-form.update');
@@ -284,6 +293,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('events/{event}/registration-responses/export', [OrganizationRegistrationResponseController::class, 'export'])->name('events.registration-responses.export');
         Route::get('events/{event}/registration-responses/export.pdf', [OrganizationRegistrationResponseController::class, 'exportPdf'])->name('events.registration-responses.export-pdf');
         Route::get('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'edit'])->name('events.evaluation-form.edit');
+        Route::get('events/{event}/evaluation-responses', [OrganizationEvaluationController::class, 'showForEvent'])->name('events.evaluation-responses');
         Route::put('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'update'])->name('events.evaluation-form.update');
         Route::get('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'edit'])->name('events.certificate.edit');
         Route::post('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'update'])->name('events.certificate.update');
@@ -384,6 +394,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('events/{event}/attendance-qr', [StudentAttendanceQrController::class, 'show'])->name('events.attendance-qr');
         Route::post('events/{event}/register', [StudentRegistrationController::class, 'store'])->name('events.register');
         Route::get('receipts', [StudentReceiptController::class, 'index'])->name('receipts');
+        Route::get('receipts/{registration}', [StudentReceiptController::class, 'show'])->name('receipts.show');
         Route::get('evaluations', [StudentEvaluationController::class, 'index'])->name('evaluations');
         Route::post('events/{event}/evaluations', [StudentEvaluationController::class, 'store'])->name('events.evaluations.store');
         Route::get('certificates', [StudentCertificateController::class, 'index'])->name('certificates');

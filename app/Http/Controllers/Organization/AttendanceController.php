@@ -11,6 +11,7 @@ use App\Models\Event;
 use App\Models\Organization;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -35,7 +36,7 @@ class AttendanceController extends Controller
         Event::syncLifecycleStatuses();
 
         $events = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::ATTENDANCE)
             ->where('attendance_required', true)
             ->whereIn('status', ['published', 'ongoing', 'completed'])
             ->withCount([
@@ -131,7 +132,7 @@ class AttendanceController extends Controller
         if ($event === null) {
             $eventId = $request->integer('event');
             abort_unless($eventId > 0, 404, 'Event not found.');
-            $event = Event::query()->accessibleTo($organization)->findOrFail($eventId);
+            $event = Event::query()->accessibleForDuty($organization, OfficerDuties::ATTENDANCE)->findOrFail($eventId);
         } else {
             Gate::forUser($organization)->authorize('view', $event);
         }
@@ -370,7 +371,7 @@ class AttendanceController extends Controller
     private function loadAttendanceEvent(Organization $organization, int $eventId): Event
     {
         return Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::ATTENDANCE)
             ->where('attendance_required', true)
             ->with(['attendanceSessions' => fn ($query) => $query->withCount('attendances')])
             ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])

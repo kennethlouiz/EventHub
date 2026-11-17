@@ -6,6 +6,7 @@ use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\Student;
+use App\Support\EventCollaboration;
 use App\Support\EventCompetitionSections;
 use App\Support\Venues;
 use Illuminate\Http\UploadedFile;
@@ -125,6 +126,7 @@ test('organization can create an event with collaborators', function () {
             'is_featured' => '0',
             'attendance_required' => '1',
             'collaborator_ids' => [$collaborator->id],
+            'collaborator_duties' => [$collaborator->id => EventCollaboration::all()],
         ])
         ->assertRedirect(route('organization.events.index'));
 
@@ -138,7 +140,7 @@ test('collaborator can view and manage a shared event', function () {
     $organization = Organization::factory()->create();
     $collaborator = Organization::factory()->create();
     $event = Event::factory()->published()->create(['organization_id' => $organization->id]);
-    $event->collaborators()->attach($collaborator);
+    $event->collaborators()->attach($collaborator, ['duties' => json_encode(EventCollaboration::all())]);
 
     $this->actingAs($collaborator, 'organization')
         ->get(route('organization.events.show', $event))
@@ -164,11 +166,12 @@ test('collaborator cannot change the collaboration roster', function () {
     $collaborator = Organization::factory()->create();
     $other = Organization::factory()->create();
     $event = Event::factory()->published()->create(['organization_id' => $organization->id]);
-    $event->collaborators()->attach($collaborator);
+    $event->collaborators()->attach($collaborator, ['duties' => json_encode(EventCollaboration::all())]);
 
     $this->actingAs($collaborator, 'organization')
         ->put(route('organization.events.update', $event), eventUpdatePayload($event, [
             'collaborator_ids' => [$collaborator->id],
+            'collaborator_duties' => [$collaborator->id => EventCollaboration::all()],
             'title' => 'Updated by Collaborator',
         ]))
         ->assertRedirect(route('organization.events.show', $event));
@@ -721,7 +724,7 @@ test('collaborator cannot delete an event owned by the primary organization', fu
     $organization = Organization::factory()->create();
     $collaborator = Organization::factory()->create();
     $event = Event::factory()->create(['organization_id' => $organization->id]);
-    $event->collaborators()->attach($collaborator);
+    $event->collaborators()->attach($collaborator, ['duties' => json_encode(EventCollaboration::all())]);
 
     $this->actingAs($collaborator, 'organization')
         ->delete(route('organization.events.destroy', $event), [
@@ -761,7 +764,7 @@ test('collaborator cannot archive an event owned by primary organization', funct
     $organization = Organization::factory()->create();
     $collaborator = Organization::factory()->create();
     $event = Event::factory()->create(['organization_id' => $organization->id]);
-    $event->collaborators()->attach($collaborator);
+    $event->collaborators()->attach($collaborator, ['duties' => json_encode(EventCollaboration::all())]);
 
     $this->actingAs($collaborator, 'organization')
         ->post(route('organization.events.archive', $event))

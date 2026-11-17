@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronRight, Trophy } from 'lucide-react';
 
 import { index as sportsIndex } from '@/actions/App/Http/Controllers/Organization/SportController';
 import { show as tournamentShow } from '@/actions/App/Http/Controllers/Organization/TournamentController';
+import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,6 +41,7 @@ export default function TournamentSportsPage({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
+            <CompetitionLiveRegion eventIds={[event.id]} only={['event', 'sports']}>
             <Head title={`${event.title} · Competition`} />
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 <div className="flex items-center justify-between border-b border-border pb-6">
@@ -125,6 +127,7 @@ export default function TournamentSportsPage({
                     ))}
                 </div>
             </div>
+            </CompetitionLiveRegion>
         </AppLayout>
     );
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\Organization;
@@ -83,6 +84,7 @@ class AthleticsRosterController extends Controller
 
         $sportEvent->update(['locked_disciplines' => $locked]);
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', $message);
     }
@@ -121,6 +123,7 @@ class AthleticsRosterController extends Controller
 
         $sportEvent->update(['locked_disciplines' => $locked === [] ? null : $locked]);
         app(OrganizationContext::class)->stamp($event);
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', "{$discipline} roster unlocked.");
     }

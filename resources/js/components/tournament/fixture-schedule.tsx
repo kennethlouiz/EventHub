@@ -1,3 +1,4 @@
+import { useCompetitionEditor } from '@/components/competition/competition-live-region';
 import { router, useForm } from '@inertiajs/react';
 import {
     AlertTriangle,
@@ -448,6 +449,8 @@ export function FixtureSchedule({
             onSuccess: () => setEditingMatchId(null),
         });
     };
+
+    useCompetitionEditor(editingMatchId !== null || editForm.processing);
 
     const [confirmDeleteMatch, setConfirmDeleteMatch] = useState<SportMatchResource | null>(null);
 

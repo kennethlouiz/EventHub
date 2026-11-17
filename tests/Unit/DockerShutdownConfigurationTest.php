@@ -11,7 +11,7 @@ class DockerShutdownConfigurationTest extends TestCase
     {
         $configuration = Yaml::parseFile(__DIR__.'/../../compose.yaml');
 
-        foreach (['migrate', 'queue', 'scheduler', 'ssr'] as $serviceName) {
+        foreach (['migrate', 'queue', 'scheduler', 'ssr', 'reverb'] as $serviceName) {
             $this->assertSame('SIGTERM', $configuration['services'][$serviceName]['stop_signal'], $serviceName);
         }
 

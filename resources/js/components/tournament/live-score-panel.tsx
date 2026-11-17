@@ -1,3 +1,4 @@
+import { useCompetitionEditor } from '@/components/competition/competition-live-region';
 import { router, useForm } from '@inertiajs/react';
 import { AlertTriangle, CheckCircle2, Flame, Layers, MapPin, Play, Radio, RotateCcw, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -157,6 +158,8 @@ export function LiveScorePanel({
         score_details: null,
         status: 'in_progress',
     });
+
+    useCompetitionEditor(editingId !== null || form.processing);
 
     const lastSavedStateRef = useRef<string>('');
 

@@ -7,6 +7,7 @@ use App\Http\Resources\EventResource;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Support\OfficerDuties;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,10 +36,11 @@ class DashboardController extends Controller
             ->where('status', 'completed')
             ->count();
 
-        $eventIds = Event::query()->accessibleTo($organization)->pluck('id');
+        $allEventCount = Event::query()->accessibleTo($organization)->count();
+        $eventIds = Event::query()->accessibleForDuty($organization, OfficerDuties::PARTICIPANTS)->pluck('id');
 
         $totalParticipants = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::PARTICIPANTS)
             ->withCount(['registrations' => fn ($query) => $query->whereIn('status', ['registered', 'waitlisted'])])
             ->get()
             ->sum('registrations_count');
@@ -78,7 +80,7 @@ class DashboardController extends Controller
         return Inertia::render('organization/dashboard', [
             'stats' => [
                 'active_events' => $activeEvents,
-                'total_events' => $eventIds->count(),
+                'total_events' => $allEventCount,
                 'participants' => $totalParticipants,
                 'department_students' => $departmentStudents,
                 'unique_participants' => $uniqueParticipants,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -23,13 +23,25 @@ import {
 const root = new URL('../', import.meta.url);
 registerHooks({
     resolve(specifier, context, next) {
-        if (specifier.startsWith('@/')) {
-            const base = fileURLToPath(new URL(specifier.slice(2), root));
+        if (
+            specifier.startsWith('@/') ||
+            (specifier.startsWith('.') &&
+                context.parentURL?.startsWith(root.href))
+        ) {
+            const base = fileURLToPath(
+                specifier.startsWith('@/')
+                    ? new URL(specifier.slice(2), root)
+                    : new URL(specifier, context.parentURL),
+            );
             const resolved = [
+                base,
                 base + '.tsx',
                 base + '.ts',
                 base + '/index.ts',
-            ].find(existsSync);
+            ].find(
+                (candidate) =>
+                    existsSync(candidate) && statSync(candidate).isFile(),
+            );
             if (resolved)
                 return {
                     url: pathToFileURL(resolved).href,
@@ -39,6 +51,13 @@ registerHooks({
         return next(specifier, context);
     },
     load(url, context, next) {
+        if (url === new URL('layouts/app-layout.tsx', root).href) {
+            return {
+                format: 'module',
+                shortCircuit: true,
+                source: 'export default function Layout({ children }) { return children; }',
+            };
+        }
         if (url.startsWith(root.href) && /\.tsx?$/.test(url)) {
             return {
                 format: 'module',
@@ -275,4 +294,87 @@ test('confirmation renders selected categories under their reference groups and 
     assert.match(html, /<li>Pop Solo<\/li>/);
     assert.match(html, /Special Events/);
     assert.doesNotMatch(html, /Call of Duty/);
+});
+
+test('rules source reference consolidates pages into one quiet link with a correct PDF destination', async () => {
+    const { SiklabSourceReference } =
+        await import('../components/competition/siklab-rules-dialog.tsx');
+    const pages = [5, 3, 4, 3, 19];
+    const html = renderToStaticMarkup(
+        createElement(SiklabSourceReference, {
+            pages,
+            documentUrl: '/approved-rules.pdf',
+        }),
+    );
+
+    assert.equal((html.match(/<a\b/g) ?? []).length, 1);
+    assert.match(html, /href="\/approved-rules\.pdf#page=3"/);
+    assert.match(html, /Source: approved proposal \(pages 3\u20135, 19\)/);
+    assert.match(html, /text-muted-foreground/);
+    assert.match(html, /opens in a new tab/);
+    assert.doesNotMatch(html, /PDF page/);
+    assert.deepEqual(pages, [5, 3, 4, 3, 19]);
+
+    const single = renderToStaticMarkup(
+        createElement(SiklabSourceReference, {
+            pages: [19],
+            documentUrl: '/approved-rules.pdf',
+        }),
+    );
+    assert.match(single, /Source: approved proposal \(page 19\)/);
+    assert.equal(
+        renderToStaticMarkup(
+            createElement(SiklabSourceReference, {
+                pages: [],
+                documentUrl: '/approved-rules.pdf',
+            }),
+        ),
+        '',
+    );
+});
+
+test('organization competition page renders a clean browser title', async () => {
+    const { createInertiaApp } = await import('@inertiajs/react');
+    const { default: Sports } =
+        await import('../pages/organization/sports.tsx');
+    const rendered = await createInertiaApp({
+        page: {
+            component: 'organization/sports',
+            url: '/organization/sports',
+            version: null,
+            props: {
+                auth: {
+                    user: {
+                        id: 1,
+                        role: 'organization',
+                        name: 'Test Organization',
+                        department: 'CCS',
+                        email: 'organization@example.test',
+                    },
+                    workspace: null,
+                },
+                flash: {},
+                stats: {
+                    tournaments: 0,
+                    active: 0,
+                    teams: 0,
+                    matches: 0,
+                    cultural: 0,
+                },
+            },
+        },
+        title: (title) => `${title} - CSPC EventHub`,
+        resolve: () => Sports,
+        render: renderToStaticMarkup,
+        setup: ({ App, props }) => createElement(App, props),
+    });
+    assert.ok(
+        rendered.head.some((tag) =>
+            tag.includes('Competition - CSPC EventHub'),
+        ),
+    );
+    assert.ok(
+        rendered.head.every((tag) => !tag.includes('Competition Competitions')),
+    );
+    assert.match(rendered.body, /No Competitions Created Yet/);
 });

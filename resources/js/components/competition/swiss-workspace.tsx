@@ -1,6 +1,7 @@
+import { CompetitionLiveRegion, useCompetitionEditor } from '@/components/competition/competition-live-region';
 import type { FormDataConvertible } from '@inertiajs/core';
 import { Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SwissSettingsEditor } from '@/components/competition/swiss-settings-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -103,6 +104,11 @@ function ResultEditor({
 }) {
     const [result, setResult] = useState(pair.result ?? '');
     const [reason, setReason] = useState('');
+    useCompetitionEditor(result !== (pair.result ?? '') || reason !== '');
+    useEffect(() => {
+        setResult(pair.result ?? '');
+        setReason('');
+    }, [pair.result]);
     return (
         <div className="flex flex-wrap items-center gap-2">
             <select
@@ -271,6 +277,7 @@ export function SwissWorkspace({
         </select>
     );
     return (
+        <CompetitionLiveRegion eventIds={[event.id]} only={['event', 'category', 'tournament', 'canManage', 'registrants']} blocked={organizer && (busy || dirty || JSON.stringify(settings) !== JSON.stringify(t.configuration) || rules !== category.rules || reason !== '' || studentId !== '' || JSON.stringify(decisions) !== JSON.stringify(t.tie_groups.map((ids) => t.tie_decisions.find((d) => [...d.player_ids].sort().join() === [...ids].sort().join()) ?? { player_ids: ids, reason: '' })))}>
         <div className="mx-auto w-full max-w-6xl space-y-6 p-4 pb-10 sm:p-6">
             <Head title={category.name + ' · Campus Swiss'} />
             <Link
@@ -1049,5 +1056,6 @@ export function SwissWorkspace({
                 </section>
             )}
         </div>
+        </CompetitionLiveRegion>
     );
 }

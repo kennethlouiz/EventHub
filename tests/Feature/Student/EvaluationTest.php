@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Attendance;
+use App\Models\Certificate;
 use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
 use App\Models\EvaluationResponse;
@@ -8,6 +9,40 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
+
+test('late attendance still counts as participation and permits evaluation and a certificate', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->completed()->create(['attendance_required' => true]);
+    $form = EvaluationForm::factory()->create(['event_id' => $event->id, 'is_active' => true]);
+    $question = EvaluationQuestion::factory()->rating()->create(['evaluation_form_id' => $form->id]);
+    EventRegistration::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+    Attendance::factory()->create([
+        'event_id' => $event->id,
+        'student_id' => $student->id,
+        'status' => Attendance::STATUS_LATE,
+    ]);
+
+    $this->actingAs($student, 'student')
+        ->get(route('student.my-events'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('events.data', fn ($events) => collect($events)->contains(
+            fn ($item) => $item['id'] === $event->id && $item['my_status'] === 'attended'
+        )));
+
+    $this->get(route('student.evaluations'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('pending.0.id', $event->id));
+
+    $this->post(route('student.events.evaluations.store', $event), [
+        'answers' => [$question->id => 5],
+    ])->assertRedirect(route('student.evaluations'));
+
+    expect(Certificate::query()->where('event_id', $event->id)->where('student_id', $student->id)->exists())->toBeTrue();
+});
 
 test('student sees pending evaluation for registered completed event with active form', function () {
     $organization = Organization::factory()->create(['name' => 'JPCS']);

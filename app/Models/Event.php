@@ -82,6 +82,8 @@ class Event extends Model
         'certificate_name_offset_x',
         'certificate_name_font_size',
         'certificate_size',
+        'receipt_template_mode',
+        'receipt_template',
     ];
 
     /**
@@ -90,6 +92,7 @@ class Event extends Model
     protected function casts(): array
     {
         return [
+            'receipt_template' => 'array',
             'start_datetime' => 'datetime',
             'end_datetime' => 'datetime',
             'registration_deadline' => 'datetime',
@@ -109,7 +112,7 @@ class Event extends Model
         ];
     }
 
-    protected $attributes = ['schedule_mode' => 'continuous'];
+    protected $attributes = ['schedule_mode' => 'continuous', 'receipt_template_mode' => 'default'];
 
     protected $with = ['scheduleDays'];
 
@@ -244,6 +247,7 @@ class Event extends Model
     public function collaborators(): BelongsToMany
     {
         return $this->belongsToMany(Organization::class, 'event_collaborators')
+            ->withPivot('duties')
             ->withTimestamps();
     }
 
@@ -255,6 +259,15 @@ class Event extends Model
                     'collaborators',
                     fn (Builder $query) => $query->whereKey($organization->id),
                 );
+        });
+    }
+
+    public function scopeAccessibleForDuty(Builder $query, Organization $organization, string $duty): Builder
+    {
+        return $query->where(function (Builder $query) use ($organization, $duty): void {
+            $query->where('organization_id', $organization->id)
+                ->orWhereHas('collaborators', fn (Builder $collaborators): Builder => $collaborators
+                    ->whereKey($organization->id)->whereJsonContains('event_collaborators.duties', $duty));
         });
     }
 

@@ -1,10 +1,8 @@
-import { Head, Link, router, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import {
     ArrowUpDown,
     Banknote,
     BarChart3,
-    Building2,
-    Check,
     CheckCircle2,
     ChevronDown,
     ChevronUp,
@@ -18,7 +16,6 @@ import {
     Printer,
     RotateCcw,
     Search,
-    ShieldCheck,
     Sparkles,
     UserCheck,
     Users,
@@ -27,19 +24,26 @@ import {
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 
-import { index as eventsIndex, show } from '@/actions/App/Http/Controllers/Organization/EventController';
+import {
+    index as eventsIndex,
+    show,
+} from '@/actions/App/Http/Controllers/Organization/EventController';
 import {
     exportMethod as exportParticipants,
     showForEvent as eventParticipants,
     updatePayment,
 } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import { show as showReceipt } from '@/actions/App/Http/Controllers/Organization/ReceiptController';
+import { edit as editReceiptTemplate } from '@/actions/App/Http/Controllers/Organization/ReceiptTemplateController';
 import { show as registrationResponses } from '@/actions/App/Http/Controllers/Organization/RegistrationResponseController';
 import ExportRosterDialog, {
     DEFAULT_ROSTER_SORT_OPTIONS,
-    type ExportFormat,
-    type ExportRosterRecord,
-    type ExportRosterSubmitPayload,
-    type RosterSortOption,
+} from '@/components/organization/export-roster-dialog';
+import type {
+    ExportFormat,
+    ExportRosterRecord,
+    ExportRosterSubmitPayload,
+    RosterSortOption,
 } from '@/components/organization/export-roster-dialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -55,11 +59,23 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import { useOfficerAccess } from '@/hooks/use-officer-access';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import { isEventCompleted } from '@/lib/event-registration';
-import type { BreadcrumbItem, EventResource, ParticipantResource } from '@/types';
+import type {
+    BreadcrumbItem,
+    EventResource,
+    ParticipantResource,
+} from '@/types';
 
 interface EventParticipantsProps {
     event: { data: EventResource };
@@ -159,6 +175,8 @@ export default function EventParticipants({
     event: eventProp,
     participants,
 }: EventParticipantsProps) {
+    const { auth } = usePage().props;
+    const { can } = useOfficerAccess();
     const event = eventProp.data;
     const concluded = isEventCompleted(event);
     usePoll(
@@ -177,12 +195,15 @@ export default function EventParticipants({
     const [showClassSummary, setShowClassSummary] = useState(true);
     const [expandedIds, setExpandedIds] = useState<number[]>([]);
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
-    const [exportInitialFormat, setExportInitialFormat] = useState<ExportFormat>('csv');
+    const [exportInitialFormat, setExportInitialFormat] =
+        useState<ExportFormat>('csv');
 
     // Payment Dialog State
     const [paymentModalParticipant, setPaymentModalParticipant] =
         useState<ParticipantResource | null>(null);
-    const [paymentStatusChoice, setPaymentStatusChoice] = useState<'paid' | 'waived' | 'unpaid'>('paid');
+    const [paymentStatusChoice, setPaymentStatusChoice] = useState<
+        'paid' | 'waived' | 'unpaid'
+    >('paid');
     const [paymentRemarksInput, setPaymentRemarksInput] = useState('');
     const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
 
@@ -211,18 +232,22 @@ export default function EventParticipants({
     ).length;
 
     const paidCount = allParticipants.filter(
-        (p) => p.is_fee_paid && !p.is_fee_waived && p.payment_status !== 'waived',
+        (p) =>
+            p.is_fee_paid && !p.is_fee_waived && p.payment_status !== 'waived',
     ).length;
     const waivedCount = allParticipants.filter(
         (p) => p.is_fee_waived || p.payment_status === 'waived',
     ).length;
     const unpaidCount = allParticipants.filter(
-        (p) => !p.is_fee_paid && !p.is_fee_waived && p.payment_status !== 'waived' && p.status !== 'cancelled',
+        (p) =>
+            !p.is_fee_paid &&
+            !p.is_fee_waived &&
+            p.payment_status !== 'waived' &&
+            p.status !== 'cancelled',
     ).length;
 
     // Revenue calculations: Waived does not count as unpaid debt or collected cash
     const totalRevenue = paidCount * feeAmount;
-    const waivedAmount = waivedCount * feeAmount;
 
     // Class Groups Breakdown
     const classGroups = useMemo<ClassGroup[]>(() => {
@@ -272,7 +297,10 @@ export default function EventParticipants({
     const courses = useMemo(() => {
         const set = new Set<string>();
         allParticipants.forEach((p) => {
-            if (selectedDepartment !== 'all' && p.student?.department !== selectedDepartment) {
+            if (
+                selectedDepartment !== 'all' &&
+                p.student?.department !== selectedDepartment
+            ) {
                 return;
             }
             const courseLabel = p.student?.course_code || p.student?.course;
@@ -287,11 +315,18 @@ export default function EventParticipants({
     const yearLevels = useMemo(() => {
         const set = new Set<string>();
         allParticipants.forEach((p) => {
-            if (selectedDepartment !== 'all' && p.student?.department !== selectedDepartment) {
+            if (
+                selectedDepartment !== 'all' &&
+                p.student?.department !== selectedDepartment
+            ) {
                 return;
             }
             const courseLabel = p.student?.course_code || p.student?.course;
-            if (selectedCourse !== 'all' && courseLabel !== selectedCourse && p.student?.course !== selectedCourse) {
+            if (
+                selectedCourse !== 'all' &&
+                courseLabel !== selectedCourse &&
+                p.student?.course !== selectedCourse
+            ) {
                 return;
             }
             if (p.student?.year_level) {
@@ -305,14 +340,24 @@ export default function EventParticipants({
     const sections = useMemo(() => {
         const set = new Set<string>();
         allParticipants.forEach((p) => {
-            if (selectedDepartment !== 'all' && p.student?.department !== selectedDepartment) {
+            if (
+                selectedDepartment !== 'all' &&
+                p.student?.department !== selectedDepartment
+            ) {
                 return;
             }
             const courseLabel = p.student?.course_code || p.student?.course;
-            if (selectedCourse !== 'all' && courseLabel !== selectedCourse && p.student?.course !== selectedCourse) {
+            if (
+                selectedCourse !== 'all' &&
+                courseLabel !== selectedCourse &&
+                p.student?.course !== selectedCourse
+            ) {
                 return;
             }
-            if (selectedYear !== 'all' && p.student?.year_level !== selectedYear) {
+            if (
+                selectedYear !== 'all' &&
+                p.student?.year_level !== selectedYear
+            ) {
                 return;
             }
             if (p.student?.section) {
@@ -345,11 +390,26 @@ export default function EventParticipants({
                     return false;
                 }
             } else if (statusFilter === 'paid') {
-                if (!participant.is_fee_paid || participant.is_fee_waived || participant.payment_status === 'waived') return false;
+                if (
+                    !participant.is_fee_paid ||
+                    participant.is_fee_waived ||
+                    participant.payment_status === 'waived'
+                )
+                    return false;
             } else if (statusFilter === 'waived') {
-                if (!participant.is_fee_waived && participant.payment_status !== 'waived') return false;
+                if (
+                    !participant.is_fee_waived &&
+                    participant.payment_status !== 'waived'
+                )
+                    return false;
             } else if (statusFilter === 'unpaid') {
-                if (participant.is_fee_paid || participant.is_fee_waived || participant.payment_status === 'waived' || participant.status === 'cancelled') return false;
+                if (
+                    participant.is_fee_paid ||
+                    participant.is_fee_waived ||
+                    participant.payment_status === 'waived' ||
+                    participant.status === 'cancelled'
+                )
+                    return false;
             } else if (statusFilter === 'cancelled') {
                 if (participant.status !== 'cancelled') return false;
             }
@@ -363,8 +423,13 @@ export default function EventParticipants({
 
             // Course Dropdown Filter
             if (selectedCourse !== 'all') {
-                const courseLabel = participant.student?.course_code || participant.student?.course;
-                if (courseLabel !== selectedCourse && participant.student?.course !== selectedCourse) {
+                const courseLabel =
+                    participant.student?.course_code ||
+                    participant.student?.course;
+                if (
+                    courseLabel !== selectedCourse &&
+                    participant.student?.course !== selectedCourse
+                ) {
                     return false;
                 }
             }
@@ -393,15 +458,30 @@ export default function EventParticipants({
             // Search Query Filter
             if (query) {
                 const name = (participant.student?.name ?? '').toLowerCase();
-                const studentNumber = (participant.student?.student_number ?? '').toLowerCase();
+                const studentNumber = (
+                    participant.student?.student_number ?? ''
+                ).toLowerCase();
                 const email = (participant.student?.email ?? '').toLowerCase();
-                const dept = (participant.student?.department ?? '').toLowerCase();
-                const course = (participant.student?.course ?? '').toLowerCase();
-                const courseCode = (participant.student?.course_code ?? '').toLowerCase();
-                const yearLevel = (participant.student?.year_level ?? '').toLowerCase();
-                const section = (participant.student?.section ?? '').toLowerCase();
-                const remarks = (participant.payment_remarks ?? '').toLowerCase();
-                const className = getParticipantClass(participant).toLowerCase();
+                const dept = (
+                    participant.student?.department ?? ''
+                ).toLowerCase();
+                const course = (
+                    participant.student?.course ?? ''
+                ).toLowerCase();
+                const courseCode = (
+                    participant.student?.course_code ?? ''
+                ).toLowerCase();
+                const yearLevel = (
+                    participant.student?.year_level ?? ''
+                ).toLowerCase();
+                const section = (
+                    participant.student?.section ?? ''
+                ).toLowerCase();
+                const remarks = (
+                    participant.payment_remarks ?? ''
+                ).toLowerCase();
+                const className =
+                    getParticipantClass(participant).toLowerCase();
                 const attendanceLabel = (
                     participant.attendance?.status_label ?? ''
                 ).toLowerCase();
@@ -430,11 +510,15 @@ export default function EventParticipants({
         switch (sortBy) {
             case 'name_asc':
                 return sorted.sort((a, b) =>
-                    (a.student?.name ?? '').localeCompare(b.student?.name ?? ''),
+                    (a.student?.name ?? '').localeCompare(
+                        b.student?.name ?? '',
+                    ),
                 );
             case 'name_desc':
                 return sorted.sort((a, b) =>
-                    (b.student?.name ?? '').localeCompare(a.student?.name ?? ''),
+                    (b.student?.name ?? '').localeCompare(
+                        a.student?.name ?? '',
+                    ),
                 );
             case 'time_asc':
                 return sorted.sort((a, b) =>
@@ -504,15 +588,17 @@ export default function EventParticipants({
         sortBy,
     ]);
 
-    const toggleSortColumn = (
-        column: 'name' | 'class' | 'status' | 'time',
-    ) => {
+    const toggleSortColumn = (column: 'name' | 'class' | 'status' | 'time') => {
         if (column === 'name') {
-            setSortBy((prev) => (prev === 'name_asc' ? 'name_desc' : 'name_asc'));
+            setSortBy((prev) =>
+                prev === 'name_asc' ? 'name_desc' : 'name_asc',
+            );
             return;
         }
         if (column === 'time') {
-            setSortBy((prev) => (prev === 'time_desc' ? 'time_asc' : 'time_desc'));
+            setSortBy((prev) =>
+                prev === 'time_desc' ? 'time_asc' : 'time_desc',
+            );
             return;
         }
         if (column === 'status') {
@@ -548,7 +634,10 @@ export default function EventParticipants({
 
     const openPaymentModal = (participant: ParticipantResource) => {
         setPaymentModalParticipant(participant);
-        if (participant.is_fee_waived || participant.payment_status === 'waived') {
+        if (
+            participant.is_fee_waived ||
+            participant.payment_status === 'waived'
+        ) {
             setPaymentStatusChoice('waived');
         } else if (participant.is_fee_paid) {
             setPaymentStatusChoice('paid');
@@ -629,7 +718,9 @@ export default function EventParticipants({
 
     const exportableRecords = useMemo<ExportRosterRecord[]>(() => {
         return allParticipants.map((p) => {
-            const isWaived = Boolean(p.is_fee_waived || p.payment_status === 'waived');
+            const isWaived = Boolean(
+                p.is_fee_waived || p.payment_status === 'waived',
+            );
             const isPaid = Boolean(p.is_fee_paid && !isWaived);
             const statuses = new Set<string>(['all']);
 
@@ -655,8 +746,10 @@ export default function EventParticipants({
                 statuses.add('cancelled');
             }
 
-            const courseCode = p.student?.course_code || p.student?.course || '';
-            const courseName = p.student?.course_name || p.student?.course || '';
+            const courseCode =
+                p.student?.course_code || p.student?.course || '';
+            const courseName =
+                p.student?.course_name || p.student?.course || '';
 
             return {
                 department: p.student?.department ?? '',
@@ -667,7 +760,8 @@ export default function EventParticipants({
                         : courseCode || courseName,
                 yearLevel: p.student?.year_level ?? '',
                 section: p.student?.section ?? '',
-                matchesContext: (contextValue: string) => statuses.has(contextValue),
+                matchesContext: (contextValue: string) =>
+                    statuses.has(contextValue),
             };
         });
     }, [allParticipants]);
@@ -675,7 +769,10 @@ export default function EventParticipants({
     const statusOptionsForExport = useMemo(() => {
         const opts: Array<{ value: string; label: string }> = [
             { value: 'all', label: `All Participants (${totalCount})` },
-            { value: 'registered', label: `Registered Only (${registeredCount})` },
+            {
+                value: 'registered',
+                label: `Registered Only (${registeredCount})`,
+            },
             { value: 'attended', label: `Checked In (${attendedCount})` },
             { value: 'late', label: `Check-in, Late (${lateCount})` },
         ];
@@ -687,7 +784,10 @@ export default function EventParticipants({
             );
         }
         if (cancelledCount > 0) {
-            opts.push({ value: 'cancelled', label: `Cancelled (${cancelledCount})` });
+            opts.push({
+                value: 'cancelled',
+                label: `Cancelled (${cancelledCount})`,
+            });
         }
         return opts;
     }, [
@@ -713,25 +813,50 @@ export default function EventParticipants({
                             <h3 className="text-xl font-bold tracking-tight">
                                 Event Participants
                             </h3>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                                Manage attendee registrations, verify attendance, and monitor fee exemptions and class totals.
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                Manage attendee registrations, verify
+                                attendance, and monitor fee exemptions and class
+                                totals.
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                            {hasEventFee &&
+                                auth.user.role === 'organization' &&
+                                can('receipt_templates') && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        asChild
+                                        className="h-8 gap-1.5 text-xs"
+                                    >
+                                        <Link
+                                            href={editReceiptTemplate.url(
+                                                event.id,
+                                            )}
+                                        >
+                                            <FileText className="size-3.5" />
+                                            Receipt template
+                                        </Link>
+                                    </Button>
+                                )}
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => setShowClassSummary(!showClassSummary)}
-                                className="h-8 gap-1.5 text-xs cursor-pointer"
+                                onClick={() =>
+                                    setShowClassSummary(!showClassSummary)
+                                }
+                                className="h-8 cursor-pointer gap-1.5 text-xs"
                             >
                                 <Layers className="size-3.5" />
-                                {showClassSummary ? 'Hide Class Tally' : 'Show Class Tally'}
+                                {showClassSummary
+                                    ? 'Hide Class Tally'
+                                    : 'Show Class Tally'}
                             </Button>
                             <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => window.print()}
-                                className="h-8 gap-1.5 text-xs cursor-pointer"
+                                className="h-8 cursor-pointer gap-1.5 text-xs"
                             >
                                 <Printer className="size-3.5" />
                                 Print
@@ -740,7 +865,7 @@ export default function EventParticipants({
                                 variant="outline"
                                 size="sm"
                                 onClick={() => openExportDialog('csv')}
-                                className="h-8 gap-1.5 text-xs cursor-pointer"
+                                className="h-8 cursor-pointer gap-1.5 text-xs"
                             >
                                 <Download className="size-3.5" />
                                 Export CSV
@@ -749,7 +874,7 @@ export default function EventParticipants({
                                 variant="outline"
                                 size="sm"
                                 onClick={() => openExportDialog('pdf')}
-                                className="h-8 gap-1.5 text-xs cursor-pointer"
+                                className="h-8 cursor-pointer gap-1.5 text-xs"
                             >
                                 <FileText className="size-3.5 text-rose-500" />
                                 Export PDF
@@ -758,9 +883,11 @@ export default function EventParticipants({
                                 variant="outline"
                                 size="sm"
                                 asChild
-                                className="h-8 gap-1.5 text-xs cursor-pointer"
+                                className="h-8 cursor-pointer gap-1.5 text-xs"
                             >
-                                <Link href={registrationResponses.url(event.id)}>
+                                <Link
+                                    href={registrationResponses.url(event.id)}
+                                >
                                     <BarChart3 className="size-3.5" />
                                     Responses
                                 </Link>
@@ -771,8 +898,8 @@ export default function EventParticipants({
                     {/* Summary Metric Cards (Top KPIs) */}
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         {/* 1. Total Registered */}
-                        <Card className="p-4 shadow-xs border-border/70">
-                            <CardContent className="p-0 flex items-center justify-between">
+                        <Card className="border-border/70 p-4 shadow-xs">
+                            <CardContent className="flex items-center justify-between p-0">
                                 <div className="space-y-1">
                                     <p className="text-xs font-medium text-muted-foreground">
                                         Total Registered
@@ -788,18 +915,19 @@ export default function EventParticipants({
                                         )}
                                     </div>
                                     <p className="text-[11px] text-muted-foreground">
-                                        Across {classGroups.length} class sections
+                                        Across {classGroups.length} class
+                                        sections
                                     </p>
                                 </div>
-                                <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                                     <Users className="size-5" />
                                 </div>
                             </CardContent>
                         </Card>
 
                         {/* 2. Check-in Attendance */}
-                        <Card className="p-4 shadow-xs border-border/70">
-                            <CardContent className="p-0 flex items-center justify-between">
+                        <Card className="border-border/70 p-4 shadow-xs">
+                            <CardContent className="flex items-center justify-between p-0">
                                 <div className="space-y-1">
                                     <p className="text-xs font-medium text-muted-foreground">
                                         Checked In
@@ -809,14 +937,23 @@ export default function EventParticipants({
                                             {attendedCount}
                                         </span>
                                         <span className="text-xs text-muted-foreground">
-                                            ({totalCount > 0 ? Math.round((attendedCount / totalCount) * 100) : 0}%)
+                                            (
+                                            {totalCount > 0
+                                                ? Math.round(
+                                                      (attendedCount /
+                                                          totalCount) *
+                                                          100,
+                                                  )
+                                                : 0}
+                                            %)
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-muted-foreground">
-                                        {totalCount - attendedCount} pending check-in
+                                        {totalCount - attendedCount} pending
+                                        check-in
                                     </p>
                                 </div>
-                                <div className="size-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
+                                <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
                                     <UserCheck className="size-5" />
                                 </div>
                             </CardContent>
@@ -824,8 +961,8 @@ export default function EventParticipants({
 
                         {/* 3. Payment Status & Fee Exemption Breakdown */}
                         {hasEventFee ? (
-                            <Card className="p-4 shadow-xs border-border/70">
-                                <CardContent className="p-0 flex items-center justify-between">
+                            <Card className="border-border/70 p-4 shadow-xs">
+                                <CardContent className="flex items-center justify-between p-0">
                                     <div className="space-y-1">
                                         <p className="text-xs font-medium text-muted-foreground">
                                             Fees Collected
@@ -836,17 +973,23 @@ export default function EventParticipants({
                                             </span>
                                         </div>
                                         <p className="text-[11px] text-muted-foreground">
-                                            {paidCount} paid · {waivedCount > 0 && <span className="text-indigo-400 font-semibold">{waivedCount} waived · </span>}{unpaidCount} unpaid
+                                            {paidCount} paid ·{' '}
+                                            {waivedCount > 0 && (
+                                                <span className="font-semibold text-indigo-400">
+                                                    {waivedCount} waived ·{' '}
+                                                </span>
+                                            )}
+                                            {unpaidCount} unpaid
                                         </p>
                                     </div>
-                                    <div className="size-10 rounded-xl bg-green-500/10 flex items-center justify-center text-green-600 dark:text-green-400">
+                                    <div className="flex size-10 items-center justify-center rounded-xl bg-green-500/10 text-green-600 dark:text-green-400">
                                         <Banknote className="size-5" />
                                     </div>
                                 </CardContent>
                             </Card>
                         ) : (
-                            <Card className="p-4 shadow-xs border-border/70">
-                                <CardContent className="p-0 flex items-center justify-between">
+                            <Card className="border-border/70 p-4 shadow-xs">
+                                <CardContent className="flex items-center justify-between p-0">
                                     <div className="space-y-1">
                                         <p className="text-xs font-medium text-muted-foreground">
                                             Active Registrations
@@ -865,7 +1008,7 @@ export default function EventParticipants({
                                             Free event · No fee required
                                         </p>
                                     </div>
-                                    <div className="size-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500">
+                                    <div className="flex size-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500">
                                         <CheckCircle2 className="size-5" />
                                     </div>
                                 </CardContent>
@@ -873,8 +1016,8 @@ export default function EventParticipants({
                         )}
 
                         {/* 4. Total Classes Represented */}
-                        <Card className="p-4 shadow-xs border-border/70">
-                            <CardContent className="p-0 flex items-center justify-between">
+                        <Card className="border-border/70 p-4 shadow-xs">
+                            <CardContent className="flex items-center justify-between p-0">
                                 <div className="space-y-1">
                                     <p className="text-xs font-medium text-muted-foreground">
                                         Class Sections
@@ -887,11 +1030,12 @@ export default function EventParticipants({
                                             classes
                                         </span>
                                     </div>
-                                    <p className="text-[11px] text-muted-foreground truncate max-w-[140px]">
-                                        Top: {classGroups[0]?.name ?? 'None'} ({classGroups[0]?.total ?? 0})
+                                    <p className="max-w-[140px] truncate text-[11px] text-muted-foreground">
+                                        Top: {classGroups[0]?.name ?? 'None'} (
+                                        {classGroups[0]?.total ?? 0})
                                     </p>
                                 </div>
-                                <div className="size-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
+                                <div className="flex size-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500">
                                     <GraduationCap className="size-5" />
                                 </div>
                             </CardContent>
@@ -900,15 +1044,16 @@ export default function EventParticipants({
 
                     {/* Class Sections Tally & Breakdown Panel */}
                     {showClassSummary && classGroups.length > 0 && (
-                        <div className="rounded-xl border border-border/70 bg-card p-4 shadow-xs space-y-3">
+                        <div className="space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-xs">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                     <GraduationCap className="size-4 text-primary" />
-                                    <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                                    <h4 className="text-xs font-bold tracking-wider text-foreground uppercase">
                                         Total per Class / Section
                                     </h4>
                                     <span className="text-[11px] text-muted-foreground">
-                                        (Click a class to filter the participant list)
+                                        (Click a class to filter the participant
+                                        list)
                                     </span>
                                 </div>
                                 {selectedClass !== 'all' && (
@@ -916,52 +1061,85 @@ export default function EventParticipants({
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => setSelectedClass('all')}
-                                        className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+                                        className="h-6 cursor-pointer px-2 text-[11px] text-muted-foreground hover:text-foreground"
                                     >
-                                        <X className="mr-1 size-3" /> Clear Class Filter ({selectedClass})
+                                        <X className="mr-1 size-3" /> Clear
+                                        Class Filter ({selectedClass})
                                     </Button>
                                 )}
                             </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                                 {classGroups.map((cg) => {
-                                    const isSelected = selectedClass === cg.name;
-                                    const attendRate = cg.total > 0 ? Math.round((cg.attended / cg.total) * 100) : 0;
+                                    const isSelected =
+                                        selectedClass === cg.name;
+                                    const attendRate =
+                                        cg.total > 0
+                                            ? Math.round(
+                                                  (cg.attended / cg.total) *
+                                                      100,
+                                              )
+                                            : 0;
 
                                     return (
                                         <button
                                             key={cg.name}
                                             type="button"
                                             onClick={() =>
-                                                setSelectedClass(isSelected ? 'all' : cg.name)
+                                                setSelectedClass(
+                                                    isSelected
+                                                        ? 'all'
+                                                        : cg.name,
+                                                )
                                             }
-                                            className={`flex flex-col items-start p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                                            className={`flex cursor-pointer flex-col items-start rounded-lg border p-2.5 text-left transition-all ${
                                                 isSelected
-                                                    ? 'border-primary bg-primary/10 ring-1 ring-primary/40 shadow-xs'
+                                                    ? 'border-primary bg-primary/10 shadow-xs ring-1 ring-primary/40'
                                                     : 'border-border/60 bg-muted/30 hover:border-border hover:bg-muted/50'
                                             }`}
                                         >
                                             <div className="flex w-full items-center justify-between gap-1">
-                                                <span className="font-bold text-xs truncate text-foreground" title={cg.name}>
+                                                <span
+                                                    className="truncate text-xs font-bold text-foreground"
+                                                    title={cg.name}
+                                                >
                                                     {cg.name}
                                                 </span>
                                                 <Badge
-                                                    variant={isSelected ? 'default' : 'secondary'}
-                                                    className="text-[10px] h-4.5 px-1.5 font-bold shrink-0"
+                                                    variant={
+                                                        isSelected
+                                                            ? 'default'
+                                                            : 'secondary'
+                                                    }
+                                                    className="h-4.5 shrink-0 px-1.5 text-[10px] font-bold"
                                                 >
                                                     {cg.total}
                                                 </Badge>
                                             </div>
 
                                             <div className="mt-1.5 flex w-full items-center justify-between text-[10px] text-muted-foreground">
-                                                <span className="text-emerald-500 font-medium">
-                                                    ✓ {cg.attended} ({attendRate}%)
+                                                <span className="font-medium text-emerald-500">
+                                                    ✓ {cg.attended} (
+                                                    {attendRate}%)
                                                 </span>
                                                 {hasEventFee && (
                                                     <span>
-                                                        {cg.paid > 0 && <span className="text-green-500 font-bold">{cg.paid}P </span>}
-                                                        {cg.waived > 0 && <span className="text-indigo-400 font-bold">{cg.waived}W </span>}
-                                                        {cg.unpaid > 0 && <span className="text-amber-500">{cg.unpaid}U</span>}
+                                                        {cg.paid > 0 && (
+                                                            <span className="font-bold text-green-500">
+                                                                {cg.paid}P{' '}
+                                                            </span>
+                                                        )}
+                                                        {cg.waived > 0 && (
+                                                            <span className="font-bold text-indigo-400">
+                                                                {cg.waived}
+                                                                W{' '}
+                                                            </span>
+                                                        )}
+                                                        {cg.unpaid > 0 && (
+                                                            <span className="text-amber-500">
+                                                                {cg.unpaid}U
+                                                            </span>
+                                                        )}
                                                     </span>
                                                 )}
                                             </div>
@@ -979,14 +1157,14 @@ export default function EventParticipants({
                             <button
                                 type="button"
                                 onClick={() => setStatusFilter('all')}
-                                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                     statusFilter === 'all'
                                         ? 'bg-primary text-primary-foreground shadow-xs'
                                         : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                 }`}
                             >
                                 All
-                                <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                <span className="py-0.2 rounded-full bg-background/20 px-1.5 text-[10px]">
                                     {totalCount}
                                 </span>
                             </button>
@@ -994,14 +1172,14 @@ export default function EventParticipants({
                             <button
                                 type="button"
                                 onClick={() => setStatusFilter('registered')}
-                                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                     statusFilter === 'registered'
                                         ? 'bg-primary text-primary-foreground shadow-xs'
                                         : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                 }`}
                             >
                                 Registered
-                                <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                <span className="py-0.2 rounded-full bg-background/20 px-1.5 text-[10px]">
                                     {registeredCount}
                                 </span>
                             </button>
@@ -1009,14 +1187,14 @@ export default function EventParticipants({
                             <button
                                 type="button"
                                 onClick={() => setStatusFilter('attended')}
-                                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                     statusFilter === 'attended'
                                         ? 'bg-emerald-600 text-white shadow-xs'
                                         : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                 }`}
                             >
                                 Check-in
-                                <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                <span className="py-0.2 rounded-full bg-background/20 px-1.5 text-[10px]">
                                     {attendedCount}
                                 </span>
                             </button>
@@ -1024,14 +1202,14 @@ export default function EventParticipants({
                             <button
                                 type="button"
                                 onClick={() => setStatusFilter('late')}
-                                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                     statusFilter === 'late'
                                         ? 'bg-amber-600 text-white shadow-xs'
                                         : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                 }`}
                             >
                                 Check-in, Late
-                                <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                <span className="py-0.2 rounded-full bg-background/20 px-1.5 text-[10px]">
                                     {lateCount}
                                 </span>
                             </button>
@@ -1041,44 +1219,48 @@ export default function EventParticipants({
                                     <button
                                         type="button"
                                         onClick={() => setStatusFilter('paid')}
-                                        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                        className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                             statusFilter === 'paid'
                                                 ? 'bg-green-600 text-white shadow-xs'
                                                 : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                         }`}
                                     >
                                         Paid
-                                        <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                        <span className="py-0.2 rounded-full bg-background/20 px-1.5 text-[10px]">
                                             {paidCount}
                                         </span>
                                     </button>
 
                                     <button
                                         type="button"
-                                        onClick={() => setStatusFilter('waived')}
-                                        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                        onClick={() =>
+                                            setStatusFilter('waived')
+                                        }
+                                        className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                             statusFilter === 'waived'
                                                 ? 'bg-indigo-600 text-white shadow-xs'
                                                 : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                         }`}
                                     >
                                         Waived / Exempt
-                                        <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                        <span className="py-0.2 rounded-full bg-background/20 px-1.5 text-[10px]">
                                             {waivedCount}
                                         </span>
                                     </button>
 
                                     <button
                                         type="button"
-                                        onClick={() => setStatusFilter('unpaid')}
-                                        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                        onClick={() =>
+                                            setStatusFilter('unpaid')
+                                        }
+                                        className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                             statusFilter === 'unpaid'
                                                 ? 'bg-amber-600 text-white shadow-xs'
                                                 : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                         }`}
                                     >
                                         Unpaid
-                                        <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                        <span className="py-0.2 rounded-full bg-background/20 px-1.5 text-[10px]">
                                             {unpaidCount}
                                         </span>
                                     </button>
@@ -1089,14 +1271,14 @@ export default function EventParticipants({
                                 <button
                                     type="button"
                                     onClick={() => setStatusFilter('cancelled')}
-                                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                    className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                         statusFilter === 'cancelled'
                                             ? 'bg-destructive text-white shadow-xs'
                                             : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                                     }`}
                                 >
                                     Cancelled
-                                    <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                                    <span className="py-0.2 rounded-full bg-background/20 px-1.5 text-[10px]">
                                         {cancelledCount}
                                     </span>
                                 </button>
@@ -1109,7 +1291,7 @@ export default function EventParticipants({
                                 <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
                                 <Input
                                     placeholder="Search by name, student ID, email, course, remarks..."
-                                    className="pl-8 text-xs h-9"
+                                    className="h-9 pl-8 text-xs"
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                 />
@@ -1117,7 +1299,7 @@ export default function EventParticipants({
                                     <button
                                         type="button"
                                         onClick={() => setSearch('')}
-                                        className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                                        className="absolute top-2.5 right-2.5 cursor-pointer text-muted-foreground hover:text-foreground"
                                     >
                                         <X className="size-4" />
                                     </button>
@@ -1126,24 +1308,32 @@ export default function EventParticipants({
 
                             <div className="flex flex-wrap items-center gap-2">
                                 <div className="flex items-center gap-1.5">
-                                    <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
+                                    <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                                         <Filter className="size-3.5" /> Dept:
                                     </span>
                                     <select
                                         value={selectedDepartment}
                                         onChange={(e) => {
-                                            setSelectedDepartment(e.target.value);
+                                            setSelectedDepartment(
+                                                e.target.value,
+                                            );
                                             setSelectedCourse('all');
                                             setSelectedYear('all');
                                             setSelectedSection('all');
                                         }}
                                         className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
                                     >
-                                        <option value="all">All Depts ({totalCount})</option>
+                                        <option value="all">
+                                            All Depts ({totalCount})
+                                        </option>
                                         {departments.map((dept) => {
-                                            const count = allParticipants.filter(
-                                                (p) => p.student?.department === dept,
-                                            ).length;
+                                            const count =
+                                                allParticipants.filter(
+                                                    (p) =>
+                                                        p.student
+                                                            ?.department ===
+                                                        dept,
+                                                ).length;
                                             return (
                                                 <option key={dept} value={dept}>
                                                     {dept} ({count})
@@ -1154,7 +1344,7 @@ export default function EventParticipants({
                                 </div>
 
                                 <div className="flex items-center gap-1.5">
-                                    <span className="text-xs text-muted-foreground shrink-0">
+                                    <span className="shrink-0 text-xs text-muted-foreground">
                                         Course:
                                     </span>
                                     <select
@@ -1176,7 +1366,7 @@ export default function EventParticipants({
                                 </div>
 
                                 <div className="flex items-center gap-1.5">
-                                    <span className="text-xs text-muted-foreground shrink-0">
+                                    <span className="shrink-0 text-xs text-muted-foreground">
                                         Year:
                                     </span>
                                     <select
@@ -1197,15 +1387,19 @@ export default function EventParticipants({
                                 </div>
 
                                 <div className="flex items-center gap-1.5">
-                                    <span className="text-xs text-muted-foreground shrink-0">
+                                    <span className="shrink-0 text-xs text-muted-foreground">
                                         Section:
                                     </span>
                                     <select
                                         value={selectedSection}
-                                        onChange={(e) => setSelectedSection(e.target.value)}
+                                        onChange={(e) =>
+                                            setSelectedSection(e.target.value)
+                                        }
                                         className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
                                     >
-                                        <option value="all">All Sections</option>
+                                        <option value="all">
+                                            All Sections
+                                        </option>
                                         {sections.map((sec) => (
                                             <option key={sec} value={sec}>
                                                 Section {sec}
@@ -1216,21 +1410,33 @@ export default function EventParticipants({
 
                                 {classList.length > 1 && (
                                     <div className="flex items-center gap-1.5">
-                                        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
-                                            <GraduationCap className="size-3.5" /> Class:
+                                        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                                            <GraduationCap className="size-3.5" />{' '}
+                                            Class:
                                         </span>
                                         <select
                                             value={selectedClass}
-                                            onChange={(e) => setSelectedClass(e.target.value)}
+                                            onChange={(e) =>
+                                                setSelectedClass(e.target.value)
+                                            }
                                             className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
                                         >
-                                            <option value="all">All Classes ({totalCount})</option>
+                                            <option value="all">
+                                                All Classes ({totalCount})
+                                            </option>
                                             {classList.map((cls) => {
-                                                const count = allParticipants.filter(
-                                                    (p) => getParticipantClass(p) === cls,
-                                                ).length;
+                                                const count =
+                                                    allParticipants.filter(
+                                                        (p) =>
+                                                            getParticipantClass(
+                                                                p,
+                                                            ) === cls,
+                                                    ).length;
                                                 return (
-                                                    <option key={cls} value={cls}>
+                                                    <option
+                                                        key={cls}
+                                                        value={cls}
+                                                    >
                                                         {cls} ({count})
                                                     </option>
                                                 );
@@ -1240,26 +1446,30 @@ export default function EventParticipants({
                                 )}
 
                                 <div className="flex items-center gap-1.5">
-                                    <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
-                                        <ArrowUpDown className="size-3.5" /> Sort:
+                                    <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                                        <ArrowUpDown className="size-3.5" />{' '}
+                                        Sort:
                                     </span>
                                     <select
                                         value={sortBy}
                                         onChange={(e) =>
                                             setSortBy(
-                                                e.target.value as RosterSortOption,
+                                                e.target
+                                                    .value as RosterSortOption,
                                             )
                                         }
                                         className="h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs focus:border-primary focus:outline-hidden"
                                     >
-                                        {DEFAULT_ROSTER_SORT_OPTIONS.map((opt) => (
-                                            <option
-                                                key={opt.value}
-                                                value={opt.value}
-                                            >
-                                                {opt.label}
-                                            </option>
-                                        ))}
+                                        {DEFAULT_ROSTER_SORT_OPTIONS.map(
+                                            (opt) => (
+                                                <option
+                                                    key={opt.value}
+                                                    value={opt.value}
+                                                >
+                                                    {opt.label}
+                                                </option>
+                                            ),
+                                        )}
                                     </select>
                                 </div>
 
@@ -1269,7 +1479,7 @@ export default function EventParticipants({
                                         variant="ghost"
                                         size="sm"
                                         onClick={resetFilters}
-                                        className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                                        className="h-9 cursor-pointer px-2.5 text-xs text-muted-foreground hover:text-foreground"
                                     >
                                         <RotateCcw className="mr-1 size-3.5" />
                                         Reset
@@ -1287,19 +1497,25 @@ export default function EventParticipants({
                                     <TableHead className="py-3 font-bold text-foreground/80">
                                         <button
                                             type="button"
-                                            onClick={() => toggleSortColumn('name')}
-                                            className="inline-flex items-center gap-1 font-bold hover:text-foreground cursor-pointer"
+                                            onClick={() =>
+                                                toggleSortColumn('name')
+                                            }
+                                            className="inline-flex cursor-pointer items-center gap-1 font-bold hover:text-foreground"
                                         >
                                             <span>Student</span>
                                             <ArrowUpDown className="size-3 text-muted-foreground" />
                                         </button>
                                     </TableHead>
-                                    <TableHead className="py-3 font-bold text-foreground/80">ID Number</TableHead>
+                                    <TableHead className="py-3 font-bold text-foreground/80">
+                                        ID Number
+                                    </TableHead>
                                     <TableHead className="py-3 font-bold text-foreground/80">
                                         <button
                                             type="button"
-                                            onClick={() => toggleSortColumn('class')}
-                                            className="inline-flex items-center gap-1 font-bold hover:text-foreground cursor-pointer"
+                                            onClick={() =>
+                                                toggleSortColumn('class')
+                                            }
+                                            className="inline-flex cursor-pointer items-center gap-1 font-bold hover:text-foreground"
                                         >
                                             <span>Class / Section</span>
                                             <ArrowUpDown className="size-3 text-muted-foreground" />
@@ -1308,8 +1524,10 @@ export default function EventParticipants({
                                     <TableHead className="py-3 font-bold text-foreground/80">
                                         <button
                                             type="button"
-                                            onClick={() => toggleSortColumn('time')}
-                                            className="inline-flex items-center gap-1 font-bold hover:text-foreground cursor-pointer"
+                                            onClick={() =>
+                                                toggleSortColumn('time')
+                                            }
+                                            className="inline-flex cursor-pointer items-center gap-1 font-bold hover:text-foreground"
                                         >
                                             <span>Reg. Date</span>
                                             <ArrowUpDown className="size-3 text-muted-foreground" />
@@ -1318,29 +1536,43 @@ export default function EventParticipants({
                                     <TableHead className="py-3 font-bold text-foreground/80">
                                         <button
                                             type="button"
-                                            onClick={() => toggleSortColumn('status')}
-                                            className="inline-flex items-center gap-1 font-bold hover:text-foreground cursor-pointer"
+                                            onClick={() =>
+                                                toggleSortColumn('status')
+                                            }
+                                            className="inline-flex cursor-pointer items-center gap-1 font-bold hover:text-foreground"
                                         >
                                             <span>Attendance</span>
                                             <ArrowUpDown className="size-3 text-muted-foreground" />
                                         </button>
                                     </TableHead>
-                                    <TableHead className="py-3 font-bold text-foreground/80">Activity</TableHead>
+                                    <TableHead className="py-3 font-bold text-foreground/80">
+                                        Activity
+                                    </TableHead>
                                     {hasEventFee && (
-                                        <TableHead className="py-3 font-bold text-foreground/80">Payment & Remarks</TableHead>
+                                        <TableHead className="py-3 font-bold text-foreground/80">
+                                            Payment & Remarks
+                                        </TableHead>
                                     )}
                                     {hasAnyAnswers && (
-                                        <TableHead className="py-3 font-bold text-foreground/80 text-right">Answers</TableHead>
+                                        <TableHead className="py-3 text-right font-bold text-foreground/80">
+                                            Answers
+                                        </TableHead>
                                     )}
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {filtered.map((participant) => {
                                     const answers = participant.answers ?? [];
-                                    const isExpanded = expandedIds.includes(participant.id);
-                                    const participantClass = getParticipantClass(participant);
-                                    const isWaived = participant.is_fee_waived || participant.payment_status === 'waived';
-                                    const isPaid = participant.is_fee_paid && !isWaived;
+                                    const isExpanded = expandedIds.includes(
+                                        participant.id,
+                                    );
+                                    const participantClass =
+                                        getParticipantClass(participant);
+                                    const isWaived =
+                                        participant.is_fee_waived ||
+                                        participant.payment_status === 'waived';
+                                    const isPaid =
+                                        participant.is_fee_paid && !isWaived;
 
                                     return (
                                         <Fragment key={participant.id}>
@@ -1350,19 +1582,55 @@ export default function EventParticipants({
                                                     <div className="flex items-center gap-2.5">
                                                         <Avatar className="size-8 shrink-0">
                                                             <AvatarImage
-                                                                src={participant.student?.avatar ?? undefined}
+                                                                src={
+                                                                    participant
+                                                                        .student
+                                                                        ?.avatar ??
+                                                                    undefined
+                                                                }
                                                             />
-                                                            <AvatarFallback className="text-xs font-bold bg-primary/10 text-primary">
-                                                                {participant.student?.name?.charAt(0) ?? '?'}
+                                                            <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
+                                                                {participant.student?.name?.charAt(
+                                                                    0,
+                                                                ) ?? '?'}
                                                             </AvatarFallback>
                                                         </Avatar>
-                                                        <div className="flex flex-col min-w-0">
-                                                            <span className="font-semibold text-xs truncate">
-                                                                {participant.student?.name ?? 'Unknown Student'}
+                                                        <div className="flex min-w-0 flex-col">
+                                                            <span className="truncate text-xs font-semibold">
+                                                                {participant
+                                                                    .student
+                                                                    ?.name ??
+                                                                    'Unknown Student'}
                                                             </span>
-                                                            <span className="text-[11px] text-muted-foreground truncate">
-                                                                {participant.student?.email ?? '—'}
+                                                            <span className="truncate text-[11px] text-muted-foreground">
+                                                                {participant
+                                                                    .student
+                                                                    ?.email ??
+                                                                    '—'}
                                                             </span>
+                                                            {participant.has_receipt && (
+                                                                <Button
+                                                                    variant="link"
+                                                                    size="sm"
+                                                                    asChild
+                                                                    className="h-6 justify-start px-0 text-xs"
+                                                                >
+                                                                    <Link
+                                                                        href={showReceipt.url(
+                                                                            {
+                                                                                event: event.id,
+                                                                                registration:
+                                                                                    participant.id,
+                                                                            },
+                                                                        )}
+                                                                    >
+                                                                        <Printer className="mr-1 size-3" />
+                                                                        View /
+                                                                        Print
+                                                                        Receipt
+                                                                    </Link>
+                                                                </Button>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </TableCell>
@@ -1370,25 +1638,34 @@ export default function EventParticipants({
                                                 {/* 2. ID Number */}
                                                 <TableCell className="py-3">
                                                     <span className="font-mono text-xs font-medium text-muted-foreground">
-                                                        {participant.student?.student_number ?? '—'}
+                                                        {participant.student
+                                                            ?.student_number ??
+                                                            '—'}
                                                     </span>
                                                 </TableCell>
 
                                                 {/* 3. Class / Section */}
                                                 <TableCell className="py-3">
-                                                    <div className="flex flex-col gap-0.5 items-start">
-                                                        <Badge variant="outline" className="text-[10px] font-bold py-0 px-1.5 bg-background">
+                                                    <div className="flex flex-col items-start gap-0.5">
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="bg-background px-1.5 py-0 text-[10px] font-bold"
+                                                        >
                                                             {participantClass}
                                                         </Badge>
                                                         <span className="text-[10px] text-muted-foreground">
-                                                            {participant.student?.department ?? 'N/A'}
+                                                            {participant.student
+                                                                ?.department ??
+                                                                'N/A'}
                                                         </span>
                                                     </div>
                                                 </TableCell>
 
                                                 {/* 4. Registration Date */}
                                                 <TableCell className="py-3 text-xs text-muted-foreground">
-                                                    {formatDate(participant.registered_at)}
+                                                    {formatDate(
+                                                        participant.registered_at,
+                                                    )}
                                                 </TableCell>
 
                                                 {/* 5. Attendance Status */}
@@ -1397,41 +1674,59 @@ export default function EventParticipants({
                                                         <div className="flex items-center gap-1.5">
                                                             <CheckCircle2
                                                                 className={`size-4 shrink-0 ${
-                                                                    participant.attendance?.status === 'late'
+                                                                    participant
+                                                                        .attendance
+                                                                        ?.status ===
+                                                                    'late'
                                                                         ? 'text-amber-500'
                                                                         : 'text-emerald-500'
                                                                 }`}
                                                             />
                                                             <div className="flex flex-col">
                                                                 <span
-                                                                    className={`text-xs font-semibold leading-none ${
-                                                                        participant.attendance?.status === 'late'
+                                                                    className={`text-xs leading-none font-semibold ${
+                                                                        participant
+                                                                            .attendance
+                                                                            ?.status ===
+                                                                        'late'
                                                                             ? 'text-amber-600 dark:text-amber-400'
                                                                             : 'text-emerald-600 dark:text-emerald-400'
                                                                     }`}
                                                                 >
-                                                                    {participant.attendance?.status_label ??
-                                                                        (participant.attendance?.status === 'late'
+                                                                    {participant
+                                                                        .attendance
+                                                                        ?.status_label ??
+                                                                        (participant
+                                                                            .attendance
+                                                                            ?.status ===
+                                                                        'late'
                                                                             ? 'Check-in, Late'
                                                                             : 'Check-in')}
                                                                 </span>
-                                                                {participant.attendance?.checked_in_at && (
-                                                                    <span className="text-[10px] text-muted-foreground mt-0.5">
-                                                                        {formatDateTime(participant.attendance.checked_in_at)}
+                                                                {participant
+                                                                    .attendance
+                                                                    ?.checked_in_at && (
+                                                                    <span className="mt-0.5 text-[10px] text-muted-foreground">
+                                                                        {formatDateTime(
+                                                                            participant
+                                                                                .attendance
+                                                                                .checked_in_at,
+                                                                        )}
                                                                     </span>
                                                                 )}
                                                             </div>
                                                         </div>
-                                                    ) : participant.status === 'cancelled' ? (
+                                                    ) : participant.status ===
+                                                      'cancelled' ? (
                                                         <div className="flex items-center gap-1.5">
-                                                            <XCircle className="size-4 text-destructive shrink-0" />
+                                                            <XCircle className="size-4 shrink-0 text-destructive" />
                                                             <span className="text-xs font-medium text-destructive">
                                                                 Cancelled
                                                             </span>
                                                         </div>
                                                     ) : (
                                                         <div className="flex items-center gap-1.5">
-                                                            <Clock className="size-3.5 text-muted-foreground/70 shrink-0" />
+                                                            <Clock className="size-3.5 shrink-0 text-muted-foreground/70" />
                                                             <span className="text-xs text-muted-foreground">
                                                                 Not Checked In
                                                             </span>
@@ -1441,26 +1736,28 @@ export default function EventParticipants({
 
                                                 {/* 6. Last Activity */}
                                                 <TableCell className="py-3 text-xs text-muted-foreground">
-                                                    {formatActivity(participant.last_activity_at)}
+                                                    {formatActivity(
+                                                        participant.last_activity_at,
+                                                    )}
                                                 </TableCell>
 
                                                 {/* 7. Payment with Remarks & Exemption support */}
                                                 {hasEventFee && (
                                                     <TableCell className="py-3">
-                                                        <div className="flex flex-col gap-1 items-start">
+                                                        <div className="flex flex-col items-start gap-1">
                                                             <div className="flex items-center gap-1.5">
                                                                 {isWaived ? (
-                                                                    <Badge className="bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] py-0 px-1.5 font-bold shadow-xs">
+                                                                    <Badge className="bg-indigo-600 px-1.5 py-0 text-[10px] font-bold text-white shadow-xs hover:bg-indigo-700">
                                                                         Waived
                                                                     </Badge>
                                                                 ) : isPaid ? (
-                                                                    <Badge className="bg-emerald-500 hover:bg-emerald-600 text-[10px] py-0 px-1.5 font-bold">
+                                                                    <Badge className="bg-emerald-500 px-1.5 py-0 text-[10px] font-bold hover:bg-emerald-600">
                                                                         Paid
                                                                     </Badge>
                                                                 ) : (
                                                                     <Badge
                                                                         variant="outline"
-                                                                        className="border-amber-400 text-amber-600 dark:text-amber-400 text-[10px] py-0 px-1.5 font-medium"
+                                                                        className="border-amber-400 px-1.5 py-0 text-[10px] font-medium text-amber-600 dark:text-amber-400"
                                                                     >
                                                                         Unpaid
                                                                     </Badge>
@@ -1469,9 +1766,15 @@ export default function EventParticipants({
                                                                 <Button
                                                                     variant="ghost"
                                                                     size="sm"
-                                                                    className="h-6 px-1.5 text-[10px] rounded cursor-pointer text-muted-foreground hover:text-foreground"
-                                                                    disabled={concluded}
-                                                                    onClick={() => openPaymentModal(participant)}
+                                                                    className="h-6 cursor-pointer rounded px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
+                                                                    disabled={
+                                                                        concluded
+                                                                    }
+                                                                    onClick={() =>
+                                                                        openPaymentModal(
+                                                                            participant,
+                                                                        )
+                                                                    }
                                                                     title="Update payment status or remarks"
                                                                 >
                                                                     <Banknote className="mr-1 size-3" />
@@ -1480,13 +1783,19 @@ export default function EventParticipants({
                                                             </div>
 
                                                             {participant.payment_remarks ? (
-                                                                <span className="text-[10px] text-muted-foreground/90 font-medium leading-none flex items-center gap-1">
-                                                                    <Info className="size-2.5 text-primary shrink-0" />
-                                                                    {participant.payment_remarks}
+                                                                <span className="flex items-center gap-1 text-[10px] leading-none font-medium text-muted-foreground/90">
+                                                                    <Info className="size-2.5 shrink-0 text-primary" />
+                                                                    {
+                                                                        participant.payment_remarks
+                                                                    }
                                                                 </span>
                                                             ) : participant.last_actor ? (
-                                                                <span className="text-[9px] text-muted-foreground/70 leading-none">
-                                                                    By {participant.last_actor.name ?? 'Organizer'}
+                                                                <span className="text-[9px] leading-none text-muted-foreground/70">
+                                                                    By{' '}
+                                                                    {participant
+                                                                        .last_actor
+                                                                        .name ??
+                                                                        'Organizer'}
                                                                 </span>
                                                             ) : null}
                                                         </div>
@@ -1500,50 +1809,75 @@ export default function EventParticipants({
                                                             <Button
                                                                 variant="outline"
                                                                 size="sm"
-                                                                className="h-7 px-2 text-xs rounded-md cursor-pointer"
-                                                                onClick={() => toggleExpanded(participant.id)}
+                                                                className="h-7 cursor-pointer rounded-md px-2 text-xs"
+                                                                onClick={() =>
+                                                                    toggleExpanded(
+                                                                        participant.id,
+                                                                    )
+                                                                }
                                                             >
                                                                 {isExpanded ? (
                                                                     <ChevronUp className="mr-1 size-3.5" />
                                                                 ) : (
                                                                     <ChevronDown className="mr-1 size-3.5" />
                                                                 )}
-                                                                {answers.length} Q&A
+                                                                {answers.length}{' '}
+                                                                Q&A
                                                             </Button>
                                                         ) : (
-                                                            <span className="text-xs text-muted-foreground">—</span>
+                                                            <span className="text-xs text-muted-foreground">
+                                                                —
+                                                            </span>
                                                         )}
                                                     </TableCell>
                                                 )}
                                             </TableRow>
 
                                             {/* Expanded Questionnaire Answers */}
-                                            {hasAnyAnswers && isExpanded && answers.length > 0 && (
-                                                <TableRow className="bg-muted/30">
-                                                    <TableCell colSpan={columnCount} className="py-3 px-6">
-                                                        <div className="rounded-lg border border-border/60 bg-background/80 p-3 space-y-2.5">
-                                                            <p className="text-xs font-bold text-foreground">
-                                                                Registration Questionnaire Responses
-                                                            </p>
-                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                                {answers.map((answer) => (
-                                                                    <div
-                                                                        key={answer.question_id}
-                                                                        className="rounded-md bg-muted/40 p-2 text-xs space-y-0.5"
-                                                                    >
-                                                                        <p className="font-semibold text-muted-foreground">
-                                                                            {answer.question_text}
-                                                                        </p>
-                                                                        <p className="text-foreground font-medium">
-                                                                            {answer.answer_text || '—'}
-                                                                        </p>
-                                                                    </div>
-                                                                ))}
+                                            {hasAnyAnswers &&
+                                                isExpanded &&
+                                                answers.length > 0 && (
+                                                    <TableRow className="bg-muted/30">
+                                                        <TableCell
+                                                            colSpan={
+                                                                columnCount
+                                                            }
+                                                            className="px-6 py-3"
+                                                        >
+                                                            <div className="space-y-2.5 rounded-lg border border-border/60 bg-background/80 p-3">
+                                                                <p className="text-xs font-bold text-foreground">
+                                                                    Registration
+                                                                    Questionnaire
+                                                                    Responses
+                                                                </p>
+                                                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                                                    {answers.map(
+                                                                        (
+                                                                            answer,
+                                                                        ) => (
+                                                                            <div
+                                                                                key={
+                                                                                    answer.question_id
+                                                                                }
+                                                                                className="space-y-0.5 rounded-md bg-muted/40 p-2 text-xs"
+                                                                            >
+                                                                                <p className="font-semibold text-muted-foreground">
+                                                                                    {
+                                                                                        answer.question_text
+                                                                                    }
+                                                                                </p>
+                                                                                <p className="font-medium text-foreground">
+                                                                                    {answer.answer_text ||
+                                                                                        '—'}
+                                                                                </p>
+                                                                            </div>
+                                                                        ),
+                                                                    )}
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                    </TableCell>
-                                                </TableRow>
-                                            )}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                )}
                                         </Fragment>
                                     );
                                 })}
@@ -1552,11 +1886,13 @@ export default function EventParticipants({
                                     <TableRow>
                                         <TableCell
                                             colSpan={columnCount}
-                                            className="py-12 text-center text-muted-foreground text-xs"
+                                            className="py-12 text-center text-xs text-muted-foreground"
                                         >
                                             <div className="flex flex-col items-center justify-center gap-2">
                                                 <Users className="size-8 text-muted-foreground/40" />
-                                                <p className="font-medium text-sm">No participants found</p>
+                                                <p className="text-sm font-medium">
+                                                    No participants found
+                                                </p>
                                                 <p className="text-xs text-muted-foreground">
                                                     {hasActiveFilters
                                                         ? 'Try adjusting your search or filter options.'
@@ -1607,20 +1943,33 @@ export default function EventParticipants({
                                     Update Payment & Remarks
                                 </DialogTitle>
                                 <DialogDescription className="text-xs">
-                                    Set fee payment status and optional exemption remarks for{' '}
+                                    Set fee payment status and optional
+                                    exemption remarks for{' '}
                                     <strong className="text-foreground">
-                                        {paymentModalParticipant?.student?.name ?? 'Student'}
+                                        {paymentModalParticipant?.student
+                                            ?.name ?? 'Student'}
                                     </strong>
                                     .
                                 </DialogDescription>
                             </DialogHeader>
 
                             <div className="space-y-4 py-2 text-xs">
-                                <div className="rounded-lg bg-muted/50 p-3 flex items-center justify-between border border-border/60">
+                                <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/50 p-3">
                                     <div>
-                                        <p className="font-semibold text-foreground">Registration Fee</p>
+                                        <p className="font-semibold text-foreground">
+                                            Registration Fee
+                                        </p>
                                         <p className="text-[11px] text-muted-foreground">
-                                            {paymentModalParticipant?.student?.student_number} · {paymentModalParticipant ? getParticipantClass(paymentModalParticipant) : ''}
+                                            {
+                                                paymentModalParticipant?.student
+                                                    ?.student_number
+                                            }{' '}
+                                            ·{' '}
+                                            {paymentModalParticipant
+                                                ? getParticipantClass(
+                                                      paymentModalParticipant,
+                                                  )
+                                                : ''}
                                         </p>
                                     </div>
                                     <span className="text-lg font-bold text-primary">
@@ -1630,50 +1979,66 @@ export default function EventParticipants({
 
                                 {/* Status Options */}
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs font-semibold">Payment Status</Label>
+                                    <Label className="text-xs font-semibold">
+                                        Payment Status
+                                    </Label>
                                     <div className="grid grid-cols-3 gap-2">
                                         <button
                                             type="button"
-                                            onClick={() => setPaymentStatusChoice('paid')}
-                                            className={`flex flex-col items-center justify-center p-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
+                                            onClick={() =>
+                                                setPaymentStatusChoice('paid')
+                                            }
+                                            className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border p-2.5 text-xs font-bold transition-all ${
                                                 paymentStatusChoice === 'paid'
                                                     ? 'border-emerald-500 bg-emerald-500/10 text-emerald-500 ring-1 ring-emerald-500/40'
-                                                    : 'border-border/70 hover:bg-muted text-muted-foreground'
+                                                    : 'border-border/70 text-muted-foreground hover:bg-muted'
                                             }`}
                                         >
                                             <span>Paid</span>
-                                            <span className="text-[10px] font-normal opacity-80">Full Fee</span>
+                                            <span className="text-[10px] font-normal opacity-80">
+                                                Full Fee
+                                            </span>
                                         </button>
 
                                         <button
                                             type="button"
                                             onClick={() => {
-                                                setPaymentStatusChoice('waived');
+                                                setPaymentStatusChoice(
+                                                    'waived',
+                                                );
                                                 if (!paymentRemarksInput) {
-                                                    setPaymentRemarksInput('Officer - Fee Waived');
+                                                    setPaymentRemarksInput(
+                                                        'Officer - Fee Waived',
+                                                    );
                                                 }
                                             }}
-                                            className={`flex flex-col items-center justify-center p-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
+                                            className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border p-2.5 text-xs font-bold transition-all ${
                                                 paymentStatusChoice === 'waived'
                                                     ? 'border-indigo-500 bg-indigo-500/10 text-indigo-400 ring-1 ring-indigo-500/40'
-                                                    : 'border-border/70 hover:bg-muted text-muted-foreground'
+                                                    : 'border-border/70 text-muted-foreground hover:bg-muted'
                                             }`}
                                         >
                                             <span>Waived / Exempt</span>
-                                            <span className="text-[10px] font-normal opacity-80">₱0 Required</span>
+                                            <span className="text-[10px] font-normal opacity-80">
+                                                ₱0 Required
+                                            </span>
                                         </button>
 
                                         <button
                                             type="button"
-                                            onClick={() => setPaymentStatusChoice('unpaid')}
-                                            className={`flex flex-col items-center justify-center p-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
+                                            onClick={() =>
+                                                setPaymentStatusChoice('unpaid')
+                                            }
+                                            className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border p-2.5 text-xs font-bold transition-all ${
                                                 paymentStatusChoice === 'unpaid'
                                                     ? 'border-amber-500 bg-amber-500/10 text-amber-500 ring-1 ring-amber-500/40'
-                                                    : 'border-border/70 hover:bg-muted text-muted-foreground'
+                                                    : 'border-border/70 text-muted-foreground hover:bg-muted'
                                             }`}
                                         >
                                             <span>Unpaid</span>
-                                            <span className="text-[10px] font-normal opacity-80">Pending</span>
+                                            <span className="text-[10px] font-normal opacity-80">
+                                                Pending
+                                            </span>
                                         </button>
                                     </div>
                                 </div>
@@ -1681,8 +2046,9 @@ export default function EventParticipants({
                                 {/* Quick Exemption Presets (If Waived) */}
                                 {paymentStatusChoice === 'waived' && (
                                     <div className="space-y-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/5 p-3">
-                                        <Label className="text-[11px] font-semibold text-indigo-400 flex items-center gap-1">
-                                            <Sparkles className="size-3" /> Quick Exemption Presets:
+                                        <Label className="flex items-center gap-1 text-[11px] font-semibold text-indigo-400">
+                                            <Sparkles className="size-3" />{' '}
+                                            Quick Exemption Presets:
                                         </Label>
                                         <div className="flex flex-wrap gap-1.5">
                                             {[
@@ -1694,11 +2060,16 @@ export default function EventParticipants({
                                                 <button
                                                     key={preset}
                                                     type="button"
-                                                    onClick={() => setPaymentRemarksInput(preset)}
-                                                    className={`px-2 py-0.5 rounded text-[10px] border transition-colors cursor-pointer ${
-                                                        paymentRemarksInput === preset
-                                                            ? 'bg-indigo-600 text-white border-indigo-600 font-bold'
-                                                            : 'bg-background border-border hover:bg-muted text-foreground'
+                                                    onClick={() =>
+                                                        setPaymentRemarksInput(
+                                                            preset,
+                                                        )
+                                                    }
+                                                    className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] transition-colors ${
+                                                        paymentRemarksInput ===
+                                                        preset
+                                                            ? 'border-indigo-600 bg-indigo-600 font-bold text-white'
+                                                            : 'border-border bg-background text-foreground hover:bg-muted'
                                                     }`}
                                                 >
                                                     {preset}
@@ -1711,7 +2082,10 @@ export default function EventParticipants({
                                 {/* Remarks Input */}
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-semibold">
-                                        Remarks / Notes {paymentStatusChoice === 'waived' ? '(Required)' : '(Optional)'}
+                                        Remarks / Notes{' '}
+                                        {paymentStatusChoice === 'waived'
+                                            ? '(Required)'
+                                            : '(Optional)'}
                                     </Label>
                                     <Input
                                         placeholder={
@@ -1721,8 +2095,12 @@ export default function EventParticipants({
                                         }
                                         value={paymentRemarksInput}
                                         maxLength={255}
-                                        onChange={(e) => setPaymentRemarksInput(e.target.value)}
-                                        className="text-xs h-9"
+                                        onChange={(e) =>
+                                            setPaymentRemarksInput(
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="h-9 text-xs"
                                     />
                                     <p className="text-[10px] text-muted-foreground">
                                         {paymentStatusChoice === 'waived'
@@ -1737,8 +2115,10 @@ export default function EventParticipants({
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => setPaymentModalParticipant(null)}
-                                    className="text-xs h-8"
+                                    onClick={() =>
+                                        setPaymentModalParticipant(null)
+                                    }
+                                    className="h-8 text-xs"
                                 >
                                     Cancel
                                 </Button>
@@ -1747,7 +2127,7 @@ export default function EventParticipants({
                                     size="sm"
                                     disabled={isSubmittingPayment}
                                     onClick={handleSavePayment}
-                                    className="text-xs h-8"
+                                    className="h-8 text-xs"
                                 >
                                     Save Changes
                                 </Button>

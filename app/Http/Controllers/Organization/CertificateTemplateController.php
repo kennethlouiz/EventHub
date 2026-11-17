@@ -9,6 +9,7 @@ use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Support\EventPersistence;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +34,7 @@ class CertificateTemplateController extends Controller
         Event::syncLifecycleStatuses();
 
         $events = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::CERTIFICATES)
             ->whereIn('status', ['published', 'ongoing', 'completed'])
             ->withCount([
                 'certificates',
@@ -68,7 +69,7 @@ class CertificateTemplateController extends Controller
 
         if ($selectedEventId) {
             $event = Event::query()
-                ->accessibleTo($organization)
+                ->accessibleForDuty($organization, OfficerDuties::CERTIFICATES)
                 ->findOrFail($selectedEventId);
 
             Gate::forUser($organization)->authorize('update', $event);

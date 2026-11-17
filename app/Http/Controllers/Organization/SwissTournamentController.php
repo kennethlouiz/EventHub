@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Organization;
 
+use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\SwissMutationRequest;
 use App\Models\CulturalEvent;
@@ -75,6 +76,8 @@ class SwissTournamentController extends Controller
             };
             app(OrganizationContext::class)->stamp($event);
         });
+
+        CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Competition updated.');
     }

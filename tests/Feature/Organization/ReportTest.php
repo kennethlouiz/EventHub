@@ -177,7 +177,7 @@ test('dashboard is scoped to owned and collaborated events only', function () {
             ->has('eventOptions', 1)
         );
 
-    $otherEvent->collaborators()->attach($organization->id);
+    $otherEvent->collaborators()->attach($organization->id, ['duties' => json_encode(['reports'])]);
 
     $this->actingAs($organization, 'organization')
         ->get(route('organization.reports'))

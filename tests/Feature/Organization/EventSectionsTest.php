@@ -3,6 +3,7 @@
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\OrganizationOfficer;
+use App\Support\EventCollaboration;
 use App\Support\OrganizationContext;
 
 test('event sections separate statuses and synchronize ended published events', function () {
@@ -163,7 +164,7 @@ test('officers with overview only see owned and collaborative sections without g
     $membership = OrganizationOfficer::factory()->withDuties([])->create();
     $owned = Event::factory()->draft()->create(['organization_id' => $membership->organization_id]);
     $shared = Event::factory()->completed()->create();
-    $shared->collaborators()->attach($membership->organization_id);
+    $shared->collaborators()->attach($membership->organization_id, ['duties' => json_encode(EventCollaboration::all())]);
     Event::factory()->draft()->create();
     Event::factory()->completed()->create();
 

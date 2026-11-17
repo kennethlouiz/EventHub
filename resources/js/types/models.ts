@@ -1,3 +1,4 @@
+import type { ReceiptTemplate } from '@/lib/receipt-template';
 import type { SwissSettings } from '@/lib/swiss';
 export type EventStatus =
     | 'draft'
@@ -442,7 +443,11 @@ export interface EventResource {
     start_datetime: string;
     end_datetime: string;
     schedule_mode?: 'continuous' | 'specific_days';
-    schedule_days?: Array<{ date: string; start_time: string; end_time: string }>;
+    schedule_days?: Array<{
+        date: string;
+        start_time: string;
+        end_time: string;
+    }>;
     is_schedule_active?: boolean;
     next_schedule_start?: string | null;
     registration_deadline: string | null;
@@ -479,6 +484,13 @@ export interface EventResource {
     has_registration_questions?: boolean;
     organization?: OrganizationSummary | null;
     collaborators?: OrganizationSummary[];
+    collaborator_duties?: Record<number, string[]>;
+    event_access?: {
+        duties: string[];
+        effective_duties: string[];
+        is_owner: boolean;
+        can_manage_collaborators: boolean;
+    };
     registrations_count?: number;
     attendances_count?: number;
     is_registered?: boolean;
@@ -662,6 +674,7 @@ export interface ParticipantResource {
     payment_remarks?: string | null;
     is_fee_paid: boolean;
     is_fee_waived?: boolean;
+    has_receipt?: boolean;
     last_actor?: LastActor;
     has_attended: boolean;
     last_activity_at?: string | null;
@@ -682,6 +695,12 @@ export interface ReceiptResource {
     fee: number | null;
     paid_at: string | null;
     registered_at: string | null;
+    payer?: {
+        name: string;
+        student_number: string | null;
+        department: string | null;
+    } | null;
+    template?: ReceiptTemplate | null;
     event: EventResource;
 }
 

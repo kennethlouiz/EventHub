@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\UpdateEvaluationStatusRequest;
+use App\Http\Resources\EventResource;
 use App\Models\EvaluationAnswer;
 use App\Models\EvaluationForm;
 use App\Models\EvaluationQuestion;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +35,7 @@ class EvaluationController extends Controller
         Event::syncLifecycleStatuses();
 
         $events = Event::query()
-            ->accessibleTo($organization)
+            ->accessibleForDuty($organization, OfficerDuties::EVALUATIONS)
             ->whereIn('status', ['published', 'ongoing', 'completed'])
             ->with(['evaluationForm' => fn ($query) => $query->withCount('responses')->with('questions')])
             ->orderByDesc('start_datetime')
@@ -78,7 +80,7 @@ class EvaluationController extends Controller
 
         if ($selectedEventId) {
             $event = Event::query()
-                ->accessibleTo($organization)
+                ->accessibleForDuty($organization, OfficerDuties::EVALUATIONS)
                 ->whereIn('status', ['published', 'ongoing', 'completed'])
                 ->with([
                     'evaluationForm.questions',
@@ -91,52 +93,7 @@ class EvaluationController extends Controller
 
             Gate::forUser($organization)->authorize('view', $event);
 
-            $form = $event->evaluationForm;
-
-            $selected = [
-                'id' => $event->id,
-                'title' => $event->title,
-                'status' => $event->status,
-                'schedule_mode' => $event->schedule_mode,
-                'schedule_days' => $event->scheduleDaysPayload(),
-                'start_datetime' => optional($event->start_datetime)->toIso8601String(),
-                'end_datetime' => optional($event->end_datetime)->toIso8601String(),
-                'category' => $event->category,
-                'venue' => $event->venue,
-                'has_concluded' => $event->hasConcluded(),
-                'form' => $form === null ? null : [
-                    'id' => $form->id,
-                    'title' => $form->title,
-                    'description' => $form->description,
-                    'is_active' => (bool) $form->is_active,
-                    'questions' => $form->questions->map(fn (EvaluationQuestion $question) => [
-                        'id' => $question->id,
-                        'question_text' => $question->question_text,
-                        'type' => $question->type,
-                        'options' => $question->options ?? [],
-                        'is_required' => (bool) $question->is_required,
-                        'order' => (int) $question->order,
-                        'section_id' => $question->section_id,
-                        'section_title' => $form->sections->firstWhere('id', $question->section_id)?->title,
-                    ])->values()->all(),
-                    'aggregates' => $this->questionAggregates($form),
-                    'responses' => $form->responses->map(fn ($response) => [
-                        'id' => $response->id,
-                        'submitted_at' => optional($response->submitted_at)->toIso8601String(),
-                        'student' => [
-                            'id' => $response->student?->id,
-                            'name' => $response->student?->name,
-                            'student_number' => $response->student?->student_number,
-                            'department' => $response->student?->department,
-                        ],
-                        'answers' => $response->answers->map(fn (EvaluationAnswer $answer) => [
-                            'question_id' => $answer->evaluation_question_id,
-                            'answer_text' => $answer->answer_text,
-                            'answer_rating' => $answer->answer_rating,
-                        ])->values()->all(),
-                    ])->values()->all(),
-                ],
-            ];
+            $selected = $this->evaluationDetails($event);
         }
 
         return Inertia::render('organization/evaluations', [
@@ -144,6 +101,79 @@ class EvaluationController extends Controller
             'selectedEventId' => $selectedEventId,
             'selected' => $selected,
         ]);
+    }
+
+    public function showForEvent(Request $request, Event $event): Response
+    {
+        $organization = app(OrganizationContext::class)->organization();
+        Gate::forUser($organization)->authorize('view', $event);
+        Event::syncLifecycleStatuses();
+        $event->refresh();
+        abort_unless($event->canManageEvaluationForm(), 403, 'Evaluations can only be managed for published, ongoing, or completed events.');
+        $event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])->loadCount(['registrations', 'attendances']);
+        $selected = $this->evaluationDetails($event);
+        $average = $event->evaluationForm?->responses->flatMap->answers->whereNotNull('answer_rating')->avg('answer_rating');
+
+        return Inertia::render('organization/events/evaluation-responses', [
+            'event' => new EventResource($event),
+            'selected' => $selected,
+            'averageRating' => $average === null ? null : round((float) $average, 1),
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function evaluationDetails(Event $event): array
+    {
+        $event->loadMissing([
+            'evaluationForm.questions', 'evaluationForm.sections',
+            'evaluationForm.responses' => fn ($query) => $query->with(['student:id,name,student_number,department', 'answers'])->latest('submitted_at'),
+        ]);
+        $form = $event->evaluationForm;
+
+        return [
+            'id' => $event->id,
+            'title' => $event->title,
+            'status' => $event->status,
+            'schedule_mode' => $event->schedule_mode,
+            'schedule_days' => $event->scheduleDaysPayload(),
+            'start_datetime' => optional($event->start_datetime)->toIso8601String(),
+            'end_datetime' => optional($event->end_datetime)->toIso8601String(),
+            'category' => $event->category,
+            'venue' => $event->venue,
+            'has_concluded' => $event->hasConcluded(),
+            'form' => $form === null ? null : [
+                'id' => $form->id,
+                'title' => $form->title,
+                'description' => $form->description,
+                'is_active' => (bool) $form->is_active,
+                'questions' => $form->questions->map(fn (EvaluationQuestion $question) => [
+                    'id' => $question->id,
+                    'question_text' => $question->question_text,
+                    'type' => $question->type,
+                    'options' => $question->options ?? [],
+                    'is_required' => (bool) $question->is_required,
+                    'order' => (int) $question->order,
+                    'section_id' => $question->section_id,
+                    'section_title' => $form->sections->firstWhere('id', $question->section_id)?->title,
+                ])->values()->all(),
+                'aggregates' => $this->questionAggregates($form),
+                'responses' => $form->responses->map(fn ($response) => [
+                    'id' => $response->id,
+                    'submitted_at' => optional($response->submitted_at)->toIso8601String(),
+                    'student' => [
+                        'id' => $response->student?->id,
+                        'name' => $response->student?->name,
+                        'student_number' => $response->student?->student_number,
+                        'department' => $response->student?->department,
+                    ],
+                    'answers' => $response->answers->map(fn (EvaluationAnswer $answer) => [
+                        'question_id' => $answer->evaluation_question_id,
+                        'answer_text' => $answer->answer_text,
+                        'answer_rating' => $answer->answer_rating,
+                    ])->values()->all(),
+                ])->values()->all(),
+            ],
+        ];
     }
 
     /**
@@ -319,7 +349,7 @@ class EvaluationController extends Controller
             : 'Evaluation is no longer accepting responses.';
 
         return redirect()
-            ->route('organization.evaluations', ['event' => $event->id])
+            ->route($request->validated('return_to') === 'event' ? 'organization.events.evaluation-responses' : 'organization.evaluations', ['event' => $event->id])
             ->with('toast_success', $message);
     }
 

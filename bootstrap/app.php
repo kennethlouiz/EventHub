@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureEventDuty;
 use App\Http\Middleware\EnsureOrganizationAccess;
 use App\Http\Middleware\EnsureOrganizationApproved;
 use App\Http\Middleware\EnsureProfileComplete;
@@ -19,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withBroadcasting(__DIR__.'/../routes/channels.php', [
+        'middleware' => ['web', 'role:student,organization,admin', 'profile.complete'],
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
@@ -44,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'profile.complete' => EnsureProfileComplete::class,
             'organization.access' => EnsureOrganizationAccess::class,
             'organization.approved' => EnsureOrganizationApproved::class,
+            'event.duty' => EnsureEventDuty::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

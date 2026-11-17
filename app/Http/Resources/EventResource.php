@@ -7,6 +7,9 @@ use App\Models\Event;
 use App\Support\AppDateTime;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
+use App\Support\EventCollaboration;
+use App\Support\OfficerDuties;
+use App\Support\OrganizationContext;
 use App\Support\PublicStoragePath;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -23,7 +26,19 @@ class EventResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $context = app(OrganizationContext::class);
+        $organization = $context->organizationOrNull();
+        $internal = str_starts_with($request->route()?->getName() ?? '', 'organization.') && $organization !== null && $this->resource->isManagedBy($organization);
+        $grants = $internal ? EventCollaboration::grants($this->resource, $organization) : [];
+        $effective = $context->isOfficerWorkspace() ? array_values(array_intersect($grants, $context->duties())) : $grants;
+
         return [
+            'event_access' => $this->when($internal, [
+                'duties' => $grants, 'effective_duties' => $effective,
+                'is_owner' => $organization?->id === $this->organization_id,
+                'can_manage_collaborators' => $organization?->id === $this->organization_id && $context->hasDuty(OfficerDuties::EVENTS),
+            ]),
+            'collaborator_duties' => $this->when($internal, fn () => $this->resource->collaborators->mapWithKeys(fn ($collaborator) => [$collaborator->id => EventCollaboration::sanitize($collaborator->pivot->duties)])->all()),
             'id' => $this->id,
             'share_url' => route('events.public.show', ['event' => $this->share_slug]),
             'organization_id' => $this->organization_id,

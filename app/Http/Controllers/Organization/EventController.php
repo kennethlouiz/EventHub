@@ -11,8 +11,10 @@ use App\Http\Resources\EventResource;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Support\Departments;
+use App\Support\EventCollaboration;
 use App\Support\EventPersistence;
 use App\Support\EventVenueConflictValidator;
+use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use App\Support\Venues;
 use Illuminate\Http\JsonResponse;
@@ -105,7 +107,7 @@ class EventController extends Controller
         $event = $organization->events()->create($data);
         $event->applyScheduleLifecycleStatus();
         if ($event->organization_id === $organization->id && array_key_exists('collaborator_ids', $validated)) {
-            $event->collaborators()->sync($validated['collaborator_ids']);
+            EventCollaboration::sync($event, $validated);
         }
         app(OrganizationContext::class)->stamp($event);
 
@@ -159,6 +161,8 @@ class EventController extends Controller
 
         return Inertia::render('organization/events/show', [
             'event' => new EventResource($event),
+            'collaboratorOrganizations' => $event->organization_id === $this->organization($request)->id && app(OrganizationContext::class)->hasDuty(OfficerDuties::EVENTS)
+                ? Organization::query()->where('status', 'approved')->whereKeyNot($event->organization_id)->orderBy('name')->get(['id', 'name', 'acronym']) : [],
         ]);
     }
 
@@ -224,7 +228,7 @@ class EventController extends Controller
 
         $event->update($data);
         $event->applyScheduleLifecycleStatus();
-        $event->collaborators()->sync($validated['collaborator_ids'] ?? []);
+        EventCollaboration::sync($event, $validated);
         EventPersistence::syncRegistrationFeeWaivers($event);
         $event->notifyRegistrantsIfCancelled();
         $event->notifyRegistrantsIfRescheduled($previousSchedule);

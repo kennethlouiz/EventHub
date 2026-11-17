@@ -23,6 +23,7 @@ import {
     unarchive,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { EventBanner } from '@/components/events/event-banner';
+import { ManageEventCollaborators } from '@/components/events/manage-event-collaborators';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,7 +45,11 @@ import {
     formatEventTimeRange,
     formatEventScheduleDetails,
 } from '@/lib/event-datetime';
-import type { BreadcrumbItem, EventResource } from '@/types';
+import type {
+    BreadcrumbItem,
+    EventResource,
+    OrganizationSummary,
+} from '@/types';
 
 const BRACKET_LABELS: Record<string, string> = {
     none: 'None',
@@ -55,6 +60,7 @@ const BRACKET_LABELS: Record<string, string> = {
 
 interface ShowEventProps {
     event: { data: EventResource };
+    collaboratorOrganizations?: OrganizationSummary[];
 }
 
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
@@ -72,7 +78,10 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
     );
 }
 
-export default function ShowEvent({ event: eventProp }: ShowEventProps) {
+export default function ShowEvent({
+    event: eventProp,
+    collaboratorOrganizations = [],
+}: ShowEventProps) {
     const event = eventProp.data;
     const { auth } = usePage().props;
     const [confirmArchive, setConfirmArchive] = useState(false);
@@ -140,6 +149,18 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
             <Head title={event.title} />
             <EventWorkspaceLayout event={event}>
                 <div className="space-y-6">
+                    {event.event_access?.can_manage_collaborators && (
+                        <ManageEventCollaborators
+                            event={event}
+                            organizations={collaboratorOrganizations}
+                        />
+                    )}
+                    {event.event_access && !event.event_access.is_owner && (
+                        <p className="text-sm text-muted-foreground">
+                            Your organization can use the assigned event tools.
+                            Other tools remain locked.
+                        </p>
+                    )}
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm text-muted-foreground">
@@ -212,45 +233,56 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                             <CardContent>
                                 <dl>
                                     {event.schedule_mode === 'specific_days' ? (
-                                        <DetailRow label="Scheduled days" value={
-                                            <div className="space-y-2">{formatEventScheduleDetails(event).map((line) => <p key={line}>{line}</p>)}</div>
-                                        } />
-                                    ) : (<>
-                                    <DetailRow
-                                        label="Starts"
-                                        value={
-                                            <span className="inline-flex items-center gap-2">
-                                                <Calendar className="h-4 w-4 text-primary" />
-                                                {formatEventDateWithWeekday(
-                                                    event.start_datetime,
-                                                )}
-                                            </span>
-                                        }
-                                    />
-                                    <DetailRow
-                                        label="Ends"
-                                        value={
-                                            <span className="inline-flex items-center gap-2">
-                                                <Calendar className="h-4 w-4 text-primary" />
-                                                {formatEventDateWithWeekday(
-                                                    event.end_datetime,
-                                                )}
-                                            </span>
-                                        }
-                                    />
-                                    <DetailRow
-                                        label="Time"
-                                        value={
-                                            <span className="inline-flex items-center gap-2">
-                                                <Clock className="h-4 w-4 text-primary" />
-                                                {formatEventTimeRange(
-                                                    event.start_datetime,
-                                                    event.end_datetime,
-                                                )}
-                                            </span>
-                                        }
-                                    />
-                                    </>)}
+                                        <DetailRow
+                                            label="Scheduled days"
+                                            value={
+                                                <div className="space-y-2">
+                                                    {formatEventScheduleDetails(
+                                                        event,
+                                                    ).map((line) => (
+                                                        <p key={line}>{line}</p>
+                                                    ))}
+                                                </div>
+                                            }
+                                        />
+                                    ) : (
+                                        <>
+                                            <DetailRow
+                                                label="Starts"
+                                                value={
+                                                    <span className="inline-flex items-center gap-2">
+                                                        <Calendar className="h-4 w-4 text-primary" />
+                                                        {formatEventDateWithWeekday(
+                                                            event.start_datetime,
+                                                        )}
+                                                    </span>
+                                                }
+                                            />
+                                            <DetailRow
+                                                label="Ends"
+                                                value={
+                                                    <span className="inline-flex items-center gap-2">
+                                                        <Calendar className="h-4 w-4 text-primary" />
+                                                        {formatEventDateWithWeekday(
+                                                            event.end_datetime,
+                                                        )}
+                                                    </span>
+                                                }
+                                            />
+                                            <DetailRow
+                                                label="Time"
+                                                value={
+                                                    <span className="inline-flex items-center gap-2">
+                                                        <Clock className="h-4 w-4 text-primary" />
+                                                        {formatEventTimeRange(
+                                                            event.start_datetime,
+                                                            event.end_datetime,
+                                                        )}
+                                                    </span>
+                                                }
+                                            />
+                                        </>
+                                    )}
                                     {event.category !== 'competition' && (
                                         <DetailRow
                                             label="Registration deadline"
@@ -335,7 +367,8 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                     <DetailRow
                                         label="Registration status"
                                         value={
-                                            event.accepts_registrations !== false ? (
+                                            event.accepts_registrations !==
+                                            false ? (
                                                 <span className="font-medium text-emerald-600 dark:text-emerald-400">
                                                     Accepting registrations
                                                 </span>
@@ -436,8 +469,13 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                                 : 'Cultural Contests'}
                                         </span>
                                     </CardTitle>
-                                    <Badge variant="outline" className="text-xs">
-                                        {(event.cultural_events?.length ?? 0) || 1} Categories
+                                    <Badge
+                                        variant="outline"
+                                        className="text-xs"
+                                    >
+                                        {(event.cultural_events?.length ?? 0) ||
+                                            1}{' '}
+                                        Categories
                                     </Badge>
                                 </div>
                             </CardHeader>
@@ -460,19 +498,22 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                                 <div className="flex items-center justify-between gap-2">
                                                     <Badge
                                                         variant="outline"
-                                                        className="text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30 font-semibold uppercase"
+                                                        className="border-purple-500/30 bg-purple-500/10 text-[10px] font-semibold text-purple-600 uppercase dark:text-purple-400"
                                                     >
-                                                        {event.competition_kind === 'custom'
+                                                        {event.competition_kind ===
+                                                        'custom'
                                                             ? 'Custom Category'
                                                             : 'Cultural Event'}
                                                     </Badge>
-                                                    {cultural.max_slots != null && (
+                                                    {cultural.max_slots !=
+                                                        null && (
                                                         <Badge
                                                             variant="secondary"
                                                             className="text-[10px] font-semibold"
                                                         >
                                                             {cultural.max_slots}{' '}
-                                                            {cultural.max_slots === 1
+                                                            {cultural.max_slots ===
+                                                            1
                                                                 ? 'slot'
                                                                 : 'slots'}
                                                         </Badge>
@@ -484,24 +525,33 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                                 <div className="space-y-1 text-xs text-muted-foreground">
                                                     {cultural.venue && (
                                                         <div className="flex items-center gap-1.5">
-                                                            <MapPin className="size-3.5 text-primary/70 shrink-0" />
-                                                            <span>{cultural.venue}</span>
+                                                            <MapPin className="size-3.5 shrink-0 text-primary/70" />
+                                                            <span>
+                                                                {cultural.venue}
+                                                            </span>
                                                         </div>
                                                     )}
                                                     {cultural.schedule && (
                                                         <div className="flex items-center gap-1.5">
-                                                            <Clock className="size-3.5 text-primary/70 shrink-0" />
-                                                            <span>{cultural.schedule}</span>
+                                                            <Clock className="size-3.5 shrink-0 text-primary/70" />
+                                                            <span>
+                                                                {
+                                                                    cultural.schedule
+                                                                }
+                                                            </span>
                                                         </div>
                                                     )}
                                                 </div>
                                                 {cultural.rules_guidelines && (
-                                                    <p className="line-clamp-3 text-xs whitespace-pre-wrap text-muted-foreground pt-1">
-                                                        {cultural.rules_guidelines}
+                                                    <p className="line-clamp-3 pt-1 text-xs whitespace-pre-wrap text-muted-foreground">
+                                                        {
+                                                            cultural.rules_guidelines
+                                                        }
                                                     </p>
                                                 )}
                                                 {cultural.rubrics &&
-                                                    cultural.rubrics.length > 0 && (
+                                                    cultural.rubrics.length >
+                                                        0 && (
                                                         <div className="flex flex-wrap gap-1 pt-1">
                                                             {cultural.rubrics.map(
                                                                 (criterion) => (
@@ -527,22 +577,27 @@ export default function ShowEvent({ event: eventProp }: ShowEventProps) {
                                             </div>
 
                                             {cultural.id && (
-                                                <div className="pt-3 mt-3 border-t border-border/60">
+                                                <div className="mt-3 border-t border-border/60 pt-3">
                                                     <Button
                                                         size="sm"
                                                         variant="secondary"
-                                                        className="w-full h-8 text-xs font-semibold rounded-lg gap-1.5 hover:bg-primary hover:text-primary-foreground transition-all"
+                                                        className="h-8 w-full gap-1.5 rounded-lg text-xs font-semibold transition-all hover:bg-primary hover:text-primary-foreground"
                                                         asChild
                                                     >
                                                         <Link
                                                             href={`/organization/events/${event.id}/cultural/${cultural.id}`}
-                                                            className="flex items-center justify-between w-full min-w-0 px-0.5"
+                                                            className="flex w-full min-w-0 items-center justify-between px-0.5"
                                                         >
-                                                            <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                                            <span className="flex min-w-0 items-center gap-1.5 truncate">
                                                                 <Scale className="size-3.5 shrink-0" />
-                                                                <span className="truncate">Scoring &amp; Judging Workspace</span>
+                                                                <span className="truncate">
+                                                                    Scoring
+                                                                    &amp;
+                                                                    Judging
+                                                                    Workspace
+                                                                </span>
                                                             </span>
-                                                            <ChevronRight className="size-3.5 ml-1.5 shrink-0" />
+                                                            <ChevronRight className="ml-1.5 size-3.5 shrink-0" />
                                                         </Link>
                                                     </Button>
                                                 </div>
