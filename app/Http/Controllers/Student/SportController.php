@@ -11,6 +11,7 @@ use App\Models\SportMatch;
 use App\Support\AppDateTime;
 use App\Support\CspcIntramuralsRules;
 use App\Support\DepartmentStandingsCalculator;
+use App\Support\SportRankingsCalculator;
 use App\Support\SportStandingsCalculator;
 use App\Support\SwissTournamentService;
 use Illuminate\Support\Collection;
@@ -25,6 +26,7 @@ class SportController extends Controller
     public function index(
         SportStandingsCalculator $standingsCalculator,
         DepartmentStandingsCalculator $deptCalculator,
+        SportRankingsCalculator $rankingsCalculator,
     ): Response {
         Event::syncLifecycleStatuses();
 
@@ -87,27 +89,17 @@ class SportController extends Controller
                     ->orderBy('name'),
                 'matches' => fn ($query) => $query
                     ->with(['homeTeam.competitionTeam', 'awayTeam.competitionTeam'])
-                    ->orderBy('round')
-                    ->orderByRaw("
-                        CASE phase
-                            WHEN 'round_robin' THEN 1
-                            WHEN 'main' THEN 1
-                            WHEN 'winners_bracket' THEN 2
-                            WHEN 'losers_bracket' THEN 3
-                            WHEN 'third_place' THEN 4
-                            WHEN 'grand_final' THEN 5
-                            WHEN 'grand_final_reset' THEN 6
-                            ELSE 99
-                        END ASC
-                    ")
-                    ->orderBy('scheduled_at')
-                    ->orderBy('id'),
+                    ->inTournamentOrder(),
             ])
             ->orderBy('sport_type')
             ->get();
 
+        $tournamentModels->filter(fn (SportEvent $sportEvent): bool => $this->usesSubpointRankings($sportEvent)
+            && CspcIntramuralsRules::isAthletics($sportEvent->sport_type))
+            ->load(['athleticsResults.team.competitionTeam', 'athleticsResults.member.student']);
+
         $tournaments = $tournamentModels
-            ->map(fn (SportEvent $sportEvent) => $this->tournamentPayload($sportEvent, $standingsCalculator))
+            ->map(fn (SportEvent $sportEvent): array => $this->tournamentPayload($sportEvent, $standingsCalculator, $deptCalculator, $rankingsCalculator))
             ->values()
             ->all();
 
@@ -224,6 +216,8 @@ class SportController extends Controller
             'display_status' => $this->displayStatus($match, $event),
             'home_score' => $match->home_score,
             'away_score' => $match->away_score,
+            'score_display' => $match->scoreDisplay(),
+            'division' => $match->score_details['division'] ?? $match->score_details['discipline'] ?? null,
             'result_type' => $match->result_type,
             'awarded_winner_team_id' => $match->awarded_winner_team_id,
             'bracket_key' => $match->bracket_key,
@@ -255,8 +249,26 @@ class SportController extends Controller
     private function tournamentPayload(
         SportEvent $sportEvent,
         SportStandingsCalculator $standingsCalculator,
+        DepartmentStandingsCalculator $deptCalculator,
+        SportRankingsCalculator $rankingsCalculator,
     ): array {
         $event = $sportEvent->event;
+        $teams = $sportEvent->teams->sortBy('id')->values();
+        $matches = $sportEvent->matches;
+        $matches->each(fn (SportMatch $match): SportMatch => $match->setRelation('sportEvent', $sportEvent));
+
+        $standings = $sportEvent->bracket_format === 'round_robin'
+            ? $standingsCalculator->calculate(
+                $teams,
+                $matches,
+                $sportEvent->win_points,
+                $sportEvent->draw_points,
+                $sportEvent->loss_points,
+                $sportEvent->tie_breakers,
+            )
+            : [];
+        $subpoints = $this->usesSubpointRankings($sportEvent) ? $deptCalculator->calculateSubpointStandings($sportEvent) : null;
+        $usesAthleticsResults = $subpoints !== null && CspcIntramuralsRules::isAthletics($sportEvent->sport_type);
 
         return [
             'id' => $sportEvent->id,
@@ -265,6 +277,8 @@ class SportController extends Controller
             ...CspcIntramuralsRules::placementPointsData($sportEvent->sport_type, $sportEvent->placement_points),
             'format' => $sportEvent->format,
             'bracket_format' => $sportEvent->bracket_format,
+            'bracket_divisions' => $usesAthleticsResults ? [] : ($subpoints['divisions'] ?? []),
+            'uses_athletics_results' => $usesAthleticsResults,
             'is_swiss' => $sportEvent->isSwiss(),
             'swiss' => $sportEvent->isSwiss() && $sportEvent->swissTournament ? app(SwissTournamentService::class)->summary($sportEvent->swissTournament, false) : null,
             'workspace_url' => $sportEvent->isSwiss() ? route('student.events.tournament.swiss.show', [$sportEvent->event_id, $sportEvent->id]) : null,
@@ -290,20 +304,15 @@ class SportController extends Controller
                 'organization_name' => $event?->organization?->name,
             ],
             'teams' => SportTeamResource::collection($sportEvent->teams)->resolve(),
-            'matches' => $sportEvent->matches
-                ->map(fn (SportMatch $match) => $this->matchPayload($match))
-                ->values()
-                ->all(),
-            'standings' => $sportEvent->bracket_format === 'round_robin'
-                ? $standingsCalculator->calculate(
-                    $sportEvent->teams,
-                    $sportEvent->matches,
-                    $sportEvent->win_points,
-                    $sportEvent->draw_points,
-                    $sportEvent->loss_points,
-                    $sportEvent->tie_breakers,
-                )
-                : [],
+            'matches' => $this->matchPayloads($matches),
+            'standings' => $standings,
+            'sportRankings' => $sportEvent->isSwiss() ? null : $rankingsCalculator->calculate($sportEvent, $teams, $matches, $standings, $subpoints),
         ];
+    }
+
+    private function usesSubpointRankings(SportEvent $sportEvent): bool
+    {
+        return $sportEvent->event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+            && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type);
     }
 }

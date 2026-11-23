@@ -1,6 +1,5 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    Activity,
     ArrowRight,
     Calendar,
     CalendarClock,
@@ -9,8 +8,10 @@ import {
     ChevronRight,
     Clock,
     Filter,
+    GitBranch,
     LayoutDashboard,
     List,
+    ListOrdered,
     MapPin,
     Music2,
     Radio,
@@ -32,6 +33,7 @@ import { CulturalContestDetail } from '@/components/cultural/cultural-contest-de
 import { CulturalSection } from '@/components/cultural/cultural-section';
 import { EventBanner } from '@/components/events/event-banner';
 import { DepartmentStandingsCard } from '@/components/tournament/department-standings-card';
+import { DivisionBrackets } from '@/components/tournament/division-brackets';
 import { EliminationBracket } from '@/components/tournament/elimination-bracket';
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { TournamentMatchCard } from '@/components/tournament/match-card';
@@ -39,6 +41,8 @@ import type { TournamentDisplayMatch } from '@/components/tournament/match-card'
 import { GamesStartSummary } from '@/components/competition/games-start-summary';
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
 import { PointSystemAndFormatCard } from '@/components/tournament/point-system-and-format-card';
+import { SportRankingsTable } from '@/components/tournament/sport-rankings-table';
+import type { SportRankings } from '@/components/tournament/sport-rankings-table';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import { TeamRosterCard } from '@/components/tournament/team-roster-card';
 import { Badge } from '@/components/ui/badge';
@@ -107,6 +111,8 @@ interface TournamentCard {
     sport_type: string;
     format: string;
     bracket_format: string | null;
+    bracket_divisions: string[];
+    uses_athletics_results: boolean;
     playoff_format: string;
     playoff_qualifiers: number | null;
     win_points: number;
@@ -127,6 +133,7 @@ interface TournamentCard {
     teams: SportTeamResource[];
     matches: SportMatchResource[];
     standings: SportStandingRow[];
+    sportRankings: SportRankings | null;
 }
 
 interface EventStats {
@@ -689,10 +696,11 @@ export default function Sports({
         () =>
             displayedTournaments.filter(
                 (tournament) =>
-                    tournament.bracket_format === 'single_elimination' ||
-                    tournament.bracket_format === 'double_elimination' ||
-                    (tournament.bracket_format === 'round_robin' &&
-                        tournament.playoff_format !== 'none'),
+                    !tournament.uses_athletics_results &&
+                    (tournament.bracket_format === 'single_elimination' ||
+                        tournament.bracket_format === 'double_elimination' ||
+                        (tournament.bracket_format === 'round_robin' &&
+                            tournament.playoff_format !== 'none')),
             ),
         [displayedTournaments],
     );
@@ -1323,6 +1331,11 @@ export default function Sports({
                                                         · {selectedSportTournament.bracket_format.replaceAll('_', ' ')}
                                                     </span>
                                                 )}
+                                                <Badge variant="outline" className="text-[10px]">
+                                                    Points: {selectedSportTournament.win_points}/
+                                                    {selectedSportTournament.draw_points}/
+                                                    {selectedSportTournament.loss_points}
+                                                </Badge>
                                             </>
                                         ) : (
                                             <span>{filteredTournaments.length} sports</span>
@@ -1332,6 +1345,12 @@ export default function Sports({
                             </div>
 
                             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                                {!isCulturalView && selectedSportTournament && (
+                                    <OfficialRulesModal
+                                        sportType={selectedSportTournament.sport_type}
+                                        points={selectedSportTournament.effective_placement_points}
+                                    />
+                                )}
                                 {eventHasSports && eventHasCultural && (
                                     <div
                                         role="tablist"
@@ -1764,36 +1783,28 @@ export default function Sports({
                         /* SPECIFIC SPORT CATEGORY VIEW                              */
                         /* ========================================================= */
                         <div className="space-y-4 animate-in duration-300 fade-in">
-                            <Tabs defaultValue="overview" className="w-full space-y-4">
-                    {/* Dark Pill Top Tabs Bar matching visual design */}
-                    <div className="overflow-x-auto pb-1">
-                        <TabsList className="inline-flex h-11 items-center justify-start rounded-xl bg-muted/80 p-1 border border-border/60 text-muted-foreground w-full sm:w-auto">
-                            <TabsTrigger
-                                value="overview"
-                                className="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
-                            >
-                                <LayoutDashboard className="h-3.5 w-3.5" /> Overview
+                            <Tabs key={selectedSportTournament.id} defaultValue="overview" className="w-full min-w-0">
+                        <TabsList className="h-auto w-full justify-start overflow-x-auto">
+                            <TabsTrigger value="overview" className="gap-2">
+                                <LayoutDashboard className="size-4" /> Overview
                             </TabsTrigger>
-                            <TabsTrigger
-                                value="matches"
-                                className="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
-                            >
-                                <List className="h-3.5 w-3.5" /> Schedule &amp; Matches
+                            <TabsTrigger value="matches" className="gap-2">
+                                <List className="size-4" /> Schedule &amp; Matches
                             </TabsTrigger>
-                            <TabsTrigger
-                                value="brackets"
-                                className="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
-                            >
-                                <Activity className="h-3.5 w-3.5" /> Bracket
+                            {bracketTournament && (
+                                <TabsTrigger value="brackets" className="gap-2">
+                                    <GitBranch className="size-4" /> Bracket
+                                </TabsTrigger>
+                            )}
+                            <TabsTrigger value="standings" className="gap-2">
+                                <TableIcon className="size-4" /> Standings
                             </TabsTrigger>
-                            <TabsTrigger
-                                value="standings"
-                                className="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
-                            >
-                                <TableIcon className="h-3.5 w-3.5" /> Standings
-                            </TabsTrigger>
+                            {selectedSportTournament.sportRankings && (
+                                <TabsTrigger value="rankings" className="gap-2">
+                                    <ListOrdered className="size-4" /> Rankings
+                                </TabsTrigger>
+                            )}
                         </TabsList>
-                    </div>
 
                     <TabsContent
                         value="overview"
@@ -2026,7 +2037,6 @@ export default function Sports({
                                                     tournament.format
                                                 ).replaceAll('_', ' ')}
                                             </Badge>
-                                            <OfficialRulesModal sportType={tournament.sport_type} points={tournament.effective_placement_points} />
                                         </div>
                                     </div>
                                     <FixtureSchedule
@@ -2056,56 +2066,31 @@ export default function Sports({
                         )}
                     </TabsContent>
 
-                    <TabsContent
-                        value="brackets"
-                        className="animate-in duration-500 slide-in-from-left"
-                    >
-                        <Card className="min-h-[500px] border-border shadow-md">
-                            <CardContent className="space-y-6 pt-6">
-                                {!bracketTournament ? (
-                                    <div className="flex flex-col items-center justify-center py-16 text-center">
-                                        <Activity className="mb-3 size-10 text-muted-foreground/40" />
-                                        <p className="font-semibold">
-                                            No bracket fixtures yet
-                                        </p>
-                                        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                                            Single-elimination tournaments will
-                                            appear here after they are created.
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <Badge className="border-primary/20 bg-primary/10 text-primary capitalize">
-                                                {(
-                                                    bracketTournament.bracket_format ??
-                                                    'fixtures'
-                                                ).replaceAll('_', ' ')}
-                                            </Badge>
-                                            <p className="text-xs text-muted-foreground">
-                                                Scoring:{' '}
-                                                {bracketTournament.win_points}{' '}
-                                                win ·{' '}
-                                                {bracketTournament.draw_points}{' '}
-                                                draw ·{' '}
-                                                {bracketTournament.loss_points}{' '}
-                                                loss
-                                            </p>
-                                            <div className="flex items-center gap-2 ml-auto">
-                                                <OfficialRulesModal sportType={bracketTournament.sport_type} points={bracketTournament.effective_placement_points} />
-                                            </div>
-                                        </div>
-                                        <EliminationBracket
-                                            matches={bracketTournament.matches}
-                                            champion={
-                                                bracketTournament.champion
-                                            }
-                                        />
-                                    </>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
+                    {bracketTournament && (
+                        <TabsContent value="brackets" className="mt-6 min-w-0">
+                            {bracketTournament.bracket_divisions.length > 0 ? (
+                                <DivisionBrackets
+                                    divisions={bracketTournament.bracket_divisions}
+                                    matches={bracketTournament.matches}
+                                />
+                            ) : (
+                                <EliminationBracket
+                                    matches={bracketTournament.matches}
+                                    champion={bracketTournament.champion}
+                                />
+                            )}
+                        </TabsContent>
+                    )}
+
+                    {selectedSportTournament.sportRankings && (
+                        <TabsContent value="rankings" className="mt-6 min-w-0">
+                            <SportRankingsTable
+                                key={selectedSportTournament.id}
+                                sportName={selectedSportTournament.sport_type}
+                                rankings={selectedSportTournament.sportRankings}
+                            />
+                        </TabsContent>
+                    )}
 
                     <TabsContent
                         value="standings"

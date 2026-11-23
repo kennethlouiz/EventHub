@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AthleticsResult;
 use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
 use App\Models\CulturalScore;
@@ -9,6 +10,7 @@ use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\SportTeam;
 use App\Models\Student;
+use App\Support\SportFixtureGenerator;
 
 test('student sports page lists published sport events', function () {
     $student = Student::factory()->create();
@@ -239,7 +241,102 @@ test('student sports page includes live matches and standings from real tourname
             ->where('tournaments.0.standings.0.team_name', 'CCS Giallo')
             ->where('tournaments.0.standings.0.wins', 1)
             ->where('tournaments.0.standings.0.points', 3)
+            ->where('tournaments.0.sportRankings.sections.0.label', 'Playoff placements')
+            ->where('tournaments.0.sportRankings.sections.0.rows.0.metric', 3)
         );
+});
+
+test('students see the organization bracket order even when the last-slot bye is unscheduled', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->competition('sports')->for($organization)->create();
+    $sport = SportEvent::factory()->for($event)->create(['bracket_format' => 'double_elimination']);
+    SportTeam::factory()->count(7)->for($sport)->create();
+    $fixtures = app(SportFixtureGenerator::class)->generate($sport);
+    $opening = $fixtures->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->where('round', 1)->values();
+    $opening[0]->update(['scheduled_at' => now()->addDays(3)]);
+    $opening[1]->update(['scheduled_at' => now()->addDay()]);
+    $opening[2]->update(['scheduled_at' => now()->addDays(2)]);
+    $sport->matches()->whereNotIn('id', $opening->pluck('id'))->update(['scheduled_at' => now()->addDays(4)]);
+
+    $organizationMatches = $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $sport]))
+        ->assertOk()->inertiaProps('matches.data');
+
+    $response = $this->actingAs($student, 'student')->get(route('student.sports'))->assertOk();
+    $studentMatches = $response->inertiaProps('tournaments.0.matches');
+    expect(array_column($studentMatches, 'id'))->toBe(array_column($organizationMatches, 'id'))
+        ->and(array_column(array_slice($studentMatches, 0, 4), 'bracket_key'))->toBe(['W-R1-M1', 'W-R1-M2', 'W-R1-M3', 'W-R1-M4'])
+        ->and($studentMatches[3]['result_type'])->toBe(SportMatch::RESULT_BYE)
+        ->and($studentMatches[3]['scheduled_at'])->toBeNull()
+        ->and($response->inertiaProps('tournaments.0.sportRankings.sections.0.status'))->toBe('empty');
+
+    $upcomingIds = collect($response->inertiaProps('upcomingMatches'))->pluck('id');
+    expect($upcomingIds->intersect($opening->pluck('id'))->values()->all())
+        ->toBe([$opening[1]->id, $opening[2]->id, $opening[0]->id]);
+});
+
+test('students see the same final sport rankings as the organization', function () {
+    $student = Student::factory()->create();
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->competition('sports')->for($organization)->create();
+    $sport = SportEvent::factory()->for($event)->create([
+        'sport_type' => 'Basketball',
+        'bracket_format' => 'single_elimination',
+    ]);
+    [$champion, $runnerUp] = SportTeam::factory()->count(2)->for($sport)->create();
+    SportMatch::factory()->completed(21, 15)->for($sport)->create([
+        'phase' => SportMatch::PHASE_WINNERS_BRACKET,
+        'bracket_key' => 'W-R1-M1',
+        'home_team_id' => $champion->id,
+        'away_team_id' => $runnerUp->id,
+    ]);
+
+    $organizationRankings = $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $sport]))
+        ->assertOk()->inertiaProps('sportRankings');
+
+    $response = $this->actingAs($student, 'student')->get(route('student.sports'))->assertOk();
+    $rankings = $response->inertiaProps('tournaments.0.sportRankings');
+    expect($rankings)->toBe($organizationRankings)
+        ->and($rankings['sections'][0]['status'])->toBe('final')
+        ->and(array_column($rankings['sections'][0]['rows'], 'id'))->toBe([$champion->id, $runnerUp->id])
+        ->and(array_column($rankings['sections'][0]['rows'], 'place'))->toBe([1, 2]);
+});
+
+test('student tournament rankings include athletics results and combat divisions', function () {
+    $student = Student::factory()->create();
+    $event = Event::factory()->published()->competition('sports')->create([
+        'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
+    ]);
+    $athletics = SportEvent::factory()->for($event)->create([
+        'sport_type' => "Athletics (Men's)",
+        'bracket_format' => 'single_elimination',
+    ]);
+    $team = SportTeam::factory()->for($athletics)->create(['department' => 'CCS']);
+    AthleticsResult::factory()->for($athletics)->for($team, 'team')->placed(1)->create();
+
+    $combat = SportEvent::factory()->for($event)->create([
+        'sport_type' => "Taekwondo (Men's)",
+        'bracket_format' => 'single_elimination',
+    ]);
+    [$home, $away] = SportTeam::factory()->count(2)->for($combat)->create();
+    SportMatch::factory()->for($combat)->create([
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+        'phase' => SportMatch::PHASE_WINNERS_BRACKET,
+        'score_details' => ['division' => '63kg'],
+    ]);
+
+    $tournaments = collect($this->actingAs($student, 'student')->get(route('student.sports'))
+        ->assertOk()->inertiaProps('tournaments'))->keyBy('id');
+    $athleticsData = $tournaments[$athletics->id];
+    $combatData = $tournaments[$combat->id];
+    expect($athleticsData['uses_athletics_results'])->toBeTrue()
+        ->and(collect($athleticsData['sportRankings']['sections'])->firstWhere('key', '100m')['rows'][0]['place'])->toBe(1)
+        ->and($combatData['bracket_divisions'])->toContain('63kg')
+        ->and($combatData['matches'][0]['division'])->toBe('63kg')
+        ->and(collect($combatData['sportRankings']['sections'])->firstWhere('key', '63kg')['status'])->toBe('empty');
 });
 
 test('student sports payload exposes cultural results without judge scorecards or criteria', function () {

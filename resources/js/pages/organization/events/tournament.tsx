@@ -44,6 +44,7 @@ import {
 } from '@/components/tournament/athletics-results-panel';
 import type {AthleticsDiscipline, AthleticsResultRecord} from '@/components/tournament/athletics-results-panel';
 import { DepartmentStandingsCard } from '@/components/tournament/department-standings-card';
+import { DivisionBrackets } from '@/components/tournament/division-brackets';
 import { EliminationBracket } from '@/components/tournament/elimination-bracket';
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { LiveScorePanel } from '@/components/tournament/live-score-panel';
@@ -901,59 +902,12 @@ export default function TournamentPage({
                         {showBracket && (
                             <TabsContent value="bracket" className="mt-6">
                                 {isSubpointSport && selectedDivision === 'all' ? (
-                                    <div className="space-y-8">
-                                        {divisions.map((div) => {
-                                            const divMatches = matches.data.filter(
-                                                (m) =>
-                                                    (m.division ??
-                                                        m.score_details?.division ??
-                                                        m.score_details?.discipline) === div,
-                                            );
-                                            if (divMatches.length === 0) return null;
-                                            return (
-                                                <div
-                                                    key={div}
-                                                    className="space-y-3 rounded-2xl border border-border/60 bg-card/40 p-5 shadow-xs"
-                                                >
-                                                    <div className="flex items-center justify-between border-b pb-3">
-                                                        <div className="flex items-center gap-2">
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="font-bold text-sm bg-primary/10 text-primary border-primary/20"
-                                                            >
-                                                                {div}
-                                                            </Badge>
-                                                            <span className="text-xs text-muted-foreground">
-                                                                {
-                                                                    divMatches.filter(
-                                                                        (m) => m.status === 'completed',
-                                                                    ).length
-                                                                }
-                                                                /{divMatches.length} matches completed
-                                                            </span>
-                                                        </div>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => setSelectedDivision(div)}
-                                                            className="text-xs h-7"
-                                                        >
-                                                            Focus division &rarr;
-                                                        </Button>
-                                                    </div>
-                                                    <EliminationBracket
-                                                        matches={divMatches}
-                                                        champion={null}
-                                                        onScore={
-                                                            concluded
-                                                                ? undefined
-                                                                : () => setActiveTab('live')
-                                                        }
-                                                    />
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
+                                    <DivisionBrackets
+                                        divisions={divisions}
+                                        matches={matches.data}
+                                        onSelectDivision={setSelectedDivision}
+                                        onScore={concluded ? undefined : () => setActiveTab('live')}
+                                    />
                                 ) : (
                                     <EliminationBracket
                                         matches={filteredMatches}

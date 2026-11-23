@@ -106,20 +106,7 @@ class TournamentController extends Controller
 
         $matches = $sportEvent->matches()
             ->with(['homeTeam.competitionTeam', 'awayTeam.competitionTeam'])
-            ->orderBy('round')
-            ->orderByRaw("
-                CASE phase
-                    WHEN 'round_robin' THEN 1
-                    WHEN 'main' THEN 1
-                    WHEN 'winners_bracket' THEN 2
-                    WHEN 'losers_bracket' THEN 3
-                    WHEN 'third_place' THEN 4
-                    WHEN 'grand_final' THEN 5
-                    WHEN 'grand_final_reset' THEN 6
-                    ELSE 99
-                END ASC
-            ")
-            ->orderBy('id')
+            ->inTournamentOrder()
             ->get();
 
         $teamsById = $teams->keyBy('id');

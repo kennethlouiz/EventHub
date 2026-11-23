@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\HasLastActor;
 use App\Support\SportScoring\SportScoringEngine;
 use Database\Factories\SportMatchFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -102,6 +103,24 @@ class SportMatch extends Model
         'loser_to_slot',
         'score_details',
     ];
+
+    public function scopeInTournamentOrder(Builder $query): void
+    {
+        $query->orderBy('round')
+            ->orderByRaw("
+                CASE phase
+                    WHEN 'round_robin' THEN 1
+                    WHEN 'main' THEN 1
+                    WHEN 'winners_bracket' THEN 2
+                    WHEN 'losers_bracket' THEN 3
+                    WHEN 'third_place' THEN 4
+                    WHEN 'grand_final' THEN 5
+                    WHEN 'grand_final_reset' THEN 6
+                    ELSE 99
+                END ASC
+            ")
+            ->orderBy('id');
+    }
 
     /**
      * @return array<string, string>
