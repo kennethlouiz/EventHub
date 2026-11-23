@@ -8,6 +8,8 @@ import {
     update,
 } from '@/actions/App/Http/Controllers/Organization/SportController';
 import AlertError from '@/components/alert-error';
+import { GamesStartDateField } from '@/components/competition/games-start-date-field';
+import { PlacementPointsSection } from '@/components/competition/placement-points-section';
 import { SiklabCategorySelector } from '@/components/competition/siklab-category-selector';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
@@ -17,7 +19,11 @@ import { useOfficerAccess } from '@/hooks/use-officer-access';
 import AppLayout from '@/layouts/app-layout';
 import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import { toDateTimeLocalValue } from '@/lib/event-datetime';
-import type { EventFormCulturalEntry } from '@/lib/event-form-sections';
+import type {
+    EventFormCulturalEntry,
+    OfficialSportTemplate,
+} from '@/lib/event-form-sections';
+import { withOfficialCompetitionEntries } from '@/lib/event-form-sections';
 import { competitionSetupLabel } from '@/lib/event-form-sections';
 import { competitionFormDataPayload } from '@/lib/event-form-sections';
 import {
@@ -27,6 +33,7 @@ import {
     prepareCompetitionEditPayload,
 } from '@/lib/event-form-sections';
 import { isEventCompleted } from '@/lib/event-registration';
+import type { PlacementPoints } from '@/lib/placement-points';
 import type { SiklabRulesCatalog } from '@/lib/siklab-rules';
 import { focusSwissError } from '@/lib/swiss';
 import type {
@@ -43,6 +50,8 @@ interface EditCompetitionProps {
     sportTypes: string[];
     culturalTypes: string[];
     culturalDefaults?: Record<string, Partial<EventFormCulturalEntry>>;
+    placementPointDefaults: Record<string, PlacementPoints>;
+    officialSportsTemplates: OfficialSportTemplate[];
     competitionKinds: string[];
     competitionKindLabels: Record<string, string>;
     bracketFormats: string[];
@@ -63,6 +72,8 @@ export default function EditCompetition({
     sportTypes,
     culturalTypes,
     culturalDefaults = {},
+    placementPointDefaults,
+    officialSportsTemplates,
     competitionKinds,
     competitionKindLabels,
     bracketFormats,
@@ -106,6 +117,7 @@ export default function EditCompetition({
             location_url: current.location_url ?? '',
             start_datetime: toDateTimeLocalValue(current.start_datetime),
             end_datetime: toDateTimeLocalValue(current.end_datetime),
+            games_start_date: current.games_start_date ?? '',
             schedule_mode: current.schedule_mode ?? 'continuous',
             schedule_days: current.schedule_days ?? [],
             registration_deadline: toDateTimeLocalValue(
@@ -130,6 +142,7 @@ export default function EditCompetition({
                           rules_guidelines: sport.rules_guidelines ?? '',
                           swiss: sport.swiss ?? undefined,
                           sport_type: sport.sport_type,
+                          placement_points: sport.placement_points,
                           format: sport.format ?? 'team',
                           sport_venue: sport.sport_venue ?? '',
                           schedule: sport.schedule ?? '',
@@ -169,6 +182,8 @@ export default function EditCompetition({
                             {
                                 id: current.sport_event.id ?? null,
                                 sport_type: current.sport_event.sport_type,
+                                placement_points:
+                                    current.sport_event.placement_points,
                                 format: current.sport_event.format ?? 'team',
                                 sport_venue:
                                     current.sport_event.sport_venue ?? '',
@@ -244,6 +259,7 @@ export default function EditCompetition({
                                 }
                               : undefined,
                           cultural_type: cultural.cultural_type,
+                          placement_points: cultural.placement_points,
                           venue: cultural.venue ?? '',
                           schedule: cultural.schedule ?? '',
                           max_slots:
@@ -266,6 +282,8 @@ export default function EditCompetition({
                                 id: current.cultural_event.id ?? null,
                                 cultural_type:
                                     current.cultural_event.cultural_type,
+                                placement_points:
+                                    current.cultural_event.placement_points,
                                 venue: current.cultural_event.venue ?? '',
                                 schedule: current.cultural_event.schedule ?? '',
                                 max_slots:
@@ -321,7 +339,9 @@ export default function EditCompetition({
     const { can } = useOfficerAccess();
     const canManageCompetition = can('sports');
     transform((formData) => {
-        const stripped = prepareCompetitionEditPayload(formData);
+        const stripped = prepareCompetitionEditPayload(
+            withOfficialCompetitionEntries(formData, officialSportsTemplates),
+        );
 
         const payload = competitionFormDataPayload({
             ...stripped,
@@ -363,6 +383,7 @@ export default function EditCompetition({
                 'selected_sports',
                 'selected_culturals',
                 'enforce_template_selection',
+                'games_start_date',
                 'declared_teams',
             ]) {
                 delete (payload as Record<string, unknown>)[key];
@@ -590,6 +611,22 @@ export default function EditCompetition({
                                             />
                                         )}
                                 </fieldset>
+                                <GamesStartDateField
+                                    data={data}
+                                    setData={setData}
+                                    errors={errors}
+                                    disabled={!canManageCompetition}
+                                />
+                                {!concluded && (
+                                    <PlacementPointsSection
+                                        data={data}
+                                        setData={setData}
+                                        defaults={placementPointDefaults}
+                                        templates={officialSportsTemplates}
+                                        errors={errors}
+                                        disabled={!canManageCompetition}
+                                    />
+                                )}
                                 <EventFormFields
                                     hideCustomEventSections={
                                         data.competition_ruleset ===

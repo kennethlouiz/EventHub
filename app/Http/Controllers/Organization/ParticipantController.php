@@ -19,6 +19,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -402,101 +403,78 @@ class ParticipantController extends Controller
     /**
      * Mark or undo fee payment for a participant registration.
      */
-    public function updatePayment(Request $request, Event $event, EventRegistration $registration): RedirectResponse
+    public function updatePayment(Request $request, Event $event, EventRegistration $registration, ReceiptService $receipts): RedirectResponse
     {
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
 
         Gate::forUser($organization)->authorize('update', $event);
-
         if ($registration->event_id !== $event->id) {
             abort(404);
         }
 
-        $event->abortIfConcluded();
+        return DB::transaction(function () use ($request, $event, $registration, $receipts): RedirectResponse {
+            $event = Event::query()->lockForUpdate()->findOrFail($event->getKey());
+            $event->abortIfConcluded();
+            if ($event->fee === null || (float) $event->fee <= 0) {
+                return back()->with('toast_error', 'This event does not have a registration fee.');
+            }
 
-        if ($event->fee === null || (float) $event->fee <= 0) {
-            return back()->with('toast_error', 'This event does not have a registration fee.');
-        }
+            $registration = $event->registrations()->lockForUpdate()->findOrFail($registration->getKey());
+            if (! in_array($registration->status, ['registered', 'waitlisted'], true)) {
+                return back()->with('toast_error', 'Payment can only be updated for active registrations.');
+            }
 
-        if (! in_array($registration->status, ['registered', 'waitlisted'], true)) {
-            return back()->with('toast_error', 'Payment can only be updated for active registrations.');
-        }
-
-        $validated = $request->validate([
-            'payment_status' => 'nullable|string|in:paid,waived,unpaid,toggle',
-            'payment_remarks' => 'nullable|string|max:255',
-        ]);
-
-        $status = $validated['payment_status'] ?? 'toggle';
-        $remarks = $validated['payment_remarks'] ?? null;
-        $studentName = $registration->student()->value('name') ?? 'Student';
-
-        if ($status === 'waived') {
-            $registration->update([
-                'fee_paid_at' => null,
-                'payment_status' => 'waived',
-                'payment_remarks' => $remarks ?? 'Fee Waived / Exempted',
-                'receipt_snapshot' => null,
+            $validated = $request->validate([
+                'payment_status' => 'nullable|string|in:paid,waived,unpaid,toggle',
+                'payment_remarks' => 'nullable|string|max:255',
             ]);
-            app(OrganizationContext::class)->stamp($registration);
-            $this->notifyPaymentUpdate($registration);
+            $status = $validated['payment_status'] ?? 'toggle';
+            $remarks = $validated['payment_remarks'] ?? null;
+            if ($status === 'toggle') {
+                $status = $registration->fee_paid_at !== null || in_array($registration->payment_status, ['paid', 'waived'], true)
+                    ? 'unpaid'
+                    : 'paid';
+            }
 
-            return back()->with('toast_success', 'Fee marked as waived for '.$studentName.'.');
-        }
+            $alreadyPaid = $status === 'paid' && $registration->fee_paid_at !== null && $registration->payment_status !== 'waived';
+            if ($alreadyPaid) {
+                $registration = $receipts->snapshot($registration);
+            }
 
-        if ($status === 'paid') {
-            $alreadyPaid = $registration->fee_paid_at !== null && $registration->payment_status !== 'waived';
-            $snapshot = $alreadyPaid ? app(ReceiptService::class)->snapshot($registration)->receipt_snapshot : null;
+            $paidAt = null;
+            if ($status === 'paid') {
+                $paidAt = $alreadyPaid ? $registration->fee_paid_at : now();
+            }
+
             $registration->update([
-                'fee_paid_at' => $alreadyPaid ? $registration->fee_paid_at : now(),
-                'payment_status' => 'paid',
-                'payment_remarks' => $remarks,
-                'receipt_snapshot' => $snapshot,
+                'fee_paid_at' => $paidAt,
+                'payment_status' => $status,
+                'payment_remarks' => match ($status) {
+                    'paid' => $remarks,
+                    'waived' => $remarks ?? 'Fee Waived / Exempted',
+                    'unpaid' => null,
+                },
+                'receipt_snapshot' => $alreadyPaid ? $registration->receipt_snapshot : null,
             ]);
-            app(ReceiptService::class)->snapshot($registration->fresh());
-            app(OrganizationContext::class)->stamp($registration);
-            $this->notifyPaymentUpdate($registration);
 
-            return back()->with('toast_success', 'Payment confirmed for '.$studentName.'.');
-        }
-
-        if ($status === 'unpaid') {
-            $registration->update([
-                'fee_paid_at' => null,
-                'payment_status' => 'unpaid',
-                'payment_remarks' => null,
-                'receipt_snapshot' => null,
-            ]);
+            if ($status === 'paid' && ! $alreadyPaid) {
+                $registration = $receipts->snapshot($registration, newPayment: true);
+            }
             app(OrganizationContext::class)->stamp($registration);
 
-            return back()->with('toast_success', 'Payment status cleared for '.$studentName.'.');
-        }
+            $studentName = $registration->student?->name ?? 'Student';
+            $message = match ($status) {
+                'paid' => 'Payment confirmed for '.$studentName.'.',
+                'waived' => 'Fee marked as waived for '.$studentName.'.',
+                'unpaid' => 'Payment status cleared for '.$studentName.'.',
+            };
+            if ($status !== 'unpaid') {
+                DB::afterCommit(fn () => $this->notifyPaymentUpdate($registration));
+            }
 
-        // Toggle behavior for backward compatibility
-        if ($registration->fee_paid_at !== null || $registration->payment_status === 'paid' || $registration->payment_status === 'waived') {
-            $registration->update([
-                'fee_paid_at' => null,
-                'payment_status' => 'unpaid',
-                'payment_remarks' => null,
-                'receipt_snapshot' => null,
-            ]);
-            app(OrganizationContext::class)->stamp($registration);
-
-            return back()->with('toast_success', 'Payment status cleared for '.$studentName.'.');
-        }
-
-        $registration->update([
-            'fee_paid_at' => now(),
-            'payment_status' => 'paid',
-            'payment_remarks' => $remarks,
-            'receipt_snapshot' => null,
-        ]);
-        app(ReceiptService::class)->snapshot($registration->fresh());
-        app(OrganizationContext::class)->stamp($registration);
-        $this->notifyPaymentUpdate($registration);
-
-        return back()->with('toast_success', 'Payment confirmed for '.$studentName.'.');
+            return back()->with('toast_success', $message);
+        });
     }
 
     /**

@@ -19,6 +19,7 @@ class SportScheduleConflictValidator
         CarbonInterface|string|null $scheduledAt,
         ?string $venue,
         ?int $ignoreMatchId = null,
+        bool $enforceGamesStart = true,
     ): array {
         if ($scheduledAt === null) {
             return [];
@@ -32,6 +33,10 @@ class SportScheduleConflictValidator
         $duration = max(1, (int) $sportEvent->match_duration_minutes);
         $end = $start->addMinutes($duration);
         $messages = [];
+        if ($enforceGamesStart && $sportEvent->event->games_start_date !== null
+            && $start->lessThan($sportEvent->event->effectiveGamesStartDate())) {
+            $messages[] = 'The match must be scheduled on or after the games start date.';
+        }
 
         if (
             $start->toDateString() < $sportEvent->event->start_datetime->timezone($timezone)->toDateString()

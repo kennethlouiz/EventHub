@@ -11,12 +11,15 @@ import {
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { getSportRules } from '@/lib/cspc-intramurals-rules';
+import { placementPointsSummary } from '@/lib/placement-points';
+import type { PlacementPoints } from '@/lib/placement-points';
 
 interface OfficialRulesModalProps {
     sportType: string;
+    points?: PlacementPoints;
 }
 
-export function OfficialRulesModal({ sportType }: OfficialRulesModalProps) {
+export function OfficialRulesModal({ sportType, points }: OfficialRulesModalProps) {
     const [open, setOpen] = useState(false);
     const rules = getSportRules(sportType);
 
@@ -52,12 +55,13 @@ export function OfficialRulesModal({ sportType }: OfficialRulesModalProps) {
                             <p className="font-medium mt-0.5">{rules.formatLabel}</p>
                         </div>
                         <div>
-                            <p className="text-xs font-semibold text-muted-foreground uppercase">General Points Tier</p>
+                            <p className="text-xs font-semibold text-muted-foreground uppercase">{points ? 'Placement points' : 'Default General Points Tier'}</p>
                             <p className="font-medium mt-0.5">
-                                {rules.generalTier === 'TIER_25' && 'Tier 25 (Champion: 25 pts, 1st RU: 20, 2nd RU: 15, Part: 5)'}
-                                {rules.generalTier === 'TIER_20' && 'Tier 20 (Champion: 20 pts, 1st RU: 15, 2nd RU: 10, Part: 5)'}
-                                {rules.generalTier === 'TIER_8' && 'Tier 8 (Champion: 8 pts, 1st RU: 6, 2nd RU: 4, Part: 2)'}
-                                {rules.generalTier === 'TIER_5' && 'Tier 5 (Champion: 5 pts, 1st RU: 4, 2nd RU: 3, Part: 1)'}
+                                {points && placementPointsSummary(points)}
+                                {!points && rules.generalTier === 'TIER_25' && 'Tier 25 (Champion: 25 pts, 1st RU: 20, 2nd RU: 15, Part: 5)'}
+                                {!points && rules.generalTier === 'TIER_20' && 'Tier 20 (Champion: 20 pts, 1st RU: 15, 2nd RU: 10, Part: 5)'}
+                                {!points && rules.generalTier === 'TIER_8' && 'Tier 8 (Champion: 8 pts, 1st RU: 6, 2nd RU: 4, Part: 2)'}
+                                {!points && rules.generalTier === 'TIER_5' && 'Tier 5 (Champion: 5 pts, 1st RU: 4, 2nd RU: 3, Part: 1)'}
                             </p>
                         </div>
                     </div>

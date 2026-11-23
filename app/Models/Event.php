@@ -65,6 +65,7 @@ class Event extends Model
         'schedule_days',
         'start_datetime',
         'end_datetime',
+        'games_start_date',
         'registration_deadline',
         'accepts_registrations',
         'max_participants',
@@ -95,6 +96,7 @@ class Event extends Model
             'receipt_template' => 'array',
             'start_datetime' => 'datetime',
             'end_datetime' => 'datetime',
+            'games_start_date' => 'date',
             'registration_deadline' => 'datetime',
             'accepts_registrations' => 'boolean',
             'archived_at' => 'datetime',
@@ -174,6 +176,13 @@ class Event extends Model
 
         return $this->start_datetime !== null && $this->end_datetime !== null
             && $date >= $this->start_datetime->format('Y-m-d') && $date <= $this->end_datetime->format('Y-m-d');
+    }
+
+    public function effectiveGamesStartDate(): ?CarbonImmutable
+    {
+        $date = $this->games_start_date ?? $this->start_datetime;
+
+        return $date === null ? null : CarbonImmutable::instance($date)->timezone(config('app.timezone'))->startOfDay();
     }
 
     public function containsScheduleWindow(CarbonInterface|string $start, CarbonInterface|string $end): bool
@@ -586,6 +595,11 @@ class Event extends Model
         return (bool) $this->evaluationForm?->is_active;
     }
 
+    public function meetsEvaluationAttendanceRequirement(bool $hasAttendance): bool
+    {
+        return $hasAttendance || $this->evaluationForm?->allows_evaluation_without_attendance === true;
+    }
+
     /**
      * Postpone, move, or extend a concluded event and reopen it when the new end is in the future.
      *
@@ -598,6 +612,7 @@ class Event extends Model
             'schedule_days' => $attributes['schedule_days'] ?? $this->scheduleDaysPayload(),
             'start_datetime' => $attributes['start_datetime'],
             'end_datetime' => $attributes['end_datetime'],
+            'games_start_date' => array_key_exists('games_start_date', $attributes) ? $attributes['games_start_date'] : $this->games_start_date,
             'venue' => array_key_exists('venue', $attributes) ? $attributes['venue'] : $this->venue,
             'location_url' => array_key_exists('location_url', $attributes) ? $attributes['location_url'] : $this->location_url,
         ]);

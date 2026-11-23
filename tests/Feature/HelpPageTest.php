@@ -155,12 +155,13 @@ test('help catalog has stable identifiers valid get links and populated topics',
 
 test('guides describe implemented registration evaluation and certificate prerequisites', function () {
     $student = collect(HelpFaqs::forAudience('student')['faqs'])->keyBy('id');
-    expect($student['student-evaluation']['answer'])->toContain('registered', 'recorded attendance', 'event has started', 'accepting responses')
+    expect($student['student-evaluation']['answer'])->toContain('Registered students', 'may require recorded attendance', 'event has started', 'accepting responses')
         ->and(implode(' ', $student['student-certificate']['steps']))->toContain('Download PNG')
-        ->and($student['student-certificate']['answer'])->toContain('saved event template');
+        ->and($student['student-certificate']['answer'])->toContain('saved event template', 'evaluation is submitted', 'attendance is recorded');
     $organization = collect(HelpFaqs::forAudience('organization')['faqs'])->keyBy('id');
     expect(implode(' ', $organization['organization-registration-form']['steps']))->toContain('Add question', 'Add section', 'Up/Down', 'Move to section', 'Save', '50 questions')
         ->and($organization['organization-registration-controls']['answer'])->toContain('does not override an expired deadline')
+        ->and(implode(' ', $organization['organization-evaluation']['steps']))->toContain('Allow evaluations without recorded attendance')
         ->and(implode(' ', $organization['organization-certificate']['steps']))->toContain('bulk PDF');
     $text = json_encode([...$student->all(), ...$organization->all()]);
     expect($text)->not->toContain('Join Waitlist', 'automatically promoted', 'Manual Check-In', 'Add Field', 'Save Form');

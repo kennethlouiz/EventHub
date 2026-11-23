@@ -2,12 +2,16 @@
 
 use App\Models\Attendance;
 use App\Models\AttendanceSession;
+use App\Models\EvaluationForm;
+use App\Models\EvaluationQuestion;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Notifications\CertificateIssuedNotification;
 use App\Services\AttendanceQrService;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
 
 test('evening scans respect the event date and session start before assigning attendance status', function (string $scanTime, ?string $expectedStatus, string $errorCode = 'session_not_started') {
     $this->travelTo(Carbon::parse($scanTime));
@@ -169,6 +173,42 @@ test('duplicate scan returns already checked in without creating another row', f
 
     expect(Attendance::query()->where('attendance_session_id', $session->id)->where('student_id', $student->id)->count())
         ->toBe(1);
+});
+
+test('qr check-in issues a participation certificate after an earlier evaluation', function () {
+    Notification::fake();
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->for($organization)->create([
+        'attendance_required' => true,
+        'start_datetime' => now()->subHour(),
+        'end_datetime' => now()->addHours(2),
+    ]);
+    $session = AttendanceSession::factory()->open()->for($event)->create();
+    $student = Student::factory()->create();
+    $registration = EventRegistration::factory()->for($event)->for($student)->create(['status' => 'registered']);
+    $form = EvaluationForm::factory()->for($event)->create(['allows_evaluation_without_attendance' => true]);
+    $rating = EvaluationQuestion::factory()->rating()->for($form, 'form')->create();
+
+    $this->actingAs($student, 'student')
+        ->post(route('student.events.evaluations.store', $event), ['answers' => [$rating->id => 4]])
+        ->assertRedirect(route('student.evaluations'));
+
+    expect($student->certificates()->exists())->toBeFalse();
+    Notification::assertNotSentTo($student, CertificateIssuedNotification::class);
+
+    $form->update(['is_active' => false, 'allows_evaluation_without_attendance' => false]);
+    $scan = [
+        'token' => app(AttendanceQrService::class)->generate($registration, $session)['token'],
+        'event_id' => $event->id,
+    ];
+
+    $this->actingAs($organization, 'organization')
+        ->postJson(route('organization.attendance.scan'), $scan)
+        ->assertCreated();
+    $this->postJson(route('organization.attendance.scan'), $scan)->assertOk();
+
+    expect($student->certificates()->sole()->event_id)->toBe($event->id);
+    Notification::assertSentToTimes($student, CertificateIssuedNotification::class, 1);
 });
 
 test('scan rejects invalid tokens', function () {

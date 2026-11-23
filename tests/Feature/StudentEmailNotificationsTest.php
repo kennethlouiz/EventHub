@@ -16,6 +16,7 @@ use App\Notifications\EventStartedNotification;
 use App\Notifications\OfficerDutyNotification;
 use App\Notifications\PaymentUpdatedNotification;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Assert the notification was sent to the student over both the in-app and email channels.
@@ -229,6 +230,8 @@ test('draft and cancelled events never send reschedule emails', function (string
 })->with(['draft', 'cancelled']);
 
 test('opening an evaluation and issuing a certificate use the email channel', function () {
+    Storage::fake('local');
+
     $event = Event::factory()->published()->create();
     $student = Student::factory()->create();
     $certificate = Certificate::factory()->create([

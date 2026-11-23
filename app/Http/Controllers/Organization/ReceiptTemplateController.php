@@ -38,10 +38,15 @@ class ReceiptTemplateController extends Controller
     public function update(UpdateReceiptTemplateRequest $request, Event $event): RedirectResponse
     {
         app(OrganizationContext::class)->stamp($event);
-        if ($request->validated('mode') === 'default') {
-            $event->update(['receipt_template_mode' => 'default']);
+        $mode = $request->validated('mode');
+        if ($mode !== 'custom') {
+            $event->update(['receipt_template_mode' => $mode]);
 
-            return back()->with('toast_success', 'The default receipt will be used for new payments for this event.');
+            $message = $mode === 'goods'
+                ? 'The Goods Receipt layout will be used for new payments for this event.'
+                : 'The default receipt will be used for new payments for this event.';
+
+            return back()->with('toast_success', $message);
         }
 
         $template = $event->receipt_template ?? [];

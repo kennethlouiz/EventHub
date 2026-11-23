@@ -20,6 +20,7 @@ import { edit as receiptTemplate } from '@/actions/App/Http/Controllers/Organiza
 import { edit as registrationForm } from '@/actions/App/Http/Controllers/Organization/RegistrationFormController';
 import { show as registrationResponses } from '@/actions/App/Http/Controllers/Organization/RegistrationResponseController';
 import {
+    competitionDetails,
     edit as sportsEdit,
     index as sportsIndex,
 } from '@/actions/App/Http/Controllers/Organization/SportController';
@@ -30,6 +31,7 @@ import type {
     SportSubEvent,
     CulturalSubEvent,
 } from '@/components/competition/competition-categories-modal';
+import { GamesStartSummary } from '@/components/competition/games-start-summary';
 import { EventSectionNav } from '@/components/events/event-section-nav';
 import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
@@ -120,9 +122,9 @@ export default function EventWorkspaceLayout({
             return;
         }
         setIsCompetitionModalOpen(true);
-        if (!competitionModalData && !isLoadingCompetitionData) {
+        if (!isLoadingCompetitionData) {
             setIsLoadingCompetitionData(true);
-            fetch(`/organization/events/${event.id}/competition-details`, {
+            fetch(competitionDetails.url(event.id), {
                 headers: {
                     Accept: 'application/json',
                 },
@@ -181,6 +183,8 @@ export default function EventWorkspaceLayout({
                 (event.competition_kind as string) ?? 'sports_and_cultural',
             start_datetime: event.start_datetime ?? null,
             end_datetime: event.end_datetime ?? null,
+            games_start_date: event.games_start_date,
+            effective_games_start_date: event.effective_games_start_date,
             declared_teams: [],
             sports: sportsList,
             cultural_events: culturalList,
@@ -335,6 +339,7 @@ export default function EventWorkspaceLayout({
                                         ? 'Competition details and management'
                                         : 'Event details and management'}
                                 </p>
+                                <p className="mt-1 text-xs text-muted-foreground"><GamesStartSummary event={event} /></p>
                                 <LastActorNote actor={event.last_actor} />
                             </div>
                         </div>
@@ -543,6 +548,13 @@ export default function EventWorkspaceLayout({
                     open={isCompetitionModalOpen}
                     onOpenChange={setIsCompetitionModalOpen}
                     competition={activeCompetitionData}
+                    onTeamAvatarUpdated={(eventId, team) => {
+                        setCompetitionModalData((current) => current?.id === eventId ? {
+                            ...current,
+                            declared_teams: current.declared_teams.map((item) => item.id === team.id ? team : item),
+                        } : current);
+                        router.reload({ only: ['teams', 'matches', 'standings', 'sportRankings', 'overallDepartmentStandings', 'declaredTeams'] });
+                    }}
                     isLoading={
                         isLoadingCompetitionData && !competitionModalData
                     }

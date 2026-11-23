@@ -61,6 +61,8 @@ class EventResource extends JsonResource
             'schedule_description' => $this->scheduleDescription(),
             'start_datetime' => AppDateTime::toAppString($this->start_datetime),
             'end_datetime' => AppDateTime::toAppString($this->end_datetime),
+            'games_start_date' => $this->games_start_date?->format('Y-m-d'),
+            'effective_games_start_date' => $this->effectiveGamesStartDate()?->format('Y-m-d'),
             'registration_deadline' => AppDateTime::toAppString($this->registration_deadline),
             'accepts_registrations' => (bool) ($this->accepts_registrations ?? true),
             'registration_closed' => ! ($this->accepts_registrations ?? true) || ($this->registration_deadline !== null && $this->registration_deadline->isPast()),
@@ -147,6 +149,7 @@ class EventResource extends JsonResource
             'browse_group' => $this->when(isset($this->browse_group), fn () => $this->browse_group),
             'has_attended' => $this->when(isset($this->has_attended), fn () => (bool) $this->has_attended),
             'is_evaluated' => $this->when(isset($this->is_evaluated), fn () => (bool) $this->is_evaluated),
+            'has_certificate' => $this->when(isset($this->has_certificate), fn () => (bool) $this->has_certificate),
             'has_pending_evaluation' => $this->when(isset($this->has_pending_evaluation), fn () => (bool) $this->has_pending_evaluation),
             'my_status' => $this->when(isset($this->my_status), fn () => $this->my_status),
             'attendance_sessions' => $this->whenLoaded(

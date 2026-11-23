@@ -355,7 +355,7 @@ export default function Evaluations({
                                     </p>
                                     <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                                         {pending.length === 0
-                                            ? 'Forms appear here after your attendance is recorded and the organization opens evaluation.'
+                                            ? 'Open evaluations appear here for events you registered for. Some events require recorded attendance.'
                                             : 'Try another event or organization name.'}
                                     </p>
                                 </CardContent>

@@ -22,12 +22,52 @@ test('organization can view evaluation form for completed event', function () {
             ->component('organization/events/evaluation-form')
             ->where('event.data.id', $event->id)
             ->where('form.data.is_active', false)
+            ->where('form.data.allows_evaluation_without_attendance', false)
         );
 
     $this->assertDatabaseHas('evaluation_forms', [
         'event_id' => $event->id,
         'is_active' => false,
+        'allows_evaluation_without_attendance' => false,
     ]);
+});
+
+test('organization can save and clear the attendance exception for one evaluation form', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->completed()->for($organization)->create();
+    $form = EvaluationForm::factory()->inactive()->for($event)->create();
+    $otherEvent = Event::factory()->completed()->for($organization)->create();
+    $otherForm = EvaluationForm::factory()->inactive()->for($otherEvent)->create();
+    $update = route('organization.events.evaluation-form.update', $event);
+    $data = ['title' => 'Event feedback', 'is_active' => false, 'questions' => []];
+
+    $this->actingAs(Organization::factory()->create(), 'organization')
+        ->put($update, [...$data, 'allows_evaluation_without_attendance' => true])
+        ->assertForbidden();
+
+    $this->actingAs($organization, 'organization')
+        ->put($update, [...$data, 'allows_evaluation_without_attendance' => 'sometimes'])
+        ->assertSessionHasErrors('allows_evaluation_without_attendance');
+
+    $this->put($update, [...$data, 'allows_evaluation_without_attendance' => true])
+        ->assertSessionHasNoErrors();
+    $this->put($update, $data)->assertSessionHasNoErrors();
+    $this->patch(route('organization.events.evaluations.status', $event), ['is_active' => true])
+        ->assertSessionHasNoErrors();
+
+    $this->get(route('organization.events.evaluation-form.edit', $event))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('form.data.is_active', true)
+            ->where('form.data.allows_evaluation_without_attendance', true));
+
+    expect($otherForm->refresh()->allows_evaluation_without_attendance)->toBeFalse();
+
+    $this->put($update, [...$data, 'is_active' => true, 'allows_evaluation_without_attendance' => false])
+        ->assertSessionHasNoErrors();
+
+    expect($form->refresh()->allows_evaluation_without_attendance)->toBeFalse()
+        ->and($form->is_active)->toBeTrue();
 });
 
 test('organization can view and save evaluation form while event is running', function (string $status) {

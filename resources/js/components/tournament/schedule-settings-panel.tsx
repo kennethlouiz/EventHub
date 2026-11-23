@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatEventDate } from '@/lib/event-datetime';
 
 interface ScheduleSettingsPanelProps {
     eventId: number;
@@ -30,6 +31,7 @@ interface ScheduleSettingsPanelProps {
     minimumRestMinutes: number;
     venues?: string[];
     defaultVenue?: string | null;
+    gamesStartDate?: string | null;
     matchCount: number;
     unscheduledCount: number;
 }
@@ -50,6 +52,7 @@ export function ScheduleSettingsPanel({
     minimumRestMinutes,
     venues = [],
     defaultVenue,
+    gamesStartDate,
     matchCount,
     unscheduledCount,
 }: ScheduleSettingsPanelProps) {
@@ -119,6 +122,7 @@ export function ScheduleSettingsPanel({
                         Auto-scheduling
                     </CardTitle>
                     <p className="text-xs text-muted-foreground">
+                        {gamesStartDate && <>Games start: {formatEventDate(`${gamesStartDate}T00:00:00`)} ? </>}
                         {toTimeInput(startTime, DEFAULT_START)} to{' '}
                         {toTimeInput(endTime, DEFAULT_END)} daily ·{' '}
                         {matchDurationMinutes} min matches ·{' '}

@@ -3,7 +3,9 @@ import {
     CalendarClock,
     ChevronRight,
     MapPin,
+    Medal,
     Music2,
+    Pencil,
     Scale,
     Search,
     Shield,
@@ -11,9 +13,14 @@ import {
     Trophy,
     Users,
 } from 'lucide-react';
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
+import { competitionDetails } from '@/actions/App/Http/Controllers/Organization/SportController';
 import { show as tournamentShow } from '@/actions/App/Http/Controllers/Organization/TournamentController';
+import { CompetitionTeamAvatar } from '@/components/competition/competition-team-avatar';
+import { DeclaredTeamAvatarEditor } from '@/components/competition/declared-team-avatar-editor';
+import { GamesStartSummary } from '@/components/competition/games-start-summary';
+import { DepartmentStandingsCard } from '@/components/tournament/department-standings-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -30,6 +37,7 @@ import { cn } from '@/lib/utils';
 import { show as culturalShow } from '@/routes/organization/events/cultural';
 import { show as swissShow } from '@/routes/organization/events/swiss';
 import { show as sportSwissShow } from '@/routes/organization/events/tournament/swiss';
+import type { OverallDepartmentStandings } from '@/types/models';
 
 export interface SportSubEvent {
     is_swiss?: boolean;
@@ -65,9 +73,12 @@ export interface DeclaredTeamItem {
     code?: string | null;
     color?: string | null;
     department?: string | null;
+    logo_url?: string | null;
 }
 
 export interface CompetitionEventCard {
+    games_start_date?: string | null;
+    effective_games_start_date?: string | null;
     id: number;
     title: string;
     description: string | null;
@@ -78,6 +89,8 @@ export interface CompetitionEventCard {
     start_datetime: string | null;
     end_datetime: string | null;
     declared_teams: DeclaredTeamItem[];
+    can_edit_declared_team_avatars?: boolean;
+    overall_department_standings?: OverallDepartmentStandings | null;
     sports: SportSubEvent[];
     cultural_events: CulturalSubEvent[];
     stats: {
@@ -95,6 +108,7 @@ export interface CompetitionCategoriesModalProps {
     onOpenChange: (open: boolean) => void;
     competition: CompetitionEventCard | null;
     isLoading?: boolean;
+    onTeamAvatarUpdated?: (eventId: number, team: DeclaredTeamItem) => void;
 }
 
 function formatDate(iso: string | null): string {
@@ -129,14 +143,91 @@ function getSportDivision(sportType: string): { label: string; badgeClass: strin
     return null;
 }
 
+function CompetitionTallies({
+    competition,
+    isLoadingDetails,
+}: {
+    competition: CompetitionEventCard;
+    isLoadingDetails: boolean;
+}) {
+    const { id, overall_department_standings: providedStandings } = competition;
+    const [standings, setStandings] = useState<OverallDepartmentStandings | null>();
+    const [loadError, setLoadError] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+
+    useEffect(() => {
+        if (providedStandings !== undefined || isLoadingDetails) {
+            return;
+        }
+
+        const controller = new AbortController();
+        fetch(competitionDetails.url(id), {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+        })
+            .then(async (response) => {
+                if (!response.ok) {
+                    throw new Error('Could not load competition tallies');
+                }
+
+                const data: CompetitionEventCard = await response.json();
+                if (!controller.signal.aborted) {
+                    setStandings(data.overall_department_standings ?? null);
+                }
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) {
+                    setLoadError(true);
+                }
+            });
+
+        return () => controller.abort();
+    }, [attempt, id, isLoadingDetails, providedStandings]);
+
+    const tally = providedStandings === undefined ? standings : providedStandings;
+    if (tally === undefined) {
+        return loadError ? (
+            <div className="space-y-3 rounded-xl border border-border/70 p-6 text-center">
+                <p role="alert" className="text-sm">Could not load competition tallies.</p>
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                        setLoadError(false);
+                        setAttempt((current) => current + 1);
+                    }}
+                >
+                    Try again
+                </Button>
+            </div>
+        ) : (
+            <p role="status" className="rounded-xl border border-border/70 p-6 text-center text-sm text-muted-foreground">
+                Loading competition tallies…
+            </p>
+        );
+    }
+
+    if (!tally?.departments.length) {
+        return (
+            <p className="rounded-xl border border-dashed border-border/70 p-6 text-center text-sm text-muted-foreground">
+                No overall tally is available for this competition.
+            </p>
+        );
+    }
+
+    return <DepartmentStandingsCard standings={tally} titleOverride="Overall Tally" />;
+}
+
 export function CompetitionCategoriesModal({
     open,
     onOpenChange,
     competition,
     isLoading = false,
+    onTeamAvatarUpdated,
 }: CompetitionCategoriesModalProps) {
     const [sportFilter, setSportFilter] = useState<'all' | 'men' | 'women' | 'team' | 'individual'>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const [editingAvatar, setEditingAvatar] = useState<{ eventId: number; team: DeclaredTeamItem } | null>(null);
 
     const filteredSports = useMemo(() => {
         if (!competition?.sports) return [];
@@ -165,11 +256,14 @@ export function CompetitionCategoriesModal({
         if (!competition) return 'sports';
         if (competition.sports.length > 0) return 'sports';
         if (competition.cultural_events.length > 0) return 'cultural';
-        return 'teams';
+        return competition.declared_teams.length > 0 ? 'teams' : 'tallies';
     }, [competition]);
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={(nextOpen) => {
+            if (!nextOpen) setEditingAvatar(null);
+            onOpenChange(nextOpen);
+        }}>
             <DialogContent className="w-[95vw] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
                 {isLoading && !competition ? (
                     <div className="p-8 space-y-4">
@@ -192,9 +286,10 @@ export function CompetitionCategoriesModal({
                                     {competitionSetupLabel(competition)}
                                 </Badge>
                                 <span className="text-xs text-muted-foreground">
-                                    {formatDate(competition.start_datetime)} – {formatDate(competition.end_datetime)}
+                                    Event dates: {formatDate(competition.start_datetime)} – {formatDate(competition.end_datetime)}
                                 </span>
                             </div>
+                            <p className="mb-2 text-xs text-muted-foreground"><GamesStartSummary event={competition} /></p>
                             <DialogTitle className="text-xl sm:text-2xl font-bold tracking-tight">
                                 {competition.title}
                             </DialogTitle>
@@ -208,7 +303,7 @@ export function CompetitionCategoriesModal({
                         {/* Modal Tabs Container */}
                         <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-4">
                             <Tabs defaultValue={defaultTab} className="w-full">
-                                <TabsList className="w-full justify-start border-b border-border/60 rounded-none bg-transparent h-auto p-0 gap-6">
+                                <TabsList className="h-auto w-full flex-wrap justify-start gap-x-3 gap-y-1 rounded-none border-b border-border/60 bg-transparent p-0 sm:gap-x-6">
                                     {competition.sports.length > 0 && (
                                         <TabsTrigger
                                             value="sports"
@@ -239,6 +334,13 @@ export function CompetitionCategoriesModal({
                                             Declared Teams ({competition.declared_teams.length})
                                         </TabsTrigger>
                                     )}
+                                    <TabsTrigger
+                                        value="tallies"
+                                        className="rounded-none border-b-2 border-transparent px-2 pt-2 pb-3 text-sm font-semibold data-[state=active]:border-primary data-[state=active]:bg-transparent"
+                                    >
+                                        <Medal className="mr-2 size-4 text-amber-500" />
+                                        Tallies
+                                    </TabsTrigger>
                                 </TabsList>
 
                                 {/* SPORTS TAB */}
@@ -471,23 +573,54 @@ export function CompetitionCategoriesModal({
                                                     key={team.id}
                                                     className="p-3.5 rounded-xl border border-border/70 bg-card/60 flex items-center gap-3 min-w-0"
                                                 >
-                                                    <span
-                                                        className="size-4 rounded-full shrink-0 shadow-xs"
-                                                        style={{ backgroundColor: team.color || '#3b82f6' }}
+                                                    <CompetitionTeamAvatar
+                                                        name={team.name}
+                                                        code={team.code}
+                                                        color={team.color}
+                                                        logoUrl={team.logo_url}
                                                     />
-                                                    <div className="min-w-0">
+                                                    <div className="min-w-0 flex-1">
                                                         <p className="font-bold text-sm truncate">{team.name}</p>
                                                         <p className="text-xs text-muted-foreground truncate">
                                                             {team.code && `[${team.code}]`} {team.department ? `· ${team.department}` : ''}
                                                         </p>
                                                     </div>
+                                                    {competition.can_edit_declared_team_avatars && onTeamAvatarUpdated && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="size-8 shrink-0"
+                                                            aria-label={`Edit avatar for ${team.name}`}
+                                                            title="Edit avatar"
+                                                            onClick={() => setEditingAvatar({ eventId: competition.id, team })}
+                                                        >
+                                                            <Pencil className="size-4" />
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             ))}
                                         </div>
                                     </TabsContent>
                                 )}
+                                <TabsContent value="tallies" className="pt-4">
+                                    <CompetitionTallies key={competition.id} competition={competition} isLoadingDetails={isLoading} />
+                                </TabsContent>
                             </Tabs>
                         </div>
+
+                        {open && editingAvatar?.eventId === competition.id && (
+                            <DeclaredTeamAvatarEditor
+                                key={editingAvatar.team.id}
+                                eventId={competition.id}
+                                team={editingAvatar.team}
+                                onClose={() => setEditingAvatar(null)}
+                                onSaved={(team) => {
+                                    onTeamAvatarUpdated?.(competition.id, team);
+                                    setEditingAvatar(null);
+                                }}
+                            />
+                        )}
 
                         {/* Modal Footer */}
                         <div className="border-t border-border/70 p-4 sm:p-5 bg-muted/20 flex flex-wrap items-center justify-between gap-3">
@@ -539,7 +672,7 @@ export function CompetitionCategoriesModal({
                                 <Button
                                     variant="default"
                                     size="sm"
-                                    onClick={() => onOpenChange(false)}
+                                    onClick={() => { setEditingAvatar(null); onOpenChange(false); }}
                                     className="text-xs rounded-xl"
                                 >
                                     Close

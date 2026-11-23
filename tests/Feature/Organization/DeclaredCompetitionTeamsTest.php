@@ -4,11 +4,17 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\SportEvent;
+use App\Models\SportMatch;
 use App\Models\SportTeam;
 use App\Models\Student;
 use App\Support\CspcIntramuralsRules;
+use App\Support\PublicStoragePath;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 test('competition event creation auto-provisions official sports templates when sports omitted', function () {
+    Storage::fake('public');
     $organization = Organization::factory()->create();
 
     $payload = [
@@ -22,15 +28,20 @@ test('competition event creation auto-provisions official sports templates when 
         'end_datetime' => now()->addDays(4)->format('Y-m-d H:i:s'),
         'is_published' => false,
         'declared_teams' => [
-            ['name' => 'Zephyr', 'code' => 'ZPH', 'color' => '#0284c7'],
+            ['name' => 'Zephyr', 'code' => 'ZPH', 'color' => '#0284c7', 'avatar' => UploadedFile::fake()->image('zephyr.png')],
             ['name' => 'Wind', 'code' => 'WND', 'color' => '#10b981'],
             ['name' => 'Fire', 'code' => 'FIR', 'color' => '#ef4444'],
-            ['name' => 'Water', 'code' => 'WTR', 'color' => '#3b82f6'],
+            'Water',
         ],
     ];
 
-    $response = $this->actingAs($organization, 'organization')
-        ->post(route('organization.sports.store'), $payload);
+    $invalid = $payload;
+    $invalid['declared_teams'][0]['avatar'] = UploadedFile::fake()->create('invalid.txt');
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.sports.store'), $invalid)
+        ->assertSessionHasErrors('declared_teams.0.avatar');
+
+    $response = $this->post(route('organization.sports.store'), $payload);
 
     $response->assertRedirect(route('organization.sports'));
 
@@ -41,6 +52,8 @@ test('competition event creation auto-provisions official sports templates when 
     expect($event->competitionTeams()->count())->toBe(4);
     expect($event->competitionTeams()->pluck('name')->all())
         ->toContain('Zephyr', 'Wind', 'Fire', 'Water');
+    $zephyr = $event->competitionTeams()->where('name', 'Zephyr')->firstOrFail();
+    Storage::disk('public')->assertExists($zephyr->logo_path);
 
     // Check that official sport templates were automatically provisioned
     expect($event->sportEvents()->count())->toBe(count(CspcIntramuralsRules::getOfficialSportsTemplates()));
@@ -67,6 +80,112 @@ test('competition event creation auto-provisions official sports templates when 
     $basketball = $event->sportEvents()->where('sport_type', "Basketball (Men's)")->first();
     expect($basketball->bracket_format)->toBe('single_elimination');
     expect($basketball->match_duration_minutes)->toBe(40);
+});
+
+test('declared avatars replace and restore sport logos throughout competition results', function () {
+    Storage::fake('public');
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->sports()->published()->create([
+        'organization_id' => $organization->id,
+        'start_datetime' => now()->addDay(),
+        'end_datetime' => now()->addDays(2),
+    ]);
+    $sport = SportEvent::factory()->team()->create([
+        'event_id' => $event->id,
+        'sport_type' => 'Basketball',
+        'bracket_format' => 'round_robin',
+    ]);
+    $declared = $event->competitionTeams()->create(['name' => 'Falcons', 'code' => 'CCS', 'department' => 'CCS']);
+    $home = SportTeam::factory()->create([
+        'sport_event_id' => $sport->id,
+        'competition_team_id' => $declared->id,
+        'department' => 'CCS',
+        'logo_path' => 'team-logos/legacy.png',
+    ]);
+    $away = SportTeam::factory()->create(['sport_event_id' => $sport->id, 'department' => 'CEA']);
+    SportMatch::factory()->completed()->create([
+        'sport_event_id' => $sport->id,
+        'home_team_id' => $home->id,
+        'away_team_id' => $away->id,
+        'phase' => SportMatch::PHASE_ROUND_ROBIN,
+    ]);
+    Storage::disk('public')->put($home->logo_path, 'sport logo');
+
+    $this->actingAs($organization, 'organization');
+    $avatarRoute = route('organization.events.competition-teams.avatar', [$event, $declared]);
+    $this->post($avatarRoute, ['_method' => 'PATCH', 'avatar' => UploadedFile::fake()->image('first.png')])->assertOk();
+    $firstPath = $declared->fresh()->logo_path;
+    Storage::disk('public')->assertExists($firstPath);
+
+    $this->post($avatarRoute, ['_method' => 'PATCH', 'avatar' => UploadedFile::fake()->image('replacement.jpg')])->assertOk();
+    $secondPath = $declared->fresh()->logo_path;
+    expect($secondPath)->not->toBe($firstPath);
+    $logoUrl = PublicStoragePath::toUrl($secondPath);
+    Storage::disk('public')->assertExists($secondPath);
+    Storage::disk('public')->assertMissing($firstPath);
+
+    $this->getJson(route('organization.events.competition-details', $event))
+        ->assertJsonPath('declared_teams.0.logo_url', $logoUrl)
+        ->assertJsonPath('can_edit_declared_team_avatars', true);
+    $workspace = route('organization.events.tournament.show', [$event, $sport]);
+    $this->get($workspace)->assertInertia(fn ($page) => $page
+        ->where('teams.data.0.logo_url', $logoUrl)
+        ->where('teams.data.0.own_logo_url', PublicStoragePath::toUrl($home->logo_path))
+        ->where('matches.data.0.home_team.logo_url', $logoUrl)
+        ->where('standings.0.logo_url', $logoUrl)
+        ->where('sportRankings.sections.0.rows.0.logo_url', $logoUrl)
+        ->where('overallDepartmentStandings.departments.0.logo_url', $logoUrl)
+    );
+
+    $this->patchJson($avatarRoute, ['remove_avatar' => true])->assertOk()->assertJsonPath('logo_url', null);
+    Storage::disk('public')->assertMissing($secondPath);
+    Storage::disk('public')->assertExists($home->logo_path);
+    $this->get($workspace)->assertInertia(fn ($page) => $page
+        ->where('teams.data.0.logo_url', PublicStoragePath::toUrl($home->logo_path))
+    );
+});
+
+test('invalid or failed avatar replacements preserve the saved avatar', function () {
+    $disk = Storage::fake('public');
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->sports()->published()->create(['organization_id' => $organization->id]);
+    $team = $event->competitionTeams()->create(['name' => 'Falcons']);
+    $this->actingAs($organization, 'organization');
+    $route = route('organization.events.competition-teams.avatar', [$event, $team]);
+    $this->post($route, ['_method' => 'PATCH', 'avatar' => UploadedFile::fake()->image('first.png')])->assertOk();
+    $path = $team->fresh()->logo_path;
+
+    foreach ([UploadedFile::fake()->create('invalid.txt'), UploadedFile::fake()->image('oversized.png')->size(2049)] as $file) {
+        $this->post($route, ['_method' => 'PATCH', 'avatar' => $file], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('avatar');
+    }
+
+    $failedDisk = Mockery::mock(FilesystemAdapter::class);
+    $failedDisk->shouldReceive('putFileAs')->once()->andReturn(false);
+    Storage::shouldReceive('disk')->with('public')->andReturn($failedDisk);
+    $this->post($route, ['_method' => 'PATCH', 'avatar' => UploadedFile::fake()->image('replacement.png')], ['Accept' => 'application/json'])
+        ->assertUnprocessable()->assertJsonValidationErrors('avatar');
+    expect($team->fresh()->logo_path)->toBe($path);
+    $disk->assertExists($path);
+});
+
+test('declared avatar edits are limited to the event and close when it concludes', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->sports()->published()->create(['organization_id' => $organization->id]);
+    $otherEvent = Event::factory()->sports()->published()->create(['organization_id' => $organization->id]);
+    $team = $event->competitionTeams()->create(['name' => 'Falcons']);
+    $route = route('organization.events.competition-teams.avatar', [$event, $team]);
+
+    $this->actingAs(Organization::factory()->create(), 'organization')
+        ->patchJson($route, ['remove_avatar' => true])->assertForbidden();
+    $this->actingAs($organization, 'organization')
+        ->patchJson(route('organization.events.competition-teams.avatar', [$otherEvent, $team]), ['remove_avatar' => true])
+        ->assertNotFound();
+
+    $event->update(['status' => 'completed', 'start_datetime' => now()->subDays(2), 'end_datetime' => now()->subDay()]);
+    $this->patchJson($route, ['remove_avatar' => true])->assertForbidden();
+    $this->getJson(route('organization.events.competition-details', $event))
+        ->assertJsonPath('can_edit_declared_team_avatars', false);
 });
 
 test('organization can only add declared teams to a sport event', function () {

@@ -226,7 +226,7 @@ class SportScheduleAllocator
         $timezone = config('app.timezone');
         $eventStart = CarbonImmutable::instance($sportEvent->event->start_datetime)->timezone($timezone);
         $eventEnd = CarbonImmutable::instance($sportEvent->event->end_datetime)->timezone($timezone);
-        $date = $eventStart->startOfDay();
+        $date = $sportEvent->event->effectiveGamesStartDate() ?? $eventStart->startOfDay();
         $lastDate = $eventEnd->startOfDay();
         $duration = max(1, (int) $sportEvent->match_duration_minutes);
         $slots = collect();

@@ -32,6 +32,65 @@ export function ReceiptPreview({
     const issuer = values.organization_name;
     const amount = values.amount;
 
+    if (receipt.layout === 'goods') {
+        return (
+            <article className="receipt-preview bg-white p-6 text-slate-900 sm:p-10 print:p-0">
+                <header className="border-y-2 border-teal-800 py-5 print:border-slate-900">
+                    <p className="text-sm font-semibold break-words text-teal-900 print:text-slate-900">
+                        {issuer}
+                    </p>
+                    <h1 className="mt-1 text-3xl leading-tight font-bold">
+                        Goods Receipt
+                    </h1>
+                    <p className="mt-2 text-sm">
+                        Receipt No.{' '}
+                        <span className="font-mono font-semibold">
+                            {receipt.receipt_number}
+                        </span>
+                    </p>
+                </header>
+
+                <dl className="grid gap-5 border-b border-slate-300 py-6 text-sm sm:grid-cols-2 print:grid-cols-2">
+                    <div className="min-w-0 space-y-1 sm:row-span-2 print:row-span-2">
+                        <dt className="font-semibold text-slate-600">
+                            Received from
+                        </dt>
+                        <dd className="font-semibold break-words">
+                            {values.student_name}
+                        </dd>
+                        {(receipt.payer
+                            ? receipt.payer.student_number
+                            : studentNumber) && (
+                            <dd className="break-words">
+                                {values.student_number}
+                            </dd>
+                        )}
+                        <dd className="break-words">{values.department}</dd>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                        <dt className="font-semibold text-slate-600">Event</dt>
+                        <dd className="font-semibold break-words">
+                            {receipt.event.title}
+                        </dd>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                        <dt className="font-semibold text-slate-600">
+                            Date paid
+                        </dt>
+                        <dd>{formatReceiptDate(receipt.paid_at)}</dd>
+                    </div>
+                </dl>
+
+                <dl className="mt-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border border-teal-800 px-4 py-3 print:border-slate-900">
+                    <dt className="font-semibold">Total amount paid</dt>
+                    <dd className="text-2xl font-bold tabular-nums">
+                        {amount}
+                    </dd>
+                </dl>
+            </article>
+        );
+    }
+
     if (receipt.template) {
         return (
             <article className="receipt-preview">

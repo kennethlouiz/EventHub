@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\SportEvent;
+use App\Support\CspcIntramuralsRules;
 use App\Support\SwissTournamentService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -21,6 +22,7 @@ class SportEventResource extends JsonResource
             'id' => $this->id,
             'event_id' => $this->event_id,
             'sport_type' => $this->sport_type,
+            ...CspcIntramuralsRules::placementPointsData($this->sport_type, $this->placement_points),
             'format' => $this->format,
             'sport_venue' => $this->sport_venue,
             'schedule' => $this->schedule,

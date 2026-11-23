@@ -20,6 +20,7 @@ class ReceiptResource extends JsonResource
     public function toArray(Request $request): array
     {
         $snapshot = $this->receipt_snapshot ?? [];
+        $template = ReceiptService::templatePayload($snapshot['template'] ?? null);
         $event = $this->relationLoaded('event') ? (new EventResource($this->event))->resolve() : null;
         if ($event !== null && isset($snapshot['event'])) {
             $event = array_replace_recursive($event, $snapshot['event']);
@@ -28,6 +29,7 @@ class ReceiptResource extends JsonResource
         return [
             'id' => $this->id,
             'receipt_number' => $snapshot['receipt_number'] ?? sprintf('EH-%06d', $this->id),
+            'layout' => $snapshot['layout'] ?? ($template === null ? 'default' : 'custom'),
             'fee' => $snapshot['fee'] ?? ($this->event->fee !== null ? (float) $this->event->fee : null),
             'paid_at' => $snapshot['paid_at'] ?? optional($this->fee_paid_at)->toIso8601String(),
             'registered_at' => $snapshot['registered_at'] ?? optional($this->registered_at)->toIso8601String(),
@@ -36,7 +38,7 @@ class ReceiptResource extends JsonResource
                 'student_number' => $this->student?->student_number,
                 'department' => $this->student?->department,
             ],
-            'template' => ReceiptService::templatePayload($snapshot['template'] ?? null),
+            'template' => $template,
             'event' => $this->when($event !== null, $event),
         ];
     }

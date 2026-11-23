@@ -36,6 +36,7 @@ class EventSchedule
     {
         return [
             'schedule_mode' => ['required', 'in:continuous,specific_days'],
+            'games_start_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'schedule_days' => ['array', 'max:366', 'required_if:schedule_mode,specific_days'],
             'schedule_days.*' => ['array:date,start_time,end_time'],
             'schedule_days.*.date' => ['required', 'date_format:Y-m-d', 'distinct'],
@@ -55,6 +56,7 @@ class EventSchedule
             }
         }
         $event = $request->route('event');
+        CompetitionGamesSchedule::validate($request, $validator);
         if (! $event instanceof Event || ($event->schedule_mode !== 'specific_days' && $request->input('schedule_mode') !== 'specific_days') || $validator->errors()->isNotEmpty()) {
             return;
         }

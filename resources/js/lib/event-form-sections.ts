@@ -1,3 +1,4 @@
+import type { PlacementPointsInput } from '@/lib/placement-points';
 import type { SwissSettings } from '@/lib/swiss';
 import type { CompetitionKind, SportEventFormat } from '@/types/models';
 
@@ -9,6 +10,7 @@ export interface EventFormRubricCriterion {
 }
 
 export interface EventFormSportEntry {
+    placement_points?: PlacementPointsInput | null;
     rules_guidelines?: string;
     swiss?: SwissSettings;
     id: number | null;
@@ -34,6 +36,7 @@ export interface EventFormSportEntry {
 }
 
 export interface EventFormCulturalEntry {
+    placement_points?: PlacementPointsInput | null;
     uses_quiz_rounds?: boolean;
     competition_format?: 'judged' | 'swiss';
     swiss?: SwissSettings;
@@ -60,6 +63,7 @@ export interface EventFormData {
     location_url?: string;
     start_datetime: string;
     end_datetime: string;
+    games_start_date?: string;
     schedule_mode?: 'continuous' | 'specific_days';
     schedule_days?: Array<{
         date: string;
@@ -88,6 +92,7 @@ export interface EventFormData {
         code?: string;
         color?: string;
         department?: string;
+        avatar?: File | null;
     }>;
 }
 
@@ -139,6 +144,71 @@ export function createEmptySportEntry(sportType = ''): EventFormSportEntry {
         minimum_rest_minutes: '30',
         schedule_venues: [],
     };
+}
+
+export interface OfficialSportTemplate {
+    sport_type: string;
+    format: SportEventFormat;
+    bracket_format: string;
+    has_third_place_match?: boolean;
+    allow_draws?: boolean;
+    win_points?: number;
+    draw_points?: number;
+    loss_points?: number;
+    tie_breakers?: string[];
+    match_duration_minutes?: number;
+    default_venue?: string;
+}
+
+export function withOfficialCompetitionEntries(
+    data: EventFormData,
+    templates: OfficialSportTemplate[],
+): EventFormData {
+    if (data.competition_ruleset !== 'cspc_intramurals_2025') return data;
+    return {
+        ...data,
+        sports: (data.selected_sports ?? []).map((type) => {
+            const existing = data.sports.find(
+                (entry) => entry.sport_type === type,
+            );
+            if (existing) return existing;
+            const template = templates.find(
+                (entry) => entry.sport_type === type,
+            );
+            return {
+                ...createEmptySportEntry(type),
+                format: template?.format ?? 'team',
+                bracket_format: template?.bracket_format ?? '',
+                has_third_place_match: template?.has_third_place_match ?? true,
+                allow_draws: template?.allow_draws ?? false,
+                win_points: String(template?.win_points ?? 3),
+                draw_points: String(template?.draw_points ?? 1),
+                loss_points: String(template?.loss_points ?? 0),
+                tie_breakers:
+                    template?.tie_breakers ??
+                    createEmptySportEntry(type).tie_breakers,
+                match_duration_minutes: String(
+                    template?.match_duration_minutes ?? 60,
+                ),
+                sport_venue: template?.default_venue ?? '',
+            };
+        }),
+        culturals: (data.selected_culturals ?? []).map(
+            (type) =>
+                data.culturals.find((entry) => entry.cultural_type === type) ??
+                createEmptyCulturalEntry(type),
+        ),
+    };
+}
+
+function placementPointsPayload(
+    points: PlacementPointsInput | null | undefined,
+): PlacementPointsInput | null | undefined {
+    if (points == null) return points;
+    const configured = Object.fromEntries(
+        Object.entries(points).filter(([, value]) => value !== ''),
+    );
+    return Object.keys(configured).length ? configured : null;
 }
 
 export function createEmptyCulturalEntry(
@@ -259,6 +329,12 @@ export function stripInactiveFormFields(
             data.category === 'competition' ? data.competition_kind : '',
     };
 
+    if (!context.visibleSections.includes('sports')) {
+        delete payload.games_start_date;
+    } else if (data.games_start_date !== undefined) {
+        payload.games_start_date = data.games_start_date || null;
+    }
+
     if (data.category === 'competition') {
         delete payload.registration_deadline;
         if (data.declared_teams && data.declared_teams.length > 0) {
@@ -281,6 +357,13 @@ export function stripInactiveFormFields(
         payload.sports = data.sports.map((sport) => ({
             id: sport.id,
             sport_type: sport.sport_type,
+            ...(sport.placement_points !== undefined
+                ? {
+                      placement_points: placementPointsPayload(
+                          sport.placement_points,
+                      ),
+                  }
+                : {}),
             format: sport.format,
             sport_venue: sport.sport_venue || null,
             schedule: sport.schedule || null,
@@ -333,6 +416,13 @@ export function stripInactiveFormFields(
             const category = {
                 id: cultural.id,
                 cultural_type: cultural.cultural_type,
+                ...(cultural.placement_points !== undefined
+                    ? {
+                          placement_points: placementPointsPayload(
+                              cultural.placement_points,
+                          ),
+                      }
+                    : {}),
                 venue: cultural.venue || null,
                 schedule: cultural.schedule || null,
                 ...(cultural.competition_format !== undefined
@@ -380,6 +470,13 @@ export function stripInactiveFormFields(
         payload.culturals = data.culturals.map((cultural) => ({
             id: cultural.id,
             cultural_type: cultural.cultural_type,
+            ...(cultural.placement_points !== undefined
+                ? {
+                      placement_points: placementPointsPayload(
+                          cultural.placement_points,
+                      ),
+                  }
+                : {}),
             venue: cultural.venue || null,
             schedule: cultural.schedule || null,
             ...(cultural.max_slots
@@ -405,12 +502,7 @@ export function stripInactiveFormFields(
 export function prepareCompetitionCreatePayload(
     data: EventFormData,
 ): Record<string, unknown> {
-    const payload = stripInactiveFormFields(data);
-    if (data.competition_ruleset === 'cspc_intramurals_2025') {
-        payload.sports = [];
-        payload.culturals = [];
-    }
-    return payload;
+    return prepareCompetitionEditPayload(data);
 }
 
 export function prepareCompetitionEditPayload(

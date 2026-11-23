@@ -398,7 +398,7 @@ export function SiklabRulesDialog({
                                 {category.points_table.length > 0 && (
                                     <section>
                                         <h4 className="mb-3 font-semibold">
-                                            Placement points
+                                            Default placement points
                                         </h4>
                                         <dl className="space-y-2 text-sm">
                                             {category.points_table.map(

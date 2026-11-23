@@ -92,6 +92,7 @@ interface ParticipantManagerProps {
         code?: string | null;
         color?: string | null;
         department?: string | null;
+        logo_url?: string | null;
     }>;
     templateLimits?: {
         min_players: number;
@@ -172,7 +173,13 @@ export function ParticipantManager({
     const route = { event: eventId, sportEvent: sportEventId };
 
     const editingParticipant = participants.find((p) => p.id === editingId);
-    const currentTeamLogo = editingParticipant?.logo_url;
+    const selectedDeclaredTeamId = form.data.competition_team_id;
+    const declaredAvatar = declaredTeams.find((team) => team.id === selectedDeclaredTeamId)?.logo_url ??
+        (editingParticipant?.competition_team?.id === selectedDeclaredTeamId
+            ? editingParticipant?.competition_team?.logo_url
+            : null);
+    const currentTeamLogo = form.data.remove_logo ? null : editingParticipant?.own_logo_url;
+    const displayedLogo = declaredAvatar || logoPreview || currentTeamLogo;
 
     interface RosterPlayer {
         key: string;
@@ -469,8 +476,8 @@ export function ParticipantManager({
                           ? Number(form.data.student_id)
                           : null,
                   department: form.data.department || null,
-                  logo: form.data.logo,
-                  remove_logo: form.data.remove_logo ? (1 as any) : (0 as any),
+                  logo: declaredAvatar ? null : form.data.logo,
+                  remove_logo: Number(!declaredAvatar && form.data.remove_logo),
               }
             : {
                   name: form.data.name,
@@ -487,8 +494,8 @@ export function ParticipantManager({
                             })),
                         }
                       : {}),
-                  logo: form.data.logo,
-                  remove_logo: form.data.remove_logo ? (1 as any) : (0 as any),
+                  logo: declaredAvatar ? null : form.data.logo,
+                  remove_logo: Number(!declaredAvatar && form.data.remove_logo),
               };
 
         if (editingId) {
@@ -1089,13 +1096,10 @@ export function ParticipantManager({
                                             </span>
                                         </Label>
                                         <div className="flex items-center gap-3">
-                                            {logoPreview || currentTeamLogo ? (
+                                            {displayedLogo ? (
                                                 <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-background/80 p-0.5 shadow-sm">
                                                     <img
-                                                        src={
-                                                            logoPreview ||
-                                                            currentTeamLogo!
-                                                        }
+                                                        src={displayedLogo}
                                                         alt="Photo Preview"
                                                         className="size-full rounded-lg object-contain"
                                                     />
@@ -1105,7 +1109,8 @@ export function ParticipantManager({
                                                     <Upload className="size-4" />
                                                 </div>
                                             )}
-                                            <div className="flex flex-1 flex-col gap-1">
+                                            {declaredAvatar && <p className="text-xs text-muted-foreground">Edit this avatar in Declared Teams.</p>}
+                                            <div hidden={!!declaredAvatar} className="flex flex-1 flex-col gap-1">
                                                 <Input
                                                     id="participant-photo"
                                                     type="file"
@@ -1276,13 +1281,10 @@ export function ParticipantManager({
                                             Team logo (optional)
                                         </Label>
                                         <div className="flex items-center gap-3">
-                                            {logoPreview || currentTeamLogo ? (
+                                            {displayedLogo ? (
                                                 <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-background/80 p-0.5 shadow-sm">
                                                     <img
-                                                        src={
-                                                            logoPreview ||
-                                                            currentTeamLogo!
-                                                        }
+                                                        src={displayedLogo}
                                                         alt="Logo Preview"
                                                         className="size-full rounded-lg object-contain"
                                                     />
@@ -1292,7 +1294,8 @@ export function ParticipantManager({
                                                     <Upload className="size-4" />
                                                 </div>
                                             )}
-                                            <div className="flex flex-1 flex-col gap-1">
+                                            {declaredAvatar && <p className="text-xs text-muted-foreground">Edit this avatar in Declared Teams.</p>}
+                                            <div hidden={!!declaredAvatar} className="flex flex-1 flex-col gap-1">
                                                 <Input
                                                     id="participant-logo"
                                                     type="file"

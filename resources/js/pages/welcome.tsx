@@ -98,7 +98,7 @@ export default function Welcome({
                         <FeatureCard 
                             icon={<Award className="h-10 w-10 text-orange-500" />}
                             title="E-Certificates"
-                            description="Auto-generate and download digital certificates instantly after evaluation."
+                            description="Download digital certificates once your attendance and evaluation are recorded."
                         />
                     </div>
                 </section>

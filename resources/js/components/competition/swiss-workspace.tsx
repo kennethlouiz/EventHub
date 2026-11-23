@@ -1,7 +1,9 @@
-import { CompetitionLiveRegion, useCompetitionEditor } from '@/components/competition/competition-live-region';
 import type { FormDataConvertible } from '@inertiajs/core';
 import { Head, Link, router } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+
+import { CompetitionLiveRegion, useCompetitionEditor } from '@/components/competition/competition-live-region';
+import { GamesStartSummary } from '@/components/competition/games-start-summary';
 import { SwissSettingsEditor } from '@/components/competition/swiss-settings-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -64,7 +66,13 @@ interface Audit {
 }
 export interface SwissWorkspaceProps {
     ownerType?: 'sport' | 'legacy_cultural';
-    event: { id: number; title: string };
+    event: {
+        id: number;
+        title: string;
+        competition_kind?: string | null;
+        games_start_date?: string | null;
+        effective_games_start_date?: string | null;
+    };
     category: { id: number; name: string; rules: string };
     tournament: {
         id: number;
@@ -105,10 +113,6 @@ function ResultEditor({
     const [result, setResult] = useState(pair.result ?? '');
     const [reason, setReason] = useState('');
     useCompetitionEditor(result !== (pair.result ?? '') || reason !== '');
-    useEffect(() => {
-        setResult(pair.result ?? '');
-        setReason('');
-    }, [pair.result]);
     return (
         <div className="flex flex-wrap items-center gap-2">
             <select
@@ -207,6 +211,15 @@ export function SwissWorkspace({
     };
     const active = t.players.filter((p) => !p.withdrawn);
     const finalized = t.status === 'finalized';
+    const sportRankings = organizer && ownerType === 'sport';
+    const standingsTab = sportRankings ? 'Rankings' : 'Standings';
+    const showRankingRows =
+        !sportRankings ||
+        finalized ||
+        t.rounds.some((round) =>
+            round.status !== 'draft' &&
+            round.pairings.some((pairing) => Boolean(pairing.result) || pairing.bye_player_id !== null),
+        );
     const disabled = busy || !canManage || finalized;
     const send: Mutation = (route, data = {}) => {
         setBusy(true);
@@ -288,6 +301,7 @@ export function SwissWorkspace({
             </Link>
             <header className="space-y-2">
                 <p className="text-sm text-muted-foreground">{event.title}</p>
+                {ownerType === 'sport' && <p className="text-xs text-muted-foreground"><GamesStartSummary event={event} /></p>}
                 <h1 className="text-2xl font-bold">{category.name}</h1>
                 <div className="flex flex-wrap gap-2 text-sm">
                     <span className="rounded-md bg-primary/10 px-2 py-1 text-primary">
@@ -333,8 +347,8 @@ export function SwissWorkspace({
                 className="flex gap-1 overflow-x-auto border-b"
             >
                 {(organizer
-                    ? ['Players', 'Rounds', 'Standings', 'Rules']
-                    : ['Rounds', 'Standings', 'Rules']
+                    ? ['Players', 'Rounds', standingsTab, 'Rules']
+                    : ['Rounds', standingsTab, 'Rules']
                 ).map((tab) => (
                     <Button
                         key={tab}
@@ -699,12 +713,17 @@ export function SwissWorkspace({
                         ))}
                 </section>
             )}
-            {view === 'Standings' && (
+            {view === standingsTab && (
                 <section className="space-y-5">
+                    {sportRankings && showRankingRows && (
+                        <p className="text-sm font-medium text-muted-foreground">
+                            {finalized ? 'Final rankings' : 'Provisional rankings'}
+                        </p>
+                    )}
                     <div className="overflow-x-auto rounded-xl border">
                         <table className="w-full text-left text-sm">
                             <caption className="sr-only">
-                                Campus Swiss standings
+                                Campus Swiss {standingsTab.toLowerCase()}
                             </caption>
                             <thead className="bg-muted">
                                 <tr>
@@ -726,7 +745,14 @@ export function SwissWorkspace({
                                 </tr>
                             </thead>
                             <tbody>
-                                {t.standings.map((row) => (
+                                {!showRankingRows && (
+                                    <tr className="border-t">
+                                        <td colSpan={3 + t.configuration.tie_breakers.length} className="p-6 text-center text-muted-foreground">
+                                            Rankings will appear after results are recorded.
+                                        </td>
+                                    </tr>
+                                )}
+                                {showRankingRows && t.standings.map((row) => (
                                     <tr key={row.id} className="border-t">
                                         <td className="p-3">
                                             {row.rank}

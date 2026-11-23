@@ -1,6 +1,7 @@
 import { CalendarClock, GitBranch, MapPin, Swords } from 'lucide-react';
 import { Fragment, useMemo } from 'react';
 
+import { CompetitionTeamAvatar } from '@/components/competition/competition-team-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -289,11 +290,13 @@ function MatchCard({
                                         {participant.seed}
                                     </span>
                                 )}
-                                {participant?.logo_url && (
-                                    <img
-                                        src={participant.logo_url}
-                                        alt=""
-                                        className="h-3.5 w-3.5 shrink-0 rounded object-contain"
+                                {participant && (
+                                    <CompetitionTeamAvatar
+                                        name={participant.name}
+                                        code={participant.competition_team?.code}
+                                        color={participant.competition_team?.color}
+                                        logoUrl={participant.logo_url}
+                                        className="size-5"
                                     />
                                 )}
                                 <span

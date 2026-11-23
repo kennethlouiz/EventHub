@@ -124,6 +124,7 @@ interface FixtureScheduleProps {
     scheduleStartTime?: string | null;
     scheduleEndTime?: string | null;
     scheduleVenues?: string[];
+    gamesStartDate?: string | null;
     readOnly?: boolean;
 }
 
@@ -236,6 +237,7 @@ export function FixtureSchedule({
     scheduleStartTime,
     scheduleEndTime,
     scheduleVenues,
+    gamesStartDate,
     readOnly = false,
 }: FixtureScheduleProps) {
     const route = { event: eventId, sportEvent: sportEventId };
@@ -478,6 +480,7 @@ export function FixtureSchedule({
                     matchDurationMinutes={matchDurationMinutes}
                     minimumRestMinutes={minimumRestMinutes}
                     venues={scheduleVenues}
+                    gamesStartDate={gamesStartDate}
                     defaultVenue={defaultVenue}
                     matchCount={schedulableMatches.length}
                     unscheduledCount={

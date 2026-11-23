@@ -7,8 +7,10 @@ import {
     GitBranch,
     Layers,
     LayoutGrid,
+    ListOrdered,
     Lock,
     LockOpen,
+    PencilLine,
     Radio,
     RotateCcw,
     Scale,
@@ -33,6 +35,7 @@ import {
     show as tournamentShow,
 } from '@/actions/App/Http/Controllers/Organization/TournamentController';
 import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
+import { GamesStartSummary } from '@/components/competition/games-start-summary';
 import InputError from '@/components/input-error';
 import {
     AthleticsResultsPanel
@@ -44,12 +47,16 @@ import { DepartmentStandingsCard } from '@/components/tournament/department-stan
 import { EliminationBracket } from '@/components/tournament/elimination-bracket';
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { LiveScorePanel } from '@/components/tournament/live-score-panel';
+import { ManualMatchupDialog } from '@/components/tournament/manual-matchup-dialog';
+import type { ManualFixtureSetup } from '@/components/tournament/manual-matchup-dialog';
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
 import {
     ParticipantManager
 
 } from '@/components/tournament/participant-manager';
 import type {RegisteredTournamentStudent} from '@/components/tournament/participant-manager';
+import { SportRankingsTable } from '@/components/tournament/sport-rankings-table';
+import type { SportRankings } from '@/components/tournament/sport-rankings-table';
 import { StandingsTable } from '@/components/tournament/standings-table';
 import {
     SubpointLeaderboardCard
@@ -105,16 +112,18 @@ interface TournamentPageProps {
     teams: { data: SportTeamResource[] };
     matches: { data: SportMatchResource[] };
     standings: SportStandingRow[];
+    sportRankings: SportRankings;
     overallDepartmentStandings?: OverallDepartmentStandings;
     participantLabel: 'Team' | 'Individual';
     registeredStudents: RegisteredTournamentStudent[];
     departmentOptions: DepartmentOption[];
     showDepartmentField: boolean;
     canGenerateFixtures: boolean;
+    manualFixtureSetups?: ManualFixtureSetup[];
     canGeneratePlayoffs: boolean;
     playoffsGenerated: boolean;
     qualification: TournamentQualificationPreview | null;
-    declaredTeams?: Array<{ id: number; name: string; code?: string | null; color?: string | null; department?: string | null }>;
+    declaredTeams?: Array<{ id: number; name: string; code?: string | null; color?: string | null; department?: string | null; logo_url?: string | null }>;
     templateLimits?: { min_players: number; max_players: number; student_coaches: number; faculty_coaches: number };
     isSubpointSport?: boolean;
     divisions?: string[];
@@ -135,6 +144,7 @@ type TournamentTab =
     | 'live'
     | 'standings'
     | 'bracket'
+    | 'rankings'
     | 'subpoints'
     | 'overall';
 
@@ -161,12 +171,14 @@ export default function TournamentPage({
     teams,
     matches,
     standings,
+    sportRankings,
     overallDepartmentStandings,
     participantLabel,
     registeredStudents,
     departmentOptions,
     showDepartmentField,
     canGenerateFixtures,
+    manualFixtureSetups = [],
     canGeneratePlayoffs,
     playoffsGenerated,
     qualification,
@@ -227,6 +239,7 @@ export default function TournamentPage({
         }
     };
     const [selectedDivision, setSelectedDivision] = useState<string>('all');
+    const [manualMatchupDrafts, setManualMatchupDrafts] = useState<ManualFixtureSetup[] | null>(null);
     const fixtureForm = useForm<{ replace: boolean; division?: string | null }>({ replace: false });
     const playoffForm = useForm({});
     const hasFixtures = matches.data.length > 0;
@@ -322,7 +335,7 @@ export default function TournamentPage({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <CompetitionLiveRegion eventIds={[event.id]} only={['event', 'sportEvent', 'sports', 'teams', 'matches', 'standings', 'overallDepartmentStandings', 'registeredStudents', 'declaredTeams', 'canGenerateFixtures', 'canGeneratePlayoffs', 'playoffsGenerated', 'qualification', 'subpointStandings', 'generatableDivisions', 'lockedDisciplines', 'athleticsResults']} blocked={fixtureForm.processing || playoffForm.processing || rosterProcessing}>
+            <CompetitionLiveRegion eventIds={[event.id]} only={['event', 'sportEvent', 'sports', 'teams', 'matches', 'standings', 'sportRankings', 'overallDepartmentStandings', 'registeredStudents', 'declaredTeams', 'canGenerateFixtures', 'manualFixtureSetups', 'canGeneratePlayoffs', 'playoffsGenerated', 'qualification', 'subpointStandings', 'generatableDivisions', 'lockedDisciplines', 'athleticsResults']} blocked={fixtureForm.processing || playoffForm.processing || rosterProcessing}>
             <Head title={`${event.title} · ${sportEvent.sport_type}`} />
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 {/* Header with Back Button */}
@@ -438,7 +451,11 @@ export default function TournamentPage({
                             </div>
 
                         <div className="flex flex-wrap items-center gap-2 sm:flex-row">
-                            <OfficialRulesModal sportType={sportEvent.sport_type} />
+                            <span className="text-xs text-muted-foreground"><GamesStartSummary event={event} /></span>
+                            <OfficialRulesModal
+                                sportType={sportEvent.sport_type}
+                                points={sportEvent.effective_placement_points}
+                            />
                             {sports.data.length > 1 && (
                                 <Select
                                     value={String(sportEvent.id)}
@@ -484,6 +501,17 @@ export default function TournamentPage({
                                 </Select>
                             )}
 
+                            {manualFixtureSetups.length > 0 && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setManualMatchupDrafts(manualFixtureSetups)}
+                                    disabled={fixtureForm.processing || playoffForm.processing}
+                                >
+                                    <PencilLine className="size-4" />
+                                    Set matchups manually
+                                </Button>
+                            )}
                             {canGenerateFixtures && (
                                 <Button
                                     type="button"
@@ -698,6 +726,9 @@ export default function TournamentPage({
                                     <Scale className="size-4" /> Sub-points Leaderboard
                                 </TabsTrigger>
                             )}
+                            <TabsTrigger value="rankings">
+                                <ListOrdered className="size-4" /> Rankings
+                            </TabsTrigger>
                             {overallDepartmentStandings &&
                                 overallDepartmentStandings.departments?.length >
                                     1 && (
@@ -832,6 +863,7 @@ export default function TournamentPage({
                                 }
                                 scheduleEndTime={sportEvent.schedule_end_time}
                                 scheduleVenues={sportEvent.schedule_venues}
+                                gamesStartDate={event.effective_games_start_date}
                                 readOnly={concluded}
                             />
                         </TabsContent>
@@ -953,6 +985,10 @@ export default function TournamentPage({
                             </TabsContent>
                         )}
 
+                        <TabsContent value="rankings" className="mt-6">
+                            <SportRankingsTable key={sportEvent.id} sportName={sportEvent.sport_type} rankings={sportRankings} />
+                        </TabsContent>
+
                         {overallDepartmentStandings &&
                             overallDepartmentStandings.departments?.length >
                                 1 && (
@@ -1001,6 +1037,22 @@ export default function TournamentPage({
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
+
+                {manualMatchupDrafts && (
+                    <ManualMatchupDialog
+                        setups={manualMatchupDrafts}
+                        selectedDivision={selectedDivision}
+                        sportRoute={sportRoute}
+                        teams={teams.data}
+                        participantLabel={participantLabel}
+                        onClose={() => setManualMatchupDrafts(null)}
+                        onSaved={(setup) => {
+                            setManualMatchupDrafts(null);
+                            setSelectedDivision(setup.division ?? 'all');
+                            setActiveTab(setup.format === 'round_robin' ? 'schedule' : 'bracket');
+                        }}
+                    />
+                )}
 
                 {/* Modal: Confirm Generate/Regenerate Matchups */}
                 <Dialog

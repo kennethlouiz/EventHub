@@ -31,11 +31,11 @@ import type {
     ReceiptFieldLayout,
     ReceiptTemplate,
 } from '@/lib/receipt-template';
-import type { EventResource, ReceiptResource } from '@/types';
+import type { EventResource, ReceiptLayout, ReceiptResource } from '@/types';
 
 interface Props {
     event: { data: EventResource };
-    mode: 'default' | 'custom';
+    mode: ReceiptLayout;
     template: ReceiptTemplate | null;
     defaultFields: Record<ReceiptFieldKey, ReceiptFieldLayout>;
     organizationName: string;
@@ -112,6 +112,7 @@ export default function ReceiptTemplateEditor({
     const sampleReceipt: ReceiptResource = {
         id: 0,
         receipt_number: 'EH-000001',
+        layout: form.data.mode,
         paid_at: previewPaidAt,
         registered_at: previewPaidAt,
         fee: hostedEvent.fee != null ? Number(hostedEvent.fee) : 0,
@@ -157,7 +158,7 @@ export default function ReceiptTemplateEditor({
         });
     }
 
-    function chooseMode(value: 'default' | 'custom') {
+    function chooseMode(value: ReceiptLayout) {
         form.setData((data) => ({ ...data, mode: value, image: null }));
         form.clearErrors();
         setUpload(null);
@@ -225,6 +226,24 @@ export default function ReceiptTemplateEditor({
                                             Default EventHub receipt
                                         </Label>
                                         <Label
+                                            htmlFor="receipt-mode-goods"
+                                            className="flex cursor-pointer items-center gap-3 rounded-lg border p-3"
+                                        >
+                                            <input
+                                                id="receipt-mode-goods"
+                                                type="radio"
+                                                name="receipt-mode"
+                                                value="goods"
+                                                checked={
+                                                    form.data.mode === 'goods'
+                                                }
+                                                onChange={() =>
+                                                    chooseMode('goods')
+                                                }
+                                            />
+                                            Goods Receipt
+                                        </Label>
+                                        <Label
                                             htmlFor="receipt-mode-custom"
                                             className="flex cursor-pointer items-center gap-3 rounded-lg border p-3"
                                         >
@@ -244,9 +263,9 @@ export default function ReceiptTemplateEditor({
                                         </Label>
                                     </fieldset>
                                     <p className="text-xs text-muted-foreground">
-                                        Preview your selection before saving.
-                                        Your saved image design is kept when you
-                                        choose the default receipt.
+                                        Receipt settings apply to future
+                                        payments. Your uploaded template stays
+                                        available when you switch layouts.
                                     </p>
                                     <InputError message={form.errors.mode} />
                                 </CardContent>
@@ -477,7 +496,7 @@ export default function ReceiptTemplateEditor({
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="overflow-auto">
-                                {form.data.mode === 'default' ? (
+                                {form.data.mode !== 'custom' ? (
                                     <ReceiptPreview
                                         receipt={sampleReceipt}
                                         studentName="Maria Dela Cruz"

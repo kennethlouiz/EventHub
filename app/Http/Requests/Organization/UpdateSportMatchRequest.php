@@ -64,6 +64,9 @@ class UpdateSportMatchRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
                 /** @var SportEvent $sportEvent */
                 $sportEvent = $this->route('sportEvent');
                 /** @var SportMatch $match */
@@ -151,6 +154,8 @@ class UpdateSportMatchRequest extends FormRequest
                             ? $this->input('venue')
                             : $match->venue,
                         $match->id,
+                        enforceGamesStart: $this->filled('scheduled_at')
+                            && CarbonImmutable::parse($this->input('scheduled_at'))->getTimestamp() !== $match->scheduled_at?->getTimestamp(),
                     )
                     : [];
 

@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Student;
 use App\Services\AttendanceQrService;
+use App\Services\ParticipationCertificateService;
 use App\Support\CourseCatalog;
 use App\Support\EventCollaboration;
 use App\Support\OfficerDuties;
@@ -25,6 +26,7 @@ class AttendanceScanController extends Controller
     public function store(
         StoreAttendanceScanRequest $request,
         AttendanceQrService $attendanceQr,
+        ParticipationCertificateService $certificates,
     ): JsonResponse {
         $context = app(OrganizationContext::class);
         $organization = $context->organization();
@@ -114,6 +116,7 @@ class AttendanceScanController extends Controller
             ->first();
 
         if ($existing !== null) {
+            $certificates->issueIfEligibleAfterCommit($event, $student->id);
             $existing->load('checkedInBy');
 
             return response()->json([
@@ -139,6 +142,7 @@ class AttendanceScanController extends Controller
             'checked_in_by_id' => $actor->id,
         ]);
         $attendance->setRelation('checkedInBy', $actor);
+        $certificates->issueIfEligibleAfterCommit($event, $student->id);
 
         $statusSuffix = $attendance->isLate() ? ' (Check-in, Late)' : '';
 

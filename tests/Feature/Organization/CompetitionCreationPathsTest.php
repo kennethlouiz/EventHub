@@ -109,6 +109,16 @@ test('sport Swiss endpoints publish reviewed rounds reject stale writes and prot
     $this->post(route('organization.events.tournament.swiss.publish', [...$args, $round->id]), ['revision' => $old])->assertSessionHasErrors('revision');
     $pairing = $round->pairings()->firstOrFail();
     $this->patch(route('organization.events.tournament.swiss.result', [...$args, $pairing->id]), ['revision' => $revision(), 'result' => 'white_win'])->assertSessionHasNoErrors();
+    $workspace = route('organization.events.tournament.swiss.show', $args);
+    $this->get($workspace)->assertInertia(fn (Assert $page) => $page
+        ->where('ownerType', 'sport')
+        ->where('tournament.status', 'active')
+        ->where('tournament.standings.0.id', $pairing->white_player_id)
+        ->where('tournament.standings.0.rank', 1));
+    $this->post(route('organization.events.tournament.swiss.finalize', $args), ['revision' => $revision()])->assertSessionHasNoErrors();
+    $this->get($workspace)->assertInertia(fn (Assert $page) => $page
+        ->where('tournament.status', 'finalized')
+        ->where('tournament.standings.0.id', $pairing->white_player_id));
     $this->post(route('organization.events.tournament.generate-fixtures', $args), [])->assertForbidden();
     $this->post(route('organization.events.tournament.teams.store', $args), ['student_id' => $student->id, 'name' => 'Bypass'])->assertForbidden();
     auth('organization')->logout();

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
@@ -432,6 +433,81 @@ test('organization generates configured playoffs after round robin completion', 
         ->count())->toBe(3);
 });
 
+test('sport rankings move from league order to playoff placements after qualification', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'bracket_format' => 'round_robin',
+        'playoff_format' => 'single_elimination',
+        'playoff_qualifiers' => 2,
+    ]);
+    $sport = $event->sportEvents->first();
+    [$first, $second, $third] = SportTeam::factory()->count(3)->create(['sport_event_id' => $sport->id])->modelKeys();
+    foreach ([[$first, $second], [$first, $third], [$second, $third]] as [$home, $away]) {
+        SportMatch::factory()->completed()->create([
+            'sport_event_id' => $sport->id,
+            'home_team_id' => $home,
+            'away_team_id' => $away,
+            'phase' => SportMatch::PHASE_ROUND_ROBIN,
+        ]);
+    }
+
+    $this->actingAs($organization, 'organization');
+    $workspace = route('organization.events.tournament.show', [$event, $sport]);
+    $this->get($workspace)->assertInertia(fn ($page) => $page
+        ->where('sportRankings.sections.0.status', 'provisional')
+        ->where('sportRankings.sections.0.rows.0.id', $first)
+        ->where('sportRankings.sections.0.rows.0.place', 1)
+    );
+
+    $this->post(route('organization.events.tournament.qualification.finalize', [$event, $sport]), [
+        'qualified_team_ids' => [$first, $second],
+    ])->assertSessionHasNoErrors();
+    $this->get($workspace)->assertInertia(fn ($page) => $page
+        ->where('sportRankings.sections.0.rows.0.place', null)
+        ->where('sportRankings.sections.0.rows.0.note', 'Awaiting playoff placement')
+        ->where('sportRankings.sections.0.rows.2.id', $third)
+        ->where('sportRankings.sections.0.rows.2.place', 3)
+    );
+
+    $this->post(route('organization.events.tournament.generate-playoffs', [$event, $sport]))->assertSessionHasNoErrors();
+    $final = $sport->matches()->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->sole();
+    $this->patch(route('organization.events.tournament.matches.update', [$event, $sport, $final]), [
+        'status' => SportMatch::STATUS_COMPLETED,
+        'home_score' => 9,
+        'away_score' => 10,
+    ])->assertSessionHasNoErrors();
+    $this->get($workspace)->assertInertia(fn ($page) => $page->reloadOnly('sportRankings', fn ($reload) => $reload
+        ->where('sportRankings.sections.0.status', 'final')
+        ->where('sportRankings.sections.0.rows.0.id', $second)
+        ->where('sportRankings.sections.0.rows.1.id', $first)
+        ->where('sportRankings.sections.0.rows.2.id', $third)
+    ));
+});
+
+test('round robin sport rankings show shared places for tied match points', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization);
+    $sport = $event->sportEvents->first();
+    [$home, $away] = SportTeam::factory()->count(2)->create(['sport_event_id' => $sport->id])->modelKeys();
+    SportMatch::factory()->completed(10, 10)->create([
+        'sport_event_id' => $sport->id,
+        'home_team_id' => $home,
+        'away_team_id' => $away,
+        'phase' => SportMatch::PHASE_ROUND_ROBIN,
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $sport]))
+        ->assertInertia(fn ($page) => $page
+            ->where('sportRankings.sections.0.status', 'final')
+            ->where('sportRankings.sections.0.rows.0.place', 1)
+            ->where('sportRankings.sections.0.rows.0.place_end', 2)
+            ->where('sportRankings.sections.0.rows.0.metric', 1)
+            ->where('sportRankings.sections.0.rows.1.place', 1)
+            ->where('sportRankings.sections.0.rows.1.place_end', 2)
+        );
+});
+
 test('organization can generate single elimination fixtures and advance winner', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, ['bracket_format' => 'single_elimination']);
@@ -468,6 +544,169 @@ test('organization can generate single elimination fixtures and advance winner',
         || $final->away_team_id === $playable->home_team_id)->toBeTrue();
 });
 
+test('manual elimination uses the chosen opening pair and bye and advances the results', function (string $format) {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => $format]);
+    $sport = $event->sportEvents->first();
+    [$first, $second, $third] = SportTeam::factory()->count(3)->create(['sport_event_id' => $sport->id])->modelKeys();
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $sport]))
+        ->assertInertia(fn ($page) => $page
+            ->where('manualFixtureSetups.0.format', 'elimination')
+            ->where('manualFixtureSetups.0.matchups.0.bye_slot', 'away')
+            ->where('manualFixtureSetups.0.matchups.1.home_team_id', null)
+        );
+
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]), [
+        'matchups' => [
+            ['home_team_id' => $third, 'away_team_id' => null],
+            ['home_team_id' => $second, 'away_team_id' => $first],
+        ],
+    ])->assertSessionHasNoErrors();
+
+    $bye = $sport->matches()->where('bracket_key', 'W-R1-M1')->firstOrFail();
+    $played = $sport->matches()->where('bracket_key', 'W-R1-M2')->firstOrFail();
+    expect($bye->result_type)->toBe(SportMatch::RESULT_BYE)
+        ->and($bye->winnerTeamId())->toBe($third)
+        ->and($played->home_team_id)->toBe($second)
+        ->and($played->away_team_id)->toBe($first);
+
+    $this->patch(route('organization.events.tournament.matches.update', [$event, $sport, $played]), [
+        'home_score' => 21,
+        'away_score' => 15,
+        'status' => SportMatch::STATUS_COMPLETED,
+    ])->assertSessionHasNoErrors();
+
+    $final = $sport->matches()->where('bracket_key', 'W-R2-M1')->firstOrFail();
+    expect([$final->home_team_id, $final->away_team_id])->toBe([$third, $second]);
+    if ($format === 'double_elimination') {
+        expect($sport->matches()->findOrFail($played->loser_to_match_id)->fresh()->away_team_id)->toBe($first);
+    }
+})->with(['single_elimination', 'double_elimination']);
+
+test('manual round robin saves each pair in the selected round and allocates the schedule', function (int $teamCount) {
+    $organization = Organization::factory()->create();
+    [$event, $sport] = scheduledRoundRobin($organization);
+    if ($teamCount === 3) {
+        $sport->teams()->firstOrFail()->delete();
+    }
+
+    $this->actingAs($organization, 'organization');
+    $workspace = route('organization.events.tournament.show', [$event, $sport]);
+    $draft = $this->get($workspace)->inertiaProps('manualFixtureSetups.0');
+    expect($draft['round_count'])->toBe(3)
+        ->and($draft['matchups'])->toHaveCount($teamCount === 3 ? 3 : 6);
+
+    $matchups = collect($draft['matchups'])->map(fn (array $row): array => [
+        'home_team_id' => $row['away_team_id'],
+        'away_team_id' => $row['home_team_id'],
+        'round' => 4 - $row['round'],
+    ])->all();
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]), [
+        'matchups' => $matchups,
+    ])->assertSessionHasNoErrors()
+        ->assertSessionHas('toast_success', 'Manual matchups saved and schedules auto-assigned.');
+
+    $saved = $sport->matches()->orderBy('round')->orderBy('id')->get();
+    $orderedMatchups = collect($matchups)->sortBy('round')->values()->all();
+    expect($saved->map->only(['home_team_id', 'away_team_id', 'round'])->all())->toBe($orderedMatchups)
+        ->and($saved->every(fn (SportMatch $match): bool => $match->scheduled_at !== null
+            && in_array($match->venue, ['Court A', 'Court B'], true)
+            && $match->phase === SportMatch::PHASE_ROUND_ROBIN))->toBeTrue();
+    expect($this->get($workspace)->inertiaProps('manualFixtureSetups.0.matchups'))->toBe($orderedMatchups);
+})->with([3, 4]);
+
+test('manual fixture replacement needs a current confirmation and is blocked after play starts', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => 'single_elimination']);
+    $sport = $event->sportEvents->first();
+    SportTeam::factory()->count(3)->create(['sport_event_id' => $sport->id]);
+
+    $this->actingAs($organization, 'organization');
+    $generate = route('organization.events.tournament.generate-fixtures', [$event, $sport]);
+    $workspace = route('organization.events.tournament.show', [$event, $sport]);
+    $this->post($generate)->assertSessionHasNoErrors();
+    $draft = $this->get($workspace)->inertiaProps('manualFixtureSetups.0');
+    $matchups = collect($draft['matchups'])->map(fn (array $row): array => collect($row)->except('bye_slot')->all())->all();
+    $ids = $sport->matches()->pluck('id')->all();
+
+    $this->post($generate, ['matchups' => $matchups])->assertSessionHasErrors('fixtures');
+    $this->post($generate, [
+        'matchups' => $matchups,
+        'replace' => true,
+        'fixture_revision' => str_repeat('0', 64),
+    ])->assertSessionHasErrors('fixtures');
+    expect($sport->matches()->pluck('id')->all())->toBe($ids);
+
+    $this->post($generate, [
+        'matchups' => $matchups,
+        'replace' => true,
+        'fixture_revision' => $draft['fixture_revision'],
+    ])->assertSessionHasNoErrors();
+    $replacementIds = $sport->matches()->pluck('id')->all();
+    expect(array_intersect($ids, $replacementIds))->toBe([]);
+
+    $revision = $this->get($workspace)->inertiaProps('manualFixtureSetups.0.fixture_revision');
+    $sport->matches()->where('bracket_key', 'W-R1-M2')->update(['status' => SportMatch::STATUS_IN_PROGRESS]);
+    $this->post($generate, [
+        'matchups' => $matchups,
+        'replace' => true,
+        'fixture_revision' => $revision,
+    ])->assertSessionHasErrors('fixtures');
+    expect($sport->matches()->pluck('id')->all())->toBe($replacementIds)
+        ->and($this->get($workspace)->inertiaProps('manualFixtureSetups'))->toBe([]);
+});
+
+test('invalid or unauthorized manual round robin submissions preserve the fixtures', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sport] = scheduledRoundRobin($organization);
+    $generate = route('organization.events.tournament.generate-fixtures', [$event, $sport]);
+    $this->actingAs($organization, 'organization')->post($generate)->assertSessionHasNoErrors();
+    $draft = $this->get(route('organization.events.tournament.show', [$event, $sport]))->inertiaProps('manualFixtureSetups.0');
+    $matchups = $draft['matchups'];
+    $foreignTeam = SportTeam::factory()->create();
+    $originalIds = $sport->matches()->pluck('id')->all();
+    $invalidMatchups = [
+        array_slice($matchups, 1),
+        array_replace($matchups, [0 => $matchups[1]]),
+        array_replace($matchups, [0 => [...$matchups[0], 'home_team_id' => $foreignTeam->id]]),
+        array_replace($matchups, [0 => [...$matchups[0], 'round' => 2]]),
+    ];
+
+    foreach ($invalidMatchups as $invalid) {
+        $this->post($generate, [
+            'matchups' => $invalid,
+            'replace' => true,
+            'fixture_revision' => $draft['fixture_revision'],
+        ])->assertSessionHasErrors('fixtures');
+    }
+    $this->post($generate, ['matchups' => [['round' => 1]]])
+        ->assertSessionHasErrors(['matchups.0.home_team_id', 'matchups.0.away_team_id']);
+    $this->actingAs(Organization::factory()->create(), 'organization')
+        ->post($generate, ['matchups' => $matchups])->assertForbidden();
+
+    expect($sport->matches()->pluck('id')->all())->toBe($originalIds);
+});
+
+test('a manual draw is saved when auto scheduling cannot fit it', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sport] = scheduledRoundRobin($organization, [
+        'schedule_start_time' => '08:00',
+        'schedule_end_time' => '08:30',
+    ]);
+    $this->actingAs($organization, 'organization');
+    $draft = $this->get(route('organization.events.tournament.show', [$event, $sport]))
+        ->inertiaProps('manualFixtureSetups.0');
+
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]), [
+        'matchups' => $draft['matchups'],
+    ])->assertSessionHasNoErrors()
+        ->assertSessionHas('toast_warning', fn (string $message): bool => str_contains($message, 'Manual matchups saved, but scheduling failed'));
+
+    expect($sport->matches()->whereNull('scheduled_at')->count())->toBe(6);
+});
+
 test('organization can schedule and score a match manually', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, ['bracket_format' => 'none']);
@@ -488,6 +727,11 @@ test('organization can schedule and score a match manually', function () {
     $match = $sportEvent->matches()->first();
     expect($match)->not->toBeNull();
 
+    $workspace = route('organization.events.tournament.show', [$event, $sportEvent]);
+    $this->get($workspace)->assertInertia(fn ($page) => $page
+        ->where('sportRankings.sections.0.status', 'empty')
+    );
+
     $this->actingAs($organization, 'organization')
         ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
             'home_score' => 10,
@@ -498,6 +742,11 @@ test('organization can schedule and score a match manually', function () {
 
     expect($match->fresh()->home_score)->toBe(10);
     expect($match->fresh()->winnerTeamId())->toBe($home->id);
+    $this->get($workspace)->assertInertia(fn ($page) => $page
+        ->where('sportRankings.sections.0.status', 'provisional')
+        ->where('sportRankings.sections.0.rows.0.id', $home->id)
+        ->where('sportRankings.sections.0.rows.0.metric', 3)
+    );
 });
 
 test('organization can start and update a live score', function () {
@@ -1129,11 +1378,50 @@ test('organization can fetch competition details for competition categories moda
             ],
             'cultural_events',
             'declared_teams',
+            'overall_department_standings',
             'stats',
-        ]);
+        ])
+        ->assertJsonPath('overall_department_standings', null);
 
     expect($response->json('id'))->toBe($event->id);
     expect($response->json('sports.0.sport_type'))->toBe('Volleyball');
+});
+
+test('competition details include the selected event overall sports and cultural tally', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        ['sport_type' => "Basketball (Men's)", 'bracket_format' => 'single_elimination'],
+        ['competition_kind' => 'sports_and_cultural', 'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025],
+    );
+    $event->syncDeclaredTeams([
+        ['name' => 'Health Sciences', 'code' => 'CHS'],
+        ['name' => 'Computer Studies', 'code' => 'CCS'],
+    ]);
+    $teams = $event->competitionTeams()->get()->keyBy('code');
+    $sport = $event->sportEvents->first();
+    $champion = $sport->teams()->where('competition_team_id', $teams['CHS']->id)->firstOrFail();
+    $sport->update(['champion_team_id' => $champion->id]);
+
+    $contest = CulturalEvent::factory()->create(['event_id' => $event->id, 'cultural_type' => 'Pop Solo']);
+    $contest->entries()->createMany([
+        ['competition_team_id' => $teams['CCS']->id, 'department' => 'CCS', 'contestant_name' => 'Singer A', 'rank' => 1],
+        ['competition_team_id' => $teams['CHS']->id, 'department' => 'CHS', 'contestant_name' => 'Singer B', 'rank' => 2],
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->getJson(route('organization.events.competition-details', $event))
+        ->assertOk()
+        ->assertJsonPath('overall_department_standings.event_id', $event->id)
+        ->assertJsonPath('overall_department_standings.total_sports', 2)
+        ->assertJsonCount(2, 'overall_department_standings.departments')
+        ->assertJsonPath('overall_department_standings.departments.0.team_name', 'Health Sciences')
+        ->assertJsonPath('overall_department_standings.departments.0.total_points', 29)
+        ->assertJsonPath('overall_department_standings.departments.0.gold_medals', 1)
+        ->assertJsonPath('overall_department_standings.departments.0.silver_medals', 1)
+        ->assertJsonPath('overall_department_standings.departments.0.sports_breakdown.1.sport_type', 'Pop Solo')
+        ->assertJsonPath('overall_department_standings.departments.1.team_name', 'Computer Studies')
+        ->assertJsonPath('overall_department_standings.departments.1.gold_medals', 1);
 });
 
 test('organization cannot fetch competition details of another organization', function () {
@@ -1225,6 +1513,76 @@ test('subpoint sports only generate brackets for locked weight classes', functio
     $generate(['replace' => true, 'division' => '56kg'])->assertSessionHasNoErrors();
     expect($sportEvent->matches()->count())->toBe(6);
 });
+
+test('manual combat matchups use the locked weight class roster and replace only its draw', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament(
+        $organization,
+        ['sport_type' => "Arnis (Women's)", 'bracket_format' => 'single_elimination', 'format' => 'individual'],
+        ['competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025],
+    );
+    $sport = $event->sportEvents->first();
+    $eligible = [];
+    foreach (['56kg', '62kg'] as $division) {
+        foreach (['Athlete A', 'Athlete B', 'TBD', 'Withdrawn'] as $name) {
+            $team = SportTeam::factory()->create([
+                'sport_event_id' => $sport->id,
+                'name' => "{$name} ({$division})",
+                'qualification_status' => $name === 'Withdrawn'
+                    ? SportTeam::QUALIFICATION_DISQUALIFIED
+                    : SportTeam::QUALIFICATION_PENDING,
+            ]);
+            $team->memberships()->create(['name' => $name]);
+            if (str_starts_with($name, 'Athlete')) {
+                $eligible[$division][] = $team->id;
+            }
+        }
+    }
+    $this->actingAs($organization, 'organization');
+    $generate = route('organization.events.tournament.generate-fixtures', [$event, $sport]);
+    $workspace = route('organization.events.tournament.show', [$event, $sport]);
+    [$home, $away] = $eligible['56kg'];
+    $matchups = [['home_team_id' => $home, 'away_team_id' => $away]];
+
+    $this->post($generate, ['division' => '56kg', 'matchups' => $matchups])
+        ->assertSessionHasErrors('fixtures');
+    $sport->update(['locked_disciplines' => ['56kg' => now()->toISOString(), '62kg' => now()->toISOString()]]);
+    $this->post($generate, [
+        'division' => '56kg',
+        'matchups' => [['home_team_id' => $home, 'away_team_id' => $eligible['62kg'][0]]],
+    ])->assertSessionHasErrors('fixtures');
+    $this->post($generate, ['division' => '56kg', 'matchups' => $matchups])->assertSessionHasNoErrors();
+    $this->post($generate, ['division' => '62kg'])->assertSessionHasNoErrors();
+
+    $other = $sport->matches()->where('bracket_key', '62kg-W-R1-M1')->firstOrFail();
+    $other->update(['status' => SportMatch::STATUS_COMPLETED, 'home_score' => 2, 'away_score' => 0]);
+    $sport->update(['champion_team_id' => $other->home_team_id]);
+    $workspaceResponse = $this->get($workspace);
+    $draft = $workspaceResponse->inertiaProps('manualFixtureSetups');
+    expect($draft)->toHaveCount(1)
+        ->and($draft[0]['participant_ids'])->toBe($eligible['56kg']);
+    $sections = collect($workspaceResponse->inertiaProps('sportRankings.sections'))->keyBy('key');
+    expect($sections['overall']['status'])->toBe('provisional')
+        ->and($sections['56kg']['status'])->toBe('empty')
+        ->and($sections['62kg']['status'])->toBe('final')
+        ->and($sections['62kg']['rows'][0]['id'])->toBe($other->home_team_id)
+        ->and($sections['62kg']['rows'][0]['place'])->toBe(1)
+        ->and($sections['62kg']['rows'][0]['participant'])->toBe($other->homeTeam->memberships()->firstOrFail()->name);
+
+    $this->post($generate, [
+        'division' => '56kg',
+        'matchups' => [['home_team_id' => $away, 'away_team_id' => $home]],
+        'replace' => true,
+        'fixture_revision' => $draft[0]['fixture_revision'],
+    ])->assertSessionHasNoErrors();
+
+    $replacement = $sport->matches()->where('bracket_key', '56kg-W-R1-M1')->firstOrFail();
+    expect($replacement->home_team_id)->toBe($away)
+        ->and($replacement->away_team_id)->toBe($home)
+        ->and($other->fresh()->home_score)->toBe(2)
+        ->and($sport->fresh()->champion_team_id)->toBe($other->home_team_id);
+});
+
 test('organization can add and update individual participants with division tags', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, [

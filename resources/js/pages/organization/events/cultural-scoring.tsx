@@ -72,6 +72,7 @@ import {
 import { DEPARTMENT_HEX_COLORS  } from '@/config/department-colors';
 import type {DepartmentCode} from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
+import { placementPointsSummary } from '@/lib/placement-points';
 import { cn } from '@/lib/utils';
 import type {
     EventResource,
@@ -170,6 +171,10 @@ export default function CulturalScoringPage({
 }: CulturalScoringPageProps) {
     const currentEvent = event.data;
     const entries = culturalEvent.entries ?? [];
+    const showPlacementPoints = !!(culturalEvent.effective_placement_points || spec.general_tier);
+    const pointsSummary = culturalEvent.effective_placement_points
+        ? placementPointsSummary(culturalEvent.effective_placement_points)
+        : (TIER_POINTS_MAP[spec.general_tier ?? ''] ?? 'General Intramural Placing Points');
 
     const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
     const [isScoreModalOpen, setIsScoreModalOpen] = useState(false);
@@ -605,7 +610,7 @@ export default function CulturalScoringPage({
                                         <span>{spec.category}</span>
                                     </Badge>
 
-                                    {spec.general_tier && (
+                                    {showPlacementPoints && (
                                         <TooltipProvider>
                                             <Tooltip>
                                                 <TooltipTrigger asChild>
@@ -614,12 +619,11 @@ export default function CulturalScoringPage({
                                                         className="cursor-help gap-1.5 px-2.5 py-1 text-xs font-semibold"
                                                     >
                                                         <Trophy className="size-3.5 text-amber-500" />
-                                                        {spec.general_tier.replace('_', ' ')}
+                                                        Placement points
                                                     </Badge>
                                                 </TooltipTrigger>
                                                 <TooltipContent className="text-xs">
-                                                    {TIER_POINTS_MAP[spec.general_tier] ??
-                                                        'General Intramural Placing Points'}
+                                                    {pointsSummary}
                                                 </TooltipContent>
                                             </Tooltip>
                                         </TooltipProvider>
@@ -975,15 +979,15 @@ export default function CulturalScoringPage({
                                 )}
 
                                 {/* Points Tier */}
-                                {spec.general_tier && (
+                                {showPlacementPoints && (
                                     <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-amber-700 dark:text-amber-400 shadow-2xs sm:col-span-2 lg:col-span-3">
                                         <Trophy className="size-4.5 shrink-0 mt-0.5" />
                                         <div className="space-y-1 min-w-0">
                                             <span className="font-bold block text-xs">
-                                                Intramurals Point Tier ({spec.general_tier})
+                                                Placement points
                                             </span>
                                             <span className="opacity-95 leading-relaxed block">
-                                                {TIER_POINTS_MAP[spec.general_tier] ?? 'Championship tier'}
+                                                {pointsSummary}
                                             </span>
                                         </div>
                                     </div>

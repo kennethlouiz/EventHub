@@ -38,13 +38,13 @@ class ReceiptService
         return [...$template, 'image_url' => Storage::disk('public')->url($template['image_path'])];
     }
 
-    public function snapshot(EventRegistration $registration): EventRegistration
+    public function snapshot(EventRegistration $registration, bool $newPayment = false): EventRegistration
     {
         if ($registration->receipt_snapshot !== null) {
             return $registration;
         }
 
-        return DB::transaction(function () use ($registration): EventRegistration {
+        return DB::transaction(function () use ($registration, $newPayment): EventRegistration {
             $receipt = EventRegistration::query()->with(['event.organization', 'event.collaborators', 'student'])->lockForUpdate()->findOrFail($registration->id);
             if ($receipt->receipt_snapshot !== null) {
                 return $receipt;
@@ -56,8 +56,14 @@ class ReceiptService
                 $template = null;
             }
 
+            $layout = $template !== null ? 'custom' : 'default';
+            if ($newPayment && $receipt->event->receipt_template_mode === 'goods') {
+                $layout = 'goods';
+            }
+
             $receipt->receipt_snapshot = [
                 'receipt_number' => sprintf('EH-%06d', $receipt->id),
+                'layout' => $layout,
                 'fee' => $receipt->event->fee !== null ? (float) $receipt->event->fee : null,
                 'paid_at' => $receipt->fee_paid_at?->toIso8601String(),
                 'registered_at' => $receipt->registered_at?->toIso8601String(),

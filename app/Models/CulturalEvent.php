@@ -26,6 +26,7 @@ class CulturalEvent extends Model
         'max_slots',
         'rules_guidelines',
         'rubrics',
+        'placement_points',
     ];
 
     /**
@@ -36,6 +37,7 @@ class CulturalEvent extends Model
         return [
             'max_slots' => 'integer',
             'rubrics' => 'array',
+            'placement_points' => 'array',
         ];
     }
 

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    withOfficialCompetitionEntries,
+    prepareCompetitionEditPayload,
     createEmptyCustomCategoryEntry,
     createEmptySportEntry,
     createEmptyCulturalEntry,
@@ -187,7 +189,7 @@ test('SIKLAB creation still uses selected templates instead of injecting custom 
     };
     const payload = prepareCompetitionCreatePayload(data);
     assert.deepEqual(payload.sports, []);
-    assert.deepEqual(payload.culturals, []);
+    assert.ok(!('culturals' in payload));
     assert.deepEqual(payload.selected_sports, ["Chess (Men's)"]);
 });
 test('the three setup labels derive from the existing kind and ruleset without another mode field', () => {
@@ -224,4 +226,81 @@ test('multipart Swiss encoding retains empty tie breaks and schedules instead of
     assert.equal(typeof payload.sports[0].swiss, 'string');
     assert.deepEqual(JSON.parse(payload.sports[0].swiss), settings);
     assert.equal(draft.sports[0].swiss, settings);
+});
+
+test('placement payload preserves zero partial overrides and explicit resets', () => {
+    const data = {
+        ...customForm([
+            {
+                ...createEmptyCulturalEntry('Pop Solo'),
+                placement_points: { champion: '0', participation: '' },
+            },
+        ]),
+        competition_kind: 'sports_and_cultural',
+        sports: [
+            { ...createEmptySportEntry('Basketball'), placement_points: null },
+        ],
+    };
+    const payload = prepareCompetitionCreatePayload(data);
+    assert.deepEqual(payload.culturals[0].placement_points, { champion: '0' });
+    assert.equal(payload.sports[0].placement_points, null);
+    delete data.culturals[0].placement_points;
+    assert.ok(
+        !(
+            'placement_points' in
+            prepareCompetitionEditPayload(data).culturals[0]
+        ),
+    );
+    data.culturals[0].placement_points = { champion: '' };
+    assert.equal(
+        prepareCompetitionEditPayload(data).culturals[0].placement_points,
+        null,
+    );
+});
+
+test('SIKLAB template entries preserve saved settings IDs and defaults for newly selected activities', () => {
+    const data = {
+        ...customForm([]),
+        competition_kind: 'sports_and_cultural',
+        competition_ruleset: 'cspc_intramurals_2025',
+        selected_sports: ['Basketball', 'Volleyball'],
+        selected_culturals: ['Pop Solo'],
+        sports: [
+            {
+                ...createEmptySportEntry('Basketball'),
+                id: 9,
+                placement_points: { champion: '0' },
+            },
+        ],
+        culturals: [
+            {
+                ...createEmptyCulturalEntry('Pop Solo'),
+                id: 10,
+                placement_points: { champion: '13' },
+            },
+        ],
+    };
+    const templates = [
+        {
+            sport_type: 'Volleyball',
+            format: 'team',
+            bracket_format: 'single_elimination',
+            has_third_place_match: true,
+            allow_draws: false,
+            match_duration_minutes: 60,
+        },
+    ];
+    const entries = withOfficialCompetitionEntries(data, templates);
+    const payload = prepareCompetitionCreatePayload(entries);
+    assert.equal(payload.sports[0].id, 9);
+    assert.deepEqual(payload.sports[0].placement_points, { champion: '0' });
+    assert.equal(payload.sports[1].sport_type, 'Volleyball');
+    assert.equal(payload.sports[1].bracket_format, 'single_elimination');
+    assert.equal(payload.sports[1].allow_draws, false);
+    assert.equal(payload.culturals[0].id, 10);
+    assert.deepEqual(payload.culturals[0].placement_points, { champion: '13' });
+    assert.deepEqual(
+        prepareCompetitionEditPayload(entries).sports,
+        payload.sports,
+    );
 });

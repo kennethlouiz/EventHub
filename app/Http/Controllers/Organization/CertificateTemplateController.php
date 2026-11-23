@@ -8,10 +8,10 @@ use App\Http\Resources\EventResource;
 use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Services\ParticipationCertificatePdf;
 use App\Support\EventPersistence;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -147,7 +147,7 @@ class CertificateTemplateController extends Controller
     /**
      * Export all issued certificates for an event as a single printable PDF.
      */
-    public function exportBulkPdf(Request $request, Event $event): SymfonyResponse|RedirectResponse
+    public function exportBulkPdf(Event $event, ParticipationCertificatePdf $certificatePdf): SymfonyResponse|RedirectResponse
     {
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
@@ -160,11 +160,9 @@ class CertificateTemplateController extends Controller
             'Certificates can only be managed for published, ongoing, or completed events.',
         );
 
-        $event->loadMissing('organization');
-
         $certificates = Certificate::query()
             ->where('event_id', $event->id)
-            ->with(['student:id,name', 'event.organization'])
+            ->with('student:id,name')
             ->orderBy('issued_at')
             ->get();
 
@@ -174,86 +172,9 @@ class CertificateTemplateController extends Controller
                 ->with('toast_error', 'No certificates have been issued for this event yet.');
         }
 
-        // Base64-encode the template image so DomPDF can embed it without file path issues.
-        $templateBase64 = null;
-        $templateMime = 'image/png';
-
-        if ($event->certificate_template && Storage::disk('public')->exists($event->certificate_template)) {
-            $raw = Storage::disk('public')->get($event->certificate_template);
-            $templateMime = Storage::disk('public')->mimeType($event->certificate_template) ?: 'image/png';
-            $templateBase64 = 'data:'.$templateMime.';base64,'.base64_encode((string) $raw);
-        }
-
-        $baseFontSize = (int) ($event->certificate_name_font_size ?? 48);
-        $offsetX = (int) ($event->certificate_name_offset_x ?? 50);
-        $maxAllowedWidthPx = min(920.0, (float) (2 * min($offsetX, 100 - $offsetX) / 100.0 * 950.0));
-        $maxFallbackWidthPt = 620.0;
-
-        foreach ($certificates as $certificate) {
-            $studentName = $certificate->student?->name ?? 'Participant';
-            $certificate->scaled_font_size = self::calculateScaledFontSize($studentName, $baseFontSize, $maxAllowedWidthPx);
-            $certificate->scaled_fallback_font_size = self::calculateScaledFontSize($studentName, 36, $maxFallbackWidthPt);
-        }
-
-        $certificateSize = $event->certificate_size ?? 'a4_landscape';
-
-        $pdf = Pdf::loadView('certificates.bulk', [
-            'event' => $event,
-            'certificates' => $certificates,
-            'templateBase64' => $templateBase64,
-            'offsetY' => (int) ($event->certificate_name_offset_y ?? 48),
-            'offsetX' => (int) ($event->certificate_name_offset_x ?? 50),
-            'fontSize' => $baseFontSize,
-            'certificateSize' => $certificateSize,
-        ]);
-
-        match ($certificateSize) {
-            'letter_landscape' => $pdf->setPaper('letter', 'landscape'),
-            'widescreen_16_9' => $pdf->setPaper([0, 0, 842.0, 473.6]),
-            'a4_portrait' => $pdf->setPaper('a4', 'portrait'),
-            default => $pdf->setPaper('a4', 'landscape'),
-        };
-
         $filename = Str::kebab($event->title).'-certificates-'.now()->format('Y-m-d').'.pdf';
 
-        return $pdf->download($filename);
-    }
-
-    /**
-     * Compute an auto-fitted font size for a student name to guarantee it fits on a single line.
-     */
-    public static function calculateScaledFontSize(string $name, int $baseFontSize, float $maxAllowedWidth): int
-    {
-        $trimmed = trim($name);
-        if ($trimmed === '' || $baseFontSize <= 12) {
-            return $baseFontSize;
-        }
-
-        $chars = preg_split('//u', $trimmed, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $totalEm = 0.0;
-        foreach ($chars as $char) {
-            if (preg_match('/[mwMW]/u', $char)) {
-                $totalEm += 0.88;
-            } elseif (preg_match('/[A-Z]/u', $char)) {
-                $totalEm += 0.72;
-            } elseif (preg_match('/[ijlIt1.,;:!\s]/u', $char)) {
-                $totalEm += 0.32;
-            } elseif (preg_match('/[fr]/u', $char)) {
-                $totalEm += 0.42;
-            } else {
-                $totalEm += 0.56;
-            }
-        }
-
-        $estimatedWidth = $totalEm * $baseFontSize;
-
-        if ($estimatedWidth > $maxAllowedWidth && $estimatedWidth > 0) {
-            $scaleFactor = $maxAllowedWidth / $estimatedWidth;
-
-            return max(14, (int) floor($baseFontSize * $scaleFactor));
-        }
-
-        return $baseFontSize;
+        return $certificatePdf->render($event, $certificates)->download($filename);
     }
 
     /**

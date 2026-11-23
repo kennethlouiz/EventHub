@@ -13,13 +13,39 @@ use LogicException;
 
 class SportFixtureGenerator
 {
+    public function __construct(private readonly SportFixtureDraw $draw) {}
+
     /**
      * Generate the initial competition fixtures.
      *
+     * @param  list<array{home_team_id: int|null, away_team_id: int|null, round?: int}>|null  $manualMatchups
      * @return Collection<int, SportMatch>
      */
-    public function generate(SportEvent $sportEvent, bool $replaceExisting = false, ?string $division = null): Collection
-    {
+    public function generate(
+        SportEvent $sportEvent,
+        bool $replaceExisting = false,
+        ?string $division = null,
+        ?array $manualMatchups = null,
+        ?string $fixtureRevision = null,
+    ): Collection {
+        return DB::transaction(function () use ($sportEvent, $replaceExisting, $division, $manualMatchups, $fixtureRevision): Collection {
+            $sportEvent = SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
+
+            return $this->buildInitialFixtures($sportEvent, $replaceExisting, $division, $manualMatchups, $fixtureRevision);
+        });
+    }
+
+    /**
+     * @param  list<array{home_team_id: int|null, away_team_id: int|null, round?: int}>|null  $manualMatchups
+     * @return Collection<int, SportMatch>
+     */
+    private function buildInitialFixtures(
+        SportEvent $sportEvent,
+        bool $replaceExisting,
+        ?string $division,
+        ?array $manualMatchups,
+        ?string $fixtureRevision,
+    ): Collection {
         $format = $sportEvent->bracket_format ?: 'none';
 
         if (! in_array($format, ['round_robin', 'single_elimination', 'double_elimination'], true)) {
@@ -61,123 +87,145 @@ class SportFixtureGenerator
             }
         }
 
-        return DB::transaction(function () use ($sportEvent, $format, $teams, $replaceExisting, $division): Collection {
-            $isSubpointSport = $sportEvent->event?->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
-                && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type);
-            $isCombat = $isSubpointSport && CspcIntramuralsRules::isCombatWeightSport($sportEvent->sport_type);
-            $buildMissingOnly = $isCombat && $division === null && ! $replaceExisting;
+        $isSubpointSport = $sportEvent->event?->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+            && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type);
+        $isCombat = $this->draw->usesWeightClasses($sportEvent);
+        $buildMissingOnly = $isCombat && $division === null && ! $replaceExisting;
 
-            if (! $buildMissingOnly) {
-                $this->guardInitialRegeneration($sportEvent, $replaceExisting, $division);
-            }
-            $isAthletics = str_contains(strtolower($sportEvent->sport_type), 'athletics');
-            $detailKey = $isAthletics ? 'discipline' : 'division';
-
-            if ($replaceExisting) {
-                if ($division !== null) {
-                    $sportEvent->matches()
-                        ->get()
-                        ->filter(fn (SportMatch $m): bool => ($m->score_details[$detailKey] ?? null) === $division || str_starts_with((string) $m->bracket_key, "{$division}-"))
-                        ->each->delete();
-                } else {
-                    $sportEvent->matches()->delete();
+        $roundRobinMatchups = null;
+        $manualSeeds = null;
+        if ($manualMatchups !== null) {
+            if ($isCombat) {
+                if ($division === null || ! in_array($division, CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type), true)) {
+                    throw new InvalidArgumentException('Select a weight class for this sport.');
                 }
+                $this->lockedWeightClasses($sportEvent, [$division], $division);
+            } elseif ($division !== null) {
+                throw new InvalidArgumentException('This sport does not support a separate draw by division.');
             }
 
-            if ($division === null) {
-                $sportEvent->update([
-                    'qualification_finalized_at' => null,
-                    'champion_team_id' => null,
-                ]);
+            $participantIds = $this->draw->participants($teams, $division)->pluck('id')->all();
+            if (count($participantIds) < 2) {
+                throw new InvalidArgumentException('At least 2 eligible participants are required to set matchups.');
             }
 
-            if ($isSubpointSport) {
-                $targetDivisions = $division !== null
-                    ? [$division]
-                    : CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type);
+            if (! $isCombat && $format === 'round_robin') {
+                $roundRobinMatchups = $this->draw->validateRoundRobin($participantIds, $manualMatchups);
+            } else {
+                $manualSeeds = $this->draw->eliminationSeeds($participantIds, $manualMatchups);
+            }
+        }
 
-                if ($isCombat) {
-                    $targetDivisions = $this->lockedWeightClasses($sportEvent, $targetDivisions, $division);
+        $existing = $this->draw->matchesInDivision($sportEvent->matches()->lockForUpdate()->get(), $division);
+        if (! $buildMissingOnly) {
+            $this->guardInitialRegeneration($sportEvent, $existing, $replaceExisting, $manualMatchups !== null, $isCombat && $division !== null, $fixtureRevision);
+        }
 
-                    if ($buildMissingOnly) {
-                        $built = $sportEvent->matches()->get()
-                            ->map(fn (SportMatch $m): ?string => $m->score_details['division'] ?? null)
-                            ->filter()
-                            ->unique()
-                            ->all();
-                        $targetDivisions = array_values(array_diff($targetDivisions, $built));
+        if ($replaceExisting) {
+            $sportEvent->matches()->whereKey($existing->modelKeys())->delete();
+        }
 
-                        if ($targetDivisions === []) {
-                            throw new InvalidArgumentException('Brackets already exist for every locked weight class. Confirm replacement to regenerate.');
-                        }
+        if ($division === null) {
+            $sportEvent->update([
+                'qualification_finalized_at' => null,
+                'champion_team_id' => null,
+            ]);
+        }
+
+        if ($isSubpointSport) {
+            $targetDivisions = $division !== null
+                ? [$division]
+                : CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type);
+
+            if ($isCombat) {
+                $targetDivisions = $this->lockedWeightClasses($sportEvent, $targetDivisions, $division);
+
+                if ($buildMissingOnly) {
+                    $built = $existing
+                        ->map(fn (SportMatch $m): ?string => $m->score_details['division'] ?? null)
+                        ->filter()
+                        ->unique()
+                        ->all();
+                    $targetDivisions = array_values(array_diff($targetDivisions, $built));
+
+                    if ($targetDivisions === []) {
+                        throw new InvalidArgumentException('Brackets already exist for every locked weight class. Confirm replacement to regenerate.');
                     }
                 }
+            }
 
-                $allDivisionMatches = collect();
-                foreach ($targetDivisions as $div) {
-                    $divTeams = $teams->filter(fn (SportTeam $t): bool => str_ends_with(trim($t->name), "({$div})"));
+            $allDivisionMatches = collect();
+            foreach ($targetDivisions as $div) {
+                if ($isCombat) {
+                    $divTeams = $this->draw->participants($teams, $div);
 
-                    if ($isCombat) {
-                        $divTeams = $divTeams->filter(fn (SportTeam $t): bool => $this->isActiveNamedEntry($t));
-
-                        if ($divTeams->count() < 2) {
-                            if ($division !== null) {
-                                throw new InvalidArgumentException("{$div} needs at least 2 named athletes to form a bracket.");
-                            }
-
-                            continue;
+                    if ($divTeams->count() < 2) {
+                        if ($division !== null) {
+                            throw new InvalidArgumentException("{$div} needs at least 2 named athletes to form a bracket.");
                         }
-                    } elseif ($divTeams->count() < 2) {
+
+                        continue;
+                    }
+                } else {
+                    $divTeams = $teams->filter(fn (SportTeam $team): bool => str_ends_with(trim($team->name), "({$div})"));
+                    if ($divTeams->count() < 2) {
                         $divTeams = $teams;
                     }
-                    $teamsToSeed = $divTeams->shuffle()->values();
-                    $divMatches = $this->createSingleElimination(
-                        $sportEvent,
-                        $teamsToSeed,
-                        SportMatch::PHASE_WINNERS_BRACKET,
-                        $div,
-                    );
-                    $this->advanceCompletedByes($divMatches);
-                    $allDivisionMatches = $allDivisionMatches->concat($divMatches);
                 }
-
-                if ($isCombat && $allDivisionMatches->isEmpty()) {
-                    throw new InvalidArgumentException('No locked weight class has at least 2 named athletes yet.');
-                }
-
-                return $allDivisionMatches->map->fresh();
-            }
-
-            $sportEvent->teams()->update([
-                'seed' => null,
-                'qualification_status' => SportTeam::QUALIFICATION_PENDING,
-            ]);
-
-            $teamsToSeed = $teams->shuffle()->values();
-
-            if (in_array($format, ['single_elimination', 'double_elimination'], true)) {
-                $teamsToSeed->each(
-                    fn (SportTeam $team, int $index) => $team->update(['seed' => $index + 1]),
-                );
-                $teams = $sportEvent->teams()->orderBy('seed')->get();
-            } else {
-                $teams = $teamsToSeed;
-            }
-
-            $matches = match ($format) {
-                'round_robin' => $this->createRoundRobin($sportEvent, $teams),
-                'double_elimination' => $this->createDoubleElimination($sportEvent, $teams->values()),
-                default => $this->createSingleElimination(
+                $teamsToSeed = $manualSeeds === null
+                    ? $divTeams->shuffle()->values()
+                    : collect($manualSeeds)->map($divTeams->keyBy('id')->get(...));
+                $divMatches = $this->createSingleElimination(
                     $sportEvent,
-                    $teams->values(),
+                    $teamsToSeed,
                     SportMatch::PHASE_WINNERS_BRACKET,
-                ),
-            };
+                    $div,
+                );
+                $this->advanceCompletedByes($divMatches);
+                $allDivisionMatches = $allDivisionMatches->concat($divMatches);
+            }
 
-            $this->advanceCompletedByes($matches);
+            if ($isCombat && $allDivisionMatches->isEmpty()) {
+                throw new InvalidArgumentException('No locked weight class has at least 2 named athletes yet.');
+            }
 
-            return $matches->map->fresh();
-        });
+            return $allDivisionMatches->map->fresh();
+        }
+
+        $sportEvent->teams()->update([
+            'seed' => null,
+            'qualification_status' => SportTeam::QUALIFICATION_PENDING,
+        ]);
+
+        $teamsToSeed = $manualSeeds === null
+            ? $teams->shuffle()->values()
+            : collect($manualSeeds)->map($teams->keyBy('id')->get(...));
+
+        if (in_array($format, ['single_elimination', 'double_elimination'], true)) {
+            $teamsToSeed->each(
+                fn (SportTeam $team, int $index) => $team->update(['seed' => $index + 1]),
+            );
+            $teams = $sportEvent->teams()->orderBy('seed')->get();
+        } else {
+            $teams = $teamsToSeed;
+        }
+
+        $matches = match ($format) {
+            'round_robin' => $this->createRoundRobin(
+                $sportEvent,
+                $roundRobinMatchups ?? $this->draw->roundRobinPairings($teams->pluck('id')->all()),
+            ),
+            'double_elimination' => $this->createDoubleElimination($sportEvent, $teams->values()),
+            default => $this->createSingleElimination(
+                $sportEvent,
+                $teams->values(),
+                SportMatch::PHASE_WINNERS_BRACKET,
+            ),
+        };
+
+        $this->advanceCompletedByes($matches);
+
+        return $matches->map->fresh();
     }
 
     /**
@@ -332,118 +380,52 @@ class SportFixtureGenerator
     }
 
     /**
-     * A bracket seed is a non-withdrawn entry with at least one named athlete (TBD placeholders do not count).
+     * @param  Collection<int, SportMatch>  $existingMatches
      */
-    private function isActiveNamedEntry(SportTeam $team): bool
-    {
-        if ($team->qualification_status === SportTeam::QUALIFICATION_DISQUALIFIED) {
-            return false;
-        }
-
-        return $team->memberships->contains(function ($member): bool {
-            $name = trim((string) ($member->name ?: $member->student?->name));
-
-            return $name !== '' && strtoupper($name) !== 'TBD';
-        });
-    }
-
-    private function guardInitialRegeneration(SportEvent $sportEvent, bool $replaceExisting, ?string $division = null): void
-    {
-        $existingMatches = $sportEvent->matches()->get();
-
-        if ($division !== null) {
-            $isAthletics = str_contains(strtolower($sportEvent->sport_type), 'athletics');
-            $detailKey = $isAthletics ? 'discipline' : 'division';
-            $existingMatches = $existingMatches->filter(
-                fn (SportMatch $m): bool => ($m->score_details[$detailKey] ?? null) === $division
-                    || str_starts_with((string) $m->bracket_key, "{$division}-")
-            );
-        }
-
-        if ($existingMatches->isEmpty()) {
-            return;
-        }
-
-        if (! $replaceExisting) {
+    private function guardInitialRegeneration(
+        SportEvent $sportEvent,
+        Collection $existingMatches,
+        bool $replaceExisting,
+        bool $manual,
+        bool $weightClass,
+        ?string $fixtureRevision,
+    ): void {
+        if (! $replaceExisting && $existingMatches->isNotEmpty()) {
             throw new InvalidArgumentException('Fixtures already exist. Confirm replacement to regenerate.');
         }
 
-        $hasResultsOrProgress = $existingMatches->contains(function (SportMatch $match) use ($sportEvent): bool {
-            $isGeneratedBye = $match->status === SportMatch::STATUS_COMPLETED
-                && $match->result_type === SportMatch::RESULT_BYE
-                && $match->home_score === null
-                && $match->away_score === null;
-
-            if ($isGeneratedBye) {
-                return false;
-            }
-
-            return $match->status !== SportMatch::STATUS_SCHEDULED
-                || $match->home_score !== null
-                || $match->away_score !== null
-                || $match->result_type !== SportMatch::RESULT_NORMAL
-                || $match->isPlayoff() && $sportEvent->bracket_format === 'round_robin';
-        });
-
         if (
-            $hasResultsOrProgress
-            || $sportEvent->qualification_finalized_at !== null
-            || $sportEvent->champion_team_id !== null
+            ($manual || $existingMatches->isNotEmpty())
+            && ! $this->draw->canReplace($sportEvent, $existingMatches, $manual && $weightClass)
         ) {
             throw new InvalidArgumentException(
                 'Fixtures cannot be regenerated after results, qualification, playoffs, or a champion exist.',
             );
         }
+
+        if ($manual && $replaceExisting && ($existingMatches->isEmpty() || $fixtureRevision !== $this->draw->revision($existingMatches))) {
+            throw new InvalidArgumentException('The existing fixtures have changed. Reopen manual matchup setup and review the current draw.');
+        }
     }
 
     /**
-     * @param  Collection<int, SportTeam>  $teams
+     * @param  list<array{home_team_id: int, away_team_id: int, round: int}>  $matchups
      * @return Collection<int, SportMatch>
      */
-    private function createRoundRobin(SportEvent $sportEvent, Collection $teams): Collection
+    private function createRoundRobin(SportEvent $sportEvent, array $matchups): Collection
     {
-        $rotation = $teams->values()->map(fn (SportTeam $team): int => $team->id)->all();
-
-        if (count($rotation) % 2 === 1) {
-            $rotation[] = null;
-        }
-
-        $participantCount = count($rotation);
         $matches = collect();
-        $homeCounts = array_fill_keys(array_filter($rotation), 0);
-        $awayCounts = array_fill_keys(array_filter($rotation), 0);
+        $matchNumbers = [];
 
-        for ($round = 1; $round < $participantCount; $round++) {
-            for ($index = 0; $index < intdiv($participantCount, 2); $index++) {
-                $left = $rotation[$index];
-                $right = $rotation[$participantCount - 1 - $index];
-
-                if ($left === null || $right === null) {
-                    continue;
-                }
-
-                $leftBalance = $homeCounts[$left] - $awayCounts[$left];
-                $rightBalance = $homeCounts[$right] - $awayCounts[$right];
-                $leftIsHome = $leftBalance < $rightBalance
-                    || ($leftBalance === $rightBalance && (($round + $index) % 2) === 1);
-                $homeId = $leftIsHome ? $left : $right;
-                $awayId = $leftIsHome ? $right : $left;
-                $matches->push($sportEvent->matches()->create([
-                    'home_team_id' => $homeId,
-                    'away_team_id' => $awayId,
-                    'round' => $round,
-                    'phase' => SportMatch::PHASE_ROUND_ROBIN,
-                    'bracket_key' => "RR-R{$round}-M".($index + 1),
-                    'status' => SportMatch::STATUS_SCHEDULED,
-                ]));
-                $homeCounts[$homeId]++;
-                $awayCounts[$awayId]++;
-            }
-
-            $fixed = array_shift($rotation);
-            $last = array_pop($rotation);
-            array_unshift($rotation, $last);
-            array_unshift($rotation, $fixed);
+        foreach ($matchups as $matchup) {
+            $round = $matchup['round'];
+            $matchNumber = $matchNumbers[$round] = ($matchNumbers[$round] ?? 0) + 1;
+            $matches->push($sportEvent->matches()->create([
+                ...$matchup,
+                'phase' => SportMatch::PHASE_ROUND_ROBIN,
+                'bracket_key' => "RR-R{$round}-M{$matchNumber}",
+                'status' => SportMatch::STATUS_SCHEDULED,
+            ]));
         }
 
         return $matches;
@@ -459,7 +441,7 @@ class SportFixtureGenerator
         string $phase,
         ?string $division = null,
     ): Collection {
-        $bracketSize = $this->nextPowerOfTwo($seededTeams->count());
+        $bracketSize = $this->draw->bracketSize($seededTeams->count());
         $roundCount = (int) log($bracketSize, 2);
         $rounds = [];
         $allMatches = collect();
@@ -505,7 +487,7 @@ class SportFixtureGenerator
         }
 
         $teamsBySeed = $seededTeams->values();
-        $positions = $this->seedPositions($bracketSize);
+        $positions = $this->draw->seedPositions($bracketSize);
 
         foreach ($rounds[1] as $index => $match) {
             $homeSeed = $positions[$index * 2];
@@ -574,7 +556,7 @@ class SportFixtureGenerator
     private function createDoubleElimination(SportEvent $sportEvent, Collection $seededTeams): Collection
     {
         $count = $seededTeams->count();
-        $bracketSize = $this->nextPowerOfTwo($count);
+        $bracketSize = $this->draw->bracketSize($count);
 
         if ($count < 2) {
             throw new InvalidArgumentException('Double-elimination requires at least 2 teams.');
@@ -793,39 +775,6 @@ class SportFixtureGenerator
             ->where('result_type', SportMatch::RESULT_BYE)
             ->sortBy('round')
             ->each(fn (SportMatch $match) => $this->advanceWinner($match));
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function seedPositions(int $bracketSize): array
-    {
-        $positions = [1, 2];
-
-        while (count($positions) < $bracketSize) {
-            $mirror = count($positions) * 2 + 1;
-            $next = [];
-
-            foreach ($positions as $seed) {
-                $next[] = $seed;
-                $next[] = $mirror - $seed;
-            }
-
-            $positions = $next;
-        }
-
-        return $positions;
-    }
-
-    private function nextPowerOfTwo(int $count): int
-    {
-        $size = 1;
-
-        while ($size < $count) {
-            $size *= 2;
-        }
-
-        return $size;
     }
 
     /**

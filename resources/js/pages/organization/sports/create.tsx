@@ -24,6 +24,9 @@ import {
     store,
 } from '@/actions/App/Http/Controllers/Organization/SportController';
 import AlertError from '@/components/alert-error';
+import { CompetitionTeamAvatar, CompetitionTeamAvatarInput } from '@/components/competition/competition-team-avatar';
+import { GamesStartDateField } from '@/components/competition/games-start-date-field';
+import { PlacementPointsSection } from '@/components/competition/placement-points-section';
 import { SiklabCategorySelector } from '@/components/competition/siklab-category-selector';
 import { EventCreationConfirmationModal } from '@/components/events/event-creation-confirmation-modal';
 import { EventFormCulturalSection } from '@/components/events/event-form-cultural-section';
@@ -31,6 +34,7 @@ import { EventFormCustomCategoriesSection } from '@/components/events/event-form
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
 import { EventFormSportsSection } from '@/components/events/event-form-sports-section';
+import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -44,12 +48,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DEPARTMENT_HEX_COLORS } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
-import type { EventFormCulturalEntry } from '@/lib/event-form-sections';
+import type { EventFormCulturalEntry, OfficialSportTemplate } from '@/lib/event-form-sections';
+import { withOfficialCompetitionEntries } from '@/lib/event-form-sections';
 import { competitionFormDataPayload } from '@/lib/event-form-sections';
 import {
     createEmptyCustomCategoryEntry,
     prepareCompetitionCreatePayload,
 } from '@/lib/event-form-sections';
+import type { PlacementPoints } from '@/lib/placement-points';
 import type { SiklabRulesCatalog } from '@/lib/siklab-rules';
 import { focusSwissError } from '@/lib/swiss';
 import type { BreadcrumbItem, OrganizationSummary } from '@/types';
@@ -59,6 +65,7 @@ interface DeclaredTeamInput {
     code?: string;
     color?: string;
     department?: string;
+    avatar?: File | null;
 }
 
 const CSPC_COLLEGE_PRESETS: DeclaredTeamInput[] = [
@@ -122,6 +129,8 @@ interface CreateCompetitionProps {
     sportTypes: string[];
     culturalTypes: string[];
     culturalDefaults?: Record<string, Partial<EventFormCulturalEntry>>;
+    placementPointDefaults: Record<string, PlacementPoints>;
+    officialSportsTemplates: OfficialSportTemplate[];
     competitionKinds: string[];
     competitionKindLabels: Record<string, string>;
     bracketFormats: string[];
@@ -141,6 +150,8 @@ export default function CreateCompetition({
     sportTypes,
     culturalTypes,
     culturalDefaults = {},
+    placementPointDefaults,
+    officialSportsTemplates,
     competitionKinds,
     competitionKindLabels,
     bracketFormats,
@@ -168,6 +179,7 @@ export default function CreateCompetition({
     const [newTeamCode, setNewTeamCode] = useState('');
     const [newTeamColor, setNewTeamColor] = useState('#3b82f6');
     const [newTeamDepartment, setNewTeamDepartment] = useState('');
+    const [newTeamAvatar, setNewTeamAvatar] = useState<File | null>(null);
 
     const [rulesetSelection, setRulesetSelection] = useState<
         'siklab' | 'custom' | 'free_form' | null
@@ -181,6 +193,7 @@ export default function CreateCompetition({
         setNewTeamCode(team.code ?? '');
         setNewTeamColor(team.color ?? '#3b82f6');
         setNewTeamDepartment(team.department ?? '');
+        setNewTeamAvatar(team.avatar ?? null);
     };
 
     const handleCancelEdit = () => {
@@ -189,6 +202,7 @@ export default function CreateCompetition({
         setNewTeamCode('');
         setNewTeamColor('#3b82f6');
         setNewTeamDepartment('');
+        setNewTeamAvatar(null);
     };
 
     const handleSaveEdit = () => {
@@ -211,6 +225,7 @@ export default function CreateCompetition({
                           name: trimmed,
                           code: newTeamCode.trim().toUpperCase() || undefined,
                           color: newTeamColor,
+                          avatar: newTeamAvatar,
                           department:
                               newTeamDepartment.trim().toUpperCase() ||
                               undefined,
@@ -238,12 +253,14 @@ export default function CreateCompetition({
                 name: trimmed,
                 code: newTeamCode.trim().toUpperCase() || undefined,
                 color: newTeamColor,
+                avatar: newTeamAvatar,
                 department: newTeamDepartment.trim().toUpperCase() || undefined,
             },
         ]);
         setNewTeamName('');
         setNewTeamCode('');
         setNewTeamDepartment('');
+        setNewTeamAvatar(null);
     };
 
     const handleRemoveTeam = (index: number) => {
@@ -279,6 +296,7 @@ export default function CreateCompetition({
             venue: '',
             start_datetime: '',
             end_datetime: '',
+            games_start_date: '',
             schedule_mode: 'continuous',
             schedule_days: [],
             registration_deadline: '',
@@ -310,7 +328,7 @@ export default function CreateCompetition({
     };
 
     transform((formData) => {
-        const stripped = prepareCompetitionCreatePayload(formData);
+        const stripped = prepareCompetitionCreatePayload(withOfficialCompetitionEntries(formData, officialSportsTemplates));
         const includesSportsMode =
             formData.competition_kind === 'sports' ||
             formData.competition_kind === 'sports_and_cultural';
@@ -365,6 +383,7 @@ export default function CreateCompetition({
                           code: t.code || null,
                           color: t.color || '#3b82f6',
                           department: t.department || null,
+                          avatar: t.avatar ?? null,
                       })),
         });
     });
@@ -855,6 +874,18 @@ export default function CreateCompetition({
                             </CardContent>
                         </Card>
 
+                        <GamesStartDateField
+                            data={data}
+                            setData={setData}
+                            errors={errors}
+                        />
+                        <PlacementPointsSection
+                            data={data}
+                            setData={setData}
+                            defaults={placementPointDefaults}
+                            templates={officialSportsTemplates}
+                            errors={errors}
+                        />
                         {/* STEP 2: Declare Teams First (hidden for Custom Categories mode) */}
                         {data.competition_kind !== 'custom' &&
                             (data.competition_ruleset ===
@@ -960,8 +991,7 @@ export default function CreateCompetition({
                                                         {declaredTeams.length}):
                                                         Click{' '}
                                                         <Pencil className="mx-0.5 inline h-3 w-3 text-amber-600 dark:text-amber-400" />{' '}
-                                                        to edit name, code, or
-                                                        color.
+                                                        to edit team details and avatar.
                                                     </span>
                                                 </div>
                                                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -980,13 +1010,11 @@ export default function CreateCompetition({
                                                                     }`}
                                                                 >
                                                                     <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                                                                        <span
-                                                                            className="h-3.5 w-3.5 shrink-0 rounded-full shadow-xs ring-2 ring-background"
-                                                                            style={{
-                                                                                backgroundColor:
-                                                                                    team.color ||
-                                                                                    '#3b82f6',
-                                                                            }}
+                                                                        <CompetitionTeamAvatar
+                                                                            name={team.name}
+                                                                            code={team.code}
+                                                                            color={team.color}
+                                                                            file={team.avatar}
                                                                         />
                                                                         <div className="min-w-0 flex-1">
                                                                             <span
@@ -1024,6 +1052,7 @@ export default function CreateCompetition({
                                                                                     </span>
                                                                                 )}
                                                                             </div>
+                                                                            <InputError className="mt-1 text-xs" message={(errors as Record<string, string | undefined>)[`declared_teams.${index}.avatar`]} />
                                                                         </div>
                                                                     </div>
 
@@ -1258,6 +1287,15 @@ export default function CreateCompetition({
                                                 </div>
                                             </div>
 
+                                            <CompetitionTeamAvatarInput
+                                                key={editingTeamIndex ?? 'new'}
+                                                name={newTeamName}
+                                                code={newTeamCode}
+                                                color={newTeamColor}
+                                                file={newTeamAvatar}
+                                                onFileChange={setNewTeamAvatar}
+                                                onRemove={() => setNewTeamAvatar(null)}
+                                            />
                                             <div className="flex items-center justify-end gap-2 border-t border-border/60 pt-2">
                                                 {editingTeamIndex !== null ? (
                                                     <>

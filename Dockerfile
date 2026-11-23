@@ -7,8 +7,8 @@ FROM php:8.4-apache-bookworm AS php-base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         curl libfreetype6-dev libicu-dev libjpeg62-turbo-dev libonig-dev \
-        libpng-dev libsqlite3-dev libzip-dev unzip \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+        libpng-dev libsqlite3-dev libwebp-dev libzip-dev unzip \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" \
         bcmath gd intl mbstring opcache pcntl pdo_mysql pdo_sqlite zip \
     && a2enmod rewrite headers \
@@ -62,17 +62,24 @@ FROM php-base AS production
 
 ENV APP_ENV=production APP_DEBUG=false
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends supervisor \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=build --chown=www-data:www-data /var/www/html /var/www/html
 COPY --chown=www-data:www-data database/migrations ./database/migrations
 COPY config/docker/apache.conf /etc/apache2/sites-available/000-default.conf
 COPY config/docker/php.ini /usr/local/etc/php/conf.d/eventhub.ini
 COPY --chmod=755 config/docker/entrypoint.sh /usr/local/bin/eventhub-entrypoint
+COPY --chmod=755 config/docker/healthcheck.sh /usr/local/bin/eventhub-healthcheck
+COPY config/docker/supervisord.conf /etc/supervisor/eventhub.conf
 
 RUN ln -s /var/www/html/storage/app/public /var/www/html/public/storage \
     && chown -R www-data:www-data /var/run/apache2 /var/lock/apache2 /var/log/apache2
 
 USER www-data
-EXPOSE 8080
+EXPOSE 8080 8081
+STOPSIGNAL SIGTERM
 ENTRYPOINT ["eventhub-entrypoint"]
-CMD ["apache2-foreground"]
+CMD ["/usr/bin/supervisord", "--configuration=/etc/supervisor/eventhub.conf"]

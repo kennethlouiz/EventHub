@@ -23,21 +23,12 @@ class SportTeamResource extends JsonResource
             'competition_team_id' => $this->competition_team_id,
             'competition_team' => $this->when(
                 $this->competition_team_id !== null,
-                function () {
-                    $team = $this->relationLoaded('competitionTeam')
-                        ? $this->competitionTeam
-                        : $this->competitionTeam;
-
-                    return $team ? [
-                        'id' => $team->id,
-                        'name' => $team->name,
-                        'code' => $team->code,
-                        'color' => $team->color,
-                        'department' => $team->department,
-                    ] : null;
+                function () use ($request) {
+                    return $this->competitionTeam ? (new CompetitionTeamResource($this->competitionTeam))->resolve($request) : null;
                 },
             ),
-            'logo_url' => PublicStoragePath::toUrl($this->logo_path),
+            'logo_url' => $this->effectiveLogoUrl(),
+            'own_logo_url' => PublicStoragePath::toUrl($this->logo_path),
             'department' => $this->department,
             'seed' => $this->seed,
             'qualification_status' => $this->qualification_status,

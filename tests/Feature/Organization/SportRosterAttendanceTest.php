@@ -2,11 +2,15 @@
 
 use App\Models\Attendance;
 use App\Models\AttendanceSession;
+use App\Models\EvaluationForm;
+use App\Models\EvaluationResponse;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\Student;
+use App\Notifications\CertificateIssuedNotification;
+use Illuminate\Support\Facades\Notification;
 
 function rosterAttendanceTournament(
     Organization $organization,
@@ -27,6 +31,7 @@ function rosterAttendanceTournament(
 }
 
 test('adding linked players records competition roster attendance', function () {
+    Notification::fake();
     $organization = Organization::factory()->create(['status' => 'approved']);
     [$event, $sport] = rosterAttendanceTournament($organization);
     $students = Student::factory()->count(2)->create();
@@ -38,6 +43,9 @@ test('adding linked players records competition roster attendance', function () 
             'status' => 'registered',
         ]);
     }
+
+    $form = EvaluationForm::factory()->for($event)->create(['allows_evaluation_without_attendance' => true]);
+    EvaluationResponse::factory()->for($form, 'form')->for($students[0])->create();
 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.events.tournament.teams.store', [$event, $sport]), [
@@ -55,6 +63,11 @@ test('adding linked players records competition roster attendance', function () 
             ->where('attendance_session_id', $session->id)
             ->where('method', 'competition_roster')
             ->count())->toBe(2);
+
+    expect($students[0]->certificates()->sole()->event_id)->toBe($event->id)
+        ->and($students[1]->certificates()->exists())->toBeFalse();
+    Notification::assertSentToTimes($students[0], CertificateIssuedNotification::class, 1);
+    Notification::assertNotSentTo($students[1], CertificateIssuedNotification::class);
 });
 
 test('roster updates revoke automatic presence only when no real check in remains', function () {

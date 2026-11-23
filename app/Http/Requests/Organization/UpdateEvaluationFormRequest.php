@@ -30,6 +30,7 @@ class UpdateEvaluationFormRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'is_active' => ['required', 'boolean'],
+            'allows_evaluation_without_attendance' => ['sometimes', 'boolean'],
             'questions' => ['present', 'array', 'max:50'],
             'questions.*.id' => ['nullable', 'integer'],
             'questions.*.question_text' => ['required', 'string', 'max:1000'],

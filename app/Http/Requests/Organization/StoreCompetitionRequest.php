@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\SportEvent;
 use App\Rules\ImageUpload;
 use App\Support\CompetitionConfigurationRules;
+use App\Support\CompetitionTeamAvatar;
 use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
@@ -121,6 +122,8 @@ class StoreCompetitionRequest extends FormRequest
 
         $rules['declared_teams'] = ['nullable', 'array'];
         $rules['declared_teams.*'] = ['nullable'];
+        $rules['declared_teams.*.avatar'] = ['nullable', ...CompetitionTeamAvatar::rules()];
+        $rules['declared_teams.*.name'] = ['nullable', 'required_with:declared_teams.*.avatar', 'string', 'max:255'];
 
         if ($includesSports) {
             $officialSportTypes = array_column(CspcIntramuralsRules::getOfficialSportsTemplates(), 'sport_type');

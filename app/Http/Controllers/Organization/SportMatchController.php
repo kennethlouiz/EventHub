@@ -61,6 +61,7 @@ class SportMatchController extends Controller
         $validated = $request->validated();
 
         DB::transaction(function () use ($match, $sportEvent, $validated, $generator): void {
+            SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
             /** @var SportMatch $lockedMatch */
             $lockedMatch = SportMatch::query()->lockForUpdate()->findOrFail($match->id);
             $wasCompleted = $lockedMatch->status === SportMatch::STATUS_COMPLETED;

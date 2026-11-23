@@ -19,7 +19,7 @@ const event = {
 test('browse cards offer details without personal workspace or join actions', () => {
     assert.deepEqual(
         getStudentEventCardActions(
-            { ...event, is_evaluated: true, has_pending_evaluation: true },
+            { ...event, has_certificate: true, has_pending_evaluation: true },
             'browse',
         ),
         {
@@ -52,10 +52,22 @@ test('my events attendance requires an upcoming registration and enabled attenda
 test('evaluation and certificate actions follow the current student payload flags', () => {
     assert.equal(
         getStudentEventCardActions(
-            { ...event, my_status: 'attended', is_evaluated: true },
+            { ...event, my_status: 'attended', has_certificate: true },
             'my-events',
         ).certificate,
         true,
+    );
+    assert.equal(
+        getStudentEventCardActions(
+            {
+                ...event,
+                my_status: 'missed',
+                is_evaluated: true,
+                has_certificate: false,
+            },
+            'my-events',
+        ).certificate,
+        false,
     );
     assert.equal(
         getStudentEventCardActions(

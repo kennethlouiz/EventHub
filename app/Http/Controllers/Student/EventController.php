@@ -94,6 +94,7 @@ class EventController extends Controller
 
         $attendedEventIds = $student->attendances()->pluck('event_id')->unique();
         $evaluatedEventIds = $this->evaluatedEventIds($student);
+        $certifiedEventIds = $student->certificates()->pluck('event_id');
 
         $events = Event::query()
             ->whereHas('registrations', function ($query) use ($student) {
@@ -115,7 +116,7 @@ class EventController extends Controller
             ->withCount('registrations')
             ->orderBy('start_datetime', 'desc')
             ->get()
-            ->each(function (Event $event) use ($attendedEventIds, $evaluatedEventIds) {
+            ->each(function (Event $event) use ($attendedEventIds, $evaluatedEventIds, $certifiedEventIds) {
                 $hasEnded = $event->hasConcluded();
                 $attended = $attendedEventIds->contains($event->id);
                 $alreadyEvaluated = $evaluatedEventIds->contains($event->id);
@@ -127,9 +128,10 @@ class EventController extends Controller
                 $event->is_registered = true;
                 $event->has_attended = $attended;
                 $event->is_evaluated = $alreadyEvaluated;
-                $event->has_pending_evaluation = $attended
+                $event->has_certificate = $certifiedEventIds->contains($event->id);
+                $event->has_pending_evaluation = ! $alreadyEvaluated
                     && $event->isOpenForStudentEvaluation()
-                    && ! $alreadyEvaluated;
+                    && $event->meetsEvaluationAttendanceRequirement($attended);
                 $event->my_status = match (true) {
                     ! $hasEnded => 'upcoming',
                     $attended => 'attended',
@@ -225,9 +227,9 @@ class EventController extends Controller
 
             $event->has_attended = $attended;
             $event->is_evaluated = $alreadyEvaluated;
-            $event->has_pending_evaluation = $attended
+            $event->has_pending_evaluation = ! $alreadyEvaluated
                 && $event->isOpenForStudentEvaluation()
-                && ! $alreadyEvaluated;
+                && $event->meetsEvaluationAttendanceRequirement($attended);
             $event->my_status = match (true) {
                 ! $hasEnded => 'upcoming',
                 $attended => 'attended',

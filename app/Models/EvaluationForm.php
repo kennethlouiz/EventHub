@@ -22,6 +22,7 @@ class EvaluationForm extends Model
         'title',
         'description',
         'is_active',
+        'allows_evaluation_without_attendance',
     ];
 
     /**
@@ -31,6 +32,7 @@ class EvaluationForm extends Model
     {
         return [
             'is_active' => 'boolean',
+            'allows_evaluation_without_attendance' => 'boolean',
         ];
     }
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\StoreCompetitionRequest;
 use App\Http\Requests\Organization\StoreEventRequest;
 use App\Http\Requests\Organization\UpdateCompetitionRequest;
+use App\Http\Resources\CompetitionTeamResource;
 use App\Http\Resources\EventResource;
 use App\Models\Event;
 use App\Models\Organization;
@@ -14,8 +15,10 @@ use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Support\AppDateTime;
 use App\Support\CompetitionConfigurationRules;
+use App\Support\CompetitionTeamAvatar;
 use App\Support\CspcIntramuralsRules;
 use App\Support\Departments;
+use App\Support\DepartmentStandingsCalculator;
 use App\Support\EventCollaboration;
 use App\Support\EventPersistence;
 use App\Support\OfficerDuties;
@@ -25,11 +28,13 @@ use App\Support\Venues;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 class SportController extends Controller
 {
@@ -88,6 +93,8 @@ class SportController extends Controller
                     'schedule_days' => $event->scheduleDaysPayload(),
                     'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                     'end_datetime' => AppDateTime::toAppString($event->end_datetime),
+                    'games_start_date' => $event->games_start_date?->format('Y-m-d'),
+                    'effective_games_start_date' => $event->effectiveGamesStartDate()?->format('Y-m-d'),
                 ],
             ];
         });
@@ -121,6 +128,8 @@ class SportController extends Controller
                 'schedule_days' => $event->scheduleDaysPayload(),
                 'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                 'end_datetime' => AppDateTime::toAppString($event->end_datetime),
+                'games_start_date' => $event->games_start_date?->format('Y-m-d'),
+                'effective_games_start_date' => $event->effectiveGamesStartDate()?->format('Y-m-d'),
             ]);
 
         $events = Event::query()
@@ -138,7 +147,8 @@ class SportController extends Controller
             ->latest('start_datetime')
             ->get();
 
-        $competitions = $events->map(function (Event $event) {
+        $workspaceCanEditTeams = app(OrganizationContext::class)->hasDuty(OfficerDuties::SPORTS);
+        $competitions = $events->map(function (Event $event) use ($workspaceCanEditTeams) {
             $totalMatches = $event->sportEvents->sum('matches_count');
             $completedMatches = $event->sportEvents->sum('completed_matches_count');
             $sportsCount = $event->sportEvents->count();
@@ -156,13 +166,10 @@ class SportController extends Controller
                 'schedule_days' => $event->scheduleDaysPayload(),
                 'start_datetime' => AppDateTime::toAppString($event->start_datetime),
                 'end_datetime' => AppDateTime::toAppString($event->end_datetime),
-                'declared_teams' => $event->competitionTeams->map(fn ($team) => [
-                    'id' => $team->id,
-                    'name' => $team->name,
-                    'code' => $team->code,
-                    'color' => $team->color,
-                    'department' => $team->department,
-                ])->values()->all(),
+                'games_start_date' => $event->games_start_date?->format('Y-m-d'),
+                'effective_games_start_date' => $event->effectiveGamesStartDate()?->format('Y-m-d'),
+                'can_edit_declared_team_avatars' => $workspaceCanEditTeams && ! $event->hasConcluded(),
+                'declared_teams' => CompetitionTeamResource::collection($event->competitionTeams)->resolve(),
                 'sports' => $event->sportEvents->map(fn ($se) => [
                     'id' => $se->id,
                     'sport_type' => $se->sport_type,
@@ -238,7 +245,7 @@ class SportController extends Controller
     /**
      * Store a newly created competition.
      */
-    public function store(StoreCompetitionRequest $request): RedirectResponse
+    public function store(StoreCompetitionRequest $request, CompetitionTeamAvatar $avatars): RedirectResponse
     {
         Gate::forUser($this->organization($request))->authorize('create', Event::class);
 
@@ -250,14 +257,37 @@ class SportController extends Controller
         );
         $data['banner_image'] = EventPersistence::storeBannerImage($request);
 
-        DB::transaction(function () use ($organization, $data, $validated): void {
-            $event = $organization->events()->create($data);
-            $event->applyScheduleLifecycleStatus();
-            EventCollaboration::sync($event, $validated);
-            EventPersistence::syncCompetitionSections($event, $validated);
-            app(OrganizationContext::class)->stamp($event);
-            CompetitionUpdated::dispatch($event->id);
-        });
+        $uploads = collect($validated['declared_teams'] ?? [])
+            ->filter(fn ($team): bool => is_array($team) && ($team['avatar'] ?? null) instanceof UploadedFile)
+            ->map(fn (array $team, int|string $index): array => [...$team, 'index' => $index])
+            ->keyBy(fn (array $team): string => trim($team['name']));
+        $storedAvatars = [];
+        try {
+            $event = DB::transaction(function () use ($organization, $data, $validated, $uploads, $avatars, &$storedAvatars): Event {
+                $event = $organization->events()->create($data);
+                $event->applyScheduleLifecycleStatus();
+                EventCollaboration::sync($event, $validated);
+                EventPersistence::syncCompetitionSections($event, $validated);
+                if ($uploads->isNotEmpty()) {
+                    foreach ($event->competitionTeams()->whereIn('name', $uploads->keys())->get() as $team) {
+                        $upload = $uploads[$team->name];
+                        $path = $avatars->store($team, $upload['avatar'], "declared_teams.{$upload['index']}.avatar");
+                        $storedAvatars[] = [$team, $path];
+                        $team->update(['logo_path' => $path]);
+                    }
+                }
+                app(OrganizationContext::class)->stamp($event);
+
+                return $event;
+            });
+        } catch (Throwable $exception) {
+            foreach ($storedAvatars as [$team, $path]) {
+                $avatars->deleteManaged($team, $path);
+            }
+
+            throw $exception;
+        }
+        CompetitionUpdated::dispatch($event->id);
 
         return to_route('organization.sports')
             ->with('toast_success', 'Competition created successfully.');
@@ -358,6 +388,7 @@ class SportController extends Controller
             'sportTypes' => StoreEventRequest::SPORT_TYPES,
             'culturalTypes' => StoreEventRequest::CULTURAL_TYPES,
             'culturalDefaults' => CompetitionConfigurationRules::culturalDefaults(),
+            'placementPointDefaults' => collect([...StoreEventRequest::allSportTypes(), ...StoreEventRequest::allCulturalTypes()])->mapWithKeys(fn (string $type): array => [$type => CspcIntramuralsRules::placementPointsData($type, null)['default_placement_points']])->all(),
             'competitionKinds' => StoreEventRequest::COMPETITION_KINDS,
             'competitionKindLabels' => StoreEventRequest::COMPETITION_KIND_LABELS,
             'bracketFormats' => StoreEventRequest::BRACKET_FORMATS,
@@ -379,7 +410,7 @@ class SportController extends Controller
     /**
      * Provide JSON details for the competition modal.
      */
-    public function competitionDetails(Request $request, Event $event): JsonResponse
+    public function competitionDetails(Request $request, Event $event, DepartmentStandingsCalculator $standingsCalculator): JsonResponse
     {
         /** @var Organization $organization */
         $organization = $this->organization($request);
@@ -412,13 +443,13 @@ class SportController extends Controller
             'schedule_days' => $event->scheduleDaysPayload(),
             'start_datetime' => AppDateTime::toAppString($event->start_datetime),
             'end_datetime' => AppDateTime::toAppString($event->end_datetime),
-            'declared_teams' => $event->competitionTeams->map(fn ($team) => [
-                'id' => $team->id,
-                'name' => $team->name,
-                'code' => $team->code,
-                'color' => $team->color,
-                'department' => $team->department,
-            ])->values()->all(),
+            'games_start_date' => $event->games_start_date?->format('Y-m-d'),
+            'effective_games_start_date' => $event->effectiveGamesStartDate()?->format('Y-m-d'),
+            'overall_department_standings' => $standingsCalculator->calculateForEvent($event),
+            'can_edit_declared_team_avatars' => $event->category === 'competition'
+                && ! $event->hasConcluded()
+                && app(OrganizationContext::class)->hasDuty(OfficerDuties::SPORTS),
+            'declared_teams' => CompetitionTeamResource::collection($event->competitionTeams)->resolve($request),
             'sports' => $event->sportEvents->map(fn ($se) => [
                 'id' => $se->id,
                 'sport_type' => $se->sport_type,

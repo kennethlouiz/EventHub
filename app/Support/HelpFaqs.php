@@ -109,18 +109,18 @@ class HelpFaqs
                     'Check that the scan was accepted. The session cutoff determines Check-in or Check-in, Late.',
                 ], 'student.my-events', 'Open attendance ticket', tip: 'If your device or QR code is unavailable, ask the organizer for assistance. Do not assume attendance has been recorded.'),
             self::topic('student-evaluation', 'Evaluations', 'When can I submit an evaluation?',
-                'You must be registered, have recorded attendance, and wait until the event has started. The organizer must also be accepting responses.', [
+                'Registered students can respond once the event has started and the organizer is accepting responses. The organizer may require recorded attendance.', [
                     'Open Evaluations and find the event in the pending list.',
-                    'If it is missing, confirm your registration and recorded attendance with the organizer and ask whether responses are open.',
+                    'If it is missing, confirm your registration and ask the organizer whether responses are open and attendance is required.',
                     'Answer required questions across all sections and submit the questionnaire once.',
                     'Check the completed evaluation list. An evaluation cannot be submitted a second time.',
                 ], 'student.evaluations', 'Open Evaluations'),
             self::topic('student-certificate', 'Certificates', 'How do I preview and download my certificate?',
-                'Eligible evaluation submission issues a certificate record. A usable saved event template is needed to render the downloadable certificate.', [
-                    'Complete the evaluation after meeting its registration and attendance requirements.',
+                'Your certificate is issued once your evaluation is submitted and your attendance is recorded. A saved event template is needed to download it.', [
+                    'Submit your evaluation and confirm that the organizer has recorded your attendance.',
                     'Open Certificates and select the issued certificate.',
                     'Review the preview and your name, then choose Download PNG.',
-                    'If rendering or download is unavailable, ask the organizer to check its saved template. If no certificate is listed, confirm evaluation submission.',
+                    'If rendering or download is unavailable, ask the organizer to check its saved template.',
                 ], 'student.certificates', 'Open Certificates'),
             self::topic('student-competitions', 'Competition', 'Where do I view sports and cultural competitions?',
                 'Follow the sports and cultural categories configured by the organizers.', [
@@ -222,12 +222,12 @@ class HelpFaqs
                 'Manage evaluation forms for published, ongoing, or completed events. Students respond after the start time while responses are accepted.', [
                     'Open Evaluation, select Form, set its title and description, and use the bottom Add question and Add section controls.',
                     'Configure required rating, text, or multiple-choice questions. Use Up/Down and Move to section, then Save.',
-                    'Enable Accepting responses and save when feedback should open. Students must be registered and have recorded attendance.',
+                    'Enable Accepting responses and save when feedback should open. Enable Allow evaluations without recorded attendance to accept feedback from registered students who have not checked in.',
                     'Within the event, open Evaluation > Responses to review feedback and analysis. Turn Accept Responses off when closing feedback.',
                     'Use the selected event’s available result export controls.',
                 ], 'organization.evaluations', 'Open Evaluations', OfficerDuties::EVALUATIONS),
             self::topic('organization-certificate', 'Certificate', 'How do I prepare certificates and export them?',
-                'Configure templates for published, ongoing, or completed events. Eligible evaluation submission issues a certificate record.', [
+                'Configure templates for published, ongoing, or completed events. Students receive certificates once they submit their evaluation and have recorded attendance.', [
                     'Open Certificates and select the event, or use its Certificate workspace tab.',
                     'Upload a supported template image, then position and style the recipient text using the editor.',
                     'Preview and save the template. A missing template can prevent students from rendering their certificate.',
@@ -389,8 +389,8 @@ class HelpFaqs
             ['organization-registration-controls', 'Open registration when ready', 'Officers need Registration Form; the deadline and lifecycle must permit registration.', 'Eligible students can register while capacity remains and all registration rules permit it.'],
             ['organization-participants', 'Review registrations and payments', 'Students have registered; officers need Participants and payments.', 'The roster and paid, waived, or unpaid records reflect confirmed information.'],
             ['organization-attendance', 'Run attendance sessions', 'Attendance is enabled and the event has not concluded; officers need QR Attendance.', 'Accepted scans are recorded for the correct session.'],
-            ['organization-evaluation', 'Open feedback and review responses', 'Use a published, ongoing, or completed event; officers need Evaluation Form and results.', 'After the start time, registered students with recorded attendance can respond while responses are open.'],
-            ['organization-certificate', 'Prepare and review certificates', 'Use a published, ongoing, or completed event; officers need Certificate.', 'A saved template renders certificates issued after eligible evaluation submission.'],
+            ['organization-evaluation', 'Open feedback and review responses', 'Use a published, ongoing, or completed event; officers need Evaluation Form and results.', 'Registered students can respond after the event starts and responses open. Attendance is required by default.'],
+            ['organization-certificate', 'Prepare and review certificates', 'Use a published, ongoing, or completed event; officers need Certificate.', 'A saved template renders certificates for students who submitted an evaluation and have recorded attendance.'],
             ['organization-reports', 'Review and export results', 'Data has been recorded; officers need Reports and analytics.', 'The selected report can be reviewed and exported.'],
         ];
 
@@ -415,7 +415,7 @@ class HelpFaqs
                 ['student-register', 'Answer the form and register', 'Registration is open, the deadline permits it, you are eligible, and capacity remains.', 'The event appears in My Events after one successful submission.'],
                 ['student-payment', 'Confirm payment if a fee applies', 'Follow the organizer’s instructions; exemptions may apply.', 'After the organization records Paid, the receipt appears in Receipts.'],
                 ['student-attendance', 'Present the current attendance QR', 'Be registered for an attendance-enabled event with an open session.', 'The officer confirms an accepted scan for that session.'],
-                ['student-evaluation', 'Submit the evaluation', 'Be registered, have recorded attendance, and wait for the event to start and responses to open.', 'Evaluation is submitted once and a certificate record is issued.'],
+                ['student-evaluation', 'Submit the evaluation', 'Be registered and wait for the event to start and responses to open. The organizer may require attendance.', 'Submit once. Your certificate is issued once your attendance is also recorded.'],
                 ['student-certificate', 'Preview and download the certificate', 'An issued certificate and a usable saved template are required.', 'Preview the certificate and download PNG.'],
             ],
         };

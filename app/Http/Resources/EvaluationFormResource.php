@@ -22,6 +22,7 @@ class EvaluationFormResource extends JsonResource
             'title' => $this->title,
             'description' => $this->description,
             'is_active' => (bool) $this->is_active,
+            'allows_evaluation_without_attendance' => (bool) $this->allows_evaluation_without_attendance,
             'sections' => $this->whenLoaded(
                 'sections',
                 fn () => FormSectionResource::collection($this->sections)->resolve(),

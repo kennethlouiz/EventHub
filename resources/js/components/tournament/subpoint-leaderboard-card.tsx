@@ -11,6 +11,8 @@ import {
     TableRow,
 } from '@/components/ui/table';
 
+import { placementPointsSummary } from '@/lib/placement-points';
+
 export interface SubpointDepartmentRow {
     team_id: number;
     team_name: string;
@@ -40,6 +42,7 @@ export interface SubpointPlacing {
 }
 
 export interface SubpointStandingsData {
+    tier_points?: import('@/lib/placement-points').PlacementPoints;
     is_subpoint_sport: boolean;
     is_athletics?: boolean;
     is_partial?: boolean;
@@ -77,6 +80,7 @@ export function SubpointLeaderboardCard({
     const divisions = data?.divisions ?? [];
     const departments = data?.department_totals ?? [];
     const divisionResults = data?.division_results ?? {};
+    const generalPoints = data?.tier_points;
     const isAthletics = sportType?.toLowerCase().includes('athletics');
 
     return (
@@ -96,18 +100,23 @@ export function SubpointLeaderboardCard({
                         </div>
                         <p className="text-xs text-muted-foreground leading-relaxed max-w-3xl">
                             {isAthletics
-                                ? 'Every athlete scores for their department: individual events award 5, 4, 3 and 1 pt for competing; relays award 10, 8, 6 and 2 pts for competing. Unplayed events earn nothing and a tie is settled by a playoff. The department with the most total sub-points wins the event and receives General Points (Champion 25, 1st Runner-Up 20, 2nd Runner-Up 15, Participation 5).'
-                                : 'Each weight division awards 5 (Gold), 4 (Silver), 3 (Bronze), and 1 (Participation) sub-points. The department with the most total sub-points wins the event and receives General Points (Champion 25, 1st Runner-Up 20, 2nd Runner-Up 15, Participation 5).'}
+                                ? 'Every athlete scores for their department: individual events award 5, 4, 3 and 1 pt for competing; relays award 10, 8, 6 and 2 pts for competing. Unplayed events earn nothing and a tie is settled by a playoff. The department with the most total sub-points wins the event and receives the configured General Points.'
+                                : 'Each weight division awards 5 (Gold), 4 (Silver), 3 (Bronze), and 1 (Participation) sub-points. The department with the most total sub-points wins the event and receives the configured General Points.'}
+                            {generalPoints && (
+                                <span className="mt-1 block">
+                                    {placementPointsSummary(generalPoints)}
+                                </span>
+                            )}
                         </p>
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">
                         <div className="flex flex-col items-end rounded-xl border border-border/60 bg-background/80 px-4 py-2">
                             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                                General Points Tier
+                                Champion placement points
                             </span>
                             <span className="text-lg font-black text-primary">
-                                Tier 25
+                                {generalPoints?.champion ?? 25} champion pts
                             </span>
                         </div>
                     </div>

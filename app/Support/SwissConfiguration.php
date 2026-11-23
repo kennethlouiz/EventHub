@@ -37,7 +37,8 @@ class SwissConfiguration
         ];
     }
 
-    public static function normalize(array $input, Event $event, string $prefix = 'swiss'): array
+    /** @param list<int> $completedRoundNumbers */
+    public static function normalize(array $input, Event $event, string $prefix = 'swiss', ?string $gamesStartDate = null, array $completedRoundNumbers = []): array
     {
         $data = array_replace(self::defaults(), $input);
         try {
@@ -54,6 +55,7 @@ class SwissConfiguration
                 $errors['bye_points'] = 'Bye points must be between loss and win points.';
             }
             foreach ($data['round_schedule'] as $index => &$schedule) {
+                $schedule['number'] = (int) $schedule['number'];
                 if ($schedule['number'] > $data['round_count']) {
                     $errors["round_schedule.{$index}.number"] = 'The scheduled round exceeds the configured round count.';
                 }
@@ -61,6 +63,10 @@ class SwissConfiguration
                     $moment = Carbon::parse($schedule['scheduled_at']);
                     if ($moment->lt($event->start_datetime) || $moment->gt($event->end_datetime)) {
                         $errors["round_schedule.{$index}.scheduled_at"] = 'Round schedules must fall within the event dates and times.';
+                    }
+                    if ($gamesStartDate !== null && ! in_array($schedule['number'], $completedRoundNumbers, true)
+                        && $moment->copy()->timezone(config('app.timezone'))->format('Y-m-d') < $gamesStartDate) {
+                        $errors["round_schedule.{$index}.scheduled_at"] = 'Sports rounds must be scheduled on or after the games start date.';
                     }
                     $schedule['scheduled_at'] = $moment->toIso8601String();
                 }

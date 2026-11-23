@@ -165,7 +165,7 @@ class DepartmentStandingsCalculator
         }
 
         $event->loadMissing([
-            'sportEvents.teams',
+            'sportEvents.teams.competitionTeam',
             'sportEvents.matches.homeTeam',
             'sportEvents.matches.awayTeam',
             'sportEvents.champion',
@@ -332,7 +332,7 @@ class DepartmentStandingsCalculator
                     $departmentRows[$rowKey] ??= $this->createOfficialDepartmentRow(
                         $departmentCode,
                         $teamName,
-                        $team?->logo_path ?? $declaredTeam?->logo_path,
+                        $declaredTeam?->logo_path ?? $team?->logo_path,
                         count($departmentRows),
                         $declaredTeam?->color,
                     );
@@ -368,7 +368,7 @@ class DepartmentStandingsCalculator
                     $departmentRows[$rowKey] ??= $this->createOfficialDepartmentRow(
                         $departmentCode,
                         $teamName,
-                        $team?->logo_path ?? $declaredTeam?->logo_path,
+                        $declaredTeam?->logo_path ?? $team?->logo_path,
                         count($departmentRows),
                         $declaredTeam?->color,
                     );
@@ -406,7 +406,7 @@ class DepartmentStandingsCalculator
                 $departmentRows[$rowKey] ??= $this->createOfficialDepartmentRow(
                     $departmentCode,
                     $teamName,
-                    $team->logo_path ?? $declaredTeam?->logo_path,
+                    $declaredTeam?->logo_path ?? $team->logo_path,
                     count($departmentRows),
                     $declaredTeam?->color,
                 );
@@ -415,6 +415,7 @@ class DepartmentStandingsCalculator
                     ? CspcIntramuralsRules::getGeneralPoints(
                         $sportEvent->sport_type,
                         $rank ?? PHP_INT_MAX,
+                        $sportEvent->placement_points,
                     )
                     : 0;
 
@@ -456,6 +457,7 @@ class DepartmentStandingsCalculator
                     ? CspcIntramuralsRules::getGeneralPoints(
                         $culturalEvent->cultural_type,
                         $entry->rank,
+                        $culturalEvent->placement_points,
                     )
                     : 0;
 
@@ -608,6 +610,7 @@ class DepartmentStandingsCalculator
                 $rows[$key]['points'] += CspcIntramuralsRules::getGeneralPoints(
                     $culturalEvent->cultural_type,
                     $entry->rank,
+                    $culturalEvent->placement_points,
                 );
                 $this->incrementMedal($rows[$key], $entry->rank);
             }
@@ -949,7 +952,7 @@ class DepartmentStandingsCalculator
             ];
         }
 
-        $ranked = $this->rankCombatDepartments($sportEvent->sport_type, $departments);
+        $ranked = $this->rankCombatDepartments($sportEvent, $departments);
 
         $placements = [];
         foreach ($ranked as $row) {
@@ -961,7 +964,7 @@ class DepartmentStandingsCalculator
         return [
             'is_subpoint_sport' => true,
             'sport_type' => $sportEvent->sport_type,
-            'tier_points' => CspcIntramuralsRules::TIER_25,
+            'tier_points' => CspcIntramuralsRules::generalPointsTable($sportEvent->sport_type, $sportEvent->placement_points),
             'divisions' => $divisions,
             'division_results' => $divisionResults,
             'department_totals' => $ranked,
@@ -976,7 +979,7 @@ class DepartmentStandingsCalculator
      * @param  array<string, array<string, mixed>>  $departments
      * @return list<array<string, mixed>>
      */
-    private function rankCombatDepartments(string $sportType, array $departments): array
+    private function rankCombatDepartments(SportEvent $sportEvent, array $departments): array
     {
         $competed = collect($departments)
             ->where('competed', true)
@@ -1000,7 +1003,7 @@ class DepartmentStandingsCalculator
         foreach ($ranked as &$row) {
             $row['is_tied'] = $rankCounts[$row['rank']] > 1;
             $row['playoff_required'] = $row['is_tied'] && $row['rank'] <= 3;
-            $row['general_points'] = CspcIntramuralsRules::getGeneralPoints($sportType, $row['rank']);
+            $row['general_points'] = CspcIntramuralsRules::getGeneralPoints($sportEvent->sport_type, $row['rank'], $sportEvent->placement_points);
         }
         unset($row);
 
@@ -1167,7 +1170,7 @@ class DepartmentStandingsCalculator
                 // Check for Champion / Runner-up medals & official general points
                 if ($sportEvent->champion_team_id !== null && $sportEvent->champion_team_id === $team->id) {
                     $row['gold_medals']++;
-                    $row['placement_points'] += CspcIntramuralsRules::getGeneralPoints($sportEvent->sport_type, 1);
+                    $row['placement_points'] += CspcIntramuralsRules::getGeneralPoints($sportEvent->sport_type, 1, $sportEvent->placement_points);
                 } elseif ($placementRank !== null) {
                     $this->incrementMedal($row, $placementRank);
                 }

@@ -3,11 +3,9 @@ import { Award, Download, ExternalLink, Receipt, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 
+import { image as certificateImage } from '@/actions/App/Http/Controllers/Student/CertificateController';
 import { index as evaluationsIndex } from '@/actions/App/Http/Controllers/Student/EvaluationController';
-import {
-    CertificatePreview,
-    downloadCertificatePng,
-} from '@/components/certificates/certificate-preview';
+import { StudentCertificateImage } from '@/components/certificates/student-certificate-image';
 import {
     formatReceiptCurrency,
     formatReceiptDate,
@@ -85,22 +83,6 @@ export function MyEventRecords({
         if (!open) {
             setOpenDialog(null);
         }
-    };
-
-    const downloadCertificate = (cert: CertificateResource) => {
-        downloadCertificatePng({
-            templateUrl: cert.template_url,
-            studentName: cert.student_name ?? auth.user.name,
-            offsetY: cert.name_offset_y,
-            offsetX: cert.name_offset_x,
-            fontSize: cert.name_font_size,
-            certificateSize: cert.certificate_size,
-            eventTitle: cert.event_title,
-            organization: cert.organization,
-            dateLabel: formatReceiptDate(cert.issued_at),
-            credentialId: cert.certificate_code,
-            fileName: `${cert.certificate_code}.png`,
-        });
     };
 
     return (
@@ -206,9 +188,8 @@ export function MyEventRecords({
                             </Button>
                         ) : (
                             <p className="text-xs text-muted-foreground">
-                                {event.has_attended
-                                    ? 'No evaluation is open for this event right now.'
-                                    : 'Available after you attend the event.'}
+                                No evaluation is available to you for this event
+                                right now.
                             </p>
                         )}
                     </RecordRow>
@@ -242,20 +223,22 @@ export function MyEventRecords({
                                         Preview
                                     </Button>
                                     <Button
+                                        asChild
                                         size="sm"
                                         className="flex-1"
-                                        onClick={() =>
-                                            downloadCertificate(certificate)
-                                        }
                                     >
-                                        <Download className="mr-2 size-4" />
-                                        PNG
+                                        <a href={certificateImage.url(certificate.id, { query: { download: 1 } })}>
+                                            <Download className="mr-2 size-4" />
+                                            PNG
+                                        </a>
                                     </Button>
                                 </div>
                             </>
                         ) : (
                             <p className="text-xs text-muted-foreground">
-                                Issued after you submit your evaluation.
+                                {evaluation
+                                    ? 'Your evaluation is submitted. A certificate will be issued once your attendance is recorded.'
+                                    : 'Requires a submitted evaluation and recorded attendance.'}
                             </p>
                         )}
                     </RecordRow>
@@ -322,22 +305,7 @@ export function MyEventRecords({
                     </DialogHeader>
                     {certificate && (
                         <div className="bg-muted/20 p-2 sm:p-4">
-                            <CertificatePreview
-                                templateUrl={certificate.template_url}
-                                studentName={
-                                    certificate.student_name ?? auth.user.name
-                                }
-                                offsetY={certificate.name_offset_y}
-                                offsetX={certificate.name_offset_x}
-                                fontSize={certificate.name_font_size}
-                                certificateSize={certificate.certificate_size}
-                                eventTitle={certificate.event_title}
-                                organization={certificate.organization}
-                                dateLabel={formatReceiptDate(
-                                    certificate.issued_at,
-                                )}
-                                credentialId={certificate.certificate_code}
-                            />
+                            <StudentCertificateImage key={certificate.id} certificate={certificate} />
                         </div>
                     )}
                     <div className="flex justify-between gap-4 border-t bg-background p-4">
@@ -348,11 +316,10 @@ export function MyEventRecords({
                             Close
                         </Button>
                         {certificate && (
-                            <Button
-                                onClick={() => downloadCertificate(certificate)}
-                            >
-                                <Download className="mr-2 size-4" /> Download
-                                PNG
+                            <Button asChild>
+                                <a href={certificateImage.url(certificate.id, { query: { download: 1 } })}>
+                                    <Download className="mr-2 size-4" /> Download PNG
+                                </a>
                             </Button>
                         )}
                     </div>

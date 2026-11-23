@@ -22,7 +22,12 @@ class SwissTournamentService
             $tournament = $category->swissTournament()->lockForUpdate()->first();
             $rules = $input['rules_guidelines'] ?? $category->rules_guidelines;
             unset($input['rules_guidelines']);
-            $configuration = SwissConfiguration::normalize(array_replace($tournament?->configuration ?? [], $input), $category->event);
+            $configuration = SwissConfiguration::normalize(
+                array_replace($tournament?->configuration ?? [], $input),
+                $category->event,
+                gamesStartDate: $category instanceof SportEvent ? $category->event->games_start_date?->format('Y-m-d') : null,
+                completedRoundNumbers: $tournament?->rounds()->where('status', 'completed')->pluck('number')->all() ?? [],
+            );
             if ($tournament === null) {
                 $tournament = $category->swissTournament()->create(['configuration' => $configuration]);
                 $this->audit($tournament, 'configuration_created', [], $configuration);

@@ -1,3 +1,4 @@
+import type { PlacementPoints } from '@/lib/placement-points';
 import type { ReceiptTemplate } from '@/lib/receipt-template';
 import type { SwissSettings } from '@/lib/swiss';
 export type EventStatus =
@@ -74,9 +75,11 @@ export interface SportTeamResource {
         code?: string | null;
         color?: string | null;
         department?: string | null;
+        logo_url?: string | null;
     } | null;
     name: string;
     logo_url?: string | null;
+    own_logo_url?: string | null;
     department: string | null;
     seed: number | null;
     qualification_status: QualificationStatus;
@@ -261,6 +264,7 @@ export interface EvaluationFormResource {
     title: string;
     description: string | null;
     is_active: boolean;
+    allows_evaluation_without_attendance: boolean;
     questions?: EvaluationQuestionResource[];
     sections?: FormSectionResource[];
     responses_count?: number;
@@ -268,6 +272,9 @@ export interface EvaluationFormResource {
 }
 
 export interface SportEventResource {
+    placement_points?: PlacementPoints | null;
+    default_placement_points?: PlacementPoints;
+    effective_placement_points?: PlacementPoints;
     is_swiss?: boolean;
     rules_guidelines?: string | null;
     swiss?: SwissSettings | null;
@@ -362,6 +369,9 @@ export interface CulturalEntry {
 }
 
 export interface CulturalEventResource {
+    placement_points?: PlacementPoints | null;
+    default_placement_points?: PlacementPoints;
+    effective_placement_points?: PlacementPoints;
     competition_format?: 'judged' | 'swiss';
     swiss?: SwissSettings | null;
     workspace_url?: string;
@@ -442,6 +452,8 @@ export interface EventResource {
     location_url: string | null;
     start_datetime: string;
     end_datetime: string;
+    games_start_date?: string | null;
+    effective_games_start_date?: string | null;
     schedule_mode?: 'continuous' | 'specific_days';
     schedule_days?: Array<{
         date: string;
@@ -498,6 +510,7 @@ export interface EventResource {
     browse_group?: 'department' | 'institutional' | 'other';
     has_attended?: boolean;
     is_evaluated?: boolean;
+    has_certificate?: boolean;
     has_pending_evaluation?: boolean;
     my_status?: 'upcoming' | 'attended' | 'missed';
     attendance_sessions?: AttendanceSessionResource[];
@@ -689,9 +702,12 @@ export interface ParticipantResource {
     answers?: RegistrationAnswerResource[];
 }
 
+export type ReceiptLayout = 'default' | 'custom' | 'goods';
+
 export interface ReceiptResource {
     id: number;
     receipt_number: string;
+    layout: ReceiptLayout;
     fee: number | null;
     paid_at: string | null;
     registered_at: string | null;

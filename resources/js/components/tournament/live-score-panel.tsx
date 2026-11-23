@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Flame, Layers, MapPin, Play, Radio, Rotate
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { update } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
+import { CompetitionTeamAvatar } from '@/components/competition/competition-team-avatar';
 import InputError from '@/components/input-error';
 import { isSdsTeamTie, isTeamTieDecided } from '@/components/tournament/scoring/badminton-team-tie-scorer';
 import type { TeamTieScoreDetails } from '@/components/tournament/scoring/badminton-team-tie-scorer';
@@ -734,6 +735,7 @@ export function LiveScorePanel({
                                         <CardContent className="space-y-4">
                                             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 py-3 px-3 sm:px-4 bg-muted/20 border border-border/40 rounded-xl">
                                                 <div className="flex flex-col items-center text-center min-w-0 w-full px-1">
+                                                    {match.home_team && <CompetitionTeamAvatar name={match.home_team.name} code={match.home_team.competition_team?.code} color={match.home_team.competition_team?.color} logoUrl={match.home_team.logo_url} />}
                                                     <div className="h-10 flex items-center justify-center w-full">
                                                         <p className={`line-clamp-2 text-xs sm:text-sm font-semibold leading-tight text-center ${
                                                             isCompleted && match.winner_team_id === match.home_team_id ? 'text-primary font-bold' : 'text-foreground/90'
@@ -755,6 +757,7 @@ export function LiveScorePanel({
                                                     </span>
                                                 </div>
                                                 <div className="flex flex-col items-center text-center min-w-0 w-full px-1">
+                                                    {match.away_team && <CompetitionTeamAvatar name={match.away_team.name} code={match.away_team.competition_team?.code} color={match.away_team.competition_team?.color} logoUrl={match.away_team.logo_url} />}
                                                     <div className="h-10 flex items-center justify-center w-full">
                                                         <p className={`line-clamp-2 text-xs sm:text-sm font-semibold leading-tight text-center ${
                                                             isCompleted && match.winner_team_id === match.away_team_id ? 'text-primary font-bold' : 'text-foreground/90'

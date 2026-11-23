@@ -18,6 +18,9 @@ class EventPersistence
     public static function eventAttributes(array $validated): array
     {
         $data = $validated;
+        if (! EventCompetitionSections::includesSports($data['category'] ?? null, $data['competition_kind'] ?? null)) {
+            $data['games_start_date'] = null;
+        }
 
         foreach ([
             ...EventCompetitionSections::sportRequestKeys(),
@@ -195,6 +198,9 @@ class EventPersistence
                 'minimum_rest_minutes' => (int) ($sportData['minimum_rest_minutes'] ?? 30),
                 'schedule_venues' => array_values(array_filter($sportData['schedule_venues'] ?? [], fn (mixed $venue): bool => is_string($venue) && trim($venue) !== '')),
             ];
+            if (array_key_exists('placement_points', $sportData)) {
+                $attributes['placement_points'] = $sportData['placement_points'] === null ? null : array_map('intval', $sportData['placement_points']);
+            }
             if ($existing !== null) {
                 $existing->update($attributes);
                 $sport = $existing;
@@ -258,6 +264,9 @@ class EventPersistence
                 'rules_guidelines' => $format === 'swiss' && $existing !== null ? $existing->rules_guidelines : trim($data['rules_guidelines'] ?? ''),
                 'rubrics' => $format === 'swiss' || empty($data['rubrics']) ? null : array_values(array_map(fn (array $rubric) => ['name' => trim($rubric['name']), 'weight' => (float) $rubric['weight']], $data['rubrics'])),
             ];
+            if (array_key_exists('placement_points', $data)) {
+                $attributes['placement_points'] = $data['placement_points'] === null ? null : array_map('intval', $data['placement_points']);
+            }
             if ($existing !== null) {
                 $existing->update($attributes);
                 $category = $existing;

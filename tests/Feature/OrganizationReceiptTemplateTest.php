@@ -344,6 +344,86 @@ test('default receipt settings need no upload and the editor identifies the even
     $this->post('/organization/receipt-template', ['mode' => 'default'])->assertStatus(405);
 });
 
+test('goods receipt settings need no upload and preserve the saved template and other events', function () {
+    Storage::fake('public');
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->create(['organization_id' => $organization->id]);
+    $otherEvent = Event::factory()->create(['organization_id' => $organization->id]);
+    $savedTemplate = uploadReceiptTemplate($event);
+    $settings = route('organization.events.receipt-template.update', $event);
+
+    $this->actingAs(Organization::factory()->create(), 'organization')
+        ->post($settings, ['mode' => 'goods'])->assertForbidden();
+    $this->actingAs($organization, 'organization')
+        ->post($settings, ['mode' => 'goods'])->assertSessionHasNoErrors();
+    $this->get(route('organization.events.receipt-template.edit', $event))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('mode', 'goods'));
+
+    expect($event->fresh()->receipt_template)->toBe($savedTemplate)
+        ->and($otherEvent->fresh()->receipt_template_mode)->toBe('default');
+    Storage::disk('public')->assertExists($savedTemplate['image_path']);
+    $this->post($settings, ['mode' => 'custom', 'fields' => $savedTemplate['fields']])->assertSessionHasNoErrors();
+    expect($event->fresh()->receipt_template['image_path'])->toBe($savedTemplate['image_path']);
+});
+
+test('goods receipts are issued for new payments and retain their layout after event settings change', function () {
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->published()->create(['organization_id' => $organization->id, 'fee' => 250]);
+    $registrations = EventRegistration::factory()->count(3)->create(['event_id' => $event->id]);
+    [$earlier, $goods, $toggled] = $registrations->all();
+    $legacy = EventRegistration::factory()->feePaid()->create(['event_id' => $event->id]);
+    $settings = route('organization.events.receipt-template.update', $event);
+    $this->actingAs($organization, 'organization');
+
+    $this->patch(route('organization.registrations.payment', [$event, $earlier]), ['payment_status' => 'paid'])
+        ->assertSessionHasNoErrors();
+    $this->post($settings, ['mode' => 'goods'])->assertSessionHasNoErrors();
+    $this->patch(route('organization.registrations.payment', [$event, $goods]), ['payment_status' => 'paid'])
+        ->assertSessionHasNoErrors();
+    $this->patch(route('organization.registrations.payment', [$event, $toggled]))->assertSessionHasNoErrors();
+    $snapshot = $goods->fresh()->receipt_snapshot;
+    expect($snapshot['layout'])->toBe('goods')
+        ->and($toggled->fresh()->receipt_snapshot['layout'])->toBe('goods')
+        ->and($earlier->fresh()->receipt_snapshot['layout'])->toBe('default');
+    $this->get(route('organization.registrations.receipt.show', [$event, $legacy]))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('receipt.data.layout', 'default'));
+
+    $this->post($settings, ['mode' => 'default'])->assertSessionHasNoErrors();
+    $this->patch(route('organization.registrations.payment', [$event, $goods]), ['payment_status' => 'paid', 'payment_remarks' => 'Confirmed again'])
+        ->assertSessionHasNoErrors();
+    expect($goods->fresh()->receipt_snapshot)->toBe($snapshot);
+    $this->get(route('organization.registrations.receipt.show', [$event, $goods]))->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('receipt.data.layout', 'goods')
+            ->where('receipt.data.template', null)
+        );
+
+    auth('organization')->logout();
+    $this->actingAs($goods->student, 'student')->get(route('student.receipts.show', $goods))->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('receipt.data.layout', 'goods')
+            ->where('receipt.data.fee', 250)
+            ->where('receipt.data.receipt_number', $snapshot['receipt_number'])
+        );
+});
+
+test('payment confirmation rolls back when writing the receipt fails', function () {
+    $event = Event::factory()->published()->create(['fee' => 250, 'receipt_template_mode' => 'goods']);
+    $registration = EventRegistration::factory()->create(['event_id' => $event->id]);
+    $this->mock(ReceiptService::class)
+        ->shouldReceive('snapshot')
+        ->once()
+        ->andThrow(new RuntimeException('Could not write receipt'));
+
+    $this->withoutExceptionHandling()->actingAs($event->organization, 'organization');
+    expect(fn () => $this->patch(route('organization.registrations.payment', [$event, $registration]), ['payment_status' => 'paid']))
+        ->toThrow(RuntimeException::class, 'Could not write receipt');
+    $registration->refresh();
+    expect($registration->fee_paid_at)->toBeNull()
+        ->and($registration->payment_status)->toBe('unpaid')
+        ->and($registration->receipt_snapshot)->toBeNull();
+});
+
 test('event template management rejects unrelated organizations and follows existing collaborator access', function () {
     $owner = Organization::factory()->create();
     $event = Event::factory()->create(['organization_id' => $owner->id]);

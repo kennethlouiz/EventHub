@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Trophy,
     Users,
@@ -37,6 +37,7 @@ import {
 
 } from '@/components/competition/competition-categories-modal';
 import type {CompetitionEventCard, SportSubEvent, CulturalSubEvent, DeclaredTeamItem} from '@/components/competition/competition-categories-modal';
+import { CompetitionTeamAvatar } from '@/components/competition/competition-team-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -529,9 +530,12 @@ export default function Sports({
                                                                     borderColor: t.color ? `${t.color}50` : undefined,
                                                                 }}
                                                             >
-                                                                <span
-                                                                    className="size-2 rounded-full shrink-0"
-                                                                    style={{ backgroundColor: t.color || '#3b82f6' }}
+                                                                <CompetitionTeamAvatar
+                                                                    name={t.name}
+                                                                    code={t.code}
+                                                                    color={t.color}
+                                                                    logoUrl={t.logo_url}
+                                                                    className="size-5"
                                                                 />
                                                                 <span>{t.name}</span>
                                                                 {t.code && (
@@ -641,6 +645,13 @@ export default function Sports({
                     if (!open) setSelectedEvent(null);
                 }}
                 competition={selectedEvent}
+                onTeamAvatarUpdated={(eventId, team) => {
+                    setSelectedEvent((current) => current?.id === eventId ? {
+                        ...current,
+                        declared_teams: current.declared_teams.map((item) => item.id === team.id ? team : item),
+                    } : current);
+                    router.reload({ only: ['competitions'] });
+                }}
             />
         </AppLayout>
     );

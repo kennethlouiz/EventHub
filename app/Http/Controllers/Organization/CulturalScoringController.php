@@ -76,6 +76,7 @@ class CulturalScoringController extends Controller
             'culturalEvent' => [
                 'id' => $culturalEvent->id,
                 'cultural_type' => $culturalEvent->cultural_type,
+                ...CspcIntramuralsRules::placementPointsData($culturalEvent->cultural_type, $culturalEvent->placement_points),
                 'venue' => $culturalEvent->venue,
                 'schedule' => $culturalEvent->schedule,
                 'max_slots' => $culturalEvent->max_slots,

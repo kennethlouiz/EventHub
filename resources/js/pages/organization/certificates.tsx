@@ -332,7 +332,7 @@ export default function Certificates({
                                     <h3 className="text-lg font-semibold tracking-tight">Certificate Template</h3>
                                     <p className="text-sm text-muted-foreground">
                                         Upload your custom certificate background (PNG or JPG). The event title should be printed on the design;
-                                        EventHub dynamically positions and fits the attendee's name after evaluation.
+                                        EventHub automatically positions and fits the attendee's name on the certificate.
                                     </p>
                                 </div>
                                 <LastActorNote actor={selectedEvent.last_actor} />

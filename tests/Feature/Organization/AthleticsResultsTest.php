@@ -99,6 +99,16 @@ test('athletics places are derived from marks and each athlete scores for their 
         ->and($rows['CTHBM']['subpoints'])->toBe(1)
         ->and($rows['CTHBM']['general_points'])->toBe(15)
         ->and($standing['is_partial'])->toBeTrue();
+
+    $response = $this->get(route('organization.events.tournament.show', [$event, $sportEvent]));
+    $rankings = collect($response->inertiaProps('sportRankings.sections'))->keyBy('key');
+    expect($rankings['overall']['status'])->toBe('provisional')
+        ->and($rankings['overall']['rows'][0]['metric'])->toBe(8)
+        ->and($rankings['100m']['status'])->toBe('final')
+        ->and($rankings['100m']['metric_label'])->toBe('Time (s)')
+        ->and($rankings['100m']['rows'][0]['participant'])->toBe($members['CHS'][0]->name)
+        ->and($rankings['100m']['rows'][0]['metric'])->toBe(11.2)
+        ->and($rankings['100m']['rows'][0]['place'])->toBe(1);
 });
 
 test('distance events rank the longest mark first and equal marks share a place', function () {

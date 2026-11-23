@@ -2,8 +2,9 @@ import { Head, Link } from '@inertiajs/react';
 import { Award, Calendar, ChevronRight, Download, ExternalLink, FileText, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { image as certificateImage } from '@/actions/App/Http/Controllers/Student/CertificateController';
 import { index as studentEvents } from '@/actions/App/Http/Controllers/Student/EventController';
-import { CertificatePreview, downloadCertificatePng } from '@/components/certificates/certificate-preview';
+import { StudentCertificateImage } from '@/components/certificates/student-certificate-image';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -30,7 +31,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 interface CertificatesPageProps {
     certificates: { data: CertificateResource[] };
-    studentName: string;
 }
 
 function formatDate(value: string | null): string {
@@ -45,7 +45,7 @@ function formatDate(value: string | null): string {
     });
 }
 
-export default function Certificates({ certificates, studentName }: CertificatesPageProps) {
+export default function Certificates({ certificates }: CertificatesPageProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const [selected, setSelected] = useState<CertificateResource | null>(null);
 
@@ -64,22 +64,6 @@ export default function Certificates({ certificates, studentName }: Certificates
         );
     }, [certificates.data, searchQuery]);
 
-    const download = (cert: CertificateResource) => {
-        downloadCertificatePng({
-            templateUrl: cert.template_url,
-            studentName: cert.student_name ?? studentName,
-            offsetY: cert.name_offset_y,
-            offsetX: cert.name_offset_x,
-            fontSize: cert.name_font_size,
-            certificateSize: cert.certificate_size,
-            eventTitle: cert.event_title,
-            organization: cert.organization,
-            dateLabel: formatDate(cert.issued_at),
-            credentialId: cert.certificate_code,
-            fileName: `${cert.certificate_code}.png`,
-        });
-    };
-
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Certificates" />
@@ -89,7 +73,7 @@ export default function Certificates({ certificates, studentName }: Certificates
                     <div className="space-y-2">
                         <h2 className="text-3xl font-bold tracking-tight">E-Certificates</h2>
                         <p className="text-muted-foreground">
-                            Certificates appear after you complete an event evaluation.
+                            Certificates appear once your evaluation is submitted and your attendance is recorded.
                         </p>
                     </div>
                     <div className="relative w-full md:w-72">
@@ -152,8 +136,10 @@ export default function Certificates({ certificates, studentName }: Certificates
                                     >
                                         <ExternalLink className="mr-2 h-4 w-4" /> Preview
                                     </Button>
-                                    <Button size="sm" className="flex-1" onClick={() => download(cert)}>
-                                        <Download className="mr-2 h-4 w-4" /> PNG
+                                    <Button asChild size="sm" className="flex-1">
+                                        <a href={certificateImage.url(cert.id, { query: { download: 1 } })}>
+                                            <Download className="mr-2 h-4 w-4" /> PNG
+                                        </a>
                                     </Button>
                                 </CardFooter>
                             </Card>
@@ -166,7 +152,7 @@ export default function Certificates({ certificates, studentName }: Certificates
                         </div>
                         <h3 className="text-xl font-semibold">No certificates found</h3>
                         <p className="text-muted-foreground mt-2 mb-6 max-w-sm">
-                            Complete an event evaluation to earn your certificate.
+                            Submit an evaluation and make sure your attendance is recorded to earn a certificate.
                         </p>
                         <Button asChild>
                             <Link href={studentEvents.url()} className="flex items-center">
@@ -184,18 +170,7 @@ export default function Certificates({ certificates, studentName }: Certificates
                     </DialogHeader>
                     {selected && (
                         <div className="p-2 sm:p-4 bg-muted/20">
-                            <CertificatePreview
-                                templateUrl={selected.template_url}
-                                studentName={selected.student_name ?? studentName}
-                                offsetY={selected.name_offset_y}
-                                offsetX={selected.name_offset_x}
-                                fontSize={selected.name_font_size}
-                                certificateSize={selected.certificate_size}
-                                eventTitle={selected.event_title}
-                                organization={selected.organization}
-                                dateLabel={formatDate(selected.issued_at)}
-                                credentialId={selected.certificate_code}
-                            />
+                            <StudentCertificateImage key={selected.id} certificate={selected} />
                         </div>
                     )}
                     <div className="flex justify-between gap-4 border-t bg-background p-4">
@@ -203,8 +178,10 @@ export default function Certificates({ certificates, studentName }: Certificates
                             Close
                         </Button>
                         {selected && (
-                            <Button onClick={() => download(selected)}>
-                                <Download className="mr-2 h-4 w-4" /> Download PNG
+                            <Button asChild>
+                                <a href={certificateImage.url(selected.id, { query: { download: 1 } })}>
+                                    <Download className="mr-2 h-4 w-4" /> Download PNG
+                                </a>
                             </Button>
                         )}
                     </div>

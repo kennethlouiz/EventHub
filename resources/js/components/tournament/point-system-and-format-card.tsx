@@ -188,11 +188,11 @@ export function PointSystemAndFormatCard() {
                             <Scale className="size-4" />
                         </div>
                         <h3 className="text-lg font-bold tracking-tight text-foreground">
-                            Official Point System &amp; Competition Formats
+                            Default Point System &amp; Competition Formats
                         </h3>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        Official scoring breakdown and bracket mechanics approved for CSPC Intramurals.
+                        Default scoring breakdown and bracket mechanics for CSPC Intramurals. Individual events may use configured placement points.
                     </p>
                 </div>
 

@@ -36,6 +36,7 @@ import { EliminationBracket } from '@/components/tournament/elimination-bracket'
 import { FixtureSchedule } from '@/components/tournament/fixture-schedule';
 import { TournamentMatchCard } from '@/components/tournament/match-card';
 import type { TournamentDisplayMatch } from '@/components/tournament/match-card';
+import { GamesStartSummary } from '@/components/competition/games-start-summary';
 import { OfficialRulesModal } from '@/components/tournament/official-rules-modal';
 import { PointSystemAndFormatCard } from '@/components/tournament/point-system-and-format-card';
 import { StandingsTable } from '@/components/tournament/standings-table';
@@ -98,6 +99,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 interface TournamentCard {
+    effective_placement_points?: import('@/lib/placement-points').PlacementPoints;
     is_swiss?: boolean;
     swiss?: SwissSettings;
     id: number;
@@ -882,7 +884,7 @@ export default function Sports({
                     <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1">
                             <Calendar className="size-3 shrink-0 text-primary/70" />
-                            <span className="truncate">{formatEventSchedule(event)}</span>
+                            <span className="truncate">Event dates: {formatEventSchedule(event)}</span>
                         </span>
                         <span className="flex items-center gap-1">
                             <MapPin className="size-3 shrink-0 text-primary/70" />
@@ -890,6 +892,7 @@ export default function Sports({
                         </span>
                     </div>
 
+                    <p className="text-xs text-muted-foreground"><GamesStartSummary event={event} /></p>
                     {stats && (
                         <div className="grid grid-cols-3 gap-2 rounded-xl border border-border/60 bg-muted/30 p-2.5 text-center">
                             <div>
@@ -2023,7 +2026,7 @@ export default function Sports({
                                                     tournament.format
                                                 ).replaceAll('_', ' ')}
                                             </Badge>
-                                            <OfficialRulesModal sportType={tournament.sport_type} />
+                                            <OfficialRulesModal sportType={tournament.sport_type} points={tournament.effective_placement_points} />
                                         </div>
                                     </div>
                                     <FixtureSchedule
@@ -2089,7 +2092,7 @@ export default function Sports({
                                                 loss
                                             </p>
                                             <div className="flex items-center gap-2 ml-auto">
-                                                <OfficialRulesModal sportType={bracketTournament.sport_type} />
+                                                <OfficialRulesModal sportType={bracketTournament.sport_type} points={bracketTournament.effective_placement_points} />
                                             </div>
                                         </div>
                                         <EliminationBracket

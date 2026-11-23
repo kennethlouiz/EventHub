@@ -1,6 +1,7 @@
 import { Trophy, Flame, ChevronUp, Minus, Medal, Info, Shield, List } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { CompetitionTeamAvatar } from '@/components/competition/competition-team-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { DepartmentStandingRow, OverallDepartmentStandings } from '@/types/models';
@@ -10,16 +11,18 @@ interface Props {
     titleOverride?: string;
 }
 
-export function DepartmentStandingsCard({ standings, titleOverride }: Props) {
+export function DepartmentStandingsCard(props: Props) {
+    const { event_id, overall_scoring_mode } = props.standings;
+
+    return <DepartmentStandingsCardContent key={`${event_id}:${overall_scoring_mode}`} {...props} />;
+}
+
+function DepartmentStandingsCardContent({ standings, titleOverride }: Props) {
     const isMedalMode = standings?.overall_scoring_mode === 'medals';
     const [viewMode, setViewMode] = useState<'points' | 'medals' | 'breakdown'>(
         isMedalMode ? 'medals' : 'points',
     );
     const [expandedDepartment, setExpandedDepartment] = useState<string | null>(null);
-
-    useEffect(() => {
-        setViewMode(standings?.overall_scoring_mode === 'medals' ? 'medals' : 'points');
-    }, [standings?.event_id, standings?.overall_scoring_mode]);
 
     const title = titleOverride || standings.event_title || 'TEAM STANDINGS';
 
@@ -77,7 +80,7 @@ export function DepartmentStandingsCard({ standings, titleOverride }: Props) {
                 </div>
 
                 {/* View Switcher Controls */}
-                <div className="mt-5 flex items-center justify-center gap-1.5 rounded-xl bg-slate-900/90 p-1 border border-slate-800 backdrop-blur-md">
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5 rounded-xl bg-slate-900/90 p-1 border border-slate-800 backdrop-blur-md">
                     <Button
                         size="sm"
                         variant={viewMode === 'points' ? 'default' : 'ghost'}
@@ -185,6 +188,7 @@ export function DepartmentStandingsCard({ standings, titleOverride }: Props) {
                                 </div>
 
                                 {/* Team / Department Name & Details */}
+                                <CompetitionTeamAvatar name={dept.team_name} code={dept.department_code} logoUrl={dept.logo_url} className="size-8 sm:size-10" />
                                 <div>
                                     <div className="flex items-center gap-2">
                                         <h3 className="font-extrabold text-base sm:text-lg tracking-wide text-white group-hover:text-cyan-300 transition-colors">

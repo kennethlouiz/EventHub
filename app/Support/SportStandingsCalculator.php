@@ -6,6 +6,7 @@ use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\SportTeam;
 use App\Support\SportScoring\SportScoringEngine;
+use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Support\Collection;
 
 class SportStandingsCalculator
@@ -24,6 +25,9 @@ class SportStandingsCalculator
         int $lossPoints = 0,
         ?array $tieBreakers = null,
     ): array {
+        if ($participants instanceof ModelCollection) {
+            $participants->loadMissing('competitionTeam');
+        }
         $table = $this->baseTable($participants);
         $isChessBoardTournament = $matches->contains(function (SportMatch $match): bool {
             if (is_array($match->score_details) && ! empty($match->score_details['boards'])) {
@@ -115,7 +119,7 @@ class SportStandingsCalculator
             $table[$participant->id] = [
                 'team_id' => $participant->id,
                 'team_name' => $participant->name,
-                'logo_url' => PublicStoragePath::toUrl($participant->logo_path),
+                'logo_url' => $participant->effectiveLogoUrl(),
                 'department' => $participant->department,
                 'qualification_status' => $participant->qualification_status,
                 'seed' => $participant->seed,

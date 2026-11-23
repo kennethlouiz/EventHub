@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\HasLastActor;
+use App\Support\PublicStoragePath;
 use Database\Factories\SportTeamFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -65,6 +66,13 @@ class SportTeam extends Model
     public function competitionTeam(): BelongsTo
     {
         return $this->belongsTo(CompetitionTeam::class);
+    }
+
+    public function effectiveLogoUrl(): ?string
+    {
+        $declaredLogo = $this->competition_team_id === null ? null : $this->competitionTeam?->logo_path;
+
+        return PublicStoragePath::toUrl($declaredLogo) ?? PublicStoragePath::toUrl($this->logo_path);
     }
 
     public function memberships(): HasMany

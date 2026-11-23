@@ -342,6 +342,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::post('events/{event}/tournament/{sportEvent}/roster-lock', [OrganizationAthleticsRosterController::class, 'lock'])->name('events.tournament.roster-lock.store');
         Route::delete('events/{event}/tournament/{sportEvent}/roster-lock', [OrganizationAthleticsRosterController::class, 'unlock'])->name('events.tournament.roster-lock.destroy');
         Route::post('events/{event}/competition-teams', [OrganizationCompetitionTeamController::class, 'store'])->name('events.competition-teams.store');
+        Route::patch('events/{event}/competition-teams/{competitionTeam}/avatar', [OrganizationCompetitionTeamController::class, 'updateAvatar'])->name('events.competition-teams.avatar');
         Route::delete('events/{event}/competition-teams/{competitionTeam}', [OrganizationCompetitionTeamController::class, 'destroy'])->name('events.competition-teams.destroy');
         Route::get('events/{event}/cultural/{culturalEvent}', [OrganizationCulturalScoringController::class, 'show'])->name('events.cultural.show');
         Route::post('events/{event}/cultural/{culturalEvent}/entries', [OrganizationCulturalScoringController::class, 'storeEntry'])->name('events.cultural.entries.store');
@@ -398,6 +399,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('evaluations', [StudentEvaluationController::class, 'index'])->name('evaluations');
         Route::post('events/{event}/evaluations', [StudentEvaluationController::class, 'store'])->name('events.evaluations.store');
         Route::get('certificates', [StudentCertificateController::class, 'index'])->name('certificates');
+        Route::get('certificates/{certificate}/image', [StudentCertificateController::class, 'image'])->name('certificates.image');
         Route::get('events/{event}/tournament/{sportEvent}/swiss', [App\Http\Controllers\Student\SwissTournamentController::class, 'showSport'])->name('events.tournament.swiss.show');
         Route::get('events/{event}/swiss/{culturalEvent}', [App\Http\Controllers\Student\SwissTournamentController::class, 'show'])->name('events.swiss.show');
         Route::get('sports', [StudentSportController::class, 'index'])->name('sports');

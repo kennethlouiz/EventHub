@@ -531,9 +531,10 @@ class CspcIntramuralsRules
     /**
      * General championship points table (per placing) for an event, or null when the event has no tier.
      *
+     * @param  array<string, int>|null  $overrides
      * @return array<string, int>|null
      */
-    public static function generalPointsTable(string $eventName): ?array
+    public static function generalPointsTable(string $eventName, ?array $overrides = null): ?array
     {
         $tierName = null;
         foreach (self::EVENT_TIERS as $key => $tier) {
@@ -543,25 +544,30 @@ class CspcIntramuralsRules
             }
         }
 
-        if ($tierName === null) {
-            return null;
-        }
-
-        return match ($tierName) {
+        $defaults = match ($tierName) {
             'TIER_25' => self::TIER_25,
             'TIER_20' => self::TIER_20,
             'TIER_8' => self::TIER_8,
             'TIER_PAGEANT' => self::TIER_PAGEANT,
-            default => self::TIER_5,
+            'TIER_5' => self::TIER_5,
+            default => null,
         };
+
+        if ($overrides === null || $overrides === []) {
+            return $defaults;
+        }
+
+        return array_replace($defaults ?? array_fill_keys(array_keys(self::TIER_5), 0), $overrides);
     }
 
     /**
      * Get general championship points awarded for a given placement.
+     *
+     * @param  array<string, int>|null  $overrides
      */
-    public static function getGeneralPoints(string $eventName, int $rank): int
+    public static function getGeneralPoints(string $eventName, int $rank, ?array $overrides = null): int
     {
-        $table = self::generalPointsTable($eventName);
+        $table = self::generalPointsTable($eventName, $overrides);
 
         if ($table === null) {
             return 0;
@@ -575,6 +581,42 @@ class CspcIntramuralsRules
             5 => $table['fourth_runner_up'] ?? $table['participation'],
             default => $table['participation'],
         };
+    }
+
+    /**
+     * @param  array<string, int>|null  $overrides
+     * @return array{placement_points: array<string, int>|null, default_placement_points: array<string, int>, effective_placement_points: array<string, int>}
+     */
+    public static function placementPointsData(string $eventName, ?array $overrides): array
+    {
+        $defaults = self::generalPointsTable($eventName) ?? array_fill_keys(array_keys(self::TIER_5), 0);
+
+        return [
+            'placement_points' => $overrides,
+            'default_placement_points' => $defaults,
+            'effective_placement_points' => self::generalPointsTable($eventName, $overrides) ?? $defaults,
+        ];
+    }
+
+    /**
+     * @param  array<string, int>|null  $points
+     * @return list<array{label: string, points: int}>
+     */
+    public static function placementPointsRows(?array $points): array
+    {
+        $labels = [
+            'champion' => 'Champion',
+            'first_runner_up' => '1st Runner-Up',
+            'second_runner_up' => '2nd Runner-Up',
+            'third_runner_up' => '3rd Runner-Up',
+            'fourth_runner_up' => '4th Runner-Up',
+            'participation' => 'Participation',
+        ];
+
+        return collect($labels)
+            ->filter(fn (string $label, string $key): bool => array_key_exists($key, $points ?? []))
+            ->map(fn (string $label, string $key): array => ['label' => $label, 'points' => $points[$key]])
+            ->values()->all();
     }
 
     /**

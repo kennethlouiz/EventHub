@@ -10,6 +10,8 @@ use App\Support\OrganizationContext;
 
 class CompetitionRosterAttendanceService
 {
+    public function __construct(private ParticipationCertificateService $certificates) {}
+
     /**
      * @param  list<int>  $studentIds
      */
@@ -46,6 +48,8 @@ class CompetitionRosterAttendanceService
                     'checked_in_by_id' => $actor->id,
                 ],
             );
+
+            $this->certificates->issueIfEligibleAfterCommit($event, $studentId);
         }
     }
 

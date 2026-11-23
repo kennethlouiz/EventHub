@@ -366,11 +366,54 @@ test('default choice previews the standard receipt even when an image design is 
         markup,
         /receipt-template-canvas|type="file"|Fields to show/,
     );
-    assert.match(markup, /saved image design is kept/);
+    assert.match(markup, /uploaded template stays available/);
     assert.match(
         markup,
         /<input\b(?=[^>]*id="receipt-mode-default")(?=[^>]*checked="")[^>]*>/,
     );
+});
+
+test('Goods Receipt uses the same dedicated layout in settings and the printable receipt', async () => {
+    const { default: Editor } =
+        await import('../pages/organization/receipt-template.tsx');
+    const { default: PrintableReceipt } =
+        await import('../pages/student/receipt.tsx');
+    const data = receipt({
+        layout: 'goods',
+        fee: 375,
+        payer: {
+            name: 'Maria Dela Cruz',
+            student_number: '2026-0001',
+            department: 'College of Computer Studies',
+        },
+    });
+    const settings = await renderReceiptPage(Editor, {
+        event: { data: { ...data.event, id: 116, fee: data.fee } },
+        mode: 'goods',
+        previewPaidAt: data.paid_at,
+        template: template(),
+        defaultFields: template().fields,
+        organizationName: 'Science Society',
+    });
+    const printable = await renderReceiptPage(
+        PrintableReceipt,
+        { receipt: { data } },
+        'student',
+    );
+    const getReceiptArticle = (markup) =>
+        markup.match(
+            /<article class="receipt-preview [\s\S]*?<\/article>/,
+        )?.[0];
+    const previewArticle = getReceiptArticle(settings.body);
+    assert.ok(previewArticle);
+    assert.equal(previewArticle, getReceiptArticle(printable.body));
+    assert.match(previewArticle, /<h1[^>]*>Goods Receipt<\/h1>/);
+    assert.match(previewArticle, /Science Society[\s\S]*EH-000001/);
+    assert.match(previewArticle, /Maria Dela Cruz[\s\S]*Student Summit/);
+    assert.match(previewArticle, /Total amount paid[\s\S]*375\.00/);
+    assert.match(settings.body, /id="receipt-mode-goods"[^>]*checked=""/);
+    assert.doesNotMatch(settings.body, /type="file"/);
+    assert.match(printable.body, /@page\s*\{\s*size: A4 portrait/);
 });
 
 test('custom choice without an image requests an image upload and cannot be saved', async () => {

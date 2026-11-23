@@ -93,13 +93,14 @@ class AthleticsStandingsCalculator
                     'athlete' => $result->member?->name ?: $result->member?->student?->name,
                     'department_code' => $departments[$key]['department_code'],
                     'team_name' => $departments[$key]['team_name'],
+                    'logo_url' => $result->team->effectiveLogoUrl(),
                     'points' => $points,
                 ];
             }
         }
 
         $playoffPlaces = $this->playoffPlaces($sportEvent);
-        $ranked = $this->rank($sportEvent->sport_type, $departments, $playoffPlaces);
+        $ranked = $this->rank($sportEvent, $departments, $playoffPlaces);
 
         $recorded = $scored->keys()->values()->all();
         $recorded = array_values(array_filter($disciplines, fn (string $d): bool => in_array($d, $recorded, true)));
@@ -116,7 +117,7 @@ class AthleticsStandingsCalculator
             'is_subpoint_sport' => true,
             'is_athletics' => true,
             'sport_type' => $sportEvent->sport_type,
-            'tier_points' => CspcIntramuralsRules::TIER_25,
+            'tier_points' => CspcIntramuralsRules::generalPointsTable($sportEvent->sport_type, $sportEvent->placement_points),
             'divisions' => $disciplines,
             'recorded_disciplines' => $recorded,
             'missing_core_disciplines' => $missingCore,
@@ -222,7 +223,7 @@ class AthleticsStandingsCalculator
      * @param  array<string, int>  $playoffPlaces
      * @return list<array<string, mixed>>
      */
-    private function rank(string $sportType, array $departments, array $playoffPlaces): array
+    private function rank(SportEvent $sportEvent, array $departments, array $playoffPlaces): array
     {
         $competed = collect($departments)
             ->where('competed', true)
@@ -251,7 +252,7 @@ class AthleticsStandingsCalculator
         foreach ($ranked as &$row) {
             $row['is_tied'] = $rankCounts[$row['rank']] > 1;
             $row['playoff_required'] = $row['is_tied'] && $row['rank'] <= 3;
-            $row['general_points'] = CspcIntramuralsRules::getGeneralPoints($sportType, $row['rank']);
+            $row['general_points'] = CspcIntramuralsRules::getGeneralPoints($sportEvent->sport_type, $row['rank'], $sportEvent->placement_points);
         }
         unset($row);
 

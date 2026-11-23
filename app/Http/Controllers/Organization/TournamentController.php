@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Organization;
 use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\FinalizeSportQualificationRequest;
+use App\Http\Requests\Organization\GenerateSportFixturesRequest;
 use App\Http\Requests\Organization\UpdateSportScheduleSettingsRequest;
+use App\Http\Resources\CompetitionTeamResource;
 use App\Http\Resources\EventResource;
 use App\Http\Resources\SportEventResource;
 use App\Http\Resources\SportMatchResource;
@@ -19,12 +21,15 @@ use App\Support\DeclaredTeamRosterService;
 use App\Support\Departments;
 use App\Support\DepartmentStandingsCalculator;
 use App\Support\OrganizationContext;
+use App\Support\SportFixtureDraw;
 use App\Support\SportFixtureGenerator;
 use App\Support\SportQualificationService;
+use App\Support\SportRankingsCalculator;
 use App\Support\SportScheduleAllocator;
 use App\Support\SportStandingsCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -73,6 +78,8 @@ class TournamentController extends Controller
         SportStandingsCalculator $standingsCalculator,
         SportQualificationService $qualificationService,
         DepartmentStandingsCalculator $deptCalculator,
+        SportFixtureDraw $fixtureDraw,
+        SportRankingsCalculator $rankingsCalculator,
     ): Response|RedirectResponse {
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
@@ -85,6 +92,7 @@ class TournamentController extends Controller
 
         $event->load(['sportEvents', 'culturalEvents'])
             ->loadCount(['registrations', 'attendances']);
+        $sportEvent->setRelation('event', $event);
 
         if ($event->competitionTeams()->exists()) {
             app(DeclaredTeamRosterService::class)->provisionTeamsForSport($sportEvent);
@@ -125,6 +133,7 @@ class TournamentController extends Controller
             }
         }
         $sportEvent->load(['champion.competitionTeam']);
+        $sportEvent->setRelation('teams', $teams)->setRelation('matches', $matches);
 
         $eligibleDepartmentCodes = $event->allowed_departments ?: Departments::CODES;
         $assignedStudentIds = $teams->flatMap->memberships->pluck('student_id')->filter()->all();
@@ -163,6 +172,19 @@ class TournamentController extends Controller
         $qualification = $sportEvent->hasPlayoffs()
             ? $qualificationService->preview($sportEvent)
             : null;
+        $standings = $sportEvent->bracket_format === 'round_robin'
+            ? ($qualification['standings'] ?? $standingsCalculator->calculate(
+                $teams,
+                $matches,
+                $sportEvent->win_points,
+                $sportEvent->draw_points,
+                $sportEvent->loss_points,
+                $sportEvent->tie_breakers,
+            ))
+            : [];
+        $isSubpointSport = $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
+            && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type);
+        $subpointStandings = $isSubpointSport ? $deptCalculator->calculateSubpointStandings($sportEvent) : null;
         $usesAthleticsResults = $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
             && CspcIntramuralsRules::isAthletics($sportEvent->sport_type);
         $usesRosterLock = $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
@@ -197,22 +219,14 @@ class TournamentController extends Controller
             'sports' => SportEventResource::collection($event->sportEvents),
             'teams' => SportTeamResource::collection($teams),
             'matches' => SportMatchResource::collection($matches),
-            'standings' => $sportEvent->bracket_format === 'round_robin'
-                ? ($qualification['standings'] ?? $standingsCalculator->calculate(
-                    $teams,
-                    $matches,
-                    $sportEvent->win_points,
-                    $sportEvent->draw_points,
-                    $sportEvent->loss_points,
-                    $sportEvent->tie_breakers,
-                ))
-                : [],
+            'standings' => $standings,
+            'sportRankings' => fn () => $rankingsCalculator->calculate($sportEvent, $teams, $matches, $standings, $subpointStandings),
             'qualification' => $qualification,
             'overallDepartmentStandings' => $deptCalculator->calculateForEvent($event),
             'matchStatuses' => SportMatch::STATUSES,
             'participantLabel' => $sportEvent->format === 'individual' ? 'Individual' : 'Team',
             'registeredStudents' => $registeredStudents,
-            'declaredTeams' => $event->competitionTeams()->get(['id', 'name', 'code', 'color', 'department']),
+            'declaredTeams' => CompetitionTeamResource::collection($event->competitionTeams()->get())->resolve(),
             'templateLimits' => CspcIntramuralsRules::getSportParticipantLimits($sportEvent->sport_type),
             'sportRules' => CspcIntramuralsRules::getSportMechanics($sportEvent->sport_type),
             'showDepartmentField' => true,
@@ -220,14 +234,11 @@ class TournamentController extends Controller
                 ->whereIn('code', $eligibleDepartmentCodes)
                 ->values()
                 ->all(),
-            'isSubpointSport' => $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
-                && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type),
+            'isSubpointSport' => $isSubpointSport,
             'divisions' => $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
                 ? CspcIntramuralsRules::divisionsForSport($sportEvent->sport_type)
                 : [],
-            'subpointStandings' => ($event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025 && CspcIntramuralsRules::isSubpointSport($sportEvent->sport_type))
-                ? $deptCalculator->calculateSubpointStandings($sportEvent)
-                : null,
+            'subpointStandings' => $subpointStandings,
             'usesAthleticsResults' => $usesAthleticsResults,
             'usesRosterLock' => $usesRosterLock,
             'generatableDivisions' => $generatableDivisions,
@@ -254,6 +265,7 @@ class TournamentController extends Controller
                 && in_array($sportEvent->bracket_format, ['round_robin', 'single_elimination', 'double_elimination'], true)
                 && $teams->count() >= 2
                 && ($usesCombatRosterLock ? $generatableDivisions !== [] : $fixturesReplaceable),
+            'manualFixtureSetups' => $fixtureDraw->manualSetups($sportEvent, $teams, $matches),
             'canGeneratePlayoffs' => ! $event->hasConcluded()
                 && $sportEvent->hasPlayoffs()
                 && $roundRobinComplete
@@ -315,53 +327,49 @@ class TournamentController extends Controller
      * Generate fixtures from the sport event bracket format.
      */
     public function generateFixtures(
-        Request $request,
+        GenerateSportFixturesRequest $request,
         Event $event,
         SportEvent $sportEvent,
         SportFixtureGenerator $generator,
         SportScheduleAllocator $allocator,
     ): RedirectResponse {
-        /** @var Organization $organization */
-        $organization = app(OrganizationContext::class)->organization();
-
-        Gate::forUser($organization)->authorize('update', $event);
-        $this->ensureSportBelongsToEvent($event, $sportEvent);
-        abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss workspace for this activity.');
-        $event->abortIfConcluded();
-
-        $validated = $request->validate([
-            'replace' => ['sometimes', 'boolean'],
-            'division' => ['sometimes', 'nullable', 'string'],
-        ]);
+        $this->authorizeTournamentMutation($event, $sportEvent);
+        $validated = $request->validated();
+        $manual = isset($validated['matchups']);
+        $success = $manual ? 'Manual matchups saved' : 'Matchup pairings generated';
 
         try {
-            $matches = $generator->generate(
-                $sportEvent,
-                (bool) ($validated['replace'] ?? false),
-                $validated['division'] ?? null,
-            );
+            $scheduleError = DB::transaction(function () use ($sportEvent, $validated, $generator, $allocator): ?string {
+                $matches = $generator->generate(
+                    $sportEvent,
+                    (bool) ($validated['replace'] ?? false),
+                    $validated['division'] ?? null,
+                    $validated['matchups'] ?? null,
+                    $validated['fixture_revision'] ?? null,
+                );
+
+                try {
+                    $allocator->allocate($sportEvent, $matches);
+                } catch (InvalidArgumentException $exception) {
+                    return $exception->getMessage();
+                }
+
+                return null;
+            });
         } catch (InvalidArgumentException|\LogicException $exception) {
             throw ValidationException::withMessages([
                 'fixtures' => $exception->getMessage(),
             ]);
         }
 
-        try {
-            $allocator->allocate($sportEvent, $matches);
-        } catch (InvalidArgumentException $exception) {
-            app(OrganizationContext::class)->stamp($event);
-            CompetitionUpdated::dispatch($event->id);
-
-            return back()->with(
-                'toast_warning',
-                "Matchup pairings generated, but scheduling failed: {$exception->getMessage()} Adjust the schedule settings and use Auto-schedule.",
-            );
-        }
-
         app(OrganizationContext::class)->stamp($event);
         CompetitionUpdated::dispatch($event->id);
 
-        return back()->with('toast_success', 'Matchup pairings generated and schedules auto-assigned.');
+        if ($scheduleError !== null) {
+            return back()->with('toast_warning', "{$success}, but scheduling failed: {$scheduleError} Adjust the schedule settings and use Auto-schedule.");
+        }
+
+        return back()->with('toast_success', "{$success} and schedules auto-assigned.");
     }
 
     public function generatePlayoffs(

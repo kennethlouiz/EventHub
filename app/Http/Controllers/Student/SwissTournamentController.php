@@ -32,7 +32,12 @@ class SwissTournamentController extends Controller
             && $owner->event_id === $event->id && $owner->isSwiss() && $validMode, 404);
 
         return Inertia::render('student/swiss', [
-            'event' => ['id' => $event->id, 'title' => $event->title],
+            'event' => [
+                'id' => $event->id, 'title' => $event->title,
+                'competition_kind' => $event->competition_kind,
+                'games_start_date' => $event->games_start_date?->format('Y-m-d'),
+                'effective_games_start_date' => $event->effectiveGamesStartDate()?->format('Y-m-d'),
+            ],
             'ownerType' => $owner instanceof SportEvent ? 'sport' : 'legacy_cultural',
             'category' => ['id' => $owner->id, 'name' => $owner instanceof SportEvent ? $owner->sport_type : $owner->cultural_type, 'rules' => $owner->rules_guidelines ?? ''],
             'tournament' => $service->view($owner->swissTournament()->firstOrFail(), false),

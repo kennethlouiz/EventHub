@@ -83,6 +83,7 @@ class CompetitionConfigurationRules
                 $rules["$prefix.sport_type"] = ['required', 'string', Rule::in(StoreEventRequest::allSportTypes()), Rule::notIn(['Chess (Open)'])];
             }
             $existing = isset($sport['id']) ? $event?->sportEvents()->find($sport['id']) : null;
+            $rules = self::placementPointsRules($rules, $prefix, $sport['sport_type'] ?? null, ($sport['bracket_format'] ?? $existing?->bracket_format) === 'swiss');
             if (($sport['bracket_format'] ?? null) === 'swiss') {
                 $rules["$prefix.format"] = ['required', Rule::in(['individual'])];
                 $rules["$prefix.rules_guidelines"] = [$existing?->isSwiss() ? 'sometimes' : 'required', 'required', 'string', 'max:10000'];
@@ -101,6 +102,7 @@ class CompetitionConfigurationRules
             }
             $prefix = "culturals.$index";
             $existing = isset($category['id']) ? $event?->culturalEvents()->find($category['id']) : null;
+            $rules = self::placementPointsRules($rules, $prefix, $category['cultural_type'] ?? '', ($category['competition_format'] ?? $existing?->competition_format) === 'swiss');
             if ($existing?->isSwiss()) {
                 $rules["$prefix.competition_format"] = ['sometimes', Rule::in(['swiss'])];
             } elseif ($kind === 'custom' || $activities) {
@@ -115,6 +117,18 @@ class CompetitionConfigurationRules
                 $rules["$prefix.rubrics.*.weight"] = ['required', 'numeric', 'min:1', 'max:100'];
             }
         }
+
+        return $rules;
+    }
+
+    /** @param array<string, mixed> $rules @return array<string, mixed> */
+    private static function placementPointsRules(array $rules, string $prefix, mixed $type, bool $swiss): array
+    {
+        $keys = array_keys(CspcIntramuralsRules::generalPointsTable(is_string($type) ? $type : '') ?? CspcIntramuralsRules::TIER_5);
+        $rules["$prefix.placement_points"] = $swiss
+            ? ['prohibited']
+            : ['sometimes', 'nullable', 'array:'.implode(',', $keys)];
+        $rules["$prefix.placement_points.*"] = ['required', 'integer', 'min:0'];
 
         return $rules;
     }

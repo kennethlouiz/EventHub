@@ -86,6 +86,7 @@ class CulturalEventResource extends JsonResource
             'event_id' => $this->event_id,
             'competition_format' => 'judged',
             'cultural_type' => $this->cultural_type,
+            ...CspcIntramuralsRules::placementPointsData($this->cultural_type, $this->placement_points),
             'venue' => $this->venue,
             'schedule' => $this->schedule,
             'max_slots' => $this->max_slots,
@@ -94,7 +95,7 @@ class CulturalEventResource extends JsonResource
             'category' => $hasCustomConfig ? 'Custom Category' : $contestInfo['category'],
             'participants' => $participants,
             'info' => $info,
-            'points_table' => $hasCustomConfig ? [] : $contestInfo['points_table'],
+            'points_table' => CspcIntramuralsRules::placementPointsRows(CspcIntramuralsRules::generalPointsTable($this->cultural_type, $this->placement_points)),
             'is_finalized' => $isFinalized,
             'entries' => $this->whenLoaded('entries', fn () => $this->entries->map(fn (CulturalEntry $entry): array => [
                 'id' => $entry->id,
@@ -106,7 +107,7 @@ class CulturalEventResource extends JsonResource
                 'final_score' => $entry->final_score !== null ? (float) $entry->final_score : null,
                 'rank' => $entry->rank,
                 'points' => $isFinalized && $entry->rank !== null
-                    ? CspcIntramuralsRules::getGeneralPoints($this->cultural_type, $entry->rank)
+                    ? CspcIntramuralsRules::getGeneralPoints($this->cultural_type, $entry->rank, $this->placement_points)
                     : null,
                 ...($isStudentView ? [] : [
                     'materials_submitted' => (bool) $entry->materials_submitted,

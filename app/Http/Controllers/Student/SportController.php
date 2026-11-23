@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Support\AppDateTime;
+use App\Support\CspcIntramuralsRules;
 use App\Support\DepartmentStandingsCalculator;
 use App\Support\SportStandingsCalculator;
 use App\Support\SwissTournamentService;
@@ -43,8 +44,8 @@ class SportController extends Controller
             ->values();
 
         $matchRelations = [
-            'homeTeam',
-            'awayTeam',
+            'homeTeam.competitionTeam',
+            'awayTeam.competitionTeam',
             'sportEvent.event.organization',
             'sportEvent.event.collaborators',
         ];
@@ -80,12 +81,12 @@ class SportController extends Controller
             ->with([
                 'event.organization',
                 'event.collaborators',
-                'champion',
+                'champion.competitionTeam',
                 'teams' => fn ($query) => $query
-                    ->with('memberships.student')
+                    ->with(['memberships.student', 'competitionTeam'])
                     ->orderBy('name'),
                 'matches' => fn ($query) => $query
-                    ->with(['homeTeam', 'awayTeam'])
+                    ->with(['homeTeam.competitionTeam', 'awayTeam.competitionTeam'])
                     ->orderBy('round')
                     ->orderByRaw("
                         CASE phase
@@ -261,6 +262,7 @@ class SportController extends Controller
             'id' => $sportEvent->id,
             'event_id' => $sportEvent->event_id,
             'sport_type' => $sportEvent->sport_type,
+            ...CspcIntramuralsRules::placementPointsData($sportEvent->sport_type, $sportEvent->placement_points),
             'format' => $sportEvent->format,
             'bracket_format' => $sportEvent->bracket_format,
             'is_swiss' => $sportEvent->isSwiss(),

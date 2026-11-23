@@ -224,7 +224,7 @@ test('the actual edit submission retains persisted IDs while selected names prov
     assert.deepEqual(payload.selected_sports, ["Chess (Men's)", 'New sport']);
     assert.equal(payload.enforce_template_selection, true);
     assert.equal(form.sports.length, 2);
-    assert.deepEqual(prepareCompetitionCreatePayload(form).sports, []);
+    assert.deepEqual(prepareCompetitionCreatePayload(form).sports, payload.sports);
     assert.equal(
         prepareCompetitionEditPayload({ ...form, competition_ruleset: '' })
             .selected_sports,

@@ -162,7 +162,7 @@ class EventCollaboration
     /** @param array<string, mixed> $validated */
     public static function authorizeCompetitionChanges(Event $event, array $validated, Request $request): void
     {
-        $competitionFields = ['competition_kind', 'competition_ruleset', 'overall_scoring_mode'];
+        $competitionFields = ['competition_kind', 'competition_ruleset', 'overall_scoring_mode', 'games_start_date'];
         if (! self::allows($event, OfficerDuties::EVENTS)) {
             $attributes = EventPersistence::withOrganizationPublicationStatus(EventPersistence::eventAttributes($validated), $validated, $event);
             foreach ([...$competitionFields, 'declared_teams', 'schedule_days'] as $key) {
@@ -187,7 +187,8 @@ class EventCollaboration
         }
         if (! self::allows($event, OfficerDuties::SPORTS)) {
             foreach ($competitionFields as $key) {
-                abort_if(array_key_exists($key, $validated) && $validated[$key] != $event->getAttribute($key), 403, 'Competition Management is required to change competition settings.');
+                $current = $key === 'games_start_date' ? $event->games_start_date?->format('Y-m-d') : $event->getAttribute($key);
+                abort_if(array_key_exists($key, $validated) && $validated[$key] != $current, 403, 'Competition Management is required to change competition settings.');
             }
             foreach ([...EventCompetitionSections::sportRequestKeys(), ...EventCompetitionSections::culturalRequestKeys(), 'selected_sports', 'selected_culturals', 'enforce_template_selection', 'declared_teams'] as $key) {
                 abort_if($request->exists($key), 403, 'Competition Management is required to submit competition configuration.');

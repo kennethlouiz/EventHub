@@ -39,6 +39,7 @@ type BuilderData = {
     title: string;
     description: string;
     is_active: boolean;
+    allows_evaluation_without_attendance: boolean;
     sections: SectionDraft[];
     questions: QuestionDraft[];
 };
@@ -96,6 +97,8 @@ export function FormQuestionBuilder({
         title: evaluationForm?.title ?? '',
         description: evaluationForm?.description ?? '',
         is_active: evaluationForm?.is_active ?? false,
+        allows_evaluation_without_attendance:
+            evaluationForm?.allows_evaluation_without_attendance ?? false,
     });
     const [activeSection, setActiveSection] = useState<string | null>(
         initialDrafts.sections.length
@@ -269,6 +272,8 @@ export function FormQuestionBuilder({
                       title: values.title,
                       description: values.description,
                       is_active: values.is_active,
+                      allows_evaluation_without_attendance:
+                          values.allows_evaluation_without_attendance,
                   }
                 : {}),
             sections: values.sections.map((section, order) => ({
@@ -323,6 +328,8 @@ export function FormQuestionBuilder({
                               title: savedForm.title,
                               description: savedForm.description ?? '',
                               is_active: savedForm.is_active,
+                              allows_evaluation_without_attendance:
+                                  savedForm.allows_evaluation_without_attendance,
                           }
                         : {}),
                 };
@@ -404,6 +411,65 @@ export function FormQuestionBuilder({
                         </span>
                     </label>
                     <InputError message={errors.is_active} />
+                    <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-4 text-sm">
+                            <div>
+                                <Label htmlFor="evaluation-attendance-override">
+                                    Allow evaluations without recorded
+                                    attendance
+                                </Label>
+                                <p
+                                    id="evaluation-attendance-help"
+                                    className="text-muted-foreground"
+                                >
+                                    Registered students can respond without
+                                    checking in. Certificates still require
+                                    recorded attendance.
+                                </p>
+                            </div>
+                            <button
+                                id="evaluation-attendance-override"
+                                type="button"
+                                role="switch"
+                                aria-checked={
+                                    data.allows_evaluation_without_attendance
+                                }
+                                aria-describedby="evaluation-attendance-help"
+                                aria-invalid={Boolean(
+                                    errors.allows_evaluation_without_attendance,
+                                )}
+                                data-field="allows_evaluation_without_attendance"
+                                disabled={locked}
+                                onClick={() =>
+                                    setData(
+                                        'allows_evaluation_without_attendance',
+                                        !data.allows_evaluation_without_attendance,
+                                    )
+                                }
+                                className={cn(
+                                    'inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+                                    data.allows_evaluation_without_attendance
+                                        ? 'bg-primary'
+                                        : 'bg-muted-foreground/40',
+                                )}
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                        'size-5 rounded-full bg-white shadow transition-transform',
+                                        data.allows_evaluation_without_attendance
+                                            ? 'translate-x-5'
+                                            : 'translate-x-0',
+                                    )}
+                                />
+                            </button>
+                        </div>
+                        <InputError
+                            message={
+                                errors.allows_evaluation_without_attendance
+                            }
+                        />
+                    </div>
                 </fieldset>
             )}
             <div data-field="questions" tabIndex={-1}>

@@ -6,13 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\StoreEvaluationResponseRequest;
 use App\Http\Resources\EvaluationFormResource;
 use App\Http\Resources\EvaluationResponseResource;
-use App\Models\Certificate;
 use App\Models\EvaluationAnswer;
 use App\Models\EvaluationQuestion;
 use App\Models\EvaluationResponse;
 use App\Models\Event;
 use App\Models\Student;
-use App\Notifications\CertificateIssuedNotification;
+use App\Services\ParticipationCertificateService;
 use App\Support\PublicStoragePath;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,10 +41,12 @@ class EvaluationController extends Controller
             ->whereIn('status', ['published', 'ongoing', 'completed'])
             ->where('start_datetime', '<=', now())
             ->whereIn('id', $registeredEventIds)
-            ->whereHas('attendances', fn ($query) => $query->where('student_id', $student->id))
             ->whereHas('evaluationForm', fn ($query) => $query
                 ->where('is_active', true)
                 ->whereNotIn('id', $submittedFormIds))
+            ->where(fn ($query) => $query
+                ->whereHas('attendances', fn ($query) => $query->where('student_id', $student->id))
+                ->orWhereHas('evaluationForm', fn ($query) => $query->where('allows_evaluation_without_attendance', true)))
             ->with(['organization:id,name,department', 'collaborators:id,name', 'evaluationForm.questions', 'evaluationForm.sections'])
             ->orderByDesc('start_datetime')
             ->get()
@@ -87,8 +88,11 @@ class EvaluationController extends Controller
     /**
      * Submit an evaluation for an event with active evaluation.
      */
-    public function store(StoreEvaluationResponseRequest $request, Event $event): RedirectResponse
-    {
+    public function store(
+        StoreEvaluationResponseRequest $request,
+        Event $event,
+        ParticipationCertificateService $certificates,
+    ): RedirectResponse {
         /** @var Student $student */
         $student = $request->user('student');
 
@@ -119,27 +123,19 @@ class EvaluationController extends Controller
             ->exists();
 
         abort_unless(
-            $hasAttendance,
+            $event->meetsEvaluationAttendanceRequirement($hasAttendance),
             403,
             'You cannot evaluate this event because you have no recorded attendance.'
         );
 
-        $alreadySubmitted = EvaluationResponse::query()
-            ->where('evaluation_form_id', $form->id)
-            ->where('student_id', $student->id)
-            ->exists();
-
-        abort_if($alreadySubmitted, 403, 'You have already submitted an evaluation for this event.');
-
         $answersInput = $request->validated('answers');
-        $certificate = null;
+        DB::transaction(function () use ($form, $student, $answersInput, $event, $certificates): void {
+            $response = EvaluationResponse::query()->createOrFirst(
+                ['evaluation_form_id' => $form->id, 'student_id' => $student->id],
+                ['submitted_at' => now()],
+            );
 
-        DB::transaction(function () use ($form, $student, $answersInput, $event, &$certificate): void {
-            $response = EvaluationResponse::query()->create([
-                'evaluation_form_id' => $form->id,
-                'student_id' => $student->id,
-                'submitted_at' => now(),
-            ]);
+            abort_unless($response->wasRecentlyCreated, 403, 'You have already submitted an evaluation for this event.');
 
             foreach ($form->questions as $question) {
                 $raw = $answersInput[(string) $question->id] ?? $answersInput[$question->id] ?? null;
@@ -165,13 +161,8 @@ class EvaluationController extends Controller
                 ]);
             }
 
-            $certificate = Certificate::issueFor($event, $student);
+            $certificates->issueIfEligibleAfterCommit($event, $student->id);
         });
-
-        if ($certificate?->wasRecentlyCreated) {
-            $certificate->loadMissing('event');
-            $student->notify(new CertificateIssuedNotification($certificate));
-        }
 
         return redirect()
             ->route('student.evaluations')

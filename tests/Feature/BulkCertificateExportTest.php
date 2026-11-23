@@ -1,10 +1,10 @@
 <?php
 
-use App\Http\Controllers\Organization\CertificateTemplateController;
 use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Services\ParticipationCertificatePdf;
 use Illuminate\Support\Facades\Storage;
 
 test('organization can download bulk certificate pdf for their event', function () {
@@ -85,9 +85,9 @@ test('calculateScaledFontSize scales down long names to maintain single line fit
     $baseFontSize = 48;
     $maxAllowedWidth = 920.0;
 
-    $shortSize = CertificateTemplateController::calculateScaledFontSize($shortName, $baseFontSize, $maxAllowedWidth);
-    $longSize = CertificateTemplateController::calculateScaledFontSize($longName, $baseFontSize, $maxAllowedWidth);
-    $veryLongSize = CertificateTemplateController::calculateScaledFontSize($veryLongName, $baseFontSize, $maxAllowedWidth);
+    $shortSize = ParticipationCertificatePdf::calculateScaledFontSize($shortName, $baseFontSize, $maxAllowedWidth);
+    $longSize = ParticipationCertificatePdf::calculateScaledFontSize($longName, $baseFontSize, $maxAllowedWidth);
+    $veryLongSize = ParticipationCertificatePdf::calculateScaledFontSize($veryLongName, $baseFontSize, $maxAllowedWidth);
 
     expect($shortSize)->toBe($baseFontSize);
     expect($longSize)->toBeLessThan($baseFontSize);

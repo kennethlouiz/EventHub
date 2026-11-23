@@ -34,7 +34,7 @@ export function getStudentEventCardActions(
             myEvents &&
             event.my_status === 'upcoming' &&
             Boolean(event.attendance_required),
-        certificate: myEvents && Boolean(event.is_evaluated),
+        certificate: myEvents && Boolean(event.has_certificate),
         evaluation: myEvents && Boolean(event.has_pending_evaluation),
         concluded:
             myEvents &&

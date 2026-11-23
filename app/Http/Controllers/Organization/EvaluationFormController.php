@@ -93,6 +93,7 @@ class EvaluationFormController extends Controller
                 'title' => $validated['title'],
                 'description' => $validated['description'] ?? null,
                 'is_active' => (bool) $validated['is_active'],
+                ...array_intersect_key($validated, ['allows_evaluation_without_attendance' => true]),
             ]);
 
             app(SyncFormQuestions::class)->sync($form->questions(), $form->sections(), $validated);
