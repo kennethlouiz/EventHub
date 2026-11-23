@@ -210,8 +210,11 @@ class SportController extends Controller
             ];
         });
 
+        $selectedEventId = filter_var($request->query('event'), FILTER_VALIDATE_INT);
+
         return Inertia::render('organization/sports', [
             'competitions' => $competitions,
+            'initialEventId' => $selectedEventId !== false && $events->contains($selectedEventId) ? $selectedEventId : null,
             'tournaments' => $tournaments,
             'culturalCompetitions' => $culturalCompetitions,
             'stats' => [

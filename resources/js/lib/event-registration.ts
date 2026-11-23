@@ -41,7 +41,7 @@ export function getStudentEventCardActions(
             event.my_status === 'missed' &&
             !event.has_pending_evaluation,
         join:
-            variant !== 'recommendation'
+            variant !== 'recommendation' || event.is_registered
                 ? null
                 : isRegistrationClosed(event)
                   ? 'closed'

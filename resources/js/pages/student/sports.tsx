@@ -145,6 +145,7 @@ interface EventStats {
 
 interface SportsProps {
     events: { data: EventResource[] };
+    initialEventId: number | null;
     liveMatches: TournamentDisplayMatch[];
     upcomingMatches: TournamentDisplayMatch[];
     recentMatches: TournamentDisplayMatch[];
@@ -259,6 +260,7 @@ function getSportDivision(sportType: string): { label: string; badgeClass: strin
 
 export default function Sports({
     events,
+    initialEventId,
     liveMatches,
     upcomingMatches,
     recentMatches,
@@ -281,7 +283,7 @@ export default function Sports({
 
     const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
     const [filter, setFilter] = useState<string>('all');
-    const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+    const [selectedEventId, setSelectedEventId] = useState(initialEventId);
     const [selectedSportTournamentId, setSelectedSportTournamentId] =
         useState<string>('');
     const [eventSection, setEventSection] = useState<EventSection>('sports');

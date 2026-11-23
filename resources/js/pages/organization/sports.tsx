@@ -91,6 +91,7 @@ interface CulturalLegacyCard {
 
 interface SportsIndexProps {
     competitions?: CompetitionEventCard[];
+    initialEventId: number | null;
     tournaments?: TournamentLegacyCard[];
     culturalCompetitions?: CulturalLegacyCard[];
     stats: {
@@ -138,6 +139,7 @@ function getSportDivision(sportType: string): { label: string; badgeClass: strin
 
 export default function Sports({
     competitions = [],
+    initialEventId,
     tournaments = [],
     culturalCompetitions = [],
     stats,
@@ -147,7 +149,9 @@ export default function Sports({
         auth.workspace?.department ?? auth.user.department,
     );
 
-    const [selectedEvent, setSelectedEvent] = useState<CompetitionEventCard | null>(null);
+    const [selectedEvent, setSelectedEvent] = useState<CompetitionEventCard | null>(
+        () => competitions.find((event) => event.id === initialEventId) ?? null,
+    );
     const [sportFilter, setSportFilter] = useState<'all' | 'men' | 'women' | 'team' | 'individual'>('all');
     const [searchQuery, setSearchQuery] = useState('');
 

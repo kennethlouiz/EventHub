@@ -4,6 +4,51 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Student;
 
+test('the dashboard prioritizes active featured events even after registration or the start date', function () {
+    $student = Student::factory()->create();
+    $ongoing = Event::factory()->competition()->published()->featured()->create([
+        'start_datetime' => now()->subDay(),
+        'end_datetime' => now()->addDay(),
+    ]);
+    $upcoming = Event::factory()->published()->featured()->create([
+        'start_datetime' => now()->addDays(2),
+        'end_datetime' => now()->addDays(2)->addHour(),
+    ]);
+    EventRegistration::factory()->create([
+        'event_id' => $ongoing->id,
+        'student_id' => $student->id,
+        'status' => 'registered',
+    ]);
+    $ordinary = Event::factory()->published()->create([
+        'is_featured' => false,
+        'start_datetime' => now()->addHours(2),
+        'end_datetime' => now()->addHours(4),
+    ]);
+
+    Event::factory()->draft()->featured()->create();
+    Event::factory()->completed()->featured()->create();
+    Event::factory()->published()->featured()->create(['status' => 'cancelled']);
+    Event::factory()->published()->featured()->create(['archived_at' => now()]);
+    Event::factory()->published()->create([
+        'is_featured' => false,
+        'start_datetime' => now()->subHour(),
+        'end_datetime' => now()->addHour(),
+    ]);
+
+    $this->actingAs($student, 'student')->get(route('student.dashboard'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->has('recommendedEvents.data', 3)
+        ->where('recommendedEvents.data.0.id', $ongoing->id)
+        ->where('recommendedEvents.data.0.status', 'ongoing')
+        ->where('recommendedEvents.data.0.is_registered', true)
+        ->where('recommendedEvents.data.0.registration_status', 'registered')
+        ->where('recommendedEvents.data.0.is_featured', true)
+        ->where('recommendedEvents.data.1.id', $upcoming->id)
+        ->where('recommendedEvents.data.1.is_registered', false)
+        ->where('recommendedEvents.data.2.id', $ordinary->id)
+        );
+});
+
 test('unrestricted events expose no department rows and ignore saved program restrictions', function (?array $departments) {
     $student = Student::factory()->create(['department' => 'CCS', 'course' => 'BSCS']);
     $event = Event::factory()->published()->create(['allowed_departments' => $departments, 'allowed_programs' => ['BSIT']]);

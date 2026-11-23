@@ -12,6 +12,27 @@ use App\Models\SportTeam;
 use App\Models\Student;
 use App\Support\SportFixtureGenerator;
 
+test('student competition links select a visible competition and ignore hidden events', function () {
+    $competition = Event::factory()->competition('cultural')->published()->create();
+    $draft = Event::factory()->competition('cultural')->draft()->create();
+    foreach ([$competition, $draft] as $event) {
+        CulturalEvent::factory()->create(['event_id' => $event->id]);
+    }
+
+    $this->actingAs(Student::factory()->create(), 'student');
+
+    $this->get(route('student.sports', ['event' => $competition->id]))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->component('student/sports')
+        ->where('initialEventId', $competition->id)
+        ->where('events.data.0.id', $competition->id)
+        ->has('events.data.0.cultural_events', 1)
+        );
+
+    $this->get(route('student.sports', ['event' => $draft->id]))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('initialEventId', null));
+});
+
 test('student sports page lists published sport events', function () {
     $student = Student::factory()->create();
     $organization = Organization::factory()->create();

@@ -9,11 +9,13 @@ import {
     MoreHorizontal,
     Pencil,
     Trash2,
+    Trophy,
 } from 'lucide-react';
 import {
     edit,
     show,
 } from '@/actions/App/Http/Controllers/Organization/EventController';
+import { index as sportsIndex } from '@/actions/App/Http/Controllers/Organization/SportController';
 import { EventBanner } from '@/components/events/event-banner';
 import LastActorNote from '@/components/last-actor-note';
 import { Badge } from '@/components/ui/badge';
@@ -58,6 +60,9 @@ export function OrganizationEventCard({
     const isOwner =
         !event.organization_id || event.organization_id === organizationId;
     const registered = event.registrations_count ?? 0;
+    const canOpenCompetition =
+        event.category === 'competition' &&
+        event.event_access?.effective_duties.includes('sports');
 
     return (
         <Card className="group flex min-w-0 flex-col gap-0 overflow-hidden border-border/70 py-0 transition-colors hover:border-primary/50">
@@ -146,7 +151,7 @@ export function OrganizationEventCard({
                     </div>
                 </div>
             </Link>
-            <div className="flex items-center justify-between gap-2 border-t border-border/70 bg-muted/15 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/15 px-3 py-2.5">
                 <p className="text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">
                         {registered}
@@ -157,6 +162,19 @@ export function OrganizationEventCard({
                     registered
                 </p>
                 <div className="flex items-center gap-1">
+                    {canOpenCompetition && (
+                        <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 px-2.5 text-xs"
+                        >
+                            <Link href={sportsIndex({ query: { event: event.id } })}>
+                                <Trophy className="size-3.5" />
+                                Competition
+                            </Link>
+                        </Button>
+                    )}
                     <Button
                         asChild
                         variant="outline"

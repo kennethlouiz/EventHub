@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 
 import { index as eventsIndex } from '@/actions/App/Http/Controllers/Student/EventController';
 import { store as registerEvent } from '@/actions/App/Http/Controllers/Student/RegistrationController';
+import { index as sportsIndex } from '@/actions/App/Http/Controllers/Student/SportController';
 import { AppearanceToggle } from '@/components/appearance-toggle';
 import { EventBanner } from '@/components/events/event-banner';
 import { EventEligibility } from '@/components/events/event-eligibility';
@@ -675,11 +676,18 @@ export default function EventDashboard({
                         {((event.sport_events?.length ?? 0) > 0 ||
                             (event.cultural_events?.length ?? 0) > 0) && (
                             <Card className="border-border">
-                                <CardHeader>
+                                <CardHeader className="flex flex-wrap items-center justify-between gap-3">
                                     <CardTitle className="flex items-center gap-2">
                                         <Trophy className="size-5 text-primary" />
                                         Competition details
                                     </CardTitle>
+                                    {['published', 'ongoing', 'completed'].includes(event.status) && (
+                                        <Button asChild variant="outline" size="sm">
+                                            <Link href={sportsIndex({ query: { event: event.id } })}>
+                                                Open Competition
+                                            </Link>
+                                        </Button>
+                                    )}
                                 </CardHeader>
                                 <CardContent className="grid gap-3 sm:grid-cols-2">
                                     {event.sport_events?.map((sport) => (

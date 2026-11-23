@@ -151,6 +151,18 @@ test('fee labels retain free exemption and effective paid pricing', () => {
     );
 });
 
+test('featured recommendations hide Join Event for registered and waitlisted students', () => {
+    for (const registration_status of ['registered', 'waitlisted']) {
+        assert.equal(
+            getStudentEventCardActions(
+                { ...event, is_featured: true, is_registered: true, registration_status },
+                'recommendation',
+            ).join,
+            null,
+        );
+    }
+});
+
 test('host text includes unique collaborators and supports organization search', () => {
     const host = { id: 1, name: 'Student Council' };
     const collaborator = { id: 2, name: 'Computing Society' };

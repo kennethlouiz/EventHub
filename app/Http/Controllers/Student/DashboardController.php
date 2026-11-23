@@ -23,12 +23,11 @@ class DashboardController extends Controller
 
         Event::syncLifecycleStatuses();
 
-        $registeredEventIds = $student->registrations()
+        $registrations = $student->registrations()
             ->whereIn('status', ['registered', 'waitlisted'])
             ->whereHas('event')
-            ->pluck('event_id')
-            ->unique()
-            ->values();
+            ->pluck('status', 'event_id');
+        $registeredEventIds = $registrations->keys();
 
         $upcomingEvents = Event::query()
             ->whereIn('id', $registeredEventIds)
@@ -40,15 +39,23 @@ class DashboardController extends Controller
             ->get();
 
         $recommendedEvents = Event::query()
+            ->notArchived()
             ->whereIn('status', ['published', 'ongoing'])
-            ->where('start_datetime', '>=', now())
-            ->whereNotIn('id', $registeredEventIds)
+            ->where(fn ($query) => $query->where('is_featured', true)
+                ->orWhere(fn ($query) => $query->where('start_datetime', '>=', now())
+                    ->whereNotIn('id', $registeredEventIds)))
             ->with(['organization', 'collaborators', 'registrationQuestions'])
             ->withCount('registrations')
+            ->orderByDesc('is_featured')
             ->orderBy('start_datetime')
+            ->orderBy('id')
             ->take(4)
             ->get()
-            ->each(fn (Event $event) => $event->applyStudentRegistrationContext($student));
+            ->each(function (Event $event) use ($student, $registrations): void {
+                $event->is_registered = $registrations->has($event->id);
+                $event->registration_status = $registrations->get($event->id);
+                $event->applyStudentRegistrationContext($student);
+            });
 
         $registeredAnnouncements = Announcement::query()
             ->whereIn('event_id', $registeredEventIds)

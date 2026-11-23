@@ -72,11 +72,13 @@ function ParticipationBadge({
                 );
         }
     }
-    if (variant === 'browse' && event.is_registered) {
+    if (event.is_registered && variant !== 'my-events') {
         return (
             <Badge className="gap-1 border-none bg-green-600 text-white">
                 <CheckCircle2 className="size-3" />
-                Registered
+                {event.registration_status === 'waitlisted'
+                    ? 'Waitlisted'
+                    : 'Registered'}
             </Badge>
         );
     }
@@ -123,7 +125,8 @@ export function StudentEventCard({
                             {event.category_label ?? event.category}
                         </Badge>
                         <div className="max-w-[48%]">
-                            {variant === 'recommendation' ? (
+                            {variant === 'recommendation' &&
+                            !event.is_registered ? (
                                 <Badge
                                     className={
                                         feeLabel.startsWith('₱')
@@ -164,6 +167,12 @@ export function StudentEventCard({
                 </div>
                 <div className="flex flex-1 flex-col gap-3 p-4">
                     <div className="min-w-0 space-y-1">
+                        {variant === 'recommendation' && event.is_featured && (
+                            <Badge variant="secondary" className="gap-1">
+                                <Star className="size-3" />
+                                Featured
+                            </Badge>
+                        )}
                         <h3
                             className="line-clamp-2 min-h-10 text-base leading-5 font-semibold"
                             title={event.title}

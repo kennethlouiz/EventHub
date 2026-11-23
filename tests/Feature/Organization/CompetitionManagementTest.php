@@ -118,15 +118,21 @@ test('organization can view competitions and sports index', function () {
     ]);
 
     $this->actingAs($organization, 'organization')
-        ->get(route('organization.sports'))
+        ->get(route('organization.sports', ['event' => $culturalEvent->id]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('organization/sports')
+            ->where('initialEventId', $culturalEvent->id)
             ->has('tournaments', 1)
             ->has('culturalCompetitions', 1)
             ->where('culturalCompetitions.0.title', 'Cultural Night')
             ->where('culturalCompetitions.0.cultural_types', ['Dance'])
         );
+
+    $otherCompetition = Event::factory()->competition()->published()->create();
+
+    $this->get(route('organization.sports', ['event' => $otherCompetition->id]))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('initialEventId', null));
 });
 
 test('organization can view competition create form', function () {

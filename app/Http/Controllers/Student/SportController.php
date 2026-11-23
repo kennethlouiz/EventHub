@@ -14,6 +14,7 @@ use App\Support\DepartmentStandingsCalculator;
 use App\Support\SportRankingsCalculator;
 use App\Support\SportStandingsCalculator;
 use App\Support\SwissTournamentService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,6 +25,7 @@ class SportController extends Controller
      * List sports and cultural competitions with live match data for students.
      */
     public function index(
+        Request $request,
         SportStandingsCalculator $standingsCalculator,
         DepartmentStandingsCalculator $deptCalculator,
         SportRankingsCalculator $rankingsCalculator,
@@ -128,9 +130,11 @@ class SportController extends Controller
         );
 
         $hasGlobalStandings = count($globalDepartmentStandings['departments'] ?? []) > 1;
+        $selectedEventId = filter_var($request->query('event'), FILTER_VALIDATE_INT);
 
         return Inertia::render('student/sports', [
             'events' => EventResource::collection($events),
+            'initialEventId' => $selectedEventId !== false && $events->contains($selectedEventId) ? $selectedEventId : null,
             'liveMatches' => $this->matchPayloads($liveMatches),
             'upcomingMatches' => $this->matchPayloads($upcomingMatches),
             'recentMatches' => $this->matchPayloads($recentMatches),
