@@ -544,33 +544,42 @@ test('organization can generate single elimination fixtures and advance winner',
         || $final->away_team_id === $playable->home_team_id)->toBeTrue();
 });
 
-test('manual elimination uses the chosen opening pair and bye and advances the results', function (string $format) {
+test('manual elimination puts the chosen bye after all opening pairs and advances the results', function (string $format) {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, ['bracket_format' => $format]);
     $sport = $event->sportEvents->first();
-    [$first, $second, $third] = SportTeam::factory()->count(3)->create(['sport_event_id' => $sport->id])->modelKeys();
+    $teams = collect(['BUHI', 'CHS', 'CAS', 'CEA', 'CTHBM', 'CCS', 'CTDE'])
+        ->mapWithKeys(fn (string $name): array => [$name => SportTeam::factory()->create(['sport_event_id' => $sport->id, 'name' => $name])->id]);
+    $pairings = [
+        ['home_team_id' => $teams['BUHI'], 'away_team_id' => $teams['CHS']],
+        ['home_team_id' => $teams['CAS'], 'away_team_id' => $teams['CEA']],
+        ['home_team_id' => $teams['CTHBM'], 'away_team_id' => $teams['CCS']],
+        ['home_team_id' => $teams['CTDE'], 'away_team_id' => null],
+    ];
+    $workspace = route('organization.events.tournament.show', [$event, $sport]);
+    $generate = route('organization.events.tournament.generate-fixtures', [$event, $sport]);
 
-    $this->actingAs($organization, 'organization')
-        ->get(route('organization.events.tournament.show', [$event, $sport]))
-        ->assertInertia(fn ($page) => $page
-            ->where('manualFixtureSetups.0.format', 'elimination')
-            ->where('manualFixtureSetups.0.matchups.0.bye_slot', 'away')
-            ->where('manualFixtureSetups.0.matchups.1.home_team_id', null)
-        );
+    $draft = $this->actingAs($organization, 'organization')->get($workspace)->inertiaProps('manualFixtureSetups.0');
+    expect($draft['format'])->toBe('elimination')
+        ->and(array_column($draft['matchups'], 'bye_slot'))->toBe([null, null, null, 'away']);
 
-    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]), [
-        'matchups' => [
-            ['home_team_id' => $third, 'away_team_id' => null],
-            ['home_team_id' => $second, 'away_team_id' => $first],
-        ],
-    ])->assertSessionHasNoErrors();
+    $this->post($generate, ['matchups' => [$pairings[3], ...array_slice($pairings, 0, 3)]])
+        ->assertSessionHasErrors('fixtures');
+    expect($sport->matches()->exists())->toBeFalse();
 
-    $bye = $sport->matches()->where('bracket_key', 'W-R1-M1')->firstOrFail();
-    $played = $sport->matches()->where('bracket_key', 'W-R1-M2')->firstOrFail();
+    $this->post($generate, ['matchups' => $pairings])->assertSessionHasNoErrors();
+
+    $opening = $sport->matches()->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->where('round', 1)->orderBy('id')->get();
+    expect($opening->map->only(['home_team_id', 'away_team_id'])->all())->toBe($pairings);
+    $savedDraft = $this->get($workspace)->inertiaProps('manualFixtureSetups.0.matchups');
+    expect($savedDraft)->toBe(array_map(
+        fn (array $pair): array => ['bye_slot' => $pair['away_team_id'] === null ? 'away' : null, ...$pair],
+        $pairings,
+    ));
+
+    [$played, $bye] = [$opening[2], $opening[3]];
     expect($bye->result_type)->toBe(SportMatch::RESULT_BYE)
-        ->and($bye->winnerTeamId())->toBe($third)
-        ->and($played->home_team_id)->toBe($second)
-        ->and($played->away_team_id)->toBe($first);
+        ->and($bye->winnerTeamId())->toBe($teams['CTDE']);
 
     $this->patch(route('organization.events.tournament.matches.update', [$event, $sport, $played]), [
         'home_score' => 21,
@@ -578,12 +587,53 @@ test('manual elimination uses the chosen opening pair and bye and advances the r
         'status' => SportMatch::STATUS_COMPLETED,
     ])->assertSessionHasNoErrors();
 
-    $final = $sport->matches()->where('bracket_key', 'W-R2-M1')->firstOrFail();
-    expect([$final->home_team_id, $final->away_team_id])->toBe([$third, $second]);
+    $semifinal = $sport->matches()->where('bracket_key', 'W-R2-M2')->firstOrFail();
+    expect([$semifinal->home_team_id, $semifinal->away_team_id])->toBe([$teams['CTHBM'], $teams['CTDE']]);
     if ($format === 'double_elimination') {
-        expect($sport->matches()->findOrFail($played->loser_to_match_id)->fresh()->away_team_id)->toBe($first);
+        $lowerBye = $sport->matches()->where('bracket_key', 'L-R1-M2')->firstOrFail();
+        expect($lowerBye->home_team_id)->toBe($teams['CCS'])
+            ->and($lowerBye->away_team_id)->toBeNull()
+            ->and($lowerBye->result_type)->toBe(SportMatch::RESULT_BYE)
+            ->and($sport->matches()->findOrFail($lowerBye->winner_to_match_id)->home_team_id)->toBe($teams['CCS']);
     }
 })->with(['single_elimination', 'double_elimination']);
+
+test('an existing first-slot bye moves last in the manual draft without changing saved pairings', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => 'single_elimination']);
+    $sport = $event->sportEvents->first();
+    [$waiting, $first, $second, $third, $fourth, $fifth, $sixth] = SportTeam::factory()->count(7)
+        ->create(['sport_event_id' => $sport->id])->modelKeys();
+    $legacyPairs = [[$waiting, null], [$first, $second], [$third, $fourth], [$fifth, $sixth]];
+    foreach ($legacyPairs as $index => [$home, $away]) {
+        SportMatch::factory()->create([
+            'sport_event_id' => $sport->id,
+            'phase' => SportMatch::PHASE_WINNERS_BRACKET,
+            'bracket_key' => 'W-R1-M'.($index + 1),
+            'home_team_id' => $home,
+            'away_team_id' => $away,
+            'status' => $away === null ? SportMatch::STATUS_COMPLETED : SportMatch::STATUS_SCHEDULED,
+            'result_type' => $away === null ? SportMatch::RESULT_BYE : SportMatch::RESULT_NORMAL,
+            'awarded_winner_team_id' => $away === null ? $home : null,
+        ]);
+    }
+    $openingPairs = fn (): array => $sport->matches()->where('phase', SportMatch::PHASE_WINNERS_BRACKET)
+        ->where('round', 1)->orderBy('id')->get()->map(fn (SportMatch $match): array => [$match->home_team_id, $match->away_team_id])->all();
+
+    $draft = $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $sport]))->inertiaProps('manualFixtureSetups.0');
+    $expectedPairs = [[$first, $second], [$third, $fourth], [$fifth, $sixth], [$waiting, null]];
+    expect(array_column($draft['matchups'], 'bye_slot'))->toBe([null, null, null, 'away'])
+        ->and(array_map(fn (array $pair): array => [$pair['home_team_id'], $pair['away_team_id']], $draft['matchups']))->toBe($expectedPairs)
+        ->and($openingPairs())->toBe($legacyPairs);
+
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]), [
+        'replace' => true,
+        'fixture_revision' => $draft['fixture_revision'],
+        'matchups' => array_map(fn (array $pair): array => ['home_team_id' => $pair['home_team_id'], 'away_team_id' => $pair['away_team_id']], $draft['matchups']),
+    ])->assertSessionHasNoErrors();
+    expect($openingPairs())->toBe($expectedPairs);
+});
 
 test('manual round robin saves each pair in the selected round and allocates the schedule', function (int $teamCount) {
     $organization = Organization::factory()->create();

@@ -12,6 +12,7 @@ use App\Support\SportScheduleAllocator;
 use App\Support\SportStandingsCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class SportFixtureGeneratorTest extends TestCase
@@ -185,6 +186,41 @@ class SportFixtureGeneratorTest extends TestCase
     }
 
     #[Test]
+    #[TestWith([3, 'single_elimination'])]
+    #[TestWith([7, 'single_elimination'])]
+    #[TestWith([15, 'single_elimination'])]
+    #[TestWith([3, 'double_elimination'])]
+    #[TestWith([7, 'double_elimination'])]
+    #[TestWith([15, 'double_elimination'])]
+    public function automatic_elimination_draw_puts_the_single_bye_last(int $participantCount, string $format): void
+    {
+        $sport = $this->sport($format);
+        $participants = SportTeam::factory()->count($participantCount)->create(['sport_event_id' => $sport->id]);
+
+        app(SportFixtureGenerator::class)->generate($sport);
+
+        $openingMatches = $sport->matches()->where('phase', SportMatch::PHASE_WINNERS_BRACKET)
+            ->where('round', 1)->orderBy('id')->get();
+        $bye = $openingMatches->last();
+        $this->assertCount(1, $openingMatches->where('result_type', SportMatch::RESULT_BYE));
+        $this->assertSame(SportMatch::RESULT_BYE, $bye->result_type);
+        $this->assertSame(SportMatch::STATUS_COMPLETED, $bye->status);
+        $this->assertNull($bye->away_team_id);
+        $this->assertSame($bye->home_team_id, $bye->winnerTeamId());
+        $this->assertSame('W-R1-M'.intdiv($participantCount + 1, 2), $bye->bracket_key);
+        $this->assertEqualsCanonicalizing(
+            $participants->modelKeys(),
+            $openingMatches->flatMap(fn (SportMatch $match): array => [$match->home_team_id, $match->away_team_id])->filter()->all(),
+        );
+
+        $nextMatch = $sport->matches()->findOrFail($bye->winner_to_match_id);
+        $this->assertSame('away', $bye->winner_to_slot);
+        $this->assertSame($bye->home_team_id, $nextMatch->away_team_id);
+        $this->assertNull($nextMatch->home_team_id);
+        $this->assertSame(SportMatch::STATUS_SCHEDULED, $nextMatch->status);
+    }
+
+    #[Test]
     public function elimination_generation_builds_the_full_tree_and_advances_byes(): void
     {
         $sport = $this->sport('single_elimination');
@@ -198,6 +234,10 @@ class SportFixtureGeneratorTest extends TestCase
         $this->assertCount(2, $rounds[2]);
         $this->assertCount(1, $rounds[3]);
         $this->assertCount(3, $rounds[1]->where('status', SportMatch::STATUS_COMPLETED));
+        $this->assertSame(
+            ['W-R1-M1', 'W-R1-M3', 'W-R1-M4'],
+            $rounds[1]->where('result_type', SportMatch::RESULT_BYE)->sortBy('bracket_key')->pluck('bracket_key')->all(),
+        );
         $this->assertCount(0, $rounds[2]->where('status', SportMatch::STATUS_COMPLETED));
         $this->assertTrue($rounds[2]->every(
             fn (SportMatch $match): bool => $match->result_type === SportMatch::RESULT_NORMAL,
@@ -265,14 +305,16 @@ class SportFixtureGeneratorTest extends TestCase
     }
 
     #[Test]
-    public function single_elimination_playoffs_are_seeded_from_round_robin_standings(): void
+    #[TestWith([4, [[1, 4], [2, 3]]])]
+    #[TestWith([7, [[1, null], [4, 5], [2, 7], [3, 6]]])]
+    public function single_elimination_playoffs_are_seeded_from_round_robin_standings(int $qualifierCount, array $expectedSeedPairs): void
     {
         $sport = $this->sport('round_robin');
         $sport->update([
             'playoff_format' => 'single_elimination',
-            'playoff_qualifiers' => 4,
+            'playoff_qualifiers' => $qualifierCount,
         ]);
-        SportTeam::factory()->count(4)->create(['sport_event_id' => $sport->id]);
+        SportTeam::factory()->count($qualifierCount)->create(['sport_event_id' => $sport->id]);
         $generator = app(SportFixtureGenerator::class);
         $generator->generate($sport);
         $this->completeRoundRobin($sport);
@@ -292,13 +334,9 @@ class SportFixtureGeneratorTest extends TestCase
             ->orderBy('id')
             ->get();
 
-        $this->assertEqualsCanonicalizing(
-            [$rankedIds[0], $rankedIds[3]],
-            [$openingMatches[0]->home_team_id, $openingMatches[0]->away_team_id],
-        );
-        $this->assertEqualsCanonicalizing(
-            [$rankedIds[1], $rankedIds[2]],
-            [$openingMatches[1]->home_team_id, $openingMatches[1]->away_team_id],
+        $this->assertSame(
+            array_map(fn (array $pair): array => array_map(fn (?int $seed): ?int => $seed === null ? null : $rankedIds[$seed - 1], $pair), $expectedSeedPairs),
+            $openingMatches->map(fn (SportMatch $match): array => [$match->home_team_id, $match->away_team_id])->all(),
         );
     }
 

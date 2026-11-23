@@ -179,7 +179,8 @@ class SportFixtureGenerator
                     $sportEvent,
                     $teamsToSeed,
                     SportMatch::PHASE_WINNERS_BRACKET,
-                    $div,
+                    singleByeLast: true,
+                    division: $div,
                 );
                 $this->advanceCompletedByes($divMatches);
                 $allDivisionMatches = $allDivisionMatches->concat($divMatches);
@@ -215,11 +216,12 @@ class SportFixtureGenerator
                 $sportEvent,
                 $roundRobinMatchups ?? $this->draw->roundRobinPairings($teams->pluck('id')->all()),
             ),
-            'double_elimination' => $this->createDoubleElimination($sportEvent, $teams->values()),
+            'double_elimination' => $this->createDoubleElimination($sportEvent, $teams->values(), singleByeLast: true),
             default => $this->createSingleElimination(
                 $sportEvent,
                 $teams->values(),
                 SportMatch::PHASE_WINNERS_BRACKET,
+                singleByeLast: true,
             ),
         };
 
@@ -276,11 +278,12 @@ class SportFixtureGenerator
             $sportEvent->update(['champion_team_id' => null]);
 
             $matches = $sportEvent->playoff_format === 'double_elimination'
-                ? $this->createDoubleElimination($sportEvent, $qualifiers->values())
+                ? $this->createDoubleElimination($sportEvent, $qualifiers->values(), singleByeLast: false)
                 : $this->createSingleElimination(
                     $sportEvent,
                     $qualifiers->values(),
                     SportMatch::PHASE_WINNERS_BRACKET,
+                    singleByeLast: false,
                 );
 
             $this->advanceCompletedByes($matches);
@@ -439,6 +442,7 @@ class SportFixtureGenerator
         SportEvent $sportEvent,
         Collection $seededTeams,
         string $phase,
+        bool $singleByeLast,
         ?string $division = null,
     ): Collection {
         $bracketSize = $this->draw->bracketSize($seededTeams->count());
@@ -487,11 +491,10 @@ class SportFixtureGenerator
         }
 
         $teamsBySeed = $seededTeams->values();
-        $positions = $this->draw->seedPositions($bracketSize);
+        $positions = $this->draw->openingSeedPairs($seededTeams->count(), $singleByeLast);
 
         foreach ($rounds[1] as $index => $match) {
-            $homeSeed = $positions[$index * 2];
-            $awaySeed = $positions[$index * 2 + 1];
+            [$homeSeed, $awaySeed] = $positions[$index];
             $home = $teamsBySeed->get($homeSeed - 1);
             $away = $teamsBySeed->get($awaySeed - 1);
             $attributes = [
@@ -553,8 +556,11 @@ class SportFixtureGenerator
      * @param  Collection<int, SportTeam>  $seededTeams
      * @return Collection<int, SportMatch>
      */
-    private function createDoubleElimination(SportEvent $sportEvent, Collection $seededTeams): Collection
-    {
+    private function createDoubleElimination(
+        SportEvent $sportEvent,
+        Collection $seededTeams,
+        bool $singleByeLast,
+    ): Collection {
         $count = $seededTeams->count();
         $bracketSize = $this->draw->bracketSize($count);
 
@@ -566,6 +572,7 @@ class SportFixtureGenerator
             $sportEvent,
             $seededTeams,
             SportMatch::PHASE_WINNERS_BRACKET,
+            $singleByeLast,
         );
         $winnerRounds = $winners->groupBy('round')->sortKeys();
         $roundCount = $winnerRounds->count();

@@ -135,7 +135,7 @@ class SportFixtureDraw
     public function eliminationSeeds(array $participantIds, array $matchups): array
     {
         $count = count($participantIds);
-        $positions = array_chunk($this->seedPositions($this->bracketSize($count)), 2);
+        $positions = $this->openingSeedPairs($count);
         if (count($matchups) !== count($positions)) {
             throw new InvalidArgumentException('Fill every opening matchup before saving.');
         }
@@ -270,6 +270,21 @@ class SportFixtureDraw
         return $positions;
     }
 
+    /**
+     * @return list<array{int, int}>
+     */
+    public function openingSeedPairs(int $participantCount, bool $singleByeLast = true): array
+    {
+        $bracketSize = $this->bracketSize($participantCount);
+        $pairs = array_chunk($this->seedPositions($bracketSize), 2);
+
+        if ($singleByeLast && $bracketSize - $participantCount === 1) {
+            $pairs[] = array_shift($pairs);
+        }
+
+        return $pairs;
+    }
+
     public function bracketSize(int $count): int
     {
         $size = 1;
@@ -314,13 +329,26 @@ class SportFixtureDraw
     private function eliminationDraft(array $participantIds, Collection $existing, ?string $division): array
     {
         $count = count($participantIds);
-        $openingMatches = $existing->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->where('round', 1)->keyBy('bracket_key');
+        $positions = $this->openingSeedPairs($count);
+        $matchesByKey = $existing->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->where('round', 1)->keyBy('bracket_key');
+        $prefix = $division === null ? 'W-R1-M' : "{$division}-W-R1-M";
+        $openingMatches = array_map(
+            fn (int $index): ?SportMatch => $matchesByKey->get($prefix.($index + 1)),
+            array_keys($positions),
+        );
+
+        if (count($positions) * 2 - $count === 1
+            && $openingMatches[0]?->result_type === SportMatch::RESULT_BYE
+            && array_all(array_slice($openingMatches, 1), fn (?SportMatch $match): bool => $match?->result_type === SportMatch::RESULT_NORMAL)
+        ) {
+            $openingMatches[] = array_shift($openingMatches);
+        }
+
         $matchups = [];
         $selected = [];
 
-        foreach (array_chunk($this->seedPositions($this->bracketSize($count)), 2) as $index => [$homeSeed, $awaySeed]) {
-            $key = ($division === null ? '' : "{$division}-").'W-R1-M'.($index + 1);
-            $match = $openingMatches->get($key);
+        foreach ($positions as $index => [$homeSeed, $awaySeed]) {
+            $match = $openingMatches[$index];
             $row = ['bye_slot' => $homeSeed > $count ? 'home' : ($awaySeed > $count ? 'away' : null)];
             foreach (['home_team_id' => $homeSeed, 'away_team_id' => $awaySeed] as $side => $seed) {
                 $id = $match?->{$side};

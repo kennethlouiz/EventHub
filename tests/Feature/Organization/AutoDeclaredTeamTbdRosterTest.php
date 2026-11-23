@@ -288,12 +288,11 @@ test('organizer can generate double-elimination fixtures with 7 teams using byes
         ->first();
 
     expect($byeMatch)->not->toBeNull();
+    expect($byeMatch->bracket_key)->toBe('W-R1-M4');
     expect($byeMatch->status)->toBe(SportMatch::STATUS_COMPLETED);
     expect($byeMatch->awarded_winner_team_id)->not->toBeNull();
 
-    // The match paired with the BYE match in W-R1 (W-R1-M2) feeds L-R1-M1
-    // When W-R1-M2 completes, its loser drops into L-R1-M1, which has no home opponent because M1 was a BYE.
-    // L-R1-M1 should then immediately complete as a BYE and advance that team to L-R2!
+    // The loser of the third opening match advances through the lower bracket BYE.
     $pairedMatch = $sportEvent->matches()
         ->where('phase', SportMatch::PHASE_WINNERS_BRACKET)
         ->where('round', 1)
