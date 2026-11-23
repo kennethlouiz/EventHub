@@ -14,6 +14,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { competitionCsrfHeaders } from '@/lib/competition-refresh';
+import { teamAvatarUploadError } from '@/lib/team-avatar-upload';
 
 export function DeclaredTeamAvatarEditor({
     eventId,
@@ -61,13 +62,7 @@ export function DeclaredTeamAvatarEditor({
                 },
             );
             if (!response.ok) {
-                const failure = await response.json().catch(() => null);
-                setError(
-                    failure?.errors?.avatar?.[0] ??
-                        failure?.errors?.remove_avatar?.[0] ??
-                        failure?.message ??
-                        'Could not save the avatar. Please try again.',
-                );
+                setError(await teamAvatarUploadError(response));
                 return;
             }
             const updatedTeam: DeclaredTeamItem = await response.json();

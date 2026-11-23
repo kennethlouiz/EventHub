@@ -169,6 +169,24 @@ test('invalid or failed avatar replacements preserve the saved avatar', function
     $disk->assertExists($path);
 });
 
+test('declared team avatars accept images at the two megabyte limit', function () {
+    Storage::fake('public');
+    $organization = Organization::factory()->create();
+    $event = Event::factory()->sports()->published()->create(['organization_id' => $organization->id]);
+    $team = $event->competitionTeams()->create(['name' => 'Falcons']);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.competition-teams.avatar', [$event, $team]), [
+            '_method' => 'PATCH',
+            'avatar' => UploadedFile::fake()->image('avatar.png')->size(2048),
+        ], ['Accept' => 'application/json'])
+        ->assertOk();
+
+    $path = $team->fresh()->logo_path;
+    expect($path)->not->toBeNull();
+    Storage::disk('public')->assertExists($path);
+});
+
 test('declared avatar edits are limited to the event and close when it concludes', function () {
     $organization = Organization::factory()->create();
     $event = Event::factory()->sports()->published()->create(['organization_id' => $organization->id]);
