@@ -17,12 +17,6 @@ export interface RealtimeConfiguration {
     authEndpoint: string;
 }
 
-export type CompetitionConnectionState =
-    | 'connecting'
-    | 'live'
-    | 'reconnecting'
-    | 'polling';
-
 interface CompetitionUpdatesOptions {
     eventIds: number[];
     only: string[];
@@ -38,8 +32,6 @@ export function useCompetitionUpdates({
         realtime?: RealtimeConfiguration;
         auth: { user?: { id: number; role: string } | null };
     }>().props;
-    const [state, setState] =
-        useState<CompetitionConnectionState>('connecting');
     const [pending, setPending] = useState(false);
     const coordinator = useRef<ReturnType<
         typeof createCompetitionRefresh
@@ -119,7 +111,6 @@ export function useCompetitionUpdates({
         });
 
         if (!identity || subscribedIds.length === 0) {
-            setState('polling');
             return () => {
                 stop();
                 removeStart();
@@ -129,7 +120,6 @@ export function useCompetitionUpdates({
             };
         }
 
-        setState(config?.enabled && config.key ? 'connecting' : 'polling');
         const fallback = setInterval(() => {
             if (
                 !disposed &&
@@ -226,7 +216,6 @@ export function useCompetitionUpdates({
                             if (current !== 'connected') {
                                 connected = false;
                                 subscriptions.clear();
-                                setState('reconnecting');
                             }
                         },
                     );
@@ -248,14 +237,12 @@ export function useCompetitionUpdates({
                                 subscriptions.add(eventId);
                                 connected =
                                     subscriptions.size === subscribedIds.length;
-                                setState(connected ? 'live' : 'connecting');
                                 refresh.request();
                             })
                             .error(() => {
                                 if (!disposed) {
                                     connected = false;
                                     subscriptions.delete(eventId);
-                                    setState('reconnecting');
                                 }
                             });
                     });
@@ -263,7 +250,6 @@ export function useCompetitionUpdates({
                 .catch(() => {
                     if (!disposed) {
                         connected = false;
-                        setState('reconnecting');
                     }
                 });
         }
@@ -285,5 +271,5 @@ export function useCompetitionUpdates({
     }, [blocked]);
 
     const refresh = useCallback(() => coordinator.current?.refresh(), []);
-    return { state, pending, refresh };
+    return { pending, refresh };
 }
