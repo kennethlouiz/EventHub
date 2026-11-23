@@ -1,7 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { teamAvatarUploadError } from './team-avatar-upload.ts';
+import {
+    teamAvatarFileError,
+    teamAvatarUploadError,
+} from './team-avatar-upload.ts';
+
+test('team avatars accept files above the old limit and up to ten megabytes', () => {
+    for (const size of [
+        2 * 1024 * 1024 + 1,
+        5 * 1024 * 1024,
+        10 * 1024 * 1024,
+    ]) {
+        assert.equal(teamAvatarFileError({ size }), undefined);
+    }
+});
+
+test('team avatars reject files even one byte over ten megabytes', () => {
+    assert.equal(
+        teamAvatarFileError({ size: 10 * 1024 * 1024 + 1 }),
+        'Choose an image 10 MB or smaller.',
+    );
+});
 
 test('an HTML 413 response explains the server upload limit', async () => {
     const response = new Response(
@@ -35,13 +55,13 @@ test('avatar and removal validation errors retain their actionable feedback', as
                     {
                         message: 'The given data was invalid.',
                         errors: {
-                            [field]: ['Choose an image 2 MB or smaller.'],
+                            [field]: ['Choose an image 10 MB or smaller.'],
                         },
                     },
                     { status: 422 },
                 ),
             ),
-            'Choose an image 2 MB or smaller.',
+            'Choose an image 10 MB or smaller.',
         );
     }
 });

@@ -10,12 +10,14 @@ use League\Flysystem\UnableToWriteFile;
 
 class CompetitionTeamAvatar
 {
+    public const MAX_SIZE_KILOBYTES = 10240;
+
     /**
      * @return list<string>
      */
     public static function rules(): array
     {
-        return ['image', 'mimes:png,jpg,jpeg,webp', 'max:2048'];
+        return ['image', 'mimes:png,jpg,jpeg,webp', 'max:'.self::MAX_SIZE_KILOBYTES];
     }
 
     public function store(CompetitionTeam $team, UploadedFile $file, string $field = 'avatar'): string

@@ -5,6 +5,10 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    TEAM_AVATAR_MAX_SIZE_MB,
+    teamAvatarFileError,
+} from '@/lib/team-avatar-upload';
 import { cn } from '@/lib/utils';
 
 export function CompetitionTeamAvatar({
@@ -121,10 +125,9 @@ export function CompetitionTeamAvatarInput({
                         const selected = event.currentTarget.files?.[0];
                         event.currentTarget.value = '';
                         if (!selected) return;
-                        if (selected.size > 2 * 1024 * 1024) {
-                            setSelectionError(
-                                'Choose an image 2 MB or smaller.',
-                            );
+                        const error = teamAvatarFileError(selected);
+                        if (error) {
+                            setSelectionError(error);
                             return;
                         }
                         setSelectionError(undefined);
@@ -150,7 +153,8 @@ export function CompetitionTeamAvatarInput({
                 id={`${id}-formats`}
                 className="text-xs break-all text-muted-foreground"
             >
-                {file?.name ?? 'PNG, JPEG, or WebP, up to 2 MB'}
+                {file?.name ??
+                    `PNG, JPEG, or WebP, up to ${TEAM_AVATAR_MAX_SIZE_MB} MB`}
             </p>
             <InputError role="alert" message={selectionError ?? error} />
         </div>

@@ -28,7 +28,7 @@ test('competition event creation auto-provisions official sports templates when 
         'end_datetime' => now()->addDays(4)->format('Y-m-d H:i:s'),
         'is_published' => false,
         'declared_teams' => [
-            ['name' => 'Zephyr', 'code' => 'ZPH', 'color' => '#0284c7', 'avatar' => UploadedFile::fake()->image('zephyr.png')],
+            ['name' => 'Zephyr', 'code' => 'ZPH', 'color' => '#0284c7', 'avatar' => UploadedFile::fake()->image('zephyr.png')->size(10240)],
             ['name' => 'Wind', 'code' => 'WND', 'color' => '#10b981'],
             ['name' => 'Fire', 'code' => 'FIR', 'color' => '#ef4444'],
             'Water',
@@ -155,7 +155,7 @@ test('invalid or failed avatar replacements preserve the saved avatar', function
     $this->post($route, ['_method' => 'PATCH', 'avatar' => UploadedFile::fake()->image('first.png')])->assertOk();
     $path = $team->fresh()->logo_path;
 
-    foreach ([UploadedFile::fake()->create('invalid.txt'), UploadedFile::fake()->image('oversized.png')->size(2049)] as $file) {
+    foreach ([UploadedFile::fake()->create('invalid.txt'), UploadedFile::fake()->image('oversized.png')->size(10241)] as $file) {
         $this->post($route, ['_method' => 'PATCH', 'avatar' => $file], ['Accept' => 'application/json'])
             ->assertUnprocessable()->assertJsonValidationErrors('avatar');
     }
@@ -169,7 +169,7 @@ test('invalid or failed avatar replacements preserve the saved avatar', function
     $disk->assertExists($path);
 });
 
-test('declared team avatars accept images at the two megabyte limit', function () {
+test('declared team avatars accept images up to the ten megabyte limit', function (int $size) {
     Storage::fake('public');
     $organization = Organization::factory()->create();
     $event = Event::factory()->sports()->published()->create(['organization_id' => $organization->id]);
@@ -178,14 +178,14 @@ test('declared team avatars accept images at the two megabyte limit', function (
     $this->actingAs($organization, 'organization')
         ->post(route('organization.events.competition-teams.avatar', [$event, $team]), [
             '_method' => 'PATCH',
-            'avatar' => UploadedFile::fake()->image('avatar.png')->size(2048),
+            'avatar' => UploadedFile::fake()->image('avatar.png')->size($size),
         ], ['Accept' => 'application/json'])
         ->assertOk();
 
     $path = $team->fresh()->logo_path;
     expect($path)->not->toBeNull();
     Storage::disk('public')->assertExists($path);
-});
+})->with([2049, 5120, 10240]);
 
 test('declared avatar edits are limited to the event and close when it concludes', function () {
     $organization = Organization::factory()->create();
