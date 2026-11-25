@@ -5,6 +5,7 @@ use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\SportTeam;
+use App\Support\SportFixtureGenerator;
 
 function createScoringTournament(Organization $organization, string $sportType, array $sportOverrides = []): array
 {
@@ -459,6 +460,225 @@ test('backward compatibility allows direct numerical score updates', function ()
         ->and($fresh->away_score)->toBe(1)
         ->and($fresh->winnerTeamId())->toBe($home->id)
         ->and($fresh->score_details)->toBeNull();
+});
+
+test('direct badminton totals finish the match and advance both participants', function (int $awayScore) {
+    $organization = Organization::factory()->create();
+    [$event, $sport, $fixture] = createScoringTournament($organization, "Badminton (Men's)", [
+        'bracket_format' => 'double_elimination',
+    ]);
+    $fixture->delete();
+    $matches = app(SportFixtureGenerator::class)->generate($sport)->keyBy('bracket_key');
+    $match = $matches['W-R1-M1'];
+    $final = $matches['GF-1'];
+    $match->update([
+        'status' => SportMatch::STATUS_IN_PROGRESS,
+        'score_details' => ['rubbers' => [['role' => 'singles_a', 'games' => []]]],
+    ]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sport, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_mode' => 'direct',
+            'home_score' => 2,
+            'away_score' => $awayScore,
+        ])->assertSessionHasNoErrors();
+
+    expect($match->refresh()->scoreDisplay())->toBe("2 - {$awayScore}")
+        ->and($match->score_details)->toBe(['entry_mode' => 'direct'])
+        ->and($match->winnerTeamId())->toBe($match->home_team_id)
+        ->and($final->refresh()->home_team_id)->toBe($match->home_team_id)
+        ->and($final->away_team_id)->toBe($match->away_team_id);
+})->with([0, 1]);
+
+test('direct scores reject unfinished or invalid rubber totals', function (?int $home, ?int $away) {
+    $organization = Organization::factory()->create();
+    [$event, $sport, $match] = createScoringTournament($organization, "Badminton (Men's)");
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sport, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_mode' => 'direct',
+            'home_score' => $home,
+            'away_score' => $away,
+        ])->assertSessionHasErrors('home_score');
+
+    expect($match->refresh()->status)->toBe(SportMatch::STATUS_SCHEDULED);
+})->with([[1, 0], [3, 0], [2, 2], [2, null]]);
+
+test('the persisted direct score marker cannot be supplied as score breakdown data', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sport, $match] = createScoringTournament($organization, "Badminton (Men's)");
+    $details = ['score_details' => ['entry_mode' => 'direct']];
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.matches.store', [$event, $sport]), $details)
+        ->assertSessionHasErrors('score_details');
+    $this->patch(route('organization.events.tournament.matches.update', [$event, $sport, $match]), [
+        'status' => SportMatch::STATUS_COMPLETED, 'home_score' => 1, 'away_score' => 0, ...$details,
+    ])->assertSessionHasErrors('score_details');
+
+    expect($match->refresh()->status)->toBe(SportMatch::STATUS_SCHEDULED);
+});
+
+test('direct scores use the selected sport units and series length', function (string $sportType, int $home, int $away, ?int $seriesWins) {
+    $organization = Organization::factory()->create();
+    [$event, $sport, $match] = createScoringTournament($organization, $sportType);
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sport, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_mode' => 'direct',
+            'home_score' => $home,
+            'away_score' => $away,
+            ...($seriesWins === null ? [] : ['series_wins' => $seriesWins]),
+        ])->assertSessionHasNoErrors();
+
+    expect($match->refresh()->scoreDisplay())->toBe("{$home} - {$away}")
+        ->and($match->score_details['target_sets'] ?? null)->toBe($seriesWins);
+})->with([
+    ["Volleyball (Men's)", 2, 1, null],
+    ["Lawn Tennis (Men's Singles)", 8, 6, null],
+    ["Basketball (Men's)", 83, 82, null],
+    ['Valorant', 4, 2, 4],
+]);
+
+test('saving an explicit detailed score derives the final totals from the actual breakdown', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sport, $match] = createScoringTournament($organization, "Volleyball (Men's)");
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.matches.update', [$event, $sport, $match]), [
+            'status' => SportMatch::STATUS_COMPLETED,
+            'score_mode' => 'detailed',
+            'home_score' => 0,
+            'away_score' => 2,
+            'score_details' => ['sets' => [
+                ['home' => 20, 'away' => 17, 'is_completed' => true],
+                ['home' => 20, 'away' => 18, 'is_completed' => true],
+            ]],
+        ])->assertSessionHasNoErrors();
+
+    expect($match->refresh()->scoreDisplay())->toBe('2 - 0 (20-17, 20-18)')
+        ->and($match->winnerTeamId())->toBe($match->home_team_id);
+});
+
+test('a final correction swaps both slots in an untouched final and rejects stale changes', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sport, $fixture] = createScoringTournament($organization, "Badminton (Men's)", [
+        'bracket_format' => 'double_elimination',
+    ]);
+    $fixture->delete();
+    $matches = app(SportFixtureGenerator::class)->generate($sport)->keyBy('bracket_key');
+    $match = $matches['W-R1-M1'];
+    $final = $matches['GF-1'];
+    $url = route('organization.events.tournament.matches.update', [$event, $sport, $match]);
+    $this->actingAs($organization, 'organization')
+        ->patch($url, ['status' => 'completed', 'home_score' => 2, 'away_score' => 0])->assertSessionHasNoErrors();
+
+    $payload = [
+        'status' => 'completed', 'score_mode' => 'direct', 'correct_completed' => true,
+        'result_revision' => $match->refresh()->resultRevision(), 'home_score' => 0, 'away_score' => 2,
+    ];
+    $this->patch($url, $payload)->assertSessionHasNoErrors();
+
+    expect($match->refresh()->status)->toBe('completed')
+        ->and($final->refresh()->home_team_id)->toBe($match->away_team_id)
+        ->and($final->away_team_id)->toBe($match->home_team_id);
+
+    $this->patch($url, $payload)->assertSessionHasErrors('match');
+    $this->patch(route('organization.events.tournament.matches.update', [$event, $sport, $final]), [
+        'status' => 'in_progress',
+        'expected_home_team_id' => $match->home_team_id,
+        'expected_away_team_id' => $match->away_team_id,
+    ])->assertSessionHasErrors('match');
+    $this->patch($url, ['status' => 'in_progress', 'home_score' => 0, 'away_score' => 0])->assertSessionHasErrors('status');
+
+    $final->update(['status' => 'in_progress']);
+    $payload['result_revision'] = $match->resultRevision();
+    $payload['home_score'] = 1;
+    $this->patch($url, $payload)->assertSessionHasNoErrors();
+
+    $payload['result_revision'] = $match->refresh()->resultRevision();
+    $payload['home_score'] = 2;
+    $payload['away_score'] = 1;
+    $this->patch($url, $payload)->assertSessionHasErrors('match');
+
+    expect($match->refresh()->scoreDisplay())->toBe('1 - 2')
+        ->and($final->refresh()->home_team_id)->toBe($match->away_team_id)
+        ->and($final->away_team_id)->toBe($match->home_team_id)
+        ->and($final->status)->toBe('in_progress');
+
+    $finalUrl = route('organization.events.tournament.matches.update', [$event, $sport, $final]);
+    $this->patch($finalUrl, [
+        'status' => 'completed', 'score_mode' => 'direct', 'home_score' => 2, 'away_score' => 1,
+    ])->assertSessionHasNoErrors();
+    expect($sport->refresh()->champion_team_id)->toBe($final->home_team_id);
+
+    $this->patch($finalUrl, [
+        'status' => 'completed', 'score_mode' => 'direct', 'correct_completed' => true,
+        'result_revision' => $final->refresh()->resultRevision(), 'home_score' => 0, 'away_score' => 2,
+    ])->assertSessionHasNoErrors();
+    expect($sport->refresh()->champion_team_id)->toBe($final->away_team_id);
+});
+
+test('a winner correction propagates the new loser through an automatic bye', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sport, $fixture] = createScoringTournament($organization, "Badminton (Men's)", [
+        'bracket_format' => 'double_elimination',
+    ]);
+    $fixture->delete();
+    SportTeam::factory()->count(5)->for($sport)->create();
+    $matches = app(SportFixtureGenerator::class)->generate($sport)->keyBy('bracket_key');
+    $match = $matches['W-R1-M3'];
+    $bye = $matches['L-R1-M2'];
+    $quarterfinal = $matches['L-R2-M2'];
+    $url = route('organization.events.tournament.matches.update', [$event, $sport, $match]);
+
+    $this->actingAs($organization, 'organization')
+        ->patch($url, ['status' => 'completed', 'score_mode' => 'direct', 'home_score' => 2, 'away_score' => 0])
+        ->assertSessionHasNoErrors();
+    expect($bye->refresh()->result_type)->toBe(SportMatch::RESULT_BYE)
+        ->and($quarterfinal->refresh()->home_team_id)->toBe($match->away_team_id);
+
+    $this->patch($url, [
+        'status' => 'completed', 'score_mode' => 'direct', 'correct_completed' => true,
+        'result_revision' => $match->refresh()->resultRevision(), 'home_score' => 0, 'away_score' => 2,
+    ])->assertSessionHasNoErrors();
+
+    expect($bye->refresh()->winnerTeamId())->toBe($match->home_team_id)
+        ->and($quarterfinal->refresh()->home_team_id)->toBe($match->home_team_id)
+        ->and($matches['W-R2-M2']->refresh()->home_team_id)->toBe($match->away_team_id);
+});
+
+test('league corrections refresh the champion and respect finalized qualification', function () {
+    $organization = Organization::factory()->create();
+    [$event, $sport, $match] = createScoringTournament($organization, "Basketball (Men's)");
+    $match->update(['phase' => SportMatch::PHASE_ROUND_ROBIN]);
+    $url = route('organization.events.tournament.matches.update', [$event, $sport, $match]);
+    $this->actingAs($organization, 'organization')
+        ->patch($url, ['status' => 'completed', 'score_mode' => 'direct', 'home_score' => 80, 'away_score' => 79])
+        ->assertSessionHasNoErrors();
+    expect($sport->refresh()->champion_team_id)->toBe($match->home_team_id);
+
+    $this->patch($url, [
+        'status' => 'completed', 'score_mode' => 'direct', 'correct_completed' => true,
+        'result_revision' => $match->refresh()->resultRevision(), 'home_score' => 79, 'away_score' => 80,
+    ])->assertSessionHasNoErrors();
+    expect($sport->refresh()->champion_team_id)->toBe($match->away_team_id);
+
+    $this->patch($url, [
+        'status' => 'completed', 'score_mode' => 'direct', 'correct_completed' => true,
+        'result_revision' => $match->refresh()->resultRevision(), 'home_score' => 80, 'away_score' => 80,
+    ])->assertSessionHasNoErrors();
+    expect($sport->refresh()->champion_team_id)->toBeNull();
+
+    $sport->update(['qualification_finalized_at' => now()]);
+    $this->patch($url, [
+        'status' => 'completed', 'score_mode' => 'direct', 'correct_completed' => true,
+        'result_revision' => $match->refresh()->resultRevision(), 'home_score' => 80, 'away_score' => 79,
+    ])->assertSessionHasErrors('match');
+    expect($match->refresh()->scoreDisplay())->toBe('80 - 80');
 });
 
 test('athletics results must use an official event and matching measurement', function () {

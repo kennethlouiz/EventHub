@@ -1,6 +1,6 @@
 import { useCompetitionEditor } from '@/components/competition/competition-live-region';
 import { router, useForm } from '@inertiajs/react';
-import { AlertTriangle, CheckCircle2, Flame, Layers, MapPin, Play, Radio, RotateCcw, Trophy } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Flame, Layers, MapPin, Pencil, Play, Radio, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { update } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
@@ -10,7 +10,7 @@ import { isSdsTeamTie, isTeamTieDecided } from '@/components/tournament/scoring/
 import type { TeamTieScoreDetails } from '@/components/tournament/scoring/badminton-team-tie-scorer';
 import { isMatchDecided } from '@/components/tournament/scoring/combat-rules';
 import type { CombatScoreDetails } from '@/components/tournament/scoring/combat-rules';
-import { SportScorer } from '@/components/tournament/scoring/sport-scorer';
+import { DirectScoreInputs, SportScorer, type DirectScoreDraft } from '@/components/tournament/scoring/sport-scorer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -39,6 +39,20 @@ interface LiveScorePanelProps {
     sportType?: string | null;
     format?: SportEventFormat;
     readOnly?: boolean;
+    qualificationFinalized?: boolean;
+}
+
+type ScoreMode = 'direct' | 'detailed';
+
+function hasDetailedScore(details: Record<string, unknown> | null | undefined): boolean {
+    return Object.keys(details ?? {}).some((key) => !['division', 'discipline', 'mode', 'entry_mode', 'target_sets'].includes(key));
+}
+
+function expectedParticipants(match: SportMatchResource) {
+    return {
+        ...(match.home_team_id !== null ? { expected_home_team_id: match.home_team_id } : {}),
+        ...(match.away_team_id !== null ? { expected_away_team_id: match.away_team_id } : {}),
+    };
 }
 
 interface RoundGroup {
@@ -63,8 +77,8 @@ const PHASE_ORDER: Record<string, number> = {
 };
 
 function serializeScoreState(
-    home: number | string,
-    away: number | string,
+    home: number | string | null,
+    away: number | string | null,
     details: any,
 ): string {
     const clean = (obj: any): any => {
@@ -139,20 +153,34 @@ export function LiveScorePanel({
     sportType,
     format = 'team',
     readOnly = false,
+    qualificationFinalized = false,
 }: LiveScorePanelProps) {
     const route = { event: eventId, sportEvent: sportEventId };
-    const [editingId, setEditingId] = useState<number | null>(null);
+    const [editingMatch, setEditingMatch] = useState<SportMatchResource | null>(null);
+    const [mode, setMode] = useState<ScoreMode>('detailed');
+    const [directDraft, setDirectDraft] = useState<DirectScoreDraft>({ home: '0', away: '0', target: null });
+    const directVisited = useRef(false);
+    const editorRef = useRef<HTMLDivElement>(null);
+    const returnFocusId = useRef<number | null>(null);
     const [selectedRoundKey, setSelectedRoundKey] = useState<string>('all');
-    const [confirmReopenMatch, setConfirmReopenMatch] = useState<SportMatchResource | null>(null);
     const [confirmForfeit, setConfirmForfeit] = useState<{ match: SportMatchResource; winnerId: number } | null>(null);
     const [isSubmittingForfeit, setIsSubmittingForfeit] = useState(false);
     const [confirmFinish, setConfirmFinish] = useState(false);
+    const editingId = editingMatch?.id ?? null;
+    const correcting = editingMatch?.status === 'completed';
 
     const form = useForm<{
-        home_score: string | number;
-        away_score: string | number;
+        home_score: string | number | null;
+        away_score: string | number | null;
         score_details: Record<string, any> | null;
         status: string;
+        score_mode?: ScoreMode;
+        series_wins?: number;
+        correct_completed?: boolean;
+        result_revision?: string;
+        expected_home_team_id?: number;
+        expected_away_team_id?: number;
+        match?: string;
     }>({
         home_score: '0',
         away_score: '0',
@@ -164,10 +192,18 @@ export function LiveScorePanel({
 
     const lastSavedStateRef = useRef<string>('');
 
-    const editingMatch = matches.find((m) => m.id === editingId);
+    useEffect(() => {
+        if (editingId !== null) {
+            editorRef.current?.scrollIntoView({ block: 'start' });
+            editorRef.current?.focus({ preventScroll: true });
+        } else if (returnFocusId.current !== null) {
+            document.getElementById(`score-match-${returnFocusId.current}`)?.focus();
+            returnFocusId.current = null;
+        }
+    }, [editingId]);
 
     useEffect(() => {
-        if (!editingId || !editingMatch || form.processing) {
+        if (!editingId || !editingMatch || form.processing || correcting || mode === 'direct' || readOnly || confirmFinish) {
             return;
         }
 
@@ -197,6 +233,7 @@ export function LiveScorePanel({
                 away_score: Math.round(Number(data.away_score) || 0),
                 score_details: data.score_details,
                 status: 'in_progress',
+                ...expectedParticipants(editingMatch),
             }));
             form.patch(update.url({ event: eventId, sportEvent: sportEventId, match: editingId }), {
                 preserveScroll: true,
@@ -211,7 +248,7 @@ export function LiveScorePanel({
         }, 600);
 
         return () => clearTimeout(timer);
-    }, [form.data.home_score, form.data.away_score, form.data.score_details, editingId, eventId, sportEventId, form.processing]);
+    }, [form.data.home_score, form.data.away_score, form.data.score_details, editingId, editingMatch, eventId, sportEventId, form.processing, correcting, mode, readOnly, confirmFinish]);
 
     const playableMatches = useMemo(() => {
         return matches.filter(
@@ -288,7 +325,7 @@ export function LiveScorePanel({
     const startGame = (match: SportMatchResource) => {
         router.patch(
             update.url({ ...route, match: match.id }),
-            { status: 'in_progress' },
+            { status: 'in_progress', ...expectedParticipants(match) },
             {
                 preserveScroll: true,
                 onSuccess: () => openEditor(match, true),
@@ -297,46 +334,56 @@ export function LiveScorePanel({
     };
 
     const openEditor = (match: SportMatchResource, justStarted = false) => {
-        setEditingId(match.id);
+        setEditingMatch(match);
+        returnFocusId.current = match.id;
         const initHome = justStarted ? 0 : (match.home_score ?? 0);
         const initAway = justStarted ? 0 : (match.away_score ?? 0);
         const matchDiv =
             match.division ??
             match.score_details?.division ??
             match.score_details?.discipline ??
-            match.bracket_key?.split('-')[0] ??
-            match.home_team?.name?.match(/\(([^)]+)\)/)?.[1] ??
-            match.away_team?.name?.match(/\(([^)]+)\)/)?.[1] ??
             null;
-        const initDetails = match.score_details
-            ? {
-                  ...match.score_details,
-                  ...(matchDiv &&
-                  !match.score_details.division &&
-                  !match.score_details.discipline
-                      ? { division: matchDiv }
-                      : {}),
-              }
-            : matchDiv
-              ? { division: matchDiv }
-              : null;
+        const storedDirect = match.score_details?.entry_mode === 'direct';
+        const useDirect = Boolean(match.direct_score_rules && (
+            storedDirect || (match.status === 'completed' && !hasDetailedScore(match.score_details))
+        ));
+        const initDetails: Record<string, any> = { ...match.score_details };
+        delete initDetails.entry_mode;
+        if (matchDiv && !initDetails.division && !initDetails.discipline) {
+            initDetails.division = matchDiv;
+        }
 
-        lastSavedStateRef.current = serializeScoreState(initHome, initAway, initDetails);
+        const details = Object.keys(initDetails).length ? initDetails : null;
+        const resetDetailedTotals = useDirect && match.scoring_profile !== 'simple';
+        const detailedHome = resetDetailedTotals ? 0 : initHome;
+        const detailedAway = resetDetailedTotals ? 0 : initAway;
+        lastSavedStateRef.current = serializeScoreState(detailedHome, detailedAway, details);
+        directVisited.current = useDirect;
+        setMode(useDirect ? 'direct' : 'detailed');
+        setDirectDraft({ home: String(initHome), away: String(initAway), target: match.direct_score_rules?.target ?? null });
 
         form.setData({
-            home_score: initHome,
-            away_score: initAway,
-            score_details: initDetails,
+            home_score: detailedHome,
+            away_score: detailedAway,
+            score_details: details,
             status: 'in_progress',
         });
         form.clearErrors();
     };
 
-    const handleConfirmReopen = () => {
-        if (!confirmReopenMatch) return;
-        const match = confirmReopenMatch;
-        setConfirmReopenMatch(null);
-        openEditor(match);
+    const changeMode = (nextMode: ScoreMode) => {
+        if (nextMode === 'direct' && !directVisited.current) {
+            directVisited.current = true;
+            setDirectDraft({
+                home: String(form.data.home_score ?? ''),
+                away: String(form.data.away_score ?? ''),
+                target: editingMatch?.direct_score_rules?.series
+                    ? (form.data.score_details?.target_sets ?? directDraft.target)
+                    : directDraft.target,
+            });
+        }
+        form.clearErrors();
+        setMode(nextMode);
     };
 
     const handleConfirmForfeit = () => {
@@ -352,6 +399,7 @@ export function LiveScorePanel({
                 awarded_winner_team_id: winnerId,
                 home_score: null,
                 away_score: null,
+                ...expectedParticipants(match),
             },
             {
                 preserveScroll: true,
@@ -368,31 +416,27 @@ export function LiveScorePanel({
         );
     };
 
-    const submit = (finish: boolean) => {
-        if (!editingId) {
+    const submit = () => {
+        if (!editingMatch || readOnly || form.processing) {
             return;
         }
 
-        const stateToSave = serializeScoreState(
-            form.data.home_score,
-            form.data.away_score,
-            form.data.score_details,
-        );
-
         form.transform((data) => ({
-            home_score: Math.round(Number(data.home_score) || 0),
-            away_score: Math.round(Number(data.away_score) || 0),
-            score_details: data.score_details,
-            status: finish ? 'completed' : 'in_progress',
+            home_score: mode === 'direct' ? directDraft.home : Math.round(Number(data.home_score) || 0),
+            away_score: mode === 'direct' ? directDraft.away : Math.round(Number(data.away_score) || 0),
+            score_details: mode === 'detailed' ? data.score_details : null,
+            status: 'completed',
+            score_mode: mode,
+            ...(mode === 'direct' && editingMatch.direct_score_rules?.series && directDraft.target !== null
+                ? { series_wins: directDraft.target } : {}),
+            ...(correcting ? { correct_completed: true, result_revision: editingMatch.result_revision } : {}),
+            ...expectedParticipants(editingMatch),
         }));
-        form.patch(update.url({ ...route, match: editingId }), {
+        form.patch(update.url({ ...route, match: editingMatch.id }), {
             preserveScroll: true,
             onSuccess: () => {
-                lastSavedStateRef.current = stateToSave;
-                if (finish) {
-                    setConfirmFinish(false);
-                    setEditingId(null);
-                }
+                setConfirmFinish(false);
+                setEditingMatch(null);
             },
             onError: () => {
                 setConfirmFinish(false);
@@ -419,6 +463,20 @@ export function LiveScorePanel({
 
     // If an individual match is actively being edited
     if (editingId !== null && editingMatch) {
+        const directRules = editingMatch.direct_score_rules;
+        const directHome = Number(directDraft.home);
+        const directAway = Number(directDraft.away);
+        const directTarget = directDraft.target;
+        const invalidDirectScore = directDraft.home === '' || directDraft.away === ''
+            ? 'Enter both final scores.'
+            : directTarget !== null && (Math.max(directHome, directAway) !== directTarget || Math.min(directHome, directAway) >= directTarget)
+              ? `One side must win exactly ${directTarget} ${directRules?.unit}.`
+              : directHome === directAway && !directRules?.allow_draw
+                ? 'This game must have a winner.'
+                : null;
+        const replacesBreakdown = mode === 'direct' && hasDetailedScore(
+            matches.find((match) => match.id === editingId)?.score_details ?? editingMatch.score_details,
+        );
         const teamTieSport = editingMatch.sport_type || sportType;
         const isTeamEvent = format !== 'individual';
         const isChessEditing = isChessSport(
@@ -437,6 +495,22 @@ export function LiveScorePanel({
                 teamTieSport,
                 form.data.score_details as TeamTieScoreDetails | null,
             );
+        const detailedTarget = directRules?.series
+            ? Number(form.data.score_details?.target_sets ?? directRules.target)
+            : directRules?.target;
+        const awaitingDetailedTarget = detailedTarget != null
+            && (Math.max(Number(form.data.home_score), Number(form.data.away_score)) !== detailedTarget
+                || Math.min(Number(form.data.home_score), Number(form.data.away_score)) >= detailedTarget);
+        const detailedBlocker = awaitingChessBoards
+            ? (isTeamEvent ? 'Score all four boards before finishing.' : 'Select a game outcome before finishing.')
+            : awaitingTeamTie
+              ? 'One side must win two rubbers before finishing.'
+              : awaitingDetailedTarget
+                ? `One side must win ${detailedTarget} ${directRules?.unit} before finishing.`
+                : editingMatch.scoring_profile === 'combat' && !isMatchDecided(form.data.score_details as CombatScoreDetails | null)
+                  ? 'Record the deciding rounds or match-ending result.'
+                  : null;
+        const finishBlocker = mode === 'direct' ? invalidDirectScore : detailedBlocker;
         const homeChessPts = isChessEditing
             ? extractChessSidePoints(
                   form.data.score_details as Record<string, unknown> | null,
@@ -452,151 +526,229 @@ export function LiveScorePanel({
               )
             : null;
         const finishHomeDisplay =
-            homeChessPts !== null
+            mode === 'direct' ? directHome : homeChessPts !== null
                 ? formatChessPoints(homeChessPts)
                 : Number(form.data.home_score) || 0;
         const finishAwayDisplay =
-            awayChessPts !== null
+            mode === 'direct' ? directAway : awayChessPts !== null
                 ? formatChessPoints(awayChessPts)
                 : Number(form.data.away_score) || 0;
 
         return (
-            <div className="max-w-2xl mx-auto w-full space-y-4">
-                <div className="flex items-center justify-between">
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setEditingId(null)}
-                        className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                        &larr; Back to all matches
-                    </Button>
-                    <Badge variant="destructive" className="animate-pulse gap-1">
-                        <Radio className="size-3" /> Live Scoring Mode
-                    </Badge>
-                </div>
-
-                <Card className="border-red-500/50 bg-red-500/5 shadow-md">
-                    <CardHeader className="flex flex-row items-start justify-between gap-3 pb-2">
+            <div
+                ref={editorRef}
+                tabIndex={-1}
+                className="mx-auto w-full max-w-3xl scroll-mt-2"
+            >
+                <Card className="max-h-[calc(100dvh-1rem)] min-w-0 gap-0 overflow-hidden border-border bg-card py-0 shadow-md">
+                    <CardHeader className="shrink-0 gap-1 border-b px-3 py-3 sm:px-5">
                         <div className="min-w-0 flex-1">
+                            <p className="mb-1 text-xs font-medium text-muted-foreground">
+                                {correcting
+                                    ? 'Edit final score'
+                                    : getRoundTitle(
+                                          editingMatch.phase,
+                                          editingMatch.round,
+                                      )}
+                            </p>
                             <CardTitle className="text-lg leading-snug break-words">
-                                {getRoundTitle(editingMatch.phase, editingMatch.round)} · {editingMatch.home_team?.name} <span className="font-normal text-muted-foreground">vs</span> {editingMatch.away_team?.name}
+                                {editingMatch.home_team?.name}{' '}
+                                <span className="font-normal text-muted-foreground">
+                                    vs
+                                </span>{' '}
+                                {editingMatch.away_team?.name}
                             </CardTitle>
-                            <p className="mt-1 text-sm text-muted-foreground flex items-center gap-1.5">
+                            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
                                 <MapPin className="size-3.5 shrink-0" />
-                                <span className="truncate">{editingMatch.venue ?? 'Venue TBA'}</span>
+                                <span className="truncate">
+                                    {editingMatch.venue ?? 'Venue TBA'}
+                                </span>
                             </p>
                         </div>
                     </CardHeader>
-                    <CardContent className="min-w-0 space-y-6 pt-2">
-                        <div className="min-w-0 space-y-6">
-                            <ErrorBoundary fallbackTitle="Scoring Interface Error">
-                                <SportScorer
-                                    homeName={editingMatch.home_team?.name ?? 'Home'}
-                                    awayName={editingMatch.away_team?.name ?? 'Away'}
-                                    sportType={editingMatch.sport_type || sportType}
-                                    scoringProfile={editingMatch.scoring_profile}
-                                    isTeamEvent={isTeamEvent}
-                                    homePlayers={editingMatch.home_team?.players}
-                                    awayPlayers={editingMatch.away_team?.players}
-                                    division={
-                                        editingMatch.division ??
-                                        editingMatch.score_details?.division ??
-                                        editingMatch.score_details?.discipline ??
-                                        editingMatch.bracket_key?.split('-')[0] ??
-                                        (editingMatch.home_team?.name?.match(/\(([^)]+)\)/)?.[1]) ??
-                                        (editingMatch.away_team?.name?.match(/\(([^)]+)\)/)?.[1]) ??
-                                        null
-                                    }
-                                    scoreDetails={form.data.score_details}
-                                    homeScore={Number(form.data.home_score)}
-                                    awayScore={Number(form.data.away_score)}
-                                    onChange={(newHome, newAway, newDetails) => {
-                                        form.setData({
-                                            ...form.data,
-                                            home_score: newHome,
-                                            away_score: newAway,
-                                            score_details: newDetails ?? null,
-                                        });
-                                    }}
-                                />
-                            </ErrorBoundary>
-                            <InputError message={form.errors.home_score || form.errors.away_score || form.errors.score_details} />
-                        </div>
-                            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/50">
-                                <div className="flex items-center gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="default"
-                                        onClick={() => setConfirmFinish(true)}
-                                        disabled={
-                                            form.processing ||
-                                            awaitingTeamTie ||
-                                            awaitingChessBoards ||
-                                            (editingMatch.scoring_profile === 'combat' &&
-                                                !isMatchDecided(form.data.score_details as CombatScoreDetails | null))
-                                        }
-                                        className="gap-2 shadow-sm rounded-xl"
-                                    >
-                                        <Trophy className="size-4" /> Finish Game
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setEditingId(null)}
-                                        className="rounded-xl"
-                                    >
-                                        Close Editor
-                                    </Button>
-                                </div>
-                                <div className="min-w-0 text-xs">
-                                    {form.processing ? (
-                                        <span className="text-muted-foreground animate-pulse">Saving score...</span>
-                                    ) : form.recentlySuccessful ? (
-                                        <span className="text-green-600 font-medium flex items-center gap-1">
-                                            <CheckCircle2 className="size-3.5" /> Auto-saved
-                                        </span>
-                                    ) : awaitingChessBoards ? (
-                                        <span className="text-amber-600 dark:text-amber-400 font-medium">
-                                            {isTeamEvent
-                                                ? 'Score all 4 boards before finishing this match.'
-                                                : 'Select a game outcome before finishing this match.'}
-                                        </span>
-                                    ) : awaitingTeamTie ? (
-                                        <span className="text-muted-foreground">
-                                            Finish is available once one department wins 2 rubbers.
-                                        </span>
-                                    ) : (
-                                        <span className="text-muted-foreground/70">Auto-saves as you type</span>
-                                    )}
-                                </div>
-                            </div>
+                    <CardContent
+                        className="min-h-0 min-w-0 overflow-y-auto px-3 py-3 sm:px-5"
+                        role="region"
+                        aria-label="Match score inputs"
+                        tabIndex={0}
+                    >
+                        <ErrorBoundary fallbackTitle="Scoring Interface Error">
+                            <SportScorer
+                                homeName={
+                                    editingMatch.home_team?.name ?? 'Home'
+                                }
+                                awayName={
+                                    editingMatch.away_team?.name ?? 'Away'
+                                }
+                                sportType={editingMatch.sport_type || sportType}
+                                scoringProfile={editingMatch.scoring_profile}
+                                isTeamEvent={isTeamEvent}
+                                homePlayers={editingMatch.home_team?.players}
+                                awayPlayers={editingMatch.away_team?.players}
+                                division={
+                                    editingMatch.division ??
+                                    editingMatch.score_details?.division ??
+                                    editingMatch.score_details?.discipline ??
+                                    editingMatch.bracket_key?.split('-')[0] ??
+                                    editingMatch.home_team?.name?.match(
+                                        /\(([^)]+)\)/,
+                                    )?.[1] ??
+                                    editingMatch.away_team?.name?.match(
+                                        /\(([^)]+)\)/,
+                                    )?.[1] ??
+                                    null
+                                }
+                                scoreDetails={form.data.score_details}
+                                homeScore={Number(form.data.home_score)}
+                                awayScore={Number(form.data.away_score)}
+                                mode={mode}
+                                onModeChange={changeMode}
+                                directScorer={
+                                    directRules ? (
+                                        <DirectScoreInputs
+                                            homeName={
+                                                editingMatch.home_team?.name ??
+                                                'Home'
+                                            }
+                                            awayName={
+                                                editingMatch.away_team?.name ??
+                                                'Away'
+                                            }
+                                            rules={directRules}
+                                            draft={directDraft}
+                                            onChange={(draft) => {
+                                                setDirectDraft(draft);
+                                                form.clearErrors();
+                                            }}
+                                        />
+                                    ) : null
+                                }
+                                onChange={(newHome, newAway, newDetails) => {
+                                    form.setData({
+                                        ...form.data,
+                                        home_score: newHome,
+                                        away_score: newAway,
+                                        score_details: newDetails ?? null,
+                                    });
+                                }}
+                            />
+                        </ErrorBoundary>
                     </CardContent>
+                    <div className="flex shrink-0 flex-col gap-2 border-t bg-card px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+                        <div className="text-xs" aria-live="polite">
+                            <InputError
+                                message={
+                                    form.errors.match ||
+                                    form.errors.result_revision ||
+                                    form.errors.home_score ||
+                                    form.errors.away_score ||
+                                    form.errors.score_details ||
+                                    form.errors.score_mode ||
+                                    form.errors.series_wins ||
+                                    form.errors.status
+                                }
+                            />
+                            {form.processing ? (
+                                <span className="text-muted-foreground">
+                                    Saving score…
+                                </span>
+                            ) : finishBlocker ? (
+                                <span className="text-muted-foreground">
+                                    {finishBlocker}
+                                </span>
+                            ) : mode === 'detailed' &&
+                              !correcting &&
+                              form.recentlySuccessful ? (
+                                <span className="flex items-center gap-1 font-medium text-green-600">
+                                    <CheckCircle2 className="size-3.5" />{' '}
+                                    Auto-saved
+                                </span>
+                            ) : null}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="default"
+                                onClick={() => setConfirmFinish(true)}
+                                disabled={
+                                    form.processing ||
+                                    readOnly ||
+                                    finishBlocker !== null
+                                }
+                                className="h-11 flex-1 gap-2 rounded-xl shadow-sm sm:flex-none"
+                            >
+                                <Trophy className="size-4" />{' '}
+                                {correcting ? 'Save correction' : 'Finish Game'}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={form.processing}
+                                onClick={() => setEditingMatch(null)}
+                                className="h-11 flex-1 rounded-xl sm:flex-none"
+                            >
+                                {correcting || mode === 'direct'
+                                    ? 'Cancel'
+                                    : 'Back to matches'}
+                            </Button>
+                        </div>
+                    </div>
                 </Card>
 
-                <Dialog open={confirmFinish} onOpenChange={(open) => !open && !form.processing && setConfirmFinish(false)}>
-                    <DialogContent className="sm:max-w-md rounded-2xl">
+                <Dialog
+                    open={confirmFinish}
+                    onOpenChange={(open) =>
+                        !open && !form.processing && setConfirmFinish(false)
+                    }
+                >
+                    <DialogContent className="rounded-2xl sm:max-w-md">
                         <DialogHeader>
                             <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
                                 <Trophy className="h-6 w-6" />
                             </div>
-                            <DialogTitle className="text-center text-lg">Finish this game?</DialogTitle>
+                            <DialogTitle className="text-center text-lg">
+                                {correcting
+                                    ? 'Save the corrected result?'
+                                    : 'Finish this game?'}
+                            </DialogTitle>
                             <DialogDescription className="text-center text-sm break-words">
                                 <span className="font-semibold text-foreground">
-                                    {editingMatch.home_team?.name} {finishHomeDisplay} – {finishAwayDisplay}{' '}
+                                    {editingMatch.home_team?.name}{' '}
+                                    {finishHomeDisplay} – {finishAwayDisplay}{' '}
                                     {editingMatch.away_team?.name}
                                 </span>
                                 <br />
-                                The result will be final and the winner will advance. You can re-open scoring later to correct mistakes.
+                                {correcting
+                                    ? 'A change of winner may update later matches that have yet to start.'
+                                    : 'This will record the final result and advance the bracket when applicable.'}
+                                {replacesBreakdown && (
+                                    <span className="mt-2 block">
+                                        The final totals will replace the saved
+                                        score breakdown.
+                                    </span>
+                                )}
                             </DialogDescription>
                         </DialogHeader>
                         <DialogFooter className="mt-4 gap-2 sm:justify-center">
-                            <Button variant="outline" disabled={form.processing} onClick={() => setConfirmFinish(false)} className="rounded-xl">
-                                Keep Scoring
+                            <Button
+                                variant="outline"
+                                disabled={form.processing}
+                                onClick={() => setConfirmFinish(false)}
+                                className="rounded-xl"
+                            >
+                                {correcting ? 'Keep editing' : 'Keep scoring'}
                             </Button>
-                            <Button onClick={() => submit(true)} disabled={form.processing} className="gap-2 rounded-xl">
-                                <Trophy className="size-4" /> {form.processing ? 'Saving...' : 'Finish Game'}
+                            <Button
+                                onClick={submit}
+                                disabled={form.processing}
+                                className="gap-2 rounded-xl"
+                            >
+                                <Trophy className="size-4" />{' '}
+                                {form.processing
+                                    ? 'Saving…'
+                                    : correcting
+                                      ? 'Save correction'
+                                      : 'Finish Game'}
                             </Button>
                         </DialogFooter>
                     </DialogContent>
@@ -788,19 +940,22 @@ export function LiveScorePanel({
                                                     {isCompleted ? (
                                                         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-3">
                                                             <span className="text-xs text-muted-foreground">Match finished.</span>
-                                                            <Button
-                                                                type="button"
-                                                                variant="outline"
-                                                                size="sm"
-                                                                className="gap-1.5 text-xs text-amber-600 border-amber-500/30 hover:bg-amber-500/10 dark:text-amber-400 rounded-lg"
-                                                                onClick={() => setConfirmReopenMatch(match)}
-                                                            >
-                                                                <RotateCcw className="size-3.5" /> Re-open / Edit Live Score
-                                                            </Button>
+                                                            {match.result_type === 'normal' && !(qualificationFinalized && match.phase === 'round_robin') && (
+                                                                <Button
+                                                                    id={`score-match-${match.id}`}
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    className="h-11 gap-1.5 rounded-lg"
+                                                                    onClick={() => openEditor(match)}
+                                                                >
+                                                                    <Pencil className="size-3.5" /> Edit final score
+                                                                </Button>
+                                                            )}
                                                         </div>
                                                     ) : (
                                                         <div className="space-y-3">
                                                             <Button
+                                                                id={`score-match-${match.id}`}
                                                                 type="button"
                                                                 className="w-full rounded-xl gap-2 shadow-xs"
                                                                 onClick={() =>
@@ -868,33 +1023,6 @@ export function LiveScorePanel({
                     </div>
                 );
             })}
-
-            {/* Modal: Confirm Re-open Live Scoring */}
-            <Dialog open={Boolean(confirmReopenMatch)} onOpenChange={(open) => !open && setConfirmReopenMatch(null)}>
-                <DialogContent className="sm:max-w-md rounded-2xl">
-                    <DialogHeader>
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-500 mb-2">
-                            <RotateCcw className="h-6 w-6" />
-                        </div>
-                        <DialogTitle className="text-center text-lg">Re-open Live Scoring?</DialogTitle>
-                        <DialogDescription className="text-center text-sm break-words">
-                            Re-opening live scoring for{' '}
-                            <span className="font-semibold text-foreground">
-                                {confirmReopenMatch?.home_team?.name} vs {confirmReopenMatch?.away_team?.name}
-                            </span>{' '}
-                            will allow you to correct mistakes in scores and match results.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="sm:justify-center gap-2 mt-4">
-                        <Button variant="outline" onClick={() => setConfirmReopenMatch(null)} className="rounded-xl">
-                            Cancel
-                        </Button>
-                        <Button onClick={handleConfirmReopen} className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl gap-2">
-                            <RotateCcw className="h-4 w-4" /> Re-open Live Scoring
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
 
             {/* Modal: Confirm Forfeit */}
             <Dialog open={Boolean(confirmForfeit)} onOpenChange={(open) => !open && !isSubmittingForfeit && setConfirmForfeit(null)}>

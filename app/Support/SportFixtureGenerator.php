@@ -6,8 +6,10 @@ use App\Models\Event;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Models\SportTeam;
+use App\Support\SportScoring\SportScoringEngine;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use LogicException;
 
@@ -358,6 +360,97 @@ class SportFixtureGenerator
         });
     }
 
+    public function correctAdvancement(SportEvent $sport, SportMatch $match, ?int $previousWinner, ?int $previousLoser): void
+    {
+        if ($match->phase === SportMatch::PHASE_ROUND_ROBIN) {
+            $this->resolveRoundRobinChampion($sport);
+
+            return;
+        }
+
+        $winner = $match->winnerTeamId();
+        $loser = $match->loserTeamId();
+
+        if ($winner === $previousWinner && $loser === $previousLoser) {
+            return;
+        }
+
+        if ($match->phase === SportMatch::PHASE_GRAND_FINAL && $sport->matches()
+            ->where('phase', SportMatch::PHASE_GRAND_FINAL_RESET)
+            ->where('status', '!=', SportMatch::STATUS_CANCELLED)
+            ->exists()) {
+            throw ValidationException::withMessages(['match' => 'The winner cannot change while a Grand Final reset exists.']);
+        }
+
+        $routes = [
+            [$match->winner_to_match_id, $match->winner_to_slot, $previousWinner, $winner],
+            [$match->loser_to_match_id, $match->loser_to_slot, $previousLoser, $loser],
+        ];
+        $changes = [];
+        $targets = collect();
+
+        while ($routes !== []) {
+            [$targetId, $slot, $previousTeam, $nextTeam] = array_shift($routes);
+
+            if ($targetId === null || $previousTeam === $nextTeam) {
+                continue;
+            }
+
+            $target = $targets->get($targetId) ?? $sport->matches()->lockForUpdate()->find($targetId);
+            $label = $target?->bracket_key ?? "Match #{$targetId}";
+
+            if ($target === null || $targetId === $match->id || ! in_array($slot, ['home', 'away'], true)
+                || $previousTeam === null || $nextTeam === null) {
+                throw ValidationException::withMessages(['match' => "The advancement into {$label} could not be verified."]);
+            }
+
+            $column = "{$slot}_team_id";
+            if (isset($changes[$targetId][$column]) || $target->{$column} !== $previousTeam) {
+                throw ValidationException::withMessages(['match' => "{$label} has an unexpected participant."]);
+            }
+
+            $isBye = $target->status === SportMatch::STATUS_COMPLETED
+                && $target->result_type === SportMatch::RESULT_BYE
+                && $target->awarded_winner_team_id === $previousTeam
+                && ($target->home_team_id === null || $target->away_team_id === null);
+
+            if ((! $isBye && ($target->status !== SportMatch::STATUS_SCHEDULED
+                || $target->result_type !== SportMatch::RESULT_NORMAL || $target->awarded_winner_team_id !== null))
+                || $target->home_score !== null || $target->away_score !== null
+                || SportScoringEngine::hasScoreBreakdown($target->score_details)) {
+                throw ValidationException::withMessages(['match' => "The winner cannot change because {$label} has started or has a saved result."]);
+            }
+
+            $targets->put($targetId, $target);
+            $changes[$targetId][$column] = $nextTeam;
+
+            if ($isBye) {
+                $changes[$targetId]['awarded_winner_team_id'] = $nextTeam;
+                $routes[] = [$target->winner_to_match_id, $target->winner_to_slot, $previousTeam, $nextTeam];
+            }
+        }
+
+        foreach ($changes as $targetId => $attributes) {
+            $target = $targets->get($targetId);
+            $home = $attributes['home_team_id'] ?? $target->home_team_id;
+            $away = $attributes['away_team_id'] ?? $target->away_team_id;
+
+            if ($home !== null && $home === $away) {
+                throw ValidationException::withMessages(['match' => 'This correction would place the same participant in both match slots.']);
+            }
+
+            $target->update($attributes);
+
+            if ($target->result_type === SportMatch::RESULT_BYE && $target->winner_to_match_id === null && $target->loser_to_match_id === null) {
+                $this->advanceWinner($target);
+            }
+        }
+
+        if ($changes === []) {
+            $this->advanceWinner($match);
+        }
+    }
+
     /**
      * Weight classes whose roster is locked, limited to the requested class when one is given.
      *
@@ -702,9 +795,7 @@ class SportFixtureGenerator
         );
         $leader = $standings[0] ?? null;
 
-        if ($leader && ! $leader['is_tied']) {
-            $sportEvent->update(['champion_team_id' => $leader['team_id']]);
-        }
+        $sportEvent->update(['champion_team_id' => $leader && ! $leader['is_tied'] ? $leader['team_id'] : null]);
     }
 
     private function placeParticipant(?int $matchId, ?string $slot, int $teamId): ?SportMatch

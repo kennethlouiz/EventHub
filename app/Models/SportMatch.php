@@ -200,6 +200,21 @@ class SportMatch extends Model
             : $this->away_team_id;
     }
 
+    public function resultRevision(): string
+    {
+        return hash('sha256', json_encode($this->only([
+            'id',
+            'home_team_id',
+            'away_team_id',
+            'status',
+            'home_score',
+            'away_score',
+            'result_type',
+            'awarded_winner_team_id',
+            'score_details',
+        ]), JSON_THROW_ON_ERROR));
+    }
+
     public function loserTeamId(): ?int
     {
         $winnerId = $this->winnerTeamId();

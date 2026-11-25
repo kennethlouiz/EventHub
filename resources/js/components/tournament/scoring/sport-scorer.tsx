@@ -1,8 +1,10 @@
-import { Edit3, SlidersHorizontal, Sparkles } from 'lucide-react';
-import React, { useState } from 'react';
+import { Edit3, Minus, Plus, SlidersHorizontal } from 'lucide-react';
+import { useId } from 'react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { DirectScoreRules } from '@/types';
 import { AthleticsScorer } from './athletics-scorer';
 import { BadmintonTableTennisScorer } from './badminton-table-tennis-scorer';
 import { BasketballScorer } from './basketball-scorer';
@@ -24,11 +26,140 @@ interface SportScorerProps {
     scoreDetails?: Record<string, any> | null;
     homeScore: number;
     awayScore: number;
+    mode: 'direct' | 'detailed';
+    directScorer: ReactNode;
+    onModeChange: (mode: 'direct' | 'detailed') => void;
     onChange: (
         homeScore: number,
         awayScore: number,
         scoreDetails?: Record<string, any> | null,
     ) => void;
+}
+
+export interface DirectScoreDraft {
+    home: string;
+    away: string;
+    target: number | null;
+}
+
+function ScoreInput({
+    name,
+    value,
+    onChange,
+}: {
+    name: string;
+    value: string;
+    onChange: (value: string) => void;
+}) {
+    const id = useId();
+    const number = Number(value);
+
+    return (
+        <div className="min-w-0 space-y-2">
+            <label
+                htmlFor={id}
+                className="block text-center text-sm font-semibold break-words"
+            >
+                {name}
+            </label>
+            <div className="flex items-center gap-1.5">
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="size-11 shrink-0 p-0"
+                    aria-label={`Decrease ${name} score`}
+                    disabled={number <= 0}
+                    onClick={() => onChange(String(number - 1))}
+                >
+                    <Minus className="size-4" />
+                </Button>
+                <Input
+                    id={id}
+                    inputMode="numeric"
+                    value={value}
+                    onChange={(event) => {
+                        if (/^\d{0,4}$/.test(event.target.value))
+                            onChange(event.target.value);
+                    }}
+                    className="h-11 min-w-0 px-1 text-center text-lg font-bold tabular-nums"
+                />
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="size-11 shrink-0 p-0"
+                    aria-label={`Increase ${name} score`}
+                    disabled={number >= 9999}
+                    onClick={() => onChange(String(number + 1))}
+                >
+                    <Plus className="size-4" />
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+export function DirectScoreInputs({
+    homeName,
+    awayName,
+    rules,
+    draft,
+    onChange,
+}: {
+    homeName: string;
+    awayName: string;
+    rules: DirectScoreRules;
+    draft: DirectScoreDraft;
+    onChange: (draft: DirectScoreDraft) => void;
+}) {
+    const seriesId = useId();
+
+    return (
+        <div className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                    {draft.target === null
+                        ? 'Enter the final points.'
+                        : `Final ${rules.unit} · First to ${draft.target}`}
+                </p>
+                {rules.series && (
+                    <div className="flex items-center gap-2">
+                        <label htmlFor={seriesId} className="text-sm">
+                            Series format
+                        </label>
+                        <select
+                            id={seriesId}
+                            className="h-11 rounded-md border border-input bg-background px-2 text-sm"
+                            value={draft.target ?? 2}
+                            onChange={(event) =>
+                                onChange({
+                                    ...draft,
+                                    target: Number(event.target.value),
+                                })
+                            }
+                        >
+                            {[1, 2, 3, 4].map((wins) => (
+                                <option key={wins} value={wins}>
+                                    Best of {wins * 2 - 1}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                )}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+                <ScoreInput
+                    name={homeName}
+                    value={draft.home}
+                    onChange={(home) => onChange({ ...draft, home })}
+                />
+                <ScoreInput
+                    name={awayName}
+                    value={draft.away}
+                    onChange={(away) => onChange({ ...draft, away })}
+                />
+            </div>
+        </div>
+    );
 }
 
 export function SportScorer({
@@ -43,10 +174,11 @@ export function SportScorer({
     scoreDetails,
     homeScore,
     awayScore,
+    mode,
+    directScorer,
+    onModeChange,
     onChange,
 }: SportScorerProps) {
-    const [mode, setMode] = useState<'sport' | 'manual'>('sport');
-
     const profile = scoringProfile || resolveProfileFallback(sportType);
 
     function resolveProfileFallback(type?: string | null): string {
@@ -209,90 +341,60 @@ export function SportScorer({
             );
         }
 
-        // Simple fallback
-        return renderManualInputs();
+        return (
+            <div className="grid gap-4 rounded-xl border border-border/60 bg-muted/20 p-3 sm:grid-cols-2 sm:p-4">
+                <ScoreInput
+                    name={homeName}
+                    value={String(homeScore)}
+                    onChange={(score) =>
+                        onChange(Number(score), awayScore, scoreDetails)
+                    }
+                />
+                <ScoreInput
+                    name={awayName}
+                    value={String(awayScore)}
+                    onChange={(score) =>
+                        onChange(homeScore, Number(score), scoreDetails)
+                    }
+                />
+            </div>
+        );
     };
-
-    const renderManualInputs = () => (
-        <div className="grid grid-cols-2 gap-6 rounded-2xl border border-border/60 bg-muted/20 p-4">
-            <div className="space-y-2 text-center min-w-0">
-                <label className="block truncate text-sm font-semibold" title={homeName}>
-                    {homeName}
-                </label>
-                <Input
-                    type="number"
-                    min={0}
-                    value={homeScore}
-                    onChange={(e) =>
-                        onChange(
-                            Number(e.target.value),
-                            awayScore,
-                            scoreDetails,
-                        )
-                    }
-                    className="h-16 rounded-xl text-center text-3xl font-black"
-                />
-            </div>
-            <div className="space-y-2 text-center min-w-0">
-                <label className="block truncate text-sm font-semibold" title={awayName}>
-                    {awayName}
-                </label>
-                <Input
-                    type="number"
-                    min={0}
-                    value={awayScore}
-                    onChange={(e) =>
-                        onChange(
-                            homeScore,
-                            Number(e.target.value),
-                            scoreDetails,
-                        )
-                    }
-                    className="h-16 rounded-xl text-center text-3xl font-black"
-                />
-            </div>
-        </div>
-    );
 
     return (
         <div className="w-full min-w-0 space-y-4">
-            {/* Mode Switcher */}
-            <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                    <Sparkles className="size-3.5 text-primary" />
-                    Sport Scoring Mode:{' '}
-                    <strong className="text-foreground">
-                        {sportType ?? 'Standard'}
-                    </strong>
-                </span>
+            {directScorer && (
+                <div
+                    className="flex w-full max-w-sm items-center gap-1 rounded-xl border border-border/50 bg-muted/40 p-0.5 text-xs"
+                    role="group"
+                    aria-label="Scoring mode"
+                >
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={mode === 'detailed' ? 'default' : 'ghost'}
+                        aria-pressed={mode === 'detailed'}
+                        onClick={() => onModeChange('detailed')}
+                        className="h-11 flex-1 gap-1 rounded-lg px-2.5 text-xs"
+                    >
+                        <SlidersHorizontal className="size-3" /> Sport Scorer
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={mode === 'direct' ? 'default' : 'ghost'}
+                        aria-pressed={mode === 'direct'}
+                        onClick={() => onModeChange('direct')}
+                        className="h-11 flex-1 gap-1 rounded-lg px-2.5 text-xs"
+                    >
+                        <Edit3 className="size-3" /> Direct Score
+                    </Button>
+                </div>
+            )}
 
-                {!(profile === 'chess' && isTeamEvent) && (
-                    <div className="flex items-center gap-1 rounded-xl border border-border/50 bg-muted/40 p-0.5 text-xs">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={mode === 'sport' ? 'default' : 'ghost'}
-                            onClick={() => setMode('sport')}
-                            className="h-7 gap-1 rounded-lg px-2.5 text-xs"
-                        >
-                            <SlidersHorizontal className="size-3" /> Sport Scorer
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={mode === 'manual' ? 'default' : 'ghost'}
-                            onClick={() => setMode('manual')}
-                            className="h-7 gap-1 rounded-lg px-2.5 text-xs"
-                        >
-                            <Edit3 className="size-3" /> Direct Score
-                        </Button>
-                    </div>
-                )}
-            </div>
-
-            {mode === 'sport'
-                ? renderSportSpecificScorer()
-                : renderManualInputs()}
+            {mode === 'direct' && directScorer
+                ? directScorer
+                : renderSportSpecificScorer()}
         </div>
     );
 }

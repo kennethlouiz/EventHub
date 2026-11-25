@@ -60,11 +60,16 @@ class SportMatchController extends Controller
 
         $validated = $request->validated();
 
-        DB::transaction(function () use ($match, $sportEvent, $validated, $generator): void {
-            SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
+        DB::transaction(function () use ($match, $sportEvent, $validated, $generator, $request): void {
+            $lockedSport = SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
             /** @var SportMatch $lockedMatch */
             $lockedMatch = SportMatch::query()->lockForUpdate()->findOrFail($match->id);
+            $request->validateLockedMatch($lockedSport, $lockedMatch);
+
             $wasCompleted = $lockedMatch->status === SportMatch::STATUS_COMPLETED;
+            $previousWinner = $lockedMatch->winnerTeamId();
+            $previousLoser = $lockedMatch->loserTeamId();
+            $mode = $validated['score_mode'] ?? null;
             $nextStatus = $validated['status'] ?? $lockedMatch->status;
             $nextResultType = $validated['result_type'] ?? $lockedMatch->result_type;
             $startsNow = $nextStatus === SportMatch::STATUS_IN_PROGRESS
@@ -84,8 +89,29 @@ class SportMatchController extends Controller
                 ? $validated['away_score']
                 : ($startsNow ? ($lockedMatch->away_score ?? 0) : $lockedMatch->away_score);
 
-            if (array_key_exists('score_details', $validated) && is_array($scoreDetails) && ! empty($scoreDetails)) {
-                $engine = app(SportScoringEngine::class);
+            $engine = app(SportScoringEngine::class);
+
+            if ($mode === SportScoringEngine::ENTRY_DIRECT) {
+                $scoreDetails = SportScoringEngine::scoreMetadata($lockedMatch->score_details) + ['entry_mode' => SportScoringEngine::ENTRY_DIRECT];
+                $directRules = $engine->directScoreRules($lockedSport, $lockedMatch);
+
+                if ($directRules['series']) {
+                    $scoreDetails['target_sets'] = (int) ($validated['series_wins'] ?? $directRules['target']);
+                }
+            } elseif ($mode === SportScoringEngine::ENTRY_DETAILED) {
+                $scoreDetails = array_replace(
+                    SportScoringEngine::scoreMetadata($lockedMatch->score_details),
+                    array_filter($validated['score_details'] ?? [], fn (mixed $value): bool => $value !== null),
+                );
+                $computed = $engine->computeSummary($lockedSport->sport_type, $scoreDetails, $homeScore, $awayScore);
+                $homeScore = $computed['home_score'];
+                $awayScore = $computed['away_score'];
+
+                if (isset($computed['home_board_points'], $computed['away_board_points'])) {
+                    $scoreDetails['home_board_points'] = $computed['home_board_points'];
+                    $scoreDetails['away_board_points'] = $computed['away_board_points'];
+                }
+            } elseif (array_key_exists('score_details', $validated) && is_array($scoreDetails) && ! empty($scoreDetails)) {
                 $computed = $engine->computeSummary($sportEvent->sport_type, $scoreDetails, $homeScore, $awayScore);
                 $isChess = $engine->resolveProfile($sportEvent->sport_type) === SportScoringEngine::PROFILE_CHESS;
 
@@ -136,7 +162,7 @@ class SportMatchController extends Controller
                 'score_details' => $preservedScoreDetails,
                 'result_type' => $nextResultType,
                 'awarded_winner_team_id' => $nextResultType === SportMatch::RESULT_FORFEIT
-                    ? $validated['awarded_winner_team_id']
+                    ? ($validated['awarded_winner_team_id'] ?? $lockedMatch->awarded_winner_team_id)
                     : ($nextResultType === SportMatch::RESULT_BYE
                         ? $lockedMatch->awarded_winner_team_id
                         : null),
@@ -144,7 +170,9 @@ class SportMatchController extends Controller
 
             $lockedMatch->refresh();
 
-            if (
+            if ($request->boolean('correct_completed')) {
+                $generator->correctAdvancement($lockedSport, $lockedMatch, $previousWinner, $previousLoser);
+            } elseif (
                 ! $wasCompleted
                 && $lockedMatch->status === SportMatch::STATUS_COMPLETED
             ) {

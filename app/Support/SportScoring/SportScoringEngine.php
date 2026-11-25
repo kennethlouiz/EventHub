@@ -2,6 +2,8 @@
 
 namespace App\Support\SportScoring;
 
+use App\Models\SportEvent;
+use App\Models\SportMatch;
 use App\Support\CspcIntramuralsRules;
 
 class SportScoringEngine
@@ -23,6 +25,63 @@ class SportScoringEngine
     public const PROFILE_METRICS = 'metrics';
 
     public const PROFILE_SIMPLE = 'simple';
+
+    public const ENTRY_DIRECT = 'direct';
+
+    public const ENTRY_DETAILED = 'detailed';
+
+    /**
+     * @return array{unit: string, target: int|null, allow_draw: bool, series: bool}|null
+     */
+    public function directScoreRules(SportEvent $sport, SportMatch $match): ?array
+    {
+        $config = $this->getProfileConfig($sport->sport_type);
+        $profile = $config['profile'];
+
+        if (in_array($profile, [self::PROFILE_CHESS, self::PROFILE_COMBAT, self::PROFILE_METRICS], true)) {
+            return null;
+        }
+
+        $series = $profile === self::PROFILE_ESPORTS;
+        $seriesTarget = (int) ($match->score_details['target_sets'] ?? 0);
+        $target = match ($profile) {
+            self::PROFILE_TEAM_TIE => $config['target_rubbers'],
+            self::PROFILE_SET_BASED => $config['target_sets'],
+            self::PROFILE_TENNIS => $config['games_to_win'],
+            self::PROFILE_ESPORTS => $seriesTarget >= 1 && $seriesTarget <= 4 ? $seriesTarget : $config['target_sets'],
+            default => null,
+        };
+
+        return [
+            'unit' => match ($profile) {
+                self::PROFILE_TENNIS => 'games',
+                self::PROFILE_PERIOD_BASED, self::PROFILE_SIMPLE => 'points',
+                default => strtolower($config['unit_name']).'s',
+            },
+            'target' => $target,
+            'allow_draw' => $target === null && $sport->allow_draws
+                && ! in_array($sport->bracket_format, ['single_elimination', 'double_elimination'], true)
+                && ! $match->isPlayoff(),
+            'series' => $series,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $details
+     * @return array<string, mixed>
+     */
+    public static function scoreMetadata(?array $details): array
+    {
+        return array_intersect_key($details ?? [], array_flip(['division', 'discipline', 'mode']));
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $details
+     */
+    public static function hasScoreBreakdown(?array $details): bool
+    {
+        return array_diff_key($details ?? [], array_flip(['division', 'discipline', 'mode', 'entry_mode', 'target_sets'])) !== [];
+    }
 
     /** Rounds a combat athlete must win to take a best-of-three match. */
     public const COMBAT_ROUNDS_TO_WIN = 2;
@@ -324,7 +383,7 @@ class SportScoringEngine
      */
     public function computeSummary(?string $sportType, ?array $scoreDetails, ?int $fallbackHome = null, ?int $fallbackAway = null): array
     {
-        if (empty($scoreDetails)) {
+        if (empty($scoreDetails) || ($scoreDetails['entry_mode'] ?? null) === self::ENTRY_DIRECT) {
             $winnerSide = null;
             if ($fallbackHome !== null && $fallbackAway !== null) {
                 if ($fallbackHome > $fallbackAway) {

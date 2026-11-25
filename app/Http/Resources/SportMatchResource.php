@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\SportMatch;
 use App\Support\AppDateTime;
+use App\Support\SportScoring\SportScoringEngine;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -29,6 +30,10 @@ class SportMatchResource extends JsonResource
             'score_details' => $this->score_details,
             'score_display' => $this->scoreDisplay(),
             'scoring_profile' => $this->scoringProfile(),
+            'direct_score_rules' => $this->sportEvent === null
+                ? null
+                : app(SportScoringEngine::class)->directScoreRules($this->sportEvent, $this->resource),
+            'result_revision' => $this->resultRevision(),
             'sport_type' => $this->sportEvent?->sport_type,
             'division' => $this->score_details['division'] ?? $this->score_details['discipline'] ?? null,
             'result_type' => $this->result_type,

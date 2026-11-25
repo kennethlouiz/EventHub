@@ -877,6 +877,9 @@ export default function TournamentPage({
                                     matches={filteredMatches}
                                     sportType={sportEvent.sport_type}
                                     format={sportEvent.format}
+                                    qualificationFinalized={Boolean(
+                                        sportEvent.qualification_finalized_at,
+                                    )}
                                     readOnly={concluded}
                                 />
                             </ErrorBoundary>

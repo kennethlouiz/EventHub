@@ -11,6 +11,7 @@ use App\Support\SportScoring\SportScoringEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Validator as ValidatorFactory;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -54,191 +55,292 @@ class UpdateSportMatchRequest extends FormRequest
                 Rule::exists('sport_teams', 'id')->where('sport_event_id', $sportEvent->id),
             ],
             'score_details' => ['nullable', 'array'],
+            'score_mode' => ['sometimes', Rule::in([SportScoringEngine::ENTRY_DIRECT, SportScoringEngine::ENTRY_DETAILED])],
+            'series_wins' => ['sometimes', 'integer', 'min:1', 'max:4'],
+            'correct_completed' => ['sometimes', 'boolean'],
+            'result_revision' => ['required_if:correct_completed,true', 'string', 'size:64'],
+            'expected_home_team_id' => ['sometimes', 'integer'],
+            'expected_away_team_id' => ['sometimes', 'integer'],
         ];
     }
 
-    /**
-     * @return list<callable(Validator): void>
-     */
-    public function after(): array
+    public function validateLockedMatch(SportEvent $sportEvent, SportMatch $match): void
     {
-        return [
-            function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty()) {
+        $validator = ValidatorFactory::make($this->validated(), []);
+        $validator->after(function (Validator $validator) use ($sportEvent, $match): void {
+            $status = $this->input('status') ?? $match->status;
+            $resultType = $this->input('result_type') ?? $match->result_type;
+            $correcting = $this->boolean('correct_completed');
+            $mode = $this->input('score_mode');
+            $submittedDetails = $this->input('score_details');
+
+            if (is_array($submittedDetails) && array_key_exists('entry_mode', $submittedDetails)) {
+                $validator->errors()->add('score_details', 'Select the scoring mode separately from the score breakdown.');
+
+                return;
+            }
+
+            if (($this->has('expected_home_team_id') && $this->integer('expected_home_team_id') !== $match->home_team_id)
+                || ($this->has('expected_away_team_id') && $this->integer('expected_away_team_id') !== $match->away_team_id)) {
+                $validator->errors()->add('match', 'The participants changed. Refresh the match before saving a score.');
+
+                return;
+            }
+
+            if ($correcting) {
+                if ($match->status !== SportMatch::STATUS_COMPLETED || $status !== SportMatch::STATUS_COMPLETED
+                    || $match->result_type !== SportMatch::RESULT_NORMAL || $resultType !== SportMatch::RESULT_NORMAL || $mode === null) {
+                    $validator->errors()->add('match', 'Only the final score of a completed game can be corrected.');
+
                     return;
                 }
-                /** @var SportEvent $sportEvent */
-                $sportEvent = $this->route('sportEvent');
-                /** @var SportMatch $match */
-                $match = $this->route('match');
-                $status = $this->input('status', $match->status);
-                $resultType = $this->input('result_type', $match->result_type);
 
-                if ($match->isPlayoff()) {
-                    foreach ([
-                        'home_team_id' => $match->home_team_id,
-                        'away_team_id' => $match->away_team_id,
-                    ] as $field => $currentValue) {
-                        if (
-                            array_key_exists($field, $this->all())
-                            && (string) $this->input($field) !== (string) $currentValue
-                        ) {
-                            $validator->errors()->add(
-                                $field,
-                                'Generated playoff participant slots cannot be changed.',
-                            );
-                        }
-                    }
+                if ($match->phase === SportMatch::PHASE_ROUND_ROBIN && $sportEvent->qualification_finalized_at !== null) {
+                    $validator->errors()->add('match', 'League scores are locked after qualification is finalized.');
+
+                    return;
                 }
 
-                if ($match->status === SportMatch::STATUS_COMPLETED) {
-                    foreach ([
-                        'home_team_id' => $match->home_team_id,
-                        'away_team_id' => $match->away_team_id,
-                        'round' => $match->round,
-                        'venue' => $match->venue,
-                        'status' => $match->status,
-                        'home_score' => $match->home_score,
-                        'away_score' => $match->away_score,
-                        'result_type' => $match->result_type,
-                        'awarded_winner_team_id' => $match->awarded_winner_team_id,
-                    ] as $field => $currentValue) {
-                        if (
-                            array_key_exists($field, $this->all())
-                            && (string) $this->input($field) !== (string) $currentValue
-                        ) {
-                            $validator->errors()->add(
-                                $field,
-                                'Completed game results cannot be changed after advancement.',
-                            );
-                        }
-                    }
+                if ($this->input('result_revision') !== $match->resultRevision()) {
+                    $validator->errors()->add('match', 'Another update changed this result. Refresh the match before saving a correction.');
 
-                    $requestedScheduledAt = $this->input('scheduled_at');
-                    $requestedTimestamp = $requestedScheduledAt === null
-                        ? null
-                        : CarbonImmutable::parse($requestedScheduledAt)->getTimestamp();
+                    return;
+                }
+            } elseif ($mode !== null && $match->status === SportMatch::STATUS_COMPLETED) {
+                $validator->errors()->add('match', 'Use Edit final score to correct a completed game.');
 
+                return;
+            }
+
+            if ($match->isPlayoff()) {
+                foreach ([
+                    'home_team_id' => $match->home_team_id,
+                    'away_team_id' => $match->away_team_id,
+                ] as $field => $currentValue) {
                     if (
-                        array_key_exists('scheduled_at', $this->all())
-                        && $requestedTimestamp !== $match->scheduled_at?->getTimestamp()
+                        array_key_exists($field, $this->all())
+                        && (string) $this->input($field) !== (string) $currentValue
                     ) {
                         $validator->errors()->add(
-                            'scheduled_at',
-                            'Completed game schedules cannot be changed after advancement.',
+                            $field,
+                            'Generated playoff participant slots cannot be changed.',
                         );
                     }
+                }
+            }
 
-                    if ($validator->errors()->isNotEmpty()) {
-                        return;
+            if ($match->status === SportMatch::STATUS_COMPLETED) {
+                $lockedFields = [
+                    'home_team_id' => $match->home_team_id,
+                    'away_team_id' => $match->away_team_id,
+                    'round' => $match->round,
+                    'venue' => $match->venue,
+                    'status' => $match->status,
+                    'result_type' => $match->result_type,
+                    'awarded_winner_team_id' => $match->awarded_winner_team_id,
+                ];
+                if (! $correcting) {
+                    $lockedFields += ['home_score' => $match->home_score, 'away_score' => $match->away_score];
+                }
+
+                foreach ($lockedFields as $field => $currentValue) {
+                    if (
+                        array_key_exists($field, $this->all())
+                        && (string) $this->input($field) !== (string) $currentValue
+                    ) {
+                        $validator->errors()->add(
+                            $field,
+                            'Completed game results cannot be changed after advancement.',
+                        );
                     }
                 }
 
-                $scheduleFields = ['home_team_id', 'away_team_id', 'scheduled_at', 'venue'];
-                $checksSchedule = collect($scheduleFields)->contains(
-                    fn (string $field): bool => array_key_exists($field, $this->all()),
-                );
-                $conflicts = $checksSchedule
-                    ? app(SportScheduleConflictValidator::class)->conflicts(
-                        $sportEvent,
-                        array_key_exists('home_team_id', $this->all())
-                            ? ($this->integer('home_team_id') ?: null)
-                            : $match->home_team_id,
-                        array_key_exists('away_team_id', $this->all())
-                            ? ($this->integer('away_team_id') ?: null)
-                            : $match->away_team_id,
-                        array_key_exists('scheduled_at', $this->all())
-                            ? $this->input('scheduled_at')
-                            : $match->scheduled_at,
-                        array_key_exists('venue', $this->all())
-                            ? $this->input('venue')
-                            : $match->venue,
-                        $match->id,
-                        enforceGamesStart: $this->filled('scheduled_at')
-                            && CarbonImmutable::parse($this->input('scheduled_at'))->getTimestamp() !== $match->scheduled_at?->getTimestamp(),
-                    )
-                    : [];
+                if (! $correcting && $this->has('score_details') && $this->input('score_details') !== $match->score_details) {
+                    $validator->errors()->add('score_details', 'Use Edit final score to correct a completed game.');
+                }
 
-                foreach ($conflicts as $conflict) {
-                    $validator->errors()->add('scheduled_at', $conflict);
+                $requestedScheduledAt = $this->input('scheduled_at');
+                $requestedTimestamp = $requestedScheduledAt === null
+                    ? null
+                    : CarbonImmutable::parse($requestedScheduledAt)->getTimestamp();
+
+                if (
+                    array_key_exists('scheduled_at', $this->all())
+                    && $requestedTimestamp !== $match->scheduled_at?->getTimestamp()
+                ) {
+                    $validator->errors()->add(
+                        'scheduled_at',
+                        'Completed game schedules cannot be changed after advancement.',
+                    );
                 }
 
                 if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
+            }
 
-                if ($status !== SportMatch::STATUS_COMPLETED) {
-                    if ($resultType === SportMatch::RESULT_FORFEIT) {
-                        $validator->errors()->add(
-                            'result_type',
-                            'A forfeit result must complete the game.',
-                        );
-                    }
+            $scheduleFields = ['home_team_id', 'away_team_id', 'scheduled_at', 'venue'];
+            $checksSchedule = collect($scheduleFields)->contains(
+                fn (string $field): bool => array_key_exists($field, $this->all()),
+            );
+            $conflicts = $checksSchedule
+                ? app(SportScheduleConflictValidator::class)->conflicts(
+                    $sportEvent,
+                    array_key_exists('home_team_id', $this->all())
+                        ? ($this->integer('home_team_id') ?: null)
+                        : $match->home_team_id,
+                    array_key_exists('away_team_id', $this->all())
+                        ? ($this->integer('away_team_id') ?: null)
+                        : $match->away_team_id,
+                    array_key_exists('scheduled_at', $this->all())
+                        ? $this->input('scheduled_at')
+                        : $match->scheduled_at,
+                    array_key_exists('venue', $this->all())
+                        ? $this->input('venue')
+                        : $match->venue,
+                    $match->id,
+                    enforceGamesStart: $this->filled('scheduled_at')
+                        && CarbonImmutable::parse($this->input('scheduled_at'))->getTimestamp() !== $match->scheduled_at?->getTimestamp(),
+                )
+                : [];
 
-                    return;
+            foreach ($conflicts as $conflict) {
+                $validator->errors()->add('scheduled_at', $conflict);
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            if ($status !== SportMatch::STATUS_COMPLETED) {
+                if ($mode !== null) {
+                    $validator->errors()->add('status', 'Finish the game to save this score.');
                 }
-
                 if ($resultType === SportMatch::RESULT_FORFEIT) {
-                    $winnerId = $this->integer('awarded_winner_team_id');
+                    $validator->errors()->add(
+                        'result_type',
+                        'A forfeit result must complete the game.',
+                    );
+                }
 
-                    if (! in_array($winnerId, [$match->home_team_id, $match->away_team_id], true)) {
-                        $validator->errors()->add(
-                            'awarded_winner_team_id',
-                            'Select one of the match participants as the forfeit winner.',
-                        );
-                    }
+                return;
+            }
 
+            if ($mode !== null && ($resultType !== SportMatch::RESULT_NORMAL
+                || $match->status === SportMatch::STATUS_CANCELLED
+                || $match->home_team_id === null || $match->away_team_id === null || $match->home_team_id === $match->away_team_id)) {
+                $validator->errors()->add('match', 'A final score requires two participants in a playable game.');
+
+                return;
+            }
+
+            if ($resultType === SportMatch::RESULT_FORFEIT) {
+                $winnerId = $this->integer('awarded_winner_team_id', $match->awarded_winner_team_id ?? 0);
+
+                if (! in_array($winnerId, [$match->home_team_id, $match->away_team_id], true)) {
+                    $validator->errors()->add(
+                        'awarded_winner_team_id',
+                        'Select one of the match participants as the forfeit winner.',
+                    );
+                }
+
+                return;
+            }
+
+            if ($mode === SportScoringEngine::ENTRY_DIRECT) {
+                $this->validateDirectScore($validator, $sportEvent, $match);
+
+                return;
+            }
+
+            $homeScore = $this->input('home_score', $match->home_score);
+            $awayScore = $this->input('away_score', $match->away_score);
+            $scoreDetails = $mode === SportScoringEngine::ENTRY_DETAILED
+                ? $this->input('score_details')
+                : $this->input('score_details', $match->score_details);
+
+            if ($mode === SportScoringEngine::ENTRY_DETAILED
+                || (is_array($scoreDetails) && $scoreDetails !== [] && ($scoreDetails['entry_mode'] ?? null) !== SportScoringEngine::ENTRY_DIRECT)) {
+                $scoreDetails = is_array($scoreDetails) ? $scoreDetails : [];
+                if (is_array($match->score_details)) {
+                    $scoreDetails = array_merge(SportScoringEngine::scoreMetadata($match->score_details), array_filter($scoreDetails, fn ($v) => $v !== null));
+                }
+
+                $this->validateScoreDetails($validator, $sportEvent, $scoreDetails);
+                if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
 
-                $homeScore = $this->input('home_score', $match->home_score);
-                $awayScore = $this->input('away_score', $match->away_score);
-                $scoreDetails = $this->input('score_details', $match->score_details);
-
-                if (is_array($scoreDetails) && ! empty($scoreDetails)) {
-                    if (is_array($match->score_details)) {
-                        $scoreDetails = array_merge([
-                            'discipline' => $match->score_details['discipline'] ?? null,
-                            'division' => $match->score_details['division'] ?? null,
-                            'mode' => $match->score_details['mode'] ?? null,
-                        ], array_filter($scoreDetails, fn ($v) => $v !== null));
-                    }
-
-                    $this->validateScoreDetails($validator, $sportEvent, $scoreDetails);
-                    if ($validator->errors()->isNotEmpty()) {
-                        return;
-                    }
-
-                    $computed = app(SportScoringEngine::class)
-                        ->computeSummary($sportEvent->sport_type, $scoreDetails, $homeScore, $awayScore);
-                    if ($homeScore === null) {
-                        $homeScore = $computed['home_score'];
-                    }
-                    if ($awayScore === null) {
-                        $awayScore = $computed['away_score'];
-                    }
+                $engine = app(SportScoringEngine::class);
+                $computed = $engine->computeSummary($sportEvent->sport_type, $scoreDetails, $homeScore, $awayScore);
+                if ($mode === SportScoringEngine::ENTRY_DETAILED || $homeScore === null) {
+                    $homeScore = $computed['home_score'];
+                }
+                if ($mode === SportScoringEngine::ENTRY_DETAILED || $awayScore === null) {
+                    $awayScore = $computed['away_score'];
                 }
 
-                if ($homeScore === null || $awayScore === null) {
-                    $validator->errors()->add('home_score', 'Both scores are required to finish a game.');
+                if ($mode === SportScoringEngine::ENTRY_DETAILED
+                    && $engine->resolveProfile($sportEvent->sport_type) === SportScoringEngine::PROFILE_SET_BASED
+                    && ! $this->hasWinningTotal((int) $homeScore, (int) $awayScore, $engine->getProfileConfig($sportEvent->sport_type)['target_sets'])) {
+                    $validator->errors()->add('score_details', 'One side must win the required sets or games before finishing.');
 
                     return;
                 }
+            }
 
-                $isTie = isset($computed['winner_side'])
-                    ? $computed['winner_side'] === 'draw'
-                    : (int) $homeScore === (int) $awayScore;
+            if ($homeScore === null || $awayScore === null) {
+                $validator->errors()->add('home_score', 'Both scores are required to finish a game.');
 
-                if (
-                    (! $sportEvent->allow_draws
-                        || $sportEvent->bracket_format === 'single_elimination'
-                        || $match->isPlayoff())
-                    && $isTie
-                ) {
-                    $validator->errors()->add('away_score', 'This game must have a winner.');
-                }
-            },
-        ];
+                return;
+            }
+
+            $isTie = isset($computed['winner_side'])
+                ? $computed['winner_side'] === 'draw'
+                : (int) $homeScore === (int) $awayScore;
+
+            if (
+                (! $sportEvent->allow_draws
+                    || in_array($sportEvent->bracket_format, ['single_elimination', 'double_elimination'], true)
+                    || $match->isPlayoff())
+                && $isTie
+            ) {
+                $validator->errors()->add('away_score', 'This game must have a winner.');
+            }
+        });
+        $validator->validate();
+    }
+
+    private function validateDirectScore(Validator $validator, SportEvent $sport, SportMatch $match): void
+    {
+        $rules = app(SportScoringEngine::class)->directScoreRules($sport, $match);
+
+        if ($rules === null) {
+            $validator->errors()->add('score_mode', 'Use the detailed scorer for this sport.');
+
+            return;
+        }
+
+        if (! $this->filled(['home_score', 'away_score'])) {
+            $validator->errors()->add('home_score', 'Enter both final scores.');
+
+            return;
+        }
+
+        $home = $this->integer('home_score');
+        $away = $this->integer('away_score');
+        $target = $rules['series'] ? $this->integer('series_wins', $rules['target']) : $rules['target'];
+
+        if ($target !== null && ! $this->hasWinningTotal($home, $away, $target)) {
+            $validator->errors()->add('home_score', "One side must win exactly {$target} {$rules['unit']} and the other must finish below that target.");
+        } elseif (! $rules['allow_draw'] && $home === $away) {
+            $validator->errors()->add('away_score', 'This game must have a winner.');
+        }
+    }
+
+    private function hasWinningTotal(int $home, int $away, int $target): bool
+    {
+        return max($home, $away) === $target && min($home, $away) < $target;
     }
 
     /**

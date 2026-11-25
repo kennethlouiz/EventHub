@@ -56,6 +56,13 @@ class StoreSportMatchRequest extends FormRequest
                     return;
                 }
 
+                $scoreDetails = $this->input('score_details');
+                if (is_array($scoreDetails) && array_key_exists('entry_mode', $scoreDetails)) {
+                    $validator->errors()->add('score_details', 'The score entry mode is set when saving a final score.');
+
+                    return;
+                }
+
                 /** @var SportEvent $sportEvent */
                 $sportEvent = $this->route('sportEvent');
                 $conflicts = app(SportScheduleConflictValidator::class)->conflicts(

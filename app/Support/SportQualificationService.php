@@ -108,32 +108,33 @@ class SportQualificationService
      */
     public function finalize(SportEvent $sportEvent, array $orderedTeamIds): void
     {
-        $preview = $this->preview($sportEvent);
-
-        if ($preview['blockers'] !== []) {
-            throw new InvalidArgumentException($preview['blockers'][0]);
-        }
-
-        if ($sportEvent->matches()->whereIn('phase', $this->playoffPhases())->exists()) {
-            throw new InvalidArgumentException('Qualification cannot change after playoff generation.');
-        }
-
-        $qualifierCount = (int) $sportEvent->playoff_qualifiers;
-        $orderedTeamIds = array_values(array_map('intval', $orderedTeamIds));
-
-        if (count($orderedTeamIds) !== $qualifierCount || count(array_unique($orderedTeamIds)) !== $qualifierCount) {
-            throw new InvalidArgumentException("Select exactly {$qualifierCount} unique qualifiers in seed order.");
-        }
-
-        $allTeamIds = $sportEvent->teams()->pluck('id')->map(fn (mixed $id): int => (int) $id);
-
-        if (collect($orderedTeamIds)->diff($allTeamIds)->isNotEmpty()) {
-            throw new InvalidArgumentException('Every qualifier must belong to this sport.');
-        }
-
-        $this->validateOrdering(collect($preview['standings']), $orderedTeamIds);
-
         DB::transaction(function () use ($sportEvent, $orderedTeamIds): void {
+            $sportEvent = SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
+            $preview = $this->preview($sportEvent);
+
+            if ($preview['blockers'] !== []) {
+                throw new InvalidArgumentException($preview['blockers'][0]);
+            }
+
+            if ($sportEvent->matches()->whereIn('phase', $this->playoffPhases())->exists()) {
+                throw new InvalidArgumentException('Qualification cannot change after playoff generation.');
+            }
+
+            $qualifierCount = (int) $sportEvent->playoff_qualifiers;
+            $orderedTeamIds = array_values(array_map('intval', $orderedTeamIds));
+
+            if (count($orderedTeamIds) !== $qualifierCount || count(array_unique($orderedTeamIds)) !== $qualifierCount) {
+                throw new InvalidArgumentException("Select exactly {$qualifierCount} unique qualifiers in seed order.");
+            }
+
+            $allTeamIds = $sportEvent->teams()->pluck('id')->map(fn (mixed $id): int => (int) $id);
+
+            if (collect($orderedTeamIds)->diff($allTeamIds)->isNotEmpty()) {
+                throw new InvalidArgumentException('Every qualifier must belong to this sport.');
+            }
+
+            $this->validateOrdering(collect($preview['standings']), $orderedTeamIds);
+
             $sportEvent->teams()->update([
                 'seed' => null,
                 'qualification_status' => SportTeam::QUALIFICATION_ELIMINATED,
@@ -155,11 +156,13 @@ class SportQualificationService
 
     public function reset(SportEvent $sportEvent): void
     {
-        if ($sportEvent->matches()->whereIn('phase', $this->playoffPhases())->exists()) {
-            throw new InvalidArgumentException('Delete or reset playoffs before resetting qualification.');
-        }
-
         DB::transaction(function () use ($sportEvent): void {
+            $sportEvent = SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
+
+            if ($sportEvent->matches()->whereIn('phase', $this->playoffPhases())->exists()) {
+                throw new InvalidArgumentException('Delete or reset playoffs before resetting qualification.');
+            }
+
             $sportEvent->teams()->update([
                 'seed' => null,
                 'qualification_status' => SportTeam::QUALIFICATION_PENDING,

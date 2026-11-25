@@ -101,6 +101,13 @@ export interface SportTeamResource {
     last_actor?: LastActor;
 }
 
+export interface DirectScoreRules {
+    unit: string;
+    target: number | null;
+    allow_draw: boolean;
+    series: boolean;
+}
+
 export interface SportMatchResource {
     id: number;
     round: number;
@@ -114,6 +121,8 @@ export interface SportMatchResource {
     score_details?: Record<string, any> | null;
     score_display?: string | null;
     scoring_profile?: string | null;
+    direct_score_rules?: DirectScoreRules | null;
+    result_revision?: string;
     sport_type?: string | null;
     division?: string | null;
     result_type: SportMatchResultType | string;

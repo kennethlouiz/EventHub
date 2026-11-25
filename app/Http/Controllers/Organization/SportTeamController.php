@@ -20,6 +20,7 @@ use App\Support\OrganizationContext;
 use App\Support\SportFixtureGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class SportTeamController extends Controller
@@ -157,35 +158,40 @@ class SportTeamController extends Controller
         $this->authorizeSport($request, $event, $sportEvent);
         $this->ensureTeamBelongsToSport($sportEvent, $team);
 
-        $team->update([
-            'qualification_status' => SportTeam::QUALIFICATION_DISQUALIFIED,
-        ]);
+        DB::transaction(function () use ($sportEvent, $team): void {
+            $sport = SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
 
-        $pendingMatches = $sportEvent->matches()
-            ->where(function ($query) use ($team) {
-                $query->where('home_team_id', $team->id)
-                    ->orWhere('away_team_id', $team->id);
-            })
-            ->whereIn('status', ['scheduled', 'in_progress'])
-            ->get();
-
-        foreach ($pendingMatches as $match) {
-            $opponentId = $match->home_team_id === $team->id ? $match->away_team_id : $match->home_team_id;
-
-            if ($opponentId === null) {
-                continue;
-            }
-
-            $match->update([
-                'status' => SportMatch::STATUS_COMPLETED,
-                'result_type' => SportMatch::RESULT_FORFEIT,
-                'awarded_winner_team_id' => $opponentId,
-                'home_score' => null,
-                'away_score' => null,
+            $team->update([
+                'qualification_status' => SportTeam::QUALIFICATION_DISQUALIFIED,
             ]);
 
-            app(SportFixtureGenerator::class)->advanceWinner($match);
-        }
+            $pendingMatches = $sport->matches()
+                ->where(function ($query) use ($team) {
+                    $query->where('home_team_id', $team->id)
+                        ->orWhere('away_team_id', $team->id);
+                })
+                ->whereIn('status', [SportMatch::STATUS_SCHEDULED, SportMatch::STATUS_IN_PROGRESS])
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($pendingMatches as $match) {
+                $opponentId = $match->home_team_id === $team->id ? $match->away_team_id : $match->home_team_id;
+
+                if ($opponentId === null) {
+                    continue;
+                }
+
+                $match->update([
+                    'status' => SportMatch::STATUS_COMPLETED,
+                    'result_type' => SportMatch::RESULT_FORFEIT,
+                    'awarded_winner_team_id' => $opponentId,
+                    'home_score' => null,
+                    'away_score' => null,
+                ]);
+
+                app(SportFixtureGenerator::class)->advanceWinner($match);
+            }
+        });
 
         CompetitionUpdated::dispatch($event->id);
 

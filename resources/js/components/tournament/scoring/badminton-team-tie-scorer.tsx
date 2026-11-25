@@ -434,10 +434,12 @@ export function BadmintonTeamTieScorer({
                                                 </span>
                                                 <Input
                                                     type="number"
+                                                    inputMode="numeric"
                                                     min={0}
                                                     aria-label={`${label} game ${game.set_number} ${homeName}`}
                                                     value={game.home}
                                                     className={cn(
+                                                        'h-11',
                                                         game.is_completed &&
                                                             game.home > game.away &&
                                                             'border-primary',
@@ -454,10 +456,12 @@ export function BadmintonTeamTieScorer({
                                                 />
                                                 <Input
                                                     type="number"
+                                                    inputMode="numeric"
                                                     min={0}
                                                     aria-label={`${label} game ${game.set_number} ${awayName}`}
                                                     value={game.away}
                                                     className={cn(
+                                                        'h-11',
                                                         game.is_completed &&
                                                             game.away > game.home &&
                                                             'border-primary',
