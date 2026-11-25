@@ -1,0 +1,193 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Events\CompetitionUpdated;
+use App\Models\SportEvent;
+use App\Models\SportMatch;
+use App\Support\SportScheduleConflictValidator;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+#[Signature('sports:repair-lower-quarterfinals
+    {sport-event-id : The sport ID from the tournament workspace}
+    {--apply : Save the crossover for the two unplayed quarterfinals}')]
+#[Description('Preview or repair the lower-quarterfinal crossover in an existing seven-team double-elimination bracket')]
+class RepairLowerQuarterfinalsCommand extends Command
+{
+    public function handle(SportScheduleConflictValidator $scheduleConflicts): int
+    {
+        $sportEventId = filter_var($this->argument('sport-event-id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        if ($sportEventId === false) {
+            $this->error('Enter a valid sport event ID.');
+
+            return self::FAILURE;
+        }
+
+        $apply = (bool) $this->option('apply');
+
+        try {
+            $updatedEventId = $apply
+                ? DB::transaction(fn (): ?int => $this->repair($sportEventId, true, $scheduleConflicts))
+                : $this->repair($sportEventId, false, $scheduleConflicts);
+        } catch (InvalidArgumentException $exception) {
+            $this->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if ($updatedEventId !== null) {
+            CompetitionUpdated::dispatch($updatedEventId);
+            $this->info('Lower quarterfinals corrected.');
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function repair(int $sportEventId, bool $apply, SportScheduleConflictValidator $scheduleConflicts): ?int
+    {
+        $sport = SportEvent::query()
+            ->when($apply, fn ($query) => $query->lockForUpdate())
+            ->find($sportEventId);
+
+        if ($sport === null) {
+            throw new InvalidArgumentException("Sport event #{$sportEventId} was not found.");
+        }
+
+        if ($sport->bracket_format !== 'double_elimination' && ! ($sport->hasPlayoffs() && $sport->playoff_format === 'double_elimination')) {
+            throw new InvalidArgumentException('Select a double-elimination tournament.');
+        }
+
+        $matches = $sport->matches()->orderBy('id')->when($apply, fn ($query) => $query->lockForUpdate())->get();
+        $playoffMatches = $matches->filter(fn (SportMatch $match): bool => $match->isPlayoff());
+        $opening = $this->bracketRound($playoffMatches, 'W', 1, 4);
+        $openingTeams = $opening->flatMap(fn (SportMatch $match): array => [$match->home_team_id, $match->away_team_id])->filter();
+        $grandFinal = $playoffMatches->firstWhere('phase', SportMatch::PHASE_GRAND_FINAL);
+
+        if ($playoffMatches->count() !== 14 || $openingTeams->count() !== 7 || $openingTeams->unique()->count() !== 7
+            || $opening->where('result_type', SportMatch::RESULT_BYE)->count() !== 1 || $grandFinal?->bracket_key !== 'GF-1') {
+            throw new InvalidArgumentException('Expected a generated seven-team double-elimination bracket with one opening bye.');
+        }
+
+        [$upperFirst, $upperSecond] = $this->bracketRound($playoffMatches, 'W', 2, 2);
+        [$lowerFirst, $lowerSecond] = $this->bracketRound($playoffMatches, 'L', 1, 2);
+        [$first, $second] = $this->bracketRound($playoffMatches, 'L', 2, 2);
+        [$lowerSemifinal] = $this->bracketRound($playoffMatches, 'L', 3, 1);
+        [$lowerFinal] = $this->bracketRound($playoffMatches, 'L', 4, 1);
+        $this->bracketRound($playoffMatches, 'W', 3, 1);
+
+        $quarterfinalIds = [$first->id, $second->id];
+        $loserDestinations = [$upperFirst->loser_to_match_id, $upperSecond->loser_to_match_id];
+        $alreadyCorrected = $loserDestinations === array_reverse($quarterfinalIds);
+        $upperLoserIds = [$upperFirst->loserTeamId(), $upperSecond->loserTeamId()];
+        $lowerWinnerIds = [$lowerFirst->winnerTeamId(), $lowerSecond->winnerTeamId()];
+        $teamIds = [...$upperLoserIds, ...$lowerWinnerIds];
+
+        if ((! $alreadyCorrected && $loserDestinations !== $quarterfinalIds)
+            || $upperFirst->loser_to_slot !== 'away' || $upperSecond->loser_to_slot !== 'away'
+            || in_array(null, $teamIds, true) || count(array_unique($teamIds)) !== 4 || array_diff($teamIds, $openingTeams->all()) !== []
+            || [$first->home_team_id, $second->home_team_id] !== $lowerWinnerIds
+            || [$first->away_team_id, $second->away_team_id] !== ($alreadyCorrected ? array_reverse($upperLoserIds) : $upperLoserIds)) {
+            throw new InvalidArgumentException('The saved quarterfinal teams or loser destinations do not match the feeder results.');
+        }
+
+        $advancement = [
+            [$lowerFirst, $first, 'home'], [$lowerSecond, $second, 'home'],
+            [$first, $lowerSemifinal, 'home'], [$second, $lowerSemifinal, 'away'],
+            [$lowerSemifinal, $lowerFinal, 'home'], [$lowerFinal, $grandFinal, 'away'],
+        ];
+
+        foreach ($advancement as [$feeder, $destination, $slot]) {
+            if ($feeder->winner_to_match_id !== $destination->id || $feeder->winner_to_slot !== $slot) {
+                throw new InvalidArgumentException('The saved lower-bracket advancement links do not match this bracket shape.');
+            }
+        }
+
+        foreach ([$first, $second] as $quarterfinal) {
+            if ($matches->where('winner_to_match_id', $quarterfinal->id)->count() !== 1
+                || $matches->where('loser_to_match_id', $quarterfinal->id)->count() !== 1) {
+                throw new InvalidArgumentException('A lower quarterfinal has unexpected feeder matches.');
+            }
+        }
+
+        if ($alreadyCorrected) {
+            $this->info('The lower quarterfinals are already correct.');
+
+            return null;
+        }
+
+        $teams = $sport->teams()->whereKey($teamIds)->pluck('name', 'id');
+
+        if ($teams->count() !== count($teamIds)) {
+            throw new InvalidArgumentException('A quarterfinal team does not belong to this tournament.');
+        }
+
+        $awayTeamChanges = [$first->id => $upperLoserIds[1], $second->id => $upperLoserIds[0]];
+        $sport->load('event');
+        $this->line("#{$sport->id} {$sport->event->title} · {$sport->sport_type}");
+        $this->table(['Fixture', 'Saved pairing', 'Proposed pairing'], collect([$first, $second])
+            ->map(fn (SportMatch $match): array => [
+                $match->bracket_key,
+                $teams[$match->home_team_id].' vs '.$teams[$match->away_team_id],
+                $teams[$match->home_team_id].' vs '.$teams[$awayTeamChanges[$match->id]],
+            ])->all());
+
+        foreach ([$first, $second, $lowerSemifinal, $lowerFinal, $grandFinal] as $match) {
+            if ($match->status !== SportMatch::STATUS_SCHEDULED
+                || $match->result_type !== SportMatch::RESULT_NORMAL
+                || $match->home_score !== null || $match->away_score !== null
+                || $match->awarded_winner_team_id !== null || ! empty($match->score_details)) {
+                throw new InvalidArgumentException("{$match->bracket_key} has started, has a result, or is no longer scheduled.");
+            }
+        }
+
+        if ($lowerSemifinal->home_team_id !== null || $lowerSemifinal->away_team_id !== null
+            || $lowerFinal->home_team_id !== null || $lowerFinal->away_team_id !== null
+            || $grandFinal->away_team_id !== null || $sport->champion_team_id !== null) {
+            throw new InvalidArgumentException('The lower bracket has already advanced beyond the quarterfinals.');
+        }
+
+        foreach ([$first, $second] as $quarterfinal) {
+            $conflicts = $scheduleConflicts->newConflictsAfterAwayTeamChanges($sport, $quarterfinal, $awayTeamChanges);
+
+            if ($conflicts !== []) {
+                throw new InvalidArgumentException("{$quarterfinal->bracket_key} would have a scheduling conflict. ".implode(' ', $conflicts));
+            }
+        }
+
+        if (! $apply) {
+            $this->info('Both fixtures are eligible. Rerun with --apply to save the proposed pairings.');
+
+            return null;
+        }
+
+        $upperFirst->update(['loser_to_match_id' => $second->id]);
+        $upperSecond->update(['loser_to_match_id' => $first->id]);
+        $first->update(['away_team_id' => $awayTeamChanges[$first->id]]);
+        $second->update(['away_team_id' => $awayTeamChanges[$second->id]]);
+
+        return $sport->event_id;
+    }
+
+    /**
+     * @param  Collection<int, SportMatch>  $matches
+     * @return Collection<int, SportMatch>
+     */
+    private function bracketRound(Collection $matches, string $prefix, int $round, int $expectedCount): Collection
+    {
+        $phase = $prefix === 'W' ? SportMatch::PHASE_WINNERS_BRACKET : SportMatch::PHASE_LOSERS_BRACKET;
+        $roundMatches = $matches->where('phase', $phase)->where('round', $round)->sortBy('bracket_key')->values();
+        $expectedKeys = array_map(fn (int $number): string => "{$prefix}-R{$round}-M{$number}", range(1, $expectedCount));
+
+        if ($roundMatches->pluck('bracket_key')->all() !== $expectedKeys) {
+            throw new InvalidArgumentException("Unexpected match structure in {$prefix}-R{$round}.");
+        }
+
+        return $roundMatches;
+    }
+}

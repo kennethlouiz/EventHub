@@ -2,6 +2,8 @@
 
 namespace App\VoltTests;
 
+use App\Support\StressTestConfiguration;
+use App\Support\StressTestScenario;
 use VoltTest\Laravel\Contracts\VoltTestCase;
 use VoltTest\Laravel\VoltTestManager;
 
@@ -9,30 +11,18 @@ class ParticipantPaymentStressTest implements VoltTestCase
 {
     public function define(VoltTestManager $manager): void
     {
-        $target = config('volttest.base_url') ?: 'https://cspceventhub.tech';
-        $manager->target($target);
-
-        $scenario = $manager->scenario('Participant Roster & Payment Processing Stress Test');
-
-        // Step 1: Authenticate as Organization
-        $scenario->step('1. Organization Login')
-            ->post('/login', [
-                'email' => 'testorg@eventhub.test',
-                'password' => 'password123',
-                'role' => 'organization',
-            ], ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->expectStatus(302)
-            ->thinkTime('1s');
-
-        // Step 2: Access Event 41 Participants & Payment Management
-        $scenario->step('2. Access Event 41 Participants')
-            ->get('/organization/events/41/participants')
-            ->expectStatus(200)
-            ->thinkTime('1s');
-
-        // Step 3: Filter Participants by Registration & Payment Status
-        $scenario->step('3. Filter Participant Payment Records')
-            ->get('/organization/participants?event=41')
-            ->expectStatus(200);
+        $eventId = StressTestConfiguration::eventId();
+        $scenario = $manager->scenario('Organization payment update and receipt persistence')->weight(10);
+        $scenario->dataSource('payment_students.csv', 'unique', true);
+        StressTestScenario::login($scenario, 'organization', 'testorg@eventhub.test', 'password123');
+        $scenario->step('View event participants')->get(route('organization.events.participants', ['event' => $eventId], false))->expectStatus(200);
+        $scenario->step('Prepare an unpaid dummy registration')->post(route('stress.prepare', ['event' => $eventId, 'workflow' => 'payment'], false), [
+            '_token' => '${csrf_token}', 'email' => '${email}',
+        ], ['Content-Type' => 'application/json'])->expectStatus(200)->extractJson('registration_id', 'registration_id');
+        $scenario->step('Confirm payment using the real payment route')->patch('/organization/events/'.$eventId.'/registrations/${registration_id}/payment', [
+            '_token' => '${csrf_token}', 'payment_status' => 'paid',
+        ], ['Content-Type' => 'application/json'])->expectStatus(302);
+        StressTestScenario::verify($scenario, $eventId, 'payment', ['email' => '${email}']);
+        StressTestScenario::logout($scenario);
     }
 }

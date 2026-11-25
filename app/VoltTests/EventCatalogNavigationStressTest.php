@@ -2,6 +2,7 @@
 
 namespace App\VoltTests;
 
+use App\Support\StressTestConfiguration;
 use VoltTest\Laravel\Contracts\VoltTestCase;
 use VoltTest\Laravel\VoltTestManager;
 
@@ -9,17 +10,22 @@ class EventCatalogNavigationStressTest implements VoltTestCase
 {
     public function define(VoltTestManager $manager): void
     {
-        $target = config('volttest.base_url') ?: 'https://cspceventhub.tech';
-        $manager->target($target);
+        $eventId = StressTestConfiguration::eventId();
 
-        $scenario = $manager->scenario('Event Catalog & Module Navigation Stress Test');
+        $scenario = $manager->scenario('Event Catalog & Module Navigation Stress Test')->weight(7);
 
         // Load 100 student credentials from tests/Fixtures/students.csv
         $scenario->dataSource('students.csv', 'unique', true);
 
+        $scenario->step('Load Login Form')
+            ->get('/login')
+            ->expectStatus(200)
+            ->extractCsrfToken('csrf_token', 'meta[name=csrf-token]', 'content');
+
         // Step 1: Authenticate as student
         $scenario->step('1. Student Login')
             ->post('/login', [
+                '_token' => '${csrf_token}',
                 'email' => '${email}',
                 'password' => '${password}',
                 'role' => 'student',
@@ -39,15 +45,20 @@ class EventCatalogNavigationStressTest implements VoltTestCase
             ->expectStatus(200)
             ->thinkTime('1s');
 
-        // Step 4: View Target Event 41 Details
-        $scenario->step('4. View Event 41 Details')
-            ->get('/student/events/41')
+        // Step 4: View Target Target Event Details
+        $scenario->step('4. View Target Event Details')
+            ->get(route('student.events.show', ['event' => $eventId], false))
             ->expectStatus(200)
             ->thinkTime('1s');
 
         // Step 5: View My Registered Events
         $scenario->step('5. View My Events')
             ->get('/student/my-events')
-            ->expectStatus(200);
+            ->expectStatus(200)
+            ->extractCsrfToken('csrf_token', 'meta[name=csrf-token]', 'content');
+
+        $scenario->step('Student Logout')
+            ->post('/logout', ['_token' => '${csrf_token}'], ['Content-Type' => 'application/x-www-form-urlencoded'])
+            ->expectStatus(302);
     }
 }

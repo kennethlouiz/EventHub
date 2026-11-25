@@ -60,6 +60,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
+require __DIR__.'/stress.php';
+
 /*
 |--------------------------------------------------------------------------
 | Public Routes

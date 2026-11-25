@@ -38,7 +38,12 @@ return [
     |--------------------------------------------------------------------------
     */
     'use_base_url' => env('VOLTTEST_USE_BASE_URL', true),
-    'base_url' => env('VOLTTEST_BASE_URL', 'https://cspceventhub.tech'),
+    'base_url' => env('VOLTTEST_BASE_URL', 'http://127.0.0.1:18080'),
+    'event_id' => env('VOLTTEST_EVENT_ID'),
+    'isolated' => [
+        'enabled' => env('VOLTTEST_ISOLATED', false),
+        'run_id' => env('STRESS_RUN_ID'),
+    ],
     'bypass_csrf' => env('VOLTTEST_BYPASS_CSRF', true),
 
     /*

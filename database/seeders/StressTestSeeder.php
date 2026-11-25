@@ -2,11 +2,14 @@
 
 namespace Database\Seeders;
 
+use App\Models\Admin;
+use App\Models\Attendance;
 use App\Models\AttendanceSession;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Support\StressTestIsolation;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -17,10 +20,11 @@ class StressTestSeeder extends Seeder
      */
     public function run(): void
     {
+        StressTestIsolation::ensureEnabled();
         $this->command->info('Setting up Stress Test data...');
 
-        $passwordPlain = 'password123';
-        $hashedPassword = Hash::make($passwordPlain);
+        $now = now()->toImmutable();
+        $hashedPassword = Hash::make('password123');
 
         // 1. Ensure dedicated approved test organization exists
         $organization = Organization::updateOrCreate(
@@ -38,49 +42,52 @@ class StressTestSeeder extends Seeder
 
         // 2. Create or update the Stress Test Event
         $event = Event::updateOrCreate(
-            ['title' => 'LOAD TEST EVENT - DO NOT DELETE'],
+            ['organization_id' => $organization->id, 'title' => StressTestIsolation::EVENT_TITLE],
             [
-                'organization_id' => $organization->id,
                 'description' => 'Target event for automated stress and load testing.',
                 'category' => 'academic',
                 'venue' => 'Main Gymnasium',
-                'start_datetime' => now()->addWeeks(2),
-                'end_datetime' => now()->addWeeks(2)->addHours(4),
-                'registration_deadline' => now()->addWeeks(2)->subDay(),
+                'start_datetime' => $now->startOfDay(),
+                'end_datetime' => $now->addDay(),
+                'registration_deadline' => $now->addDay(),
+                'accepts_registrations' => true,
                 'max_participants' => 5000,
-                'status' => 'published',
+                'status' => 'ongoing',
                 'attendance_required' => true,
-                'fee' => null,
+                'fee' => 150,
                 'allowed_departments' => null,
                 'allowed_programs' => null,
             ]
         );
 
-        // Ensure an open attendance session exists for Event 41
-        AttendanceSession::updateOrCreate(
+        $session = AttendanceSession::updateOrCreate(
             [
                 'event_id' => $event->id,
                 'name' => 'Morning Ingress Attendance',
             ],
             [
                 'status' => AttendanceSession::STATUS_OPEN,
-                'opened_at' => now(),
+                'session_date' => $now->toDateString(),
+                'opened_at' => $now,
                 'sort_order' => 1,
             ]
         );
 
         $this->command->info("Dedicated Event Created! Event ID: {$event->id} with active Attendance Session.");
 
-        // 3. Create 200 test student accounts & handle event registrations
-        $studentCount = 200;
+        Admin::updateOrCreate(['email' => 'testadmin@eventhub.test'], [
+            'name' => 'Stress Test Admin', 'password' => $hashedPassword,
+        ]);
 
-        $csvRows = [
-            ['email', 'password'],
-        ];
+        $capacityEvent = Event::updateOrCreate([
+            'organization_id' => $organization->id, 'title' => 'LOAD TEST CAPACITY EVENT',
+        ], [
+            'description' => 'Full event used to verify capacity rejection.', 'category' => 'academic', 'venue' => 'Test venue',
+            'start_datetime' => $now->startOfDay(), 'end_datetime' => $now->addDay(), 'registration_deadline' => $now->addDay(),
+            'accepts_registrations' => true, 'max_participants' => 1, 'status' => 'ongoing', 'attendance_required' => false,
+        ]);
 
-        $spikeRows = [
-            ['email', 'password'],
-        ];
+        $studentCount = 4 * StressTestIsolation::GROUP_SIZE + 1;
 
         for ($i = 1; $i <= $studentCount; $i++) {
             $email = "teststudent_{$i}@eventhub.test";
@@ -100,9 +107,8 @@ class StressTestSeeder extends Seeder
                 ]
             );
 
-            // Pre-register students 1..100 for Event (for QR attendance, certificates, report exports)
-            // Keep students 101..200 un-registered to test registration concurrency spike testing
-            if ($i <= 100) {
+            // Match the registered and fresh student groups in the checked-in CSV fixtures.
+            if ($i <= 200 || $i > 400) {
                 EventRegistration::updateOrCreate(
                     [
                         'event_id' => $event->id,
@@ -111,40 +117,27 @@ class StressTestSeeder extends Seeder
                     [
                         'status' => 'registered',
                         'registered_at' => now(),
+                        'payment_status' => 'unpaid',
                     ]
                 );
             } else {
                 EventRegistration::where('event_id', $event->id)
                     ->where('student_id', $student->id)
                     ->delete();
-
-                $spikeRows[] = [$email, $passwordPlain];
             }
-
-            $csvRows[] = [$email, $passwordPlain];
         }
 
-        $this->command->info("Created/Updated {$studentCount} test student accounts (1..100 pre-registered, 101..200 fresh).");
+        $sentinel = Student::query()->where('email', 'teststudent_801@eventhub.test')->firstOrFail();
+        EventRegistration::updateOrCreate(['event_id' => $capacityEvent->id, 'student_id' => $sentinel->id], [
+            'status' => 'registered', 'registered_at' => $now,
+        ]);
+        Attendance::updateOrCreate(['event_id' => $event->id, 'attendance_session_id' => $session->id, 'student_id' => $sentinel->id], [
+            'checked_in_at' => $now, 'status' => 'checked_in', 'method' => 'qr_code',
+            'checked_in_by_type' => $organization->getMorphClass(), 'checked_in_by_id' => $organization->id,
+        ]);
 
-        // 4. Export to tests/Fixtures/students.csv and spike_students.csv
-        $fixturesDir = base_path('tests/Fixtures');
-        if (! is_dir($fixturesDir)) {
-            mkdir($fixturesDir, 0755, true);
-        }
+        $this->command->info("Created/Updated {$studentCount} test students with separate 200-account groups for QR display, registration, scanning and payments.");
 
-        $csvFile = fopen($fixturesDir.'/students.csv', 'w');
-        foreach ($csvRows as $row) {
-            fputcsv($csvFile, $row);
-        }
-        fclose($csvFile);
-
-        $spikeFile = fopen($fixturesDir.'/spike_students.csv', 'w');
-        foreach ($spikeRows as $row) {
-            fputcsv($spikeFile, $row);
-        }
-        fclose($spikeFile);
-
-        $this->command->info('Exported credentials to: tests/Fixtures/students.csv and tests/Fixtures/spike_students.csv');
-        $this->command->warn("IMPORTANT: Use Event ID {$event->id} in your VoltTest scenarios.");
+        $this->command->info("EVENT_ID={$event->id}");
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\VoltTests;
 
+use App\Support\StressTestConfiguration;
+use App\Support\StressTestScenario;
 use VoltTest\Laravel\Contracts\VoltTestCase;
 use VoltTest\Laravel\VoltTestManager;
 
@@ -9,35 +11,14 @@ class AttendanceQrStressTest implements VoltTestCase
 {
     public function define(VoltTestManager $manager): void
     {
-        $target = config('volttest.base_url') ?: 'https://cspceventhub.tech';
-        $manager->target($target);
-
-        $scenario = $manager->scenario('Attendance QR Retrieval Stress Test');
-
-        // Load 100 student credentials from tests/Fixtures/students.csv
-        $scenario->dataSource('students.csv', 'unique', true);
-
-        // Step 1: Authenticate as student
-        $scenario->step('1. Student Login')
-            ->post('/login', [
-                'email' => '${email}',
-                'password' => '${password}',
-                'role' => 'student',
-            ], ['Content-Type' => 'application/x-www-form-urlencoded'])
-            ->expectStatus(302)
-            ->thinkTime('1s');
-
-        // Step 2: Open Event 41 Details
-        $scenario->step('2. View Event Details')
-            ->get('/student/events/41')
-            ->expectStatus(200)
-            ->thinkTime('1s');
-
-        // Step 3: Fetch Dynamic Signed Attendance QR Code
-        $scenario->step('3. Fetch Attendance QR Code')
-            ->get('/student/events/41/attendance-qr', [
-                'Accept' => 'application/json',
-            ])
-            ->expectStatus(200);
+        $eventId = StressTestConfiguration::eventId();
+        $scenario = $manager->scenario('Student attendance QR display and token validity')->weight(20);
+        $scenario->dataSource('registered_students.csv', 'unique', true);
+        StressTestScenario::login($scenario, 'student');
+        $scenario->step('Display attendance QR')->get(route('student.events.attendance-qr', ['event' => $eventId], false), [
+            'Accept' => 'application/json',
+        ])->expectStatus(200)->extractJson('qr_token', 'token');
+        StressTestScenario::verify($scenario, $eventId, 'qr', ['token' => '${qr_token}']);
+        StressTestScenario::logout($scenario);
     }
 }

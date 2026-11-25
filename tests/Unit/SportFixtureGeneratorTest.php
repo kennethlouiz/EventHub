@@ -379,6 +379,36 @@ class SportFixtureGeneratorTest extends TestCase
     }
 
     #[Test]
+    #[TestWith([16, false, ['L-R2-M2', 'L-R2-M1', 'L-R2-M4', 'L-R2-M3', 'L-R4-M2', 'L-R4-M1', 'L-R6-M1']])]
+    #[TestWith([8, true, ['L-R2-M2', 'L-R2-M1', 'L-R4-M1']])]
+    public function double_elimination_crosses_sibling_paths_in_each_multi_match_drop_round(
+        int $teamCount,
+        bool $withRoundRobin,
+        array $expectedDestinations,
+    ): void {
+        $sport = $this->sport($withRoundRobin ? 'round_robin' : 'double_elimination');
+        SportTeam::factory()->count($teamCount)->for($sport)->create();
+
+        $generator = app(SportFixtureGenerator::class);
+        if ($withRoundRobin) {
+            $sport->update(['playoff_format' => 'double_elimination', 'playoff_qualifiers' => $teamCount]);
+            $generator->generate($sport);
+            $this->completeRoundRobin($sport);
+            $this->finalizeQualification($sport);
+            $generator->generatePlayoffs($sport->fresh());
+        } else {
+            $generator->generate($sport);
+        }
+
+        $matches = $sport->matches()->orderBy('id')->get()->keyBy('id');
+        $upperDrops = $matches->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->where('round', '>', 1);
+
+        $this->assertSame($expectedDestinations, $upperDrops
+            ->map(fn (SportMatch $match): string => $matches[$match->loser_to_match_id]->bracket_key)->values()->all());
+        $this->assertSame(['away'], $upperDrops->pluck('loser_to_slot')->unique()->values()->all());
+    }
+
+    #[Test]
     public function double_elimination_crowns_grand_final_winner_as_champion_without_reset(): void
     {
         $sport = $this->sport('round_robin');

@@ -21,6 +21,47 @@ class SportScheduleConflictValidator
         ?int $ignoreMatchId = null,
         bool $enforceGamesStart = true,
     ): array {
+        return array_values(array_unique($this->findConflicts(
+            $sportEvent, $homeTeamId, $awayTeamId, $scheduledAt, $venue, $ignoreMatchId, $enforceGamesStart,
+        )));
+    }
+
+    /**
+     * @param  array<int, int>  $awayTeamChanges  Proposed away team IDs keyed by match ID.
+     * @return list<string>
+     */
+    public function newConflictsAfterAwayTeamChanges(SportEvent $sportEvent, SportMatch $match, array $awayTeamChanges): array
+    {
+        $current = $this->findConflicts(
+            $sportEvent, $match->home_team_id, $match->away_team_id, $match->scheduled_at, $match->venue, $match->id,
+        );
+        $proposed = $this->findConflicts(
+            $sportEvent,
+            $match->home_team_id,
+            $awayTeamChanges[$match->id],
+            $match->scheduled_at,
+            $match->venue,
+            $match->id,
+            awayTeamChanges: $awayTeamChanges,
+        );
+
+        return array_values(array_unique(array_diff_key($proposed, $current)));
+    }
+
+    /**
+     * @param  array<int, int>  $awayTeamChanges
+     * @return array<string, string>
+     */
+    private function findConflicts(
+        SportEvent $sportEvent,
+        ?int $homeTeamId,
+        ?int $awayTeamId,
+        CarbonInterface|string|null $scheduledAt,
+        ?string $venue,
+        ?int $ignoreMatchId,
+        bool $enforceGamesStart = true,
+        array $awayTeamChanges = [],
+    ): array {
         if ($scheduledAt === null) {
             return [];
         }
@@ -35,18 +76,18 @@ class SportScheduleConflictValidator
         $messages = [];
         if ($enforceGamesStart && $sportEvent->event->games_start_date !== null
             && $start->lessThan($sportEvent->event->effectiveGamesStartDate())) {
-            $messages[] = 'The match must be scheduled on or after the games start date.';
+            $messages['games_start'] = 'The match must be scheduled on or after the games start date.';
         }
 
         if (
             $start->toDateString() < $sportEvent->event->start_datetime->timezone($timezone)->toDateString()
             || $start->toDateString() > $sportEvent->event->end_datetime->timezone($timezone)->toDateString()
         ) {
-            $messages[] = 'The match must be scheduled on one of the event dates.';
+            $messages['event_dates'] = 'The match must be scheduled on one of the event dates.';
         }
 
         if ($sportEvent->event->schedule_mode === 'specific_days' && ! $sportEvent->event->containsScheduleWindow($start, $end)) {
-            $messages[] = 'The full match must fit within a selected event day and time.';
+            $messages['event_window'] = 'The full match must fit within a selected event day and time.';
         }
 
         if ($sportEvent->schedule_start_time && $sportEvent->schedule_end_time) {
@@ -60,7 +101,7 @@ class SportScheduleConflictValidator
             );
 
             if ($start->lessThan($windowStart) || $end->greaterThan($windowEnd)) {
-                $messages[] = 'The match falls outside the configured daily schedule window.';
+                $messages['daily_window'] = 'The match falls outside the configured daily schedule window.';
             }
         }
 
@@ -81,6 +122,12 @@ class SportScheduleConflictValidator
             ->with(['homeTeam.students:id', 'awayTeam.students:id'])
             ->get();
 
+        $replacementTeams = $awayTeamChanges === [] ? collect() : $sportEvent->teams()
+            ->whereKey(array_values($awayTeamChanges))
+            ->with('students:id')
+            ->get()
+            ->keyBy('id');
+
         foreach ($existingMatches as $existingMatch) {
             $existingStart = CarbonImmutable::instance($existingMatch->scheduled_at)->timezone($timezone);
             $existingEnd = $existingStart->addMinutes($duration);
@@ -90,16 +137,19 @@ class SportScheduleConflictValidator
                 && mb_strtolower(trim($venue)) === mb_strtolower(trim($existingMatch->venue));
 
             if ($overlaps && $sameVenue) {
-                $messages[] = 'The selected venue already has another match at that time.';
+                $messages["venue:{$existingMatch->id}"] = 'The selected venue already has another match at that time.';
             }
 
+            $existingAwayTeam = isset($awayTeamChanges[$existingMatch->id])
+                ? $replacementTeams->get($awayTeamChanges[$existingMatch->id])
+                : $existingMatch->awayTeam;
             $existingTeamIds = collect([
                 $existingMatch->home_team_id,
-                $existingMatch->away_team_id,
+                $awayTeamChanges[$existingMatch->id] ?? $existingMatch->away_team_id,
             ])->filter();
             $existingStudentIds = collect([
                 ...($existingMatch->homeTeam?->students->modelKeys() ?? []),
-                ...($existingMatch->awayTeam?->students->modelKeys() ?? []),
+                ...($existingAwayTeam?->students->modelKeys() ?? []),
             ])->unique();
             $sharesParticipant = $candidateTeamIds->intersect($existingTeamIds)->isNotEmpty()
                 || $candidateStudentIds->intersect($existingStudentIds)->isNotEmpty();
@@ -109,7 +159,7 @@ class SportScheduleConflictValidator
             }
 
             if ($overlaps) {
-                $messages[] = 'A team or student participant already has another match at that time.';
+                $messages["participant:{$existingMatch->id}"] = 'A team or student participant already has another match at that time.';
 
                 continue;
             }
@@ -119,10 +169,10 @@ class SportScheduleConflictValidator
                 : $end->diffInMinutes($existingStart);
 
             if ($restMinutes < $minimumRest) {
-                $messages[] = "A team or student participant needs at least {$minimumRest} minutes of rest.";
+                $messages["rest:{$existingMatch->id}"] = "A team or student participant needs at least {$minimumRest} minutes of rest.";
             }
         }
 
-        return array_values(array_unique($messages));
+        return $messages;
     }
 }

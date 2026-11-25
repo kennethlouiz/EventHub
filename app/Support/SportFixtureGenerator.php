@@ -610,9 +610,12 @@ class SportFixtureGenerator
 
             for ($winnerRound = 2; $winnerRound <= $roundCount; $winnerRound++) {
                 $loserRound = 2 * $winnerRound - 2;
+                $roundMatches = $winnerRounds[$winnerRound];
 
-                foreach ($winnerRounds[$winnerRound] as $index => $match) {
-                    $target = $loserRounds[$loserRound][$index];
+                foreach ($roundMatches as $index => $match) {
+                    // Swap sibling paths so a drop does not immediately revisit its own branch.
+                    $targetIndex = $roundMatches->count() === 1 ? $index : ($index ^ 1);
+                    $target = $loserRounds[$loserRound][$targetIndex];
                     $match->update([
                         'loser_to_match_id' => $target->id,
                         'loser_to_slot' => 'away',
