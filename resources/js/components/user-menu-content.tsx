@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { UserInfo } from '@/components/user-info';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
+import { clearEventDraftSession } from '@/lib/event-drafts';
 import { logout } from '@/routes';
 import type { User } from '@/types';
 
@@ -19,6 +20,7 @@ export function UserMenuContent({ user }: Props) {
 
     const handleLogout = () => {
         cleanup();
+        clearEventDraftSession();
         try {
             sessionStorage.clear();
             localStorage.setItem('eventhub_session_logged_out', String(Date.now()));

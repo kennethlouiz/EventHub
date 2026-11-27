@@ -85,6 +85,7 @@ export default function Login({ canRegister, canResetPassword = true, turnstileE
 
     return (
         <AuthLayout
+            showPrivacyNotice
             title="Sign In to EventHub"
             description="Sign in using your valid credentials"
         >

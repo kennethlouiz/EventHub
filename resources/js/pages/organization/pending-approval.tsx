@@ -1,10 +1,11 @@
 import { Head, router } from '@inertiajs/react';
 import { Building2, Clock, LogOut, RefreshCw, XCircle, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { getOrganizationAffiliationLabel } from '@/config/department-colors';
+import { clearEventDraftSession } from '@/lib/event-drafts';
 
 interface PendingApprovalProps {
     organization: {
@@ -31,6 +32,7 @@ export default function PendingApproval({ organization }: PendingApprovalProps) 
     };
 
     const handleLogout = () => {
+        clearEventDraftSession();
         try {
             sessionStorage.clear();
             localStorage.setItem('eventhub_session_logged_out', String(Date.now()));

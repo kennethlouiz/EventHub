@@ -72,6 +72,8 @@ Route::inertia('/', 'welcome', [
     'canRegister' => true,
 ])->name('home');
 
+Route::inertia('privacy-policy', 'privacy-policy')->name('privacy-policy');
+
 Route::get('events/{event:share_slug}', [StudentEventController::class, 'publicShow'])
     ->middleware(['role:student,organization,admin', 'profile.complete'])
     ->where('event', '[a-z][a-z0-9-]*')

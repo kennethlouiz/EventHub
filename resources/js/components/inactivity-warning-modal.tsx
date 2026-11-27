@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { AlertCircle, LogOut } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -9,6 +9,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { clearEventDraftSession } from '@/lib/event-drafts';
 
 interface InactivityWarningModalProps {
     isOpen: boolean;
@@ -27,11 +28,12 @@ export default function InactivityWarningModal({
 }: InactivityWarningModalProps) {
     const isLoggingOutRef = useRef(false);
 
-    const handleLogout = () => {
+    const handleLogout = useCallback(() => {
         if (isLoggingOutRef.current) {
             return;
         }
         isLoggingOutRef.current = true;
+        clearEventDraftSession();
 
         try {
             localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
@@ -46,7 +48,7 @@ export default function InactivityWarningModal({
         } else {
             router.post('/logout', {}, { replace: true });
         }
-    };
+    }, [onLogout]);
 
     const formatTime = (seconds: number | null) => {
         if (seconds === null) return '01:00';
@@ -61,7 +63,7 @@ export default function InactivityWarningModal({
         if (isOpen && secondsRemaining !== null && secondsRemaining <= 0) {
             handleLogout();
         }
-    }, [isOpen, secondsRemaining]);
+    }, [isOpen, secondsRemaining, handleLogout]);
 
     const idleLabel = idleMinutes === 1 ? '1 minute' : `${idleMinutes} minutes`;
 

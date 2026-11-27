@@ -29,6 +29,7 @@ import { GamesStartDateField } from '@/components/competition/games-start-date-f
 import { PlacementPointsSection } from '@/components/competition/placement-points-section';
 import { SiklabCategorySelector } from '@/components/competition/siklab-category-selector';
 import { EventCreationConfirmationModal } from '@/components/events/event-creation-confirmation-modal';
+import { EventDraftRecovery } from '@/components/events/event-draft-recovery';
 import { EventFormCulturalSection } from '@/components/events/event-form-cultural-section';
 import { EventFormCustomCategoriesSection } from '@/components/events/event-form-custom-categories-section';
 import { EventFormFields } from '@/components/events/event-form-fields';
@@ -47,6 +48,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DEPARTMENT_HEX_COLORS } from '@/config/department-colors';
+import { useEventDraft } from '@/hooks/use-event-draft';
 import AppLayout from '@/layouts/app-layout';
 import type { EventFormCulturalEntry, OfficialSportTemplate } from '@/lib/event-form-sections';
 import { withOfficialCompetitionEntries } from '@/lib/event-form-sections';
@@ -318,6 +320,31 @@ export default function CreateCompetition({
             declared_teams: [],
         });
 
+    const draft = useEventDraft('competition', {
+        form: data,
+        declaredTeams,
+        editingTeamIndex,
+        newTeamName,
+        newTeamCode,
+        newTeamColor,
+        newTeamDepartment,
+        newTeamAvatar,
+        rulesetSelection,
+    }, (saved) => {
+        setData(saved.form);
+        setDeclaredTeams(saved.declaredTeams);
+        setEditingTeamIndex(saved.editingTeamIndex);
+        setNewTeamName(saved.newTeamName);
+        setNewTeamCode(saved.newTeamCode);
+        setNewTeamColor(saved.newTeamColor);
+        setNewTeamDepartment(saved.newTeamDepartment);
+        setNewTeamAvatar(saved.newTeamAvatar);
+        setRulesetSelection(saved.rulesetSelection);
+    }, (saved) => saved.declaredTeams.every((team) => typeof team.name === 'string' && (team.avatar == null || team.avatar instanceof File))
+        && (saved.newTeamAvatar === null || saved.newTeamAvatar instanceof File)
+        && (saved.editingTeamIndex === null || (Number.isInteger(saved.editingTeamIndex) && saved.editingTeamIndex >= 0 && saved.editingTeamIndex < saved.declaredTeams.length))
+        && [null, 'siklab', 'custom', 'free_form'].includes(saved.rulesetSelection));
+
     const setDataMany = (patch: Partial<EventFormData>) => {
         Object.entries(patch).forEach(([key, value]) => {
             setData(
@@ -399,6 +426,7 @@ export default function CreateCompetition({
     const handleConfirmedSubmit = () => {
         post(store.url(), {
             forceFormData: true,
+            onSuccess: () => draft.finish(),
             onError: (errors) => {
                 setShowConfirmModal(false);
                 setTimeout(() => focusSwissError(errors), 100);
@@ -434,7 +462,8 @@ export default function CreateCompetition({
                     </div>
                 </div>
 
-                <form onSubmit={handleFormSubmit} className="space-y-8">
+                <EventDraftRecovery draft={draft} />
+                <form onSubmit={handleFormSubmit} className="space-y-8" aria-busy={!draft.ready} inert={!draft.ready || Boolean(draft.pending)}>
                     <fieldset disabled={processing} className="contents">
                         {Object.keys(errors).length > 0 && (
                             <AlertError

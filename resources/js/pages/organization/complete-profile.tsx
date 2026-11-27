@@ -2,17 +2,19 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Building2, LogOut } from 'lucide-react';
 
 import { store } from '@/actions/App/Http/Controllers/Organization/ProfileCompletionController';
-import { store as avatarStore, destroy as avatarDestroy } from '@/routes/organization/avatar';
-import AvatarUpload from '@/components/avatar-upload';
 import { AppearanceToggle } from '@/components/appearance-toggle';
+import AvatarUpload from '@/components/avatar-upload';
 import InputError from '@/components/input-error';
+import { OrganizationAffiliationFields  } from '@/components/organization-affiliation-fields';
+import type {OrganizationAffiliationType} from '@/components/organization-affiliation-fields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { OrganizationAffiliationFields, type OrganizationAffiliationType } from '@/components/organization-affiliation-fields';
+import { clearEventDraftSession } from '@/lib/event-drafts';
 import { logout } from '@/routes';
+import { store as avatarStore, destroy as avatarDestroy } from '@/routes/organization/avatar';
 
 interface OrganizationData {
     name: string;
@@ -57,6 +59,7 @@ export default function CompleteOrganizationProfile({ organization, departments 
 
     const handleLogout = () => {
         try {
+            clearEventDraftSession();
             sessionStorage.clear();
             localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
             router.clearHistory();

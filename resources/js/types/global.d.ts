@@ -4,6 +4,7 @@ declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
+            privacy: { supportEmail: string } | null;
             auth: Auth;
             flash: {
                 success: string | null;

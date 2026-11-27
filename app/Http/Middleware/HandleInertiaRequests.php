@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\PlatformSetting;
 use App\Models\Student;
 use App\Support\EventCollaboration;
 use App\Support\OfficerDuties;
@@ -45,6 +46,11 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'privacy' => $request->routeIs('home', 'login', 'register', 'privacy-policy')
+                ? fn (): array => [
+                    'supportEmail' => PlatformSetting::query()->value('support_email') ?: 'support@cspc.edu.ph',
+                ]
+                : null,
             'realtime' => [
                 ...config('realtime'),
                 'authEndpoint' => '/broadcasting/auth',

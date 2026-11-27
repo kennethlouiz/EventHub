@@ -151,6 +151,7 @@ export default function Register({
 
     return (
         <AuthLayout
+            showPrivacyNotice
             title={isOtpStep ? 'Verify your email' : 'Register Organization'}
             description={
                 isOtpStep

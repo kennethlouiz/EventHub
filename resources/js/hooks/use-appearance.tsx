@@ -27,7 +27,21 @@ const setCookie = (name: string, value: string, days = 365): void => {
 const getStoredAppearance = (): Appearance => {
     if (typeof window === 'undefined') return 'system';
 
-    return (localStorage.getItem('appearance') as Appearance) || 'system';
+    try {
+        return (localStorage.getItem('appearance') as Appearance) || 'system';
+    } catch {
+        return 'system';
+    }
+};
+
+const persistAppearance = (appearance: Appearance): void => {
+    try {
+        localStorage.setItem('appearance', appearance);
+    } catch {
+        // Keep the in-memory preference and SSR cookie when storage is blocked.
+    }
+
+    setCookie('appearance', appearance);
 };
 
 const isDarkMode = (appearance: Appearance): boolean => {
@@ -62,12 +76,8 @@ const handleSystemThemeChange = (): void => applyTheme(currentAppearance);
 export function initializeTheme(): void {
     if (typeof window === 'undefined') return;
 
-    if (!localStorage.getItem('appearance')) {
-        localStorage.setItem('appearance', 'system');
-        setCookie('appearance', 'system');
-    }
-
     currentAppearance = getStoredAppearance();
+    persistAppearance(currentAppearance);
     applyTheme(currentAppearance);
 
     // Set up system theme change listener
@@ -89,11 +99,7 @@ export function useAppearance(): UseAppearanceReturn {
     const updateAppearance = useCallback((mode: Appearance): void => {
         currentAppearance = mode;
 
-        // Store in localStorage for client-side persistence...
-        localStorage.setItem('appearance', mode);
-
-        // Store in cookie for SSR...
-        setCookie('appearance', mode);
+        persistAppearance(mode);
 
         applyTheme(mode);
         notify();

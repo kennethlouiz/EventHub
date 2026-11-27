@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { clearEventDraftSession } from '@/lib/event-drafts';
 
 export interface UseInactivityTimerOptions {
     inactivityTimeoutMinutes?: number;
@@ -34,18 +35,20 @@ export const useInactivityTimer = ({
 
     // Stable refs for options so re-renders do not reset or restart timers
     const onWarningRef = useRef(onWarning);
-    onWarningRef.current = onWarning;
 
     const onLogoutRef = useRef(onLogout);
-    onLogoutRef.current = onLogout;
 
     const idleTimeoutMsRef = useRef(idleTimeoutMs);
-    idleTimeoutMsRef.current = idleTimeoutMs;
 
     const totalAllowedMsRef = useRef(totalAllowedMs);
-    totalAllowedMsRef.current = totalAllowedMs;
+    useLayoutEffect(() => {
+        onWarningRef.current = onWarning;
+        onLogoutRef.current = onLogout;
+        idleTimeoutMsRef.current = idleTimeoutMs;
+        totalAllowedMsRef.current = totalAllowedMs;
+    }, [onWarning, onLogout, idleTimeoutMs, totalAllowedMs]);
 
-    const lastActivityRef = useRef<number>(Date.now());
+    const lastActivityRef = useRef<number>(0);
     const isWarningActiveRef = useRef(false);
     const hasLoggedOutRef = useRef(false);
 
@@ -54,6 +57,7 @@ export const useInactivityTimer = ({
             return;
         }
         hasLoggedOutRef.current = true;
+        clearEventDraftSession();
 
         try {
             localStorage.setItem(STORAGE_KEY_LOGGED_OUT, String(Date.now()));

@@ -2,6 +2,8 @@ import { Link, usePage } from '@inertiajs/react';
 import { Award, Calendar, ShieldCheck } from 'lucide-react';
 import { AppearanceToggle } from '@/components/appearance-toggle';
 import FlashMessageListener from '@/components/flash-message-listener';
+import { PrivacyNotice } from '@/components/privacy-notice';
+import { PrivacyPolicyLink } from '@/components/privacy-policy-link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { dashboard, login, register, home } from '@/routes';
@@ -16,6 +18,7 @@ export default function Welcome({
     return (
         <div className="min-h-screen bg-background">
             <FlashMessageListener />
+            <PrivacyNotice />
             {/* <Head title="Welcome to EventHub" /> */}
 
             {/* Navigation */}
@@ -131,6 +134,9 @@ export default function Welcome({
                     <p className="text-sm text-muted-foreground">
                         &copy; {new Date().getFullYear()} Team Entity Explorers. All rights reserved.
                     </p>
+                    <div className="mt-4">
+                        <PrivacyPolicyLink />
+                    </div>
                 </div>
             </footer>
         </div>

@@ -2,9 +2,8 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { GraduationCap, LogOut } from 'lucide-react';
 import { useEffect } from 'react';
 import { store } from '@/actions/App/Http/Controllers/Student/ProfileCompletionController';
-import { store as avatarStore, destroy as avatarDestroy } from '@/routes/student/avatar';
-import AvatarUpload from '@/components/avatar-upload';
 import { AppearanceToggle } from '@/components/appearance-toggle';
+import AvatarUpload from '@/components/avatar-upload';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,7 +16,9 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { clearEventDraftSession } from '@/lib/event-drafts';
 import { logout } from '@/routes';
+import { store as avatarStore, destroy as avatarDestroy } from '@/routes/student/avatar';
 
 interface StudentData {
     name: string;
@@ -111,6 +112,7 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
 
     const handleLogout = () => {
         try {
+            clearEventDraftSession();
             sessionStorage.clear();
             localStorage.setItem('eventhub_session_logged_out', String(Date.now()));
             router.clearHistory();

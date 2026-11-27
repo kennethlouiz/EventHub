@@ -8,10 +8,12 @@ import {
 } from '@/actions/App/Http/Controllers/Organization/EventController';
 import AlertError from '@/components/alert-error';
 import { EventCreationConfirmationModal } from '@/components/events/event-creation-confirmation-modal';
+import { EventDraftRecovery } from '@/components/events/event-draft-recovery';
 import { EventFormFields } from '@/components/events/event-form-fields';
 import type { EventFormData } from '@/components/events/event-form-fields';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useEventDraft } from '@/hooks/use-event-draft';
 import AppLayout from '@/layouts/app-layout';
 import { stripInactiveFormFields } from '@/lib/event-form-sections';
 import type { BreadcrumbItem, OrganizationSummary } from '@/types';
@@ -75,6 +77,8 @@ export default function CreateEvent({
             banner_image: null,
         });
 
+    const draft = useEventDraft('event', { form: data }, (saved) => setData(saved.form));
+
     const setDataMany = (patch: Partial<EventFormData>) => {
         Object.entries(patch).forEach(([key, value]) => {
             setData(
@@ -118,6 +122,7 @@ export default function CreateEvent({
     const handleConfirmedSubmit = () => {
         post(store.url(), {
             forceFormData: true,
+            onSuccess: () => draft.finish(),
             onError: () => setShowConfirmModal(false),
         });
     };
@@ -201,7 +206,8 @@ export default function CreateEvent({
                     </div>
                 </div>
 
-                <form onSubmit={handleFormSubmit} className="space-y-6">
+                <EventDraftRecovery draft={draft} />
+                <form onSubmit={handleFormSubmit} className="space-y-6" aria-busy={!draft.ready} inert={!draft.ready || Boolean(draft.pending)}>
                     {Object.keys(errors).length > 0 && (
                         <AlertError
                             title="Please resolve the highlighted fields before submitting."
