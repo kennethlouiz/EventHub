@@ -1,5 +1,13 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Award, Calendar, ShieldCheck } from 'lucide-react';
+import {
+    Award,
+    BarChart3,
+    Calendar,
+    ClipboardList,
+    QrCode,
+    Trophy,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { AppearanceToggle } from '@/components/appearance-toggle';
 import FlashMessageListener from '@/components/flash-message-listener';
 import { PrivacyNotice } from '@/components/privacy-notice';
@@ -8,12 +16,95 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { dashboard, login, register, home } from '@/routes';
 
+interface LandingStats {
+    activeOrganizations: number;
+    eventsHosted: number;
+    students: number;
+}
+
+interface FeatureItem {
+    title: string;
+    description: string;
+    icon: LucideIcon;
+    iconClassName: string;
+}
+
+const FEATURES: FeatureItem[] = [
+    {
+        title: 'Easy Scheduling',
+        description:
+            'Create single or multi-day events with venue conflict checks, department eligibility rules, and an interactive campus calendar.',
+        icon: Calendar,
+        iconClassName: 'text-blue-500',
+    },
+    {
+        title: 'Custom Registration & Receipts',
+        description:
+            'Build multi-section registration forms, manage capacities and fee exemptions, and issue customizable digital receipts.',
+        icon: ClipboardList,
+        iconClassName: 'text-indigo-500',
+    },
+    {
+        title: 'QR Attendance',
+        description:
+            'Seamless session-based QR check-ins with late cutoff tracking, live scanning, and exportable attendance rosters.',
+        icon: QrCode,
+        iconClassName: 'text-green-500',
+    },
+    {
+        title: 'Evaluations & Reports',
+        description:
+            'Collect post-event feedback through custom evaluation forms and export engagement analytics in CSV or PDF.',
+        icon: BarChart3,
+        iconClassName: 'text-cyan-500',
+    },
+    {
+        title: 'E-Certificates',
+        description:
+            'Design custom certificate templates so eligible students can download PNGs and organizers can bulk-export PDFs.',
+        icon: Award,
+        iconClassName: 'text-orange-500',
+    },
+    {
+        title: 'Competitions',
+        description:
+            'Run Competition events, using templated format or free-form',
+        icon: Trophy,
+        iconClassName: 'text-amber-500',
+    },
+];
+
+function formatStatCount(count: number): string {
+    return `${new Intl.NumberFormat('en-US').format(count)}+`;
+}
+
 export default function Welcome({
     canRegister = true,
+    stats = {
+        activeOrganizations: 0,
+        eventsHosted: 0,
+        students: 0,
+    },
 }: {
     canRegister?: boolean;
+    stats?: LandingStats;
 }) {
     const { auth } = usePage().props;
+
+    const statItems = [
+        {
+            label: 'Active Orgs',
+            value: formatStatCount(stats.activeOrganizations),
+        },
+        {
+            label: 'Events Hosted',
+            value: formatStatCount(stats.eventsHosted),
+        },
+        {
+            label: 'Students',
+            value: formatStatCount(stats.students),
+        },
+    ];
 
     return (
         <div className="min-h-screen bg-background">
@@ -28,7 +119,7 @@ export default function Welcome({
                         <img src="/logo.png" alt="CSPC EventHub" className="h-8 w-8 rounded object-contain shrink-0" />
                         <span className="text-lg sm:text-xl font-bold tracking-tight text-primary">EventHub</span>
                     </Link>
-                    
+
                     <nav className="flex items-center gap-1.5 sm:gap-3 shrink-0">
                         <AppearanceToggle className="shrink-0 size-8 sm:size-9" />
                         {auth.user ? (
@@ -62,9 +153,9 @@ export default function Welcome({
                 <section className="relative flex min-h-[calc(100svh-4rem)] items-center overflow-hidden bg-slate-50 py-10 sm:block sm:min-h-0 sm:py-24 lg:py-40 dark:bg-slate-950/20">
                     {/* Background Image with Overlay */}
                     <div className="absolute inset-0 z-0">
-                        <img 
-                            src="/cspc-bg.jpg" 
-                            alt="CSPC Background" 
+                        <img
+                            src="/cspc-bg.jpg"
+                            alt="CSPC Background"
                             className="w-full h-full object-cover"
                         />
                         <div className="absolute inset-0 bg-gradient-to-b from-background/95 via-background/80 to-background/95 md:from-background/85 md:via-background/50 md:to-background/85" />
@@ -79,7 +170,7 @@ export default function Welcome({
                             with Ease
                         </h1>
                         <p className="mx-auto max-w-2xl text-sm sm:text-lg md:text-xl text-muted-foreground/90 font-medium leading-relaxed">
-                            The Official Event Management Platform for Camarines Sur Polytechnic Colleges - Student Organizations. Join thousands of students and organizations 
+                            The Event Management Platform for Camarines Sur Polytechnic Colleges - Student Organizations. Join thousands of students and organizations
                             in hosting, registering, and documenting campus activities.
                         </p>
                     </div>
@@ -87,40 +178,31 @@ export default function Welcome({
 
                 {/* Features section */}
                 <section className="py-20 container mx-auto px-4">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                        <FeatureCard 
-                            icon={<Calendar className="h-10 w-10 text-blue-500" />}
-                            title="Easy Scheduling"
-                            description="Organizations can easily create and manage events with automated registration and tracking."
-                        />
-                        <FeatureCard 
-                            icon={<ShieldCheck className="h-10 w-10 text-green-500" />}
-                            title="QR Attendance"
-                            description="Seamless check-ins during events using QR codes. No more manual attendance sheets."
-                        />
-                        <FeatureCard 
-                            icon={<Award className="h-10 w-10 text-orange-500" />}
-                            title="E-Certificates"
-                            description="Download digital certificates once your attendance and evaluation are recorded."
-                        />
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                        {FEATURES.map(({ title, description, icon: Icon, iconClassName }) => (
+                            <FeatureCard
+                                key={title}
+                                icon={<Icon className={`h-10 w-10 ${iconClassName}`} />}
+                                title={title}
+                                description={description}
+                            />
+                        ))}
                     </div>
                 </section>
 
                 {/* Stats / Proof section */}
                 <section className="bg-primary text-primary-foreground py-16">
                     <div className="container mx-auto px-4 flex flex-wrap justify-around text-center gap-8">
-                        <div>
-                            <div className="text-4xl font-bold mb-2">30+</div>
-                            <div className="text-primary-foreground/80 uppercase text-sm tracking-widest">Active Orgs</div>
-                        </div>
-                        <div>
-                            <div className="text-4xl font-bold mb-2">50+</div>
-                            <div className="text-primary-foreground/80 uppercase text-sm tracking-widest">Events Monthly</div>
-                        </div>
-                        <div>
-                            <div className="text-4xl font-bold mb-2">5,000+</div>
-                            <div className="text-primary-foreground/80 uppercase text-sm tracking-widest">Students</div>
-                        </div>
+                        {statItems.map((item) => (
+                            <div key={item.label}>
+                                <div className="text-4xl font-bold mb-2">
+                                    {item.value}
+                                </div>
+                                <div className="text-primary-foreground/80 uppercase text-sm tracking-widest">
+                                    {item.label}
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </section>
             </main>
@@ -145,7 +227,7 @@ export default function Welcome({
 
 function FeatureCard({ icon, title, description }: { icon: React.ReactNode, title: string, description: string }) {
     return (
-        <Card className="border-none shadow-md hover:shadow-xl transition-shadow bg-card/50 backdrop-blur">
+        <Card className="h-full border-none shadow-md hover:shadow-xl transition-shadow bg-card/50 backdrop-blur">
             <CardContent className="pt-8">
                 <div className="mb-4">{icon}</div>
                 <h3 className="text-xl font-bold mb-2">{title}</h3>

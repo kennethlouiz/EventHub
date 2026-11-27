@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\HelpController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Organization\AthleticsResultController as OrganizationAthleticsResultController;
 use App\Http\Controllers\Organization\AthleticsRosterController as OrganizationAthleticsRosterController;
 use App\Http\Controllers\Organization\AttendanceController as OrganizationAttendanceController;
@@ -68,9 +69,7 @@ require __DIR__.'/stress.php';
 |--------------------------------------------------------------------------
 */
 
-Route::inertia('/', 'welcome', [
-    'canRegister' => true,
-])->name('home');
+Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::inertia('privacy-policy', 'privacy-policy')->name('privacy-policy');
 
