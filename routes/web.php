@@ -42,6 +42,7 @@ use App\Http\Controllers\Organization\SportMatchController as OrganizationSportM
 use App\Http\Controllers\Organization\SportTeamController as OrganizationSportTeamController;
 use App\Http\Controllers\Organization\SwissTournamentController;
 use App\Http\Controllers\Organization\TournamentController as OrganizationTournamentController;
+use App\Http\Controllers\PublicCompetitionResultsController;
 use App\Http\Controllers\Settings\AvatarController;
 use App\Http\Controllers\Student\AttendanceQrController as StudentAttendanceQrController;
 use App\Http\Controllers\Student\CalendarController as StudentCalendarController;
@@ -72,6 +73,10 @@ require __DIR__.'/stress.php';
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::inertia('privacy-policy', 'privacy-policy')->name('privacy-policy');
+
+Route::get('events/{event:share_slug}/results', PublicCompetitionResultsController::class)
+    ->where('event', '[a-z][a-z0-9-]*')
+    ->name('events.public.results');
 
 Route::get('events/{event:share_slug}', [StudentEventController::class, 'publicShow'])
     ->middleware(['role:student,organization,admin', 'profile.complete'])

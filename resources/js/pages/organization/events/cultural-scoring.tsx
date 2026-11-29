@@ -36,6 +36,7 @@ import {
 } from '@/actions/App/Http/Controllers/Organization/CulturalScoringController';
 import { show as showEvent } from '@/actions/App/Http/Controllers/Organization/EventController';
 import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
+import { CompetitionResultsActions } from '@/components/competition/competition-results-actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -661,7 +662,8 @@ export default function CulturalScoringPage({
                         </div>
 
                         {/* Top Action Buttons & Category Switcher */}
-                        <div className="flex w-full flex-col gap-3 pt-2 sm:w-auto sm:flex-row sm:items-center lg:shrink-0 lg:pt-0">
+                        <div className="flex w-full flex-wrap items-center gap-3 pt-2 lg:w-auto lg:pt-0">
+                            <CompetitionResultsActions url={currentEvent.public_results_url} />
                             {allCulturalEvents.length > 1 && (
                                 <Select
                                     value={String(culturalEvent.id)}

@@ -121,7 +121,7 @@ test('organization can still view a concluded event and evaluation form', functi
         ->assertOk();
 });
 
-test('organization cannot mutate attendance, registration form, or tournament after the event ends', function () {
+test('tournament management stays available after attendance and registration form close', function () {
     $organization = Organization::factory()->create();
     $event = Event::factory()->completed()->sports()->create([
         'organization_id' => $organization->id,
@@ -165,7 +165,11 @@ test('organization cannot mutate attendance, registration form, or tournament af
         ->post(route('organization.events.tournament.teams.store', [$event, $sportEvent]), [
             'name' => 'Late Team',
         ])
-        ->assertForbidden();
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($sportEvent->teams()->where('name', 'Late Team')->exists())->toBeTrue()
+        ->and($event->fresh()->status)->toBe('completed');
 });
 
 test('organization can reschedule a concluded event to reopen it', function () {

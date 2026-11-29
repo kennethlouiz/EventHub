@@ -60,7 +60,7 @@ class SportMatchController extends Controller
 
         $validated = $request->validated();
 
-        DB::transaction(function () use ($match, $sportEvent, $validated, $generator, $request): void {
+        DB::transaction(function () use ($event, $match, $sportEvent, $validated, $generator, $request): void {
             $lockedSport = SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
             /** @var SportMatch $lockedMatch */
             $lockedMatch = SportMatch::query()->lockForUpdate()->findOrFail($match->id);
@@ -74,9 +74,12 @@ class SportMatchController extends Controller
             $nextResultType = $validated['result_type'] ?? $lockedMatch->result_type;
             $startsNow = $nextStatus === SportMatch::STATUS_IN_PROGRESS
                 && $lockedMatch->status === SportMatch::STATUS_SCHEDULED;
-            $scheduledAt = array_key_exists('scheduled_at', $validated)
-                ? $validated['scheduled_at']
-                : ($startsNow && $lockedMatch->scheduled_at === null ? now() : $lockedMatch->scheduled_at);
+            $scheduledAt = $lockedMatch->scheduled_at;
+            if (array_key_exists('scheduled_at', $validated)) {
+                $scheduledAt = $validated['scheduled_at'];
+            } elseif ($scheduledAt === null && $startsNow && ! $event->hasConcluded()) {
+                $scheduledAt = now();
+            }
 
             $scoreDetails = array_key_exists('score_details', $validated)
                 ? $validated['score_details']
@@ -215,7 +218,6 @@ class SportMatchController extends Controller
         }
 
         abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss Rounds view.');
-        $event->abortIfConcluded();
     }
 
     private function ensureMatchBelongsToSport(SportEvent $sportEvent, SportMatch $match): void

@@ -388,12 +388,16 @@ test('organizer can schedule a generated matchup from the schedule tab', functio
         ->and($match->fresh()->venue)->toBe('Court A');
 });
 
-test('organization generates configured playoffs after round robin completion', function () {
+test('organization finalizes qualification and generates configured playoffs after the event ends', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, [
         'bracket_format' => 'round_robin',
         'playoff_format' => 'single_elimination',
         'playoff_qualifiers' => 4,
+    ], [
+        'status' => 'completed',
+        'start_datetime' => now()->subDays(2),
+        'end_datetime' => now()->subDay(),
     ]);
     $sportEvent = $event->sportEvents->first();
     SportTeam::factory()->count(4)->create(['sport_event_id' => $sportEvent->id]);
@@ -422,6 +426,9 @@ test('organization generates configured playoffs after round robin completion', 
         ])
         ->assertRedirect()
         ->assertSessionDoesntHaveErrors();
+
+    $this->get(route('organization.events.tournament.show', [$event, $sportEvent]))
+        ->assertInertia(fn ($page) => $page->where('canGeneratePlayoffs', true));
 
     $this->actingAs($organization, 'organization')
         ->post(route('organization.events.tournament.generate-playoffs', [$event, $sportEvent]))
@@ -543,6 +550,63 @@ test('organization can generate single elimination fixtures and advance winner',
     expect($final->home_team_id === $playable->home_team_id
         || $final->away_team_id === $playable->home_team_id)->toBeTrue();
 });
+
+test('organization can draw and correct unscheduled bracket results after the event ends', function (string $status, bool $manual) {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'bracket_format' => 'single_elimination',
+        'schedule_start_time' => '09:00',
+        'schedule_end_time' => '09:30',
+        'match_duration_minutes' => 60,
+    ], [
+        'status' => $status,
+        'start_datetime' => now()->subDays(2),
+        'end_datetime' => now()->subDay(),
+    ]);
+    $sport = $event->sportEvents->sole();
+    [$first, $second, $third] = SportTeam::factory()->count(3)->for($sport)->create()->modelKeys();
+
+    $this->actingAs($organization, 'organization')
+        ->get(route('organization.events.tournament.show', [$event, $sport]))
+        ->assertInertia(fn ($page) => $page->where('canGenerateFixtures', true)->has('manualFixtureSetups', 1));
+
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]), $manual ? [
+        'matchups' => [
+            ['home_team_id' => $first, 'away_team_id' => $second],
+            ['home_team_id' => $third, 'away_team_id' => null],
+        ],
+    ] : [])->assertSessionHasNoErrors()->assertSessionHas('toast_warning');
+
+    $match = $sport->matches()->where('round', 1)->whereNotNull('away_team_id')->sole();
+    $final = $sport->matches()->where('round', 2)->sole();
+    $matchUrl = route('organization.events.tournament.matches.update', [$event, $sport, $match]);
+    $this->patch($matchUrl, ['scheduled_at' => now()->addDay()->toDateTimeString()])->assertSessionHasErrors('scheduled_at');
+    $this->patch($matchUrl, ['status' => SportMatch::STATUS_IN_PROGRESS])->assertSessionHasNoErrors();
+    expect($match->refresh()->scheduled_at)->toBeNull();
+
+    $this->patch($matchUrl, [
+        'status' => SportMatch::STATUS_COMPLETED,
+        'score_mode' => 'direct',
+        'home_score' => 50,
+        'away_score' => 40,
+    ])->assertSessionHasNoErrors();
+    expect([$final->refresh()->home_team_id, $final->away_team_id])->toContain($match->home_team_id);
+
+    $this->patch($matchUrl, [
+        'status' => SportMatch::STATUS_COMPLETED,
+        'score_mode' => 'direct',
+        'correct_completed' => true,
+        'result_revision' => $match->refresh()->resultRevision(),
+        'home_score' => 40,
+        'away_score' => 50,
+    ])->assertSessionHasNoErrors();
+    expect([$final->refresh()->home_team_id, $final->away_team_id])->toContain($match->away_team_id)
+        ->and($match->fresh()->scheduled_at)->toBeNull()
+        ->and($event->fresh()->status)->toBe($status);
+})->with([
+    'manual draw after completion' => ['completed', true],
+    'generated draw before lifecycle sync' => ['published', false],
+]);
 
 test('manual elimination puts the chosen bye after all opening pairs and advances the results', function (string $format) {
     $organization = Organization::factory()->create();
@@ -1374,7 +1438,7 @@ test('schedule settings reject an end time before the start and invalid values',
         ]);
 });
 
-test('scheduling actions are blocked for other organizations and concluded events', function () {
+test('scheduling actions on concluded events remain restricted to the managing organization', function () {
     $organization = Organization::factory()->create();
     [$event, $sportEvent] = scheduledRoundRobin($organization);
     $payload = [
@@ -1383,26 +1447,31 @@ test('scheduling actions are blocked for other organizations and concluded event
         'match_duration_minutes' => 45,
         'minimum_rest_minutes' => 20,
     ];
-
-    $this->actingAs(Organization::factory()->create(), 'organization')
-        ->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'fill'])
-        ->assertForbidden();
-    $this->actingAs(Organization::factory()->create(), 'organization')
-        ->patch(route('organization.events.tournament.schedule-settings.update', [$event, $sportEvent]), $payload)
-        ->assertForbidden();
-
     $event->update([
         'status' => 'completed',
         'start_datetime' => now()->subDays(3),
         'end_datetime' => now()->subDay(),
     ]);
 
-    $this->actingAs($organization, 'organization')
+    $this->actingAs(Organization::factory()->create(), 'organization')
         ->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'fill'])
         ->assertForbidden();
-    $this->actingAs($organization, 'organization')
+    $this->actingAs(Organization::factory()->create(), 'organization')
         ->patch(route('organization.events.tournament.schedule-settings.update', [$event, $sportEvent]), $payload)
         ->assertForbidden();
+
+    $this->actingAs($organization, 'organization')
+        ->patch(route('organization.events.tournament.schedule-settings.update', [$event, $sportEvent]), $payload)
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sportEvent]))
+        ->assertRedirect()->assertSessionHasNoErrors();
+
+    $match = $sportEvent->matches()->firstOrFail();
+    $match->update(['scheduled_at' => null]);
+    $this->post(route('organization.events.tournament.auto-schedule', [$event, $sportEvent]), ['mode' => 'fill'])
+        ->assertRedirect()->assertSessionHas('toast_success', '1 match was scheduled.');
+
+    expect($event->occursOn($match->fresh()->scheduled_at))->toBeTrue();
 });
 test('organization can fetch competition details for competition categories modal', function () {
     $organization = Organization::factory()->create();

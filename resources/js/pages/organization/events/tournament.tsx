@@ -35,6 +35,7 @@ import {
     show as tournamentShow,
 } from '@/actions/App/Http/Controllers/Organization/TournamentController';
 import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
+import { CompetitionResultsActions } from '@/components/competition/competition-results-actions';
 import { GamesStartSummary } from '@/components/competition/games-start-summary';
 import InputError from '@/components/input-error';
 import {
@@ -88,7 +89,6 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
-import EventWorkspaceLayout from '@/layouts/organization/event-workspace-layout';
 import { isEventCompleted } from '@/lib/event-registration';
 import type {
     BreadcrumbItem,
@@ -446,12 +446,13 @@ export default function TournamentPage({
                                 </div>
                                 <p className="text-muted-foreground">
                                     {concluded
-                                        ? 'This event has concluded. Tournament results remain viewable.'
+                                        ? 'This event has ended. You can still manage matchups and record results.'
                                         : `Add ${participantPlural.toLowerCase()}, generate fair fixtures, schedule games, and record live scores.`}
                                 </p>
                             </div>
 
                         <div className="flex flex-wrap items-center gap-2 sm:flex-row">
+                            <CompetitionResultsActions url={event.public_results_url} />
                             <span className="text-xs text-muted-foreground"><GamesStartSummary event={event} /></span>
                             <OfficialRulesModal
                                 sportType={sportEvent.sport_type}
@@ -771,33 +772,31 @@ export default function TournamentPage({
                                                         ? `${selectedDivision} is locked. ${usesAthleticsResults ? 'Its athletes are listed in Results.' : 'Its bracket can now be generated.'} Withdrawals are still allowed.`
                                                         : `Add every ${selectedDivision} athlete, then lock this ${usesAthleticsResults ? 'category to start recording its results' : 'weight class to generate its bracket'}.`}
                                             </p>
-                                            {!concluded && (
-                                                selectedDivision !== 'all' && selectedDivision in lockedDisciplines ? (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        disabled={rosterProcessing}
-                                                        onClick={() => submitRosterLock(false, selectedDivision)}
-                                                    >
-                                                        <LockOpen className="size-4" />
-                                                        Unlock {selectedDivision}
-                                                    </Button>
-                                                ) : (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        disabled={rosterProcessing}
-                                                        onClick={() => {
-                                                            setRosterError(null);
-                                                            setLockTarget(selectedDivision === 'all' ? null : selectedDivision);
-                                                            setConfirmLockRoster(true);
-                                                        }}
-                                                    >
-                                                        <Lock className="size-4" />
-                                                        {selectedDivision === 'all' ? `Lock all ${lockNoun}` : `Lock ${selectedDivision}`}
-                                                    </Button>
-                                                )
+                                            {selectedDivision !== 'all' && selectedDivision in lockedDisciplines ? (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={rosterProcessing}
+                                                    onClick={() => submitRosterLock(false, selectedDivision)}
+                                                >
+                                                    <LockOpen className="size-4" />
+                                                    Unlock {selectedDivision}
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    disabled={rosterProcessing}
+                                                    onClick={() => {
+                                                        setRosterError(null);
+                                                        setLockTarget(selectedDivision === 'all' ? null : selectedDivision);
+                                                        setConfirmLockRoster(true);
+                                                    }}
+                                                >
+                                                    <Lock className="size-4" />
+                                                    {selectedDivision === 'all' ? `Lock all ${lockNoun}` : `Lock ${selectedDivision}`}
+                                                </Button>
                                             )}
                                         </div>
                                         <InputError message={rosterError ?? undefined} />
@@ -812,7 +811,6 @@ export default function TournamentPage({
                                     registeredStudents={registeredStudents}
                                     departmentOptions={departmentOptions}
                                     showDepartmentField={showDepartmentField}
-                                    readOnly={concluded}
                                     lockedDisciplines={usesRosterLock ? Object.keys(lockedDisciplines) : []}
                                     declaredTeams={declaredTeams}
                                     templateLimits={templateLimits}
@@ -839,7 +837,6 @@ export default function TournamentPage({
                                             setSelectedDivision(discipline);
                                             setActiveTab('participants');
                                         }}
-                                        readOnly={concluded}
                                     />
                                 </ErrorBoundary>
                             </TabsContent>
@@ -865,7 +862,6 @@ export default function TournamentPage({
                                 scheduleEndTime={sportEvent.schedule_end_time}
                                 scheduleVenues={sportEvent.schedule_venues}
                                 gamesStartDate={event.effective_games_start_date}
-                                readOnly={concluded}
                             />
                         </TabsContent>
 
@@ -880,7 +876,6 @@ export default function TournamentPage({
                                     qualificationFinalized={Boolean(
                                         sportEvent.qualification_finalized_at,
                                     )}
-                                    readOnly={concluded}
                                 />
                             </ErrorBoundary>
                         </TabsContent>
@@ -897,7 +892,6 @@ export default function TournamentPage({
                                     qualificationFinalized={Boolean(
                                         sportEvent.qualification_finalized_at,
                                     )}
-                                    readOnly={concluded}
                                 />
                             </TabsContent>
                         )}
@@ -909,17 +903,13 @@ export default function TournamentPage({
                                         divisions={divisions}
                                         matches={matches.data}
                                         onSelectDivision={setSelectedDivision}
-                                        onScore={concluded ? undefined : () => setActiveTab('live')}
+                                        onScore={() => setActiveTab('live')}
                                     />
                                 ) : (
                                     <EliminationBracket
                                         matches={filteredMatches}
                                         champion={isSubpointSport ? null : sportEvent.champion}
-                                        onScore={
-                                            concluded
-                                                ? undefined
-                                                : () => setActiveTab('live')
-                                        }
+                                        onScore={() => setActiveTab('live')}
                                     />
                                 )}
                             </TabsContent>

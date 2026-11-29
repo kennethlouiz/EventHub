@@ -216,7 +216,6 @@ class SportTeamController extends Controller
         }
 
         abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss Players view.');
-        $event->abortIfConcluded();
     }
 
     private function ensureTeamBelongsToSport(SportEvent $sportEvent, SportTeam $team): void

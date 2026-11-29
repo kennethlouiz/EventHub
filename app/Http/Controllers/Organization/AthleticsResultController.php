@@ -30,8 +30,6 @@ class AthleticsResultController extends Controller
             abort(404);
         }
 
-        $event->abortIfConcluded();
-
         $discipline = (string) $request->validated('discipline');
 
         if ($discipline !== CspcIntramuralsRules::ATHLETICS_PLAYOFF && ! $sportEvent->isDisciplineLocked($discipline)) {

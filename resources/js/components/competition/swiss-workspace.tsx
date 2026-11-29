@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { CompetitionLiveRegion, useCompetitionEditor } from '@/components/competition/competition-live-region';
+import { CompetitionResultsActions } from '@/components/competition/competition-results-actions';
 import { GamesStartSummary } from '@/components/competition/games-start-summary';
 import { SwissSettingsEditor } from '@/components/competition/swiss-settings-editor';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,7 @@ export interface SwissWorkspaceProps {
         id: number;
         title: string;
         competition_kind?: string | null;
+        public_results_url?: string | null;
         games_start_date?: string | null;
         effective_games_start_date?: string | null;
     };
@@ -303,6 +305,7 @@ export function SwissWorkspace({
                 <p className="text-sm text-muted-foreground">{event.title}</p>
                 {ownerType === 'sport' && <p className="text-xs text-muted-foreground"><GamesStartSummary event={event} /></p>}
                 <h1 className="text-2xl font-bold">{category.name}</h1>
+                {organizer && <CompetitionResultsActions url={event.public_results_url} />}
                 <div className="flex flex-wrap gap-2 text-sm">
                     <span className="rounded-md bg-primary/10 px-2 py-1 text-primary">
                         Campus Swiss
@@ -323,8 +326,7 @@ export function SwissWorkspace({
                 )}
                 {organizer && !canManage && (
                     <p className="text-sm text-muted-foreground">
-                        This event is concluded. Tournament changes are
-                        unavailable under the event lifecycle rules.
+                        Tournament changes are unavailable.
                     </p>
                 )}
             </header>

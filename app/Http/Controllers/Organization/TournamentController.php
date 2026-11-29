@@ -247,14 +247,12 @@ class TournamentController extends Controller
                     ->orderBy('id')
                     ->get(['id', 'discipline', 'sport_team_id', 'sport_team_member_id', 'status', 'place', 'mark'])
                 : [],
-            'canGenerateFixtures' => ! $event->hasConcluded()
-                && ! $usesAthleticsResults
+            'canGenerateFixtures' => ! $usesAthleticsResults
                 && in_array($sportEvent->bracket_format, ['round_robin', 'single_elimination', 'double_elimination'], true)
                 && $teams->count() >= 2
                 && ($usesCombatRosterLock ? $generatableDivisions !== [] : $fixturesReplaceable),
             'manualFixtureSetups' => $fixtureDraw->manualSetups($sportEvent, $teams, $matches),
-            'canGeneratePlayoffs' => ! $event->hasConcluded()
-                && $sportEvent->hasPlayoffs()
+            'canGeneratePlayoffs' => $sportEvent->hasPlayoffs()
                 && $roundRobinComplete
                 && $sportEvent->qualification_finalized_at !== null
                 && ! $playoffsGenerated
@@ -366,13 +364,7 @@ class TournamentController extends Controller
         SportFixtureGenerator $generator,
         SportScheduleAllocator $allocator,
     ): RedirectResponse {
-        /** @var Organization $organization */
-        $organization = app(OrganizationContext::class)->organization();
-
-        Gate::forUser($organization)->authorize('update', $event);
-        $this->ensureSportBelongsToEvent($event, $sportEvent);
-        abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss workspace for this activity.');
-        $event->abortIfConcluded();
+        $this->authorizeTournamentMutation($event, $sportEvent);
 
         try {
             $matches = $generator->generatePlayoffs($sportEvent);
@@ -467,6 +459,5 @@ class TournamentController extends Controller
         Gate::forUser($organization)->authorize('update', $event);
         $this->ensureSportBelongsToEvent($event, $sportEvent);
         abort_if($sportEvent->isSwiss(), 403, 'Use the Campus Swiss workspace for this activity.');
-        $event->abortIfConcluded();
     }
 }

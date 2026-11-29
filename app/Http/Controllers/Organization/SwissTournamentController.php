@@ -47,13 +47,14 @@ class SwissTournamentController extends Controller
             'event' => [
                 'id' => $event->id, 'title' => $event->title,
                 'competition_kind' => $event->competition_kind,
+                'public_results_url' => $event->publicCompetitionResultsUrl(),
                 'games_start_date' => $event->games_start_date?->format('Y-m-d'),
                 'effective_games_start_date' => $event->effectiveGamesStartDate()?->format('Y-m-d'),
             ],
             'ownerType' => $owner instanceof SportEvent ? 'sport' : 'legacy_cultural',
             'category' => ['id' => $owner->id, 'name' => $owner instanceof SportEvent ? $owner->sport_type : $owner->cultural_type, 'rules' => $owner->rules_guidelines ?? ''],
             'tournament' => $service->view($tournament, true),
-            'canManage' => ! $event->hasConcluded(),
+            'canManage' => Gate::forUser(app(OrganizationContext::class)->organization())->allows('update', $event),
             'registrants' => $event->registrations()->where('status', 'registered')->with('student')->get()
                 ->filter(fn ($registration) => $registration->student !== null)
                 ->map(fn ($registration) => ['id' => $registration->student_id, 'name' => $registration->student->name, 'department' => $registration->student->department])->values(),

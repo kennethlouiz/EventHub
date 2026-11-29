@@ -384,7 +384,6 @@ class SwissTournamentService
             Event::query()->whereKey($tournament->owner()->event_id)->lockForUpdate()->firstOrFail();
             $locked = SwissTournament::query()->lockForUpdate()->findOrFail($tournament->id);
             $locked->load(['category.event', 'sportEvent.event']);
-            $locked->owner()->event->abortIfConcluded();
             $this->require($revision !== null && $revision === $locked->revision, 'revision', 'This tournament changed. Reload it before saving again.');
             $this->require($allowFinalized || $locked->status !== 'finalized', 'tournament', 'Reopen this finalized tournament with a reason before making changes.');
             $changes = $operation($locked);

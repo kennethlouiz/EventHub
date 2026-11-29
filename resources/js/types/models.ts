@@ -446,6 +446,7 @@ export interface EventEligibilityDepartment {
 export interface EventResource {
     id: number;
     share_url: string;
+    public_results_url?: string;
     organization_id?: number | null;
     is_organizer_event?: boolean;
     title: string;

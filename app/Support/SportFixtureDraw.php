@@ -19,8 +19,7 @@ class SportFixtureDraw
     public function manualSetups(SportEvent $sport, Collection $teams, Collection $matches): array
     {
         if (
-            $sport->event->hasConcluded()
-            || ! in_array($sport->bracket_format, ['round_robin', 'single_elimination', 'double_elimination'], true)
+            ! in_array($sport->bracket_format, ['round_robin', 'single_elimination', 'double_elimination'], true)
             || ($sport->event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025 && CspcIntramuralsRules::isAthletics($sport->sport_type))
         ) {
             return [];

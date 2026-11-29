@@ -11,10 +11,17 @@ import { createByeResolver } from '@/lib/tournament-byes';
 import type { ByeResolver } from '@/lib/tournament-byes';
 import type { SportMatchResource, SportTeamResource } from '@/types';
 
-interface EliminationBracketProps {
-    matches: SportMatchResource[];
+type BracketTeam = Pick<SportTeamResource, 'name' | 'logo_url' | 'seed' | 'competition_team'>;
+
+export type BracketMatch = Omit<SportMatchResource, 'home_team' | 'away_team' | 'bracket_key' | 'awarded_winner_team_id'> & {
+    home_team?: BracketTeam | null;
+    away_team?: BracketTeam | null;
+};
+
+interface EliminationBracketProps<Match extends BracketMatch> {
+    matches: Match[];
     champion?: SportTeamResource | null;
-    onScore?: (match: SportMatchResource) => void;
+    onScore?: (match: Match) => void;
 }
 
 function getRoundTitle(
@@ -77,7 +84,7 @@ function getRoundTitle(
     return `Round ${round}`;
 }
 
-function score(match: SportMatchResource, side: 'home' | 'away'): string {
+function score(match: BracketMatch, side: 'home' | 'away'): string {
     return String(formatMatchSideScore(match, side, '—'));
 }
 
@@ -212,13 +219,13 @@ function RoundConnector({
     );
 }
 
-function MatchCard({
+function MatchCard<Match extends BracketMatch>({
     match,
     onScore,
     resolver,
 }: {
-    match: SportMatchResource;
-    onScore?: (match: SportMatchResource) => void;
+    match: Match;
+    onScore?: (match: Match) => void;
     resolver: ByeResolver;
 }) {
     const isLive = match.status === 'in_progress';
@@ -427,10 +434,10 @@ function MatchCard({
     );
 }
 
-export function EliminationBracket({
+export function EliminationBracket<Match extends BracketMatch>({
     matches,
     onScore,
-}: EliminationBracketProps) {
+}: EliminationBracketProps<Match>) {
     const resolver = useMemo(() => createByeResolver(matches), [matches]);
 
     const validMatches = useMemo(() => {
@@ -453,9 +460,9 @@ export function EliminationBracket({
     const doubleElimData = useMemo(() => {
         if (!isDoubleElimination) return null;
 
-        const winnersRoundsMap = new Map<number, SportMatchResource[]>();
-        const losersRoundsMap = new Map<number, SportMatchResource[]>();
-        const grandFinalList: SportMatchResource[] = [];
+        const winnersRoundsMap = new Map<number, Match[]>();
+        const losersRoundsMap = new Map<number, Match[]>();
+        const grandFinalList: Match[] = [];
 
         validMatches.forEach((match) => {
             if (match.phase === 'grand_final') {
@@ -499,8 +506,8 @@ export function EliminationBracket({
     const singleElimRounds = useMemo(() => {
         if (isDoubleElimination) return null;
 
-        const roundsMap = new Map<number, SportMatchResource[]>();
-        const thirdPlaceMatches: SportMatchResource[] = [];
+        const roundsMap = new Map<number, Match[]>();
+        const thirdPlaceMatches: Match[] = [];
 
         validMatches.forEach((match) => {
             if (match.phase === 'third_place') {
@@ -555,7 +562,7 @@ export function EliminationBracket({
         // When Lower Bracket has more rounds (e.g. 3 vs 2), Upper Final is placed in the final column (above Lower Final)
         const upperColumns: Array<{
             round: number;
-            matches: SportMatchResource[];
+            matches: Match[];
             isBridge?: boolean;
         }> = [];
 
@@ -749,8 +756,8 @@ export function EliminationBracket({
     // SINGLE ELIMINATION / REGULAR BRACKET LAYOUT
     // ─────────────────────────────────────────────────────────────
     const { rounds, thirdPlaceMatches, totalRounds } = singleElimRounds as {
-        rounds: [number, SportMatchResource[]][];
-        thirdPlaceMatches: SportMatchResource[];
+        rounds: [number, Match[]][];
+        thirdPlaceMatches: Match[];
         totalRounds: number;
     };
 

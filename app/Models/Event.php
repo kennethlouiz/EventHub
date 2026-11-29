@@ -560,6 +560,19 @@ class Event extends Model
         abort_if($this->hasConcluded(), 403, self::CONCLUDED_MUTATION_MESSAGE);
     }
 
+    public function hasPublicCompetitionResults(): bool
+    {
+        return $this->category === 'competition'
+            && in_array($this->status, ['published', 'ongoing', 'completed'], true);
+    }
+
+    public function publicCompetitionResultsUrl(): ?string
+    {
+        return $this->hasPublicCompetitionResults()
+            ? route('events.public.results', ['event' => $this->share_slug])
+            : null;
+    }
+
     /**
      * Determine whether the event is actively accepting new registrations.
      */

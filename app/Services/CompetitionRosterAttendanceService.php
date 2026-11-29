@@ -19,7 +19,7 @@ class CompetitionRosterAttendanceService
     {
         $studentIds = array_values(array_unique(array_filter($studentIds)));
 
-        if (! $event->attendance_required || $studentIds === []) {
+        if (! $event->attendance_required || $studentIds === [] || $event->hasConcluded()) {
             return;
         }
 
@@ -60,7 +60,7 @@ class CompetitionRosterAttendanceService
     {
         $studentIds = array_values(array_unique(array_filter($studentIds)));
 
-        if ($studentIds === []) {
+        if ($studentIds === [] || $event->hasConcluded()) {
             return;
         }
 

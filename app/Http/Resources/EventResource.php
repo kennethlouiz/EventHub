@@ -41,6 +41,7 @@ class EventResource extends JsonResource
             'collaborator_duties' => $this->when($internal, fn () => $this->resource->collaborators->mapWithKeys(fn ($collaborator) => [$collaborator->id => EventCollaboration::sanitize($collaborator->pivot->duties)])->all()),
             'id' => $this->id,
             'share_url' => route('events.public.show', ['event' => $this->share_slug]),
+            'public_results_url' => $this->whenNotNull($this->publicCompetitionResultsUrl()),
             'organization_id' => $this->organization_id,
             'title' => $this->title,
             'description' => $this->description,

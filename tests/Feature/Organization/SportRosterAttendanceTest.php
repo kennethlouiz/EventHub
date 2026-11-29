@@ -145,3 +145,36 @@ test('roster attendance is skipped when attendance is disabled', function () {
     expect($event->attendanceSessions()->count())->toBe(0)
         ->and($event->attendances()->count())->toBe(0);
 });
+
+test('roster changes after the event ends preserve recorded attendance', function () {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    [$event, $sport] = rosterAttendanceTournament($organization);
+    [$previous, $replacement] = Student::factory()->count(2)->create();
+
+    foreach ([$previous, $replacement] as $student) {
+        EventRegistration::factory()->for($event)->for($student)->create(['status' => 'registered']);
+    }
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.store', [$event, $sport]), [
+            'name' => 'CCS Titans',
+            'student_ids' => [$previous->id],
+        ])->assertSessionHasNoErrors();
+
+    $event->update(['status' => 'completed', 'start_datetime' => now()->subDays(2), 'end_datetime' => now()->subDay()]);
+    $team = $sport->teams()->sole();
+
+    $this->patch(route('organization.events.tournament.teams.update', [$event, $sport, $team]), [
+        'name' => $team->name,
+        'student_ids' => [$replacement->id],
+    ])->assertSessionHasNoErrors();
+
+    expect($team->memberships()->sole()->student_id)->toBe($replacement->id)
+        ->and($event->attendances()->sole()->student_id)->toBe($previous->id);
+
+    $this->delete(route('organization.events.tournament.teams.destroy', [$event, $sport, $team]))
+        ->assertSessionHasNoErrors();
+
+    $this->assertModelMissing($team);
+    expect($event->attendances()->sole()->student_id)->toBe($previous->id);
+});

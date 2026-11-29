@@ -19,6 +19,7 @@ use App\Support\IntramuralsParticipation;
 use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -450,28 +451,23 @@ class CulturalScoringController extends Controller
         abort_if($culturalEvent->isSwiss(), 404, 'Use the Swiss tournament workspace for this category.');
         abort_unless($culturalEvent->event_id === $event->id, 404);
 
-        $entries = $culturalEvent->entries()->with('scores')->get();
+        DB::transaction(function () use ($culturalEvent): void {
+            $entries = $culturalEvent->entries()->with('scores')->lockForUpdate()->get();
 
-        foreach ($entries as $entry) {
-            $entry->calculateFinalScore();
-        }
+            foreach ($entries as $entry) {
+                $entry->calculateFinalScore();
+            }
 
-        // Only rank entries that have been scored
-        $scored = $entries->filter(fn (CulturalEntry $e) => $e->final_score !== null)
-            ->sortByDesc('final_score')
-            ->values();
+            [$scored, $unscored] = $entries->partition(fn (CulturalEntry $entry): bool => $entry->final_score !== null);
 
-        foreach ($scored as $index => $entry) {
-            $entry->update(['rank' => $index + 1]);
-        }
+            foreach ($scored->sortByDesc('final_score')->values() as $index => $entry) {
+                $entry->update(['rank' => $index + 1]);
+            }
 
-        // Unscored entries (including unscored TBD entries) must not have a rank
-        $unscored = $entries->filter(fn (CulturalEntry $e) => $e->final_score === null);
-        foreach ($unscored as $entry) {
-            if ($entry->rank !== null) {
+            foreach ($unscored->whereNotNull('rank') as $entry) {
                 $entry->update(['rank' => null]);
             }
-        }
+        });
 
         CompetitionUpdated::dispatch($event->id);
 

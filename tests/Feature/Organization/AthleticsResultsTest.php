@@ -379,16 +379,21 @@ test('guests cannot save athletics results', function () {
     ])->assertRedirect();
 });
 
-test('results cannot be changed after the event has concluded', function () {
+test('athletics rosters can be locked and results recorded after the event has concluded', function () {
     $organization = Organization::factory()->create();
-    [$event, $sportEvent, $teams, $members] = createAthleticsMeet($organization);
-    $event->update(['status' => 'completed', 'end_date' => now()->subDay()->toDateString()]);
+    [$event, $sportEvent, $teams, $members] = createAthleticsMeet($organization, locked: false);
+    $event->update(['status' => 'completed', 'start_datetime' => now()->subDays(2), 'end_datetime' => now()->subDay()]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.roster-lock.store', [$event, $sportEvent]), ['discipline' => '100m'])
+        ->assertSessionHasNoErrors();
 
     saveAthleticsResults($this, $organization, $event->fresh(), $sportEvent, '100m', [
         athleticsRow($teams['CHS'], $members['CHS'][0], ['place' => 1]),
-    ])->assertForbidden();
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
-    expect(AthleticsResult::count())->toBe(0);
+    expect($sportEvent->athleticsResults()->sole()->place)->toBe(1)
+        ->and($event->fresh()->status)->toBe('completed');
 });
 
 test('matchup generation is not available for CSPC athletics', function () {

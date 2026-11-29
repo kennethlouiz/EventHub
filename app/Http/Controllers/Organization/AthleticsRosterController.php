@@ -138,8 +138,6 @@ class AthleticsRosterController extends Controller
             abort(404);
         }
 
-        $event->abortIfConcluded();
-
         if (
             $event->competition_ruleset !== Event::RULESET_CSPC_INTRAMURALS_2025
             || ! CspcIntramuralsRules::usesRosterLock($sportEvent->sport_type)

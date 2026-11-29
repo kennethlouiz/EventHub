@@ -681,13 +681,20 @@ export default function EventDashboard({
                                         <Trophy className="size-5 text-primary" />
                                         Competition details
                                     </CardTitle>
-                                    {['published', 'ongoing', 'completed'].includes(event.status) && (
-                                        <Button asChild variant="outline" size="sm">
-                                            <Link href={sportsIndex({ query: { event: event.id } })}>
-                                                Open Competition
-                                            </Link>
-                                        </Button>
-                                    )}
+                                    <div className="flex flex-wrap gap-2">
+                                        {event.public_results_url && (
+                                            <Button asChild variant="outline" size="sm">
+                                                <Link href={event.public_results_url}>View Results</Link>
+                                            </Button>
+                                        )}
+                                        {['published', 'ongoing', 'completed'].includes(event.status) && (
+                                            <Button asChild variant="outline" size="sm">
+                                                <Link href={sportsIndex({ query: { event: event.id } })}>
+                                                    Open Competition
+                                                </Link>
+                                            </Button>
+                                        )}
+                                    </div>
                                 </CardHeader>
                                 <CardContent className="grid gap-3 sm:grid-cols-2">
                                     {event.sport_events?.map((sport) => (

@@ -166,7 +166,7 @@ test('withdrawals retain results exclude future pairings and inadequate rosters 
     expect(fn () => $service->draft($small, $small->fresh()->revision))->toThrow(ValidationException::class);
 });
 
-test('organization isolation officer duties student visibility and lifecycle restrictions apply to Swiss endpoints', function () {
+test('organization isolation officer duties and student visibility apply to Swiss endpoints', function () {
     [$organization, $event, $category, $tournament, $service] = swissFixture();
     $args = [$event, $category];
     $service->draft($tournament, $tournament->fresh()->revision);
@@ -184,15 +184,16 @@ test('organization isolation officer duties student visibility and lifecycle res
     auth('student')->logout();
     $this->actingAs(Organization::factory()->create(['status' => 'approved']), 'organization')->get(route('organization.events.swiss.show', $args))->assertForbidden();
     $this->actingAs($organization, 'organization');
-    $event->update(['status' => 'completed']);
-    $this->post(route('organization.events.swiss.draft', $args), ['revision' => $tournament->fresh()->revision])->assertForbidden();
     $this->post(route('organization.events.cultural.entries.store', $args), [])->assertNotFound();
 });
 
-test('named Swiss endpoints support the full reviewed publication and finalization workflow', function () {
+test('named Swiss endpoints support the full reviewed publication and finalization workflow after the event ends', function () {
     [, $event, $category, $tournament] = swissFixture(0, 1);
+    $event->update(['status' => 'completed', 'start_datetime' => now()->subDays(2), 'end_datetime' => now()->subDay()]);
     $args = [$event, $category];
     $revision = fn () => $tournament->fresh()->revision;
+    $this->get(route('organization.events.swiss.show', $args))
+        ->assertInertia(fn (Assert $page) => $page->where('canManage', true));
     $this->patch(route('organization.events.swiss.configuration', $args), [
         'revision' => $revision(), 'swiss' => ['max_players' => 4, 'round_count' => 1], 'rules_guidelines' => 'Swiss rules displayed to players.',
     ])->assertSessionHasNoErrors();
@@ -216,7 +217,8 @@ test('named Swiss endpoints support the full reviewed publication and finalizati
     $decisions = array_map(fn ($ids) => ['player_ids' => $ids, 'reason' => 'Organizer playoff placing.'], $service->view($tournament, true)['tie_groups']);
     $this->put(route('organization.events.swiss.ties', $args), ['revision' => $revision(), 'decisions' => $decisions])->assertSessionHasNoErrors();
     $this->post(route('organization.events.swiss.finalize', $args), ['revision' => $revision()])->assertSessionHasNoErrors();
-    expect($tournament->fresh()->status)->toBe('finalized');
+    expect($tournament->fresh()->status)->toBe('finalized')
+        ->and($event->fresh()->status)->toBe('completed');
     $this->post(route('organization.events.swiss.reopen', $args), ['revision' => $revision(), 'reason' => 'Review tournament results.'])->assertSessionHasNoErrors();
     expect($tournament->fresh()->status)->toBe('active');
     auth('organization')->logout();

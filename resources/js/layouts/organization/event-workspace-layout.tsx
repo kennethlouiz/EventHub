@@ -26,6 +26,7 @@ import {
 } from '@/actions/App/Http/Controllers/Organization/SportController';
 import { index as tournament } from '@/actions/App/Http/Controllers/Organization/TournamentController';
 import { CompetitionCategoriesModal } from '@/components/competition/competition-categories-modal';
+import { CompetitionResultsActions } from '@/components/competition/competition-results-actions';
 import type {
     CompetitionEventCard,
     SportSubEvent,
@@ -405,6 +406,7 @@ export default function EventWorkspaceLayout({
                             <Share2 className="h-4 w-4" />
                             Share Link
                         </Button>
+                        <CompetitionResultsActions url={event.public_results_url} />
                         <Button
                             variant="ghost"
                             size="icon"
@@ -425,8 +427,9 @@ export default function EventWorkspaceLayout({
                     <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
                         <p className="font-medium">This event has concluded.</p>
                         <p className="text-muted-foreground">
-                            Details remain viewable. You can postpone, move, or
-                            extend the schedule.
+                            {isCompetition
+                                ? 'You can still manage matchups and record competition results.'
+                                : 'Details remain viewable. You can postpone, move, or extend the schedule.'}
                         </p>
                     </div>
                 )}
