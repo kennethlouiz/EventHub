@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
  * Finds bracket slots that can never receive a participant, so they can be shown and handled as a BYE.
  *
  * A slot is a BYE when its match is a completed BYE match, or when every match feeding it can no longer
- * produce a participant for that slot (a BYE has no loser; a match with two BYE slots has no winner).
+ * produce a participant for that slot, including after a withdrawal.
  */
 class SportByeResolver
 {
@@ -19,7 +19,7 @@ class SportByeResolver
      */
     public function byeSlots(Collection $matches): array
     {
-        $matches = $matches->where('status', '!=', SportMatch::STATUS_CANCELLED);
+        $matches = $matches->filter(fn (SportMatch $match): bool => $match->status !== SportMatch::STATUS_CANCELLED || $match->hasNoAdvancingParticipant());
         $byId = $matches->keyBy('id');
         $inbound = [];
 
@@ -68,6 +68,10 @@ class SportByeResolver
 
             foreach ($sources as [$source, $role]) {
                 $source = $byId->get($source->id);
+                if ($source->hasNoAdvancingParticipant() || ($role === 'loser' && $source->loserSlotVacated())) {
+                    continue;
+                }
+
                 $homeBye = $slotIsBye($source, 'home');
                 $awayBye = $slotIsBye($source, 'away');
                 $void = $role === 'winner' ? ($homeBye && $awayBye) : ($homeBye || $awayBye);

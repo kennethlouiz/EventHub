@@ -229,6 +229,7 @@ class SportController extends Controller
             'winner_to_slot' => $match->winner_to_slot,
             'loser_to_match_id' => $match->loser_to_match_id,
             'loser_to_slot' => $match->loser_to_slot,
+            'loser_slot_vacated' => $match->loserSlotVacated(),
             'home_team_id' => $match->home_team_id,
             'away_team_id' => $match->away_team_id,
             'home_team' => $match->homeTeam

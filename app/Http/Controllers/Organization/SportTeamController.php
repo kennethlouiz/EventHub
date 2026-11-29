@@ -9,7 +9,6 @@ use App\Http\Requests\Organization\UpdateSportTeamRequest;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
-use App\Models\SportMatch;
 use App\Models\SportTeam;
 use App\Models\Student;
 use App\Services\CompetitionRosterAttendanceService;
@@ -153,44 +152,24 @@ class SportTeamController extends Controller
             : 'Team removed.');
     }
 
-    public function withdraw(Request $request, Event $event, SportEvent $sportEvent, SportTeam $team): RedirectResponse
-    {
+    public function withdraw(
+        Request $request,
+        Event $event,
+        SportEvent $sportEvent,
+        SportTeam $team,
+        SportFixtureGenerator $generator,
+    ): RedirectResponse {
         $this->authorizeSport($request, $event, $sportEvent);
         $this->ensureTeamBelongsToSport($sportEvent, $team);
 
-        DB::transaction(function () use ($sportEvent, $team): void {
+        DB::transaction(function () use ($sportEvent, $team, $generator): void {
             $sport = SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
 
             $team->update([
                 'qualification_status' => SportTeam::QUALIFICATION_DISQUALIFIED,
             ]);
 
-            $pendingMatches = $sport->matches()
-                ->where(function ($query) use ($team) {
-                    $query->where('home_team_id', $team->id)
-                        ->orWhere('away_team_id', $team->id);
-                })
-                ->whereIn('status', [SportMatch::STATUS_SCHEDULED, SportMatch::STATUS_IN_PROGRESS])
-                ->lockForUpdate()
-                ->get();
-
-            foreach ($pendingMatches as $match) {
-                $opponentId = $match->home_team_id === $team->id ? $match->away_team_id : $match->home_team_id;
-
-                if ($opponentId === null) {
-                    continue;
-                }
-
-                $match->update([
-                    'status' => SportMatch::STATUS_COMPLETED,
-                    'result_type' => SportMatch::RESULT_FORFEIT,
-                    'awarded_winner_team_id' => $opponentId,
-                    'home_score' => null,
-                    'away_score' => null,
-                ]);
-
-                app(SportFixtureGenerator::class)->advanceWinner($match);
-            }
+            $generator->advanceWithdrawal($sport, $team);
         });
 
         CompetitionUpdated::dispatch($event->id);

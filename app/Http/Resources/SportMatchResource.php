@@ -43,6 +43,7 @@ class SportMatchResource extends JsonResource
             'winner_to_slot' => $this->winner_to_slot,
             'loser_to_match_id' => $this->loser_to_match_id,
             'loser_to_slot' => $this->loser_to_slot,
+            'loser_slot_vacated' => $this->loserSlotVacated(),
             'home_team_id' => $this->home_team_id,
             'away_team_id' => $this->away_team_id,
             'home_team' => new SportTeamResource($this->whenLoaded('homeTeam')),

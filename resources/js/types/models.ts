@@ -132,6 +132,7 @@ export interface SportMatchResource {
     winner_to_slot: 'home' | 'away' | null;
     loser_to_match_id: number | null;
     loser_to_slot: 'home' | 'away' | null;
+    loser_slot_vacated?: boolean;
     home_team_id: number | null;
     away_team_id: number | null;
     home_team?: SportTeamResource | null;

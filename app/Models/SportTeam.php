@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\HasLastActor;
 use App\Support\PublicStoragePath;
 use Database\Factories\SportTeamFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -56,6 +57,16 @@ class SportTeam extends Model
         return [
             'seed' => 'integer',
         ];
+    }
+
+    public function isWithdrawn(): bool
+    {
+        return $this->qualification_status === self::QUALIFICATION_DISQUALIFIED;
+    }
+
+    public function scopeEligibleForMatchups(Builder $query): void
+    {
+        $query->where('qualification_status', '!=', self::QUALIFICATION_DISQUALIFIED);
     }
 
     public function sportEvent(): BelongsTo

@@ -5,9 +5,11 @@ namespace App\Http\Requests\Organization;
 use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
+use App\Models\SportTeam;
 use App\Support\SportScheduleConflictValidator;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Validator as ValidatorFactory;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -43,6 +45,21 @@ class StoreSportMatchRequest extends FormRequest
             'away_score' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'score_details' => ['nullable', 'array'],
         ];
+    }
+
+    public function validateLockedParticipants(SportEvent $sportEvent): void
+    {
+        $eligibleTeam = Rule::exists('sport_teams', 'id')
+            ->where('sport_event_id', $sportEvent->id)
+            ->whereNot('qualification_status', SportTeam::QUALIFICATION_DISQUALIFIED);
+
+        ValidatorFactory::make($this->validated(), [
+            'home_team_id' => ['nullable', $eligibleTeam],
+            'away_team_id' => ['nullable', $eligibleTeam],
+        ], [
+            'home_team_id.exists' => 'Choose an eligible home participant in this category.',
+            'away_team_id.exists' => 'Choose an eligible away participant in this category.',
+        ])->validate();
     }
 
     /**

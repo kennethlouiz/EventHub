@@ -16,6 +16,7 @@ use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
+use App\Models\SportTeam;
 use App\Support\CspcIntramuralsRules;
 use App\Support\DeclaredTeamRosterService;
 use App\Support\Departments;
@@ -144,7 +145,8 @@ class TournamentController extends Controller
             })
             ->sortBy('name')
             ->values();
-        $roundRobinMatches = $matches->where('phase', SportMatch::PHASE_ROUND_ROBIN);
+        $roundRobinMatches = $matches->where('phase', SportMatch::PHASE_ROUND_ROBIN)
+            ->where('status', '!=', SportMatch::STATUS_CANCELLED);
         $playoffPhases = [
             SportMatch::PHASE_WINNERS_BRACKET,
             SportMatch::PHASE_LOSERS_BRACKET,
@@ -177,28 +179,14 @@ class TournamentController extends Controller
         $usesRosterLock = $event->competition_ruleset === Event::RULESET_CSPC_INTRAMURALS_2025
             && CspcIntramuralsRules::usesRosterLock($sportEvent->sport_type);
         $usesCombatRosterLock = $usesRosterLock && ! $usesAthleticsResults;
+        $eligibleParticipantCount = $fixtureDraw->participants($teams, null)->count();
         $generatableDivisions = $usesCombatRosterLock
             ? collect(array_keys($sportEvent->lockedDisciplineTimes()))
-                ->filter(fn (string $weightClass): bool => $matches
-                    ->filter(fn (SportMatch $match): bool => ($match->score_details['division'] ?? null) === $weightClass)
-                    ->every(fn (SportMatch $match): bool => $match->home_score === null
-                        && $match->away_score === null
-                        && ($match->status === SportMatch::STATUS_SCHEDULED
-                            || ($match->status === SportMatch::STATUS_COMPLETED && $match->result_type === SportMatch::RESULT_BYE))))
+                ->filter(fn (string $weightClass): bool => $fixtureDraw->participants($teams, $weightClass)->count() >= 2
+                    && $fixtureDraw->canReplace($sportEvent, $fixtureDraw->matchesInDivision($matches, $weightClass), weightClass: true))
                 ->values()
                 ->all()
             : [];
-        $fixturesReplaceable = $matches->isEmpty() || (
-            $sportEvent->qualification_finalized_at === null
-            && $sportEvent->champion_team_id === null
-            && $matches->every(
-                fn (SportMatch $match): bool => $match->status === SportMatch::STATUS_SCHEDULED
-                    && $match->home_score === null
-                    && $match->away_score === null
-                    && $match->result_type === SportMatch::RESULT_NORMAL
-                    && ! ($match->isPlayoff() && $sportEvent->bracket_format === 'round_robin'),
-            )
-        );
 
         return Inertia::render('organization/events/tournament', [
             'event' => new EventResource($event),
@@ -249,14 +237,15 @@ class TournamentController extends Controller
                 : [],
             'canGenerateFixtures' => ! $usesAthleticsResults
                 && in_array($sportEvent->bracket_format, ['round_robin', 'single_elimination', 'double_elimination'], true)
-                && $teams->count() >= 2
-                && ($usesCombatRosterLock ? $generatableDivisions !== [] : $fixturesReplaceable),
+                && $eligibleParticipantCount >= 2
+                && ($usesCombatRosterLock ? $generatableDivisions !== [] : $fixtureDraw->canReplace($sportEvent, $matches)),
+            'eligibleParticipantCount' => $eligibleParticipantCount,
             'manualFixtureSetups' => $fixtureDraw->manualSetups($sportEvent, $teams, $matches),
             'canGeneratePlayoffs' => $sportEvent->hasPlayoffs()
                 && $roundRobinComplete
                 && $sportEvent->qualification_finalized_at !== null
                 && ! $playoffsGenerated
-                && (int) $sportEvent->playoff_qualifiers <= $teams->count(),
+                && (int) $sportEvent->playoff_qualifiers === $teams->where('qualification_status', SportTeam::QUALIFICATION_QUALIFIED)->count(),
             'playoffsGenerated' => $playoffsGenerated,
         ]);
     }

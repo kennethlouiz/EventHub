@@ -9,6 +9,7 @@ use App\Models\SportMatch;
 use App\Models\SportTeam;
 use App\Models\SportTeamMember;
 use App\Models\Student;
+use App\Support\CspcIntramuralsRules;
 use App\Support\SportQualificationService;
 
 function createSportTournament(Organization $organization, array $sportOverrides = [], array $eventOverrides = []): Event
@@ -662,6 +663,186 @@ test('manual elimination puts the chosen bye after all opening pairs and advance
     }
 })->with(['single_elimination', 'double_elimination']);
 
+test('an elimination draw after withdrawal uses six teams and advances two opening byes', function (string $format, bool $manual) {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => $format]);
+    $sport = $event->sportEvents->sole();
+    $teams = SportTeam::factory()->count(7)->for($sport)->create();
+    $withdrawn = $teams->last();
+    [$first, $second, $third, $fourth, $fifth, $sixth] = $teams->take(6)->modelKeys();
+    $workspace = route('organization.events.tournament.show', [$event, $sport]);
+    $generate = route('organization.events.tournament.generate-fixtures', [$event, $sport]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.withdraw', [$event, $sport, $withdrawn]))
+        ->assertSessionHasNoErrors();
+
+    $response = $this->get($workspace)->assertInertia(fn ($page) => $page
+        ->where('canGenerateFixtures', true)
+        ->where('eligibleParticipantCount', 6)
+        ->where('manualFixtureSetups.0.participant_ids', [$first, $second, $third, $fourth, $fifth, $sixth])
+    );
+    expect(array_column($response->inertiaProps('manualFixtureSetups.0.matchups'), 'bye_slot'))->toBe(['away', null, 'away', null]);
+
+    $pairings = [
+        ['home_team_id' => $first, 'away_team_id' => null],
+        ['home_team_id' => $second, 'away_team_id' => $third],
+        ['home_team_id' => $fourth, 'away_team_id' => null],
+        ['home_team_id' => $fifth, 'away_team_id' => $sixth],
+    ];
+
+    if ($manual) {
+        $stalePairings = $pairings;
+        $stalePairings[0]['home_team_id'] = $withdrawn->id;
+        $this->post($generate, ['matchups' => $stalePairings])
+            ->assertSessionHasErrors(['fixtures' => 'A selected participant is no longer eligible. Reopen manual matchup setup and review the current draw.']);
+        expect($sport->matches()->count())->toBe(0);
+    }
+
+    $this->post($generate, $manual ? ['matchups' => $pairings] : [])->assertSessionHasNoErrors();
+
+    $opening = $sport->matches()->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->where('round', 1)->orderBy('id')->get();
+    expect($opening)->toHaveCount(4)
+        ->and($opening->where('result_type', SportMatch::RESULT_NORMAL))->toHaveCount(2)
+        ->and($opening->where('result_type', SportMatch::RESULT_BYE))->toHaveCount(2)
+        ->and($opening->flatMap(fn (SportMatch $match): array => [$match->home_team_id, $match->away_team_id])->filter()->sort()->values()->all())
+        ->toBe([$first, $second, $third, $fourth, $fifth, $sixth]);
+
+    if ($manual) {
+        expect($opening->map->only(['home_team_id', 'away_team_id'])->all())->toBe($pairings);
+    }
+
+    $byes = $opening->where('result_type', SportMatch::RESULT_BYE)->values();
+    expect($byes[0]->winner_to_match_id)->not->toBe($byes[1]->winner_to_match_id);
+    foreach ($byes as $bye) {
+        $next = $sport->matches()->findOrFail($bye->winner_to_match_id);
+        expect($bye->status)->toBe(SportMatch::STATUS_COMPLETED)
+            ->and($bye->scheduled_at)->toBeNull()
+            ->and($next->{$bye->winner_to_slot.'_team_id'})->toBe($bye->winnerTeamId());
+    }
+    expect($withdrawn->fresh()->isWithdrawn())->toBeTrue();
+})->with([
+    'manual single elimination' => ['single_elimination', true],
+    'automatic single elimination' => ['single_elimination', false],
+    'manual double elimination' => ['double_elimination', true],
+    'automatic double elimination' => ['double_elimination', false],
+]);
+
+test('round robin pairs only the six eligible teams after withdrawal', function (bool $manual) {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization);
+    $sport = $event->sportEvents->sole();
+    $teams = SportTeam::factory()->count(7)->for($sport)->create();
+    $withdrawn = $teams->last();
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.withdraw', [$event, $sport, $withdrawn]))
+        ->assertSessionHasNoErrors();
+
+    $matchups = $this->get(route('organization.events.tournament.show', [$event, $sport]))
+        ->inertiaProps('manualFixtureSetups.0.matchups');
+    expect($matchups)->toHaveCount(15);
+
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]), $manual ? ['matchups' => $matchups] : [])
+        ->assertSessionHasNoErrors();
+
+    $fixtures = $sport->matches()->get();
+    expect($fixtures)->toHaveCount(15)
+        ->and($fixtures->flatMap(fn (SportMatch $match): array => [$match->home_team_id, $match->away_team_id])->countBy()->sortKeys()->all())
+        ->toBe(array_fill_keys($teams->take(6)->modelKeys(), 5))
+        ->and($withdrawn->fresh()->isWithdrawn())->toBeTrue();
+})->with(['manual draw' => [true], 'automatic draw' => [false]]);
+
+test('manual match creation and reassignment reject a withdrawn team', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => 'none']);
+    $sport = $event->sportEvents->sole();
+    [$home, $away, $withdrawn] = SportTeam::factory()->count(3)->for($sport)->create();
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.withdraw', [$event, $sport, $withdrawn]))
+        ->assertSessionHasNoErrors();
+
+    $this->post(route('organization.events.tournament.matches.store', [$event, $sport]), [
+        'home_team_id' => $withdrawn->id,
+        'away_team_id' => $away->id,
+    ])->assertSessionHasErrors('home_team_id');
+    expect($sport->matches()->exists())->toBeFalse();
+
+    $match = SportMatch::factory()->for($sport)->create(['home_team_id' => $home->id, 'away_team_id' => $away->id, 'scheduled_at' => null]);
+    $this->patch(route('organization.events.tournament.matches.update', [$event, $sport, $match]), [
+        'away_team_id' => $withdrawn->id,
+    ])->assertSessionHasErrors('away_team_id');
+    expect($match->fresh()->away_team_id)->toBe($away->id);
+});
+
+test('a category with one eligible team cannot draw fixtures', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => 'double_elimination']);
+    $sport = $event->sportEvents->sole();
+    [$remaining, $withdrawn] = SportTeam::factory()->count(2)->for($sport)->create();
+    $otherSport = SportEvent::factory()->for($event)->create(['sport_type' => 'Volleyball']);
+    $otherTeam = SportTeam::factory()->for($otherSport)->create(['name' => $withdrawn->name]);
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.withdraw', [$event, $sport, $withdrawn]))
+        ->assertSessionHasNoErrors();
+    $this->get(route('organization.events.tournament.show', [$event, $sport]))->assertInertia(fn ($page) => $page
+        ->where('canGenerateFixtures', false)
+        ->where('eligibleParticipantCount', 1)
+        ->has('manualFixtureSetups', 0)
+    );
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]))->assertSessionHasErrors('fixtures');
+
+    expect($otherTeam->fresh()->isWithdrawn())->toBeFalse()
+        ->and($remaining->fresh()->isWithdrawn())->toBeFalse()
+        ->and($sport->matches()->exists())->toBeFalse();
+});
+
+test('an empty withdrawn roster does not block an official table tennis draw', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, [
+        'sport_type' => "Table Tennis (Women's)",
+        'bracket_format' => 'double_elimination',
+    ], ['competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025]);
+    $sport = $event->sportEvents->sole();
+    [$first, $second, $withdrawn] = SportTeam::factory()->count(3)->for($sport)->create();
+    $required = CspcIntramuralsRules::getSportParticipantLimits($sport->sport_type)['min_players'];
+
+    foreach ([$first, $second] as $team) {
+        foreach (range(1, $required) as $number) {
+            $team->memberships()->create(['name' => "Player {$number}"]);
+        }
+    }
+
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.withdraw', [$event, $sport, $withdrawn]))
+        ->assertSessionHasNoErrors();
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]))->assertSessionHasNoErrors();
+
+    expect($sport->matches()->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->count())->toBe(1)
+        ->and($withdrawn->fresh()->isWithdrawn())->toBeTrue();
+});
+
+test('a saved manual match is forfeited when the missing opponent is assigned', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['bracket_format' => 'none']);
+    $sport = $event->sportEvents->sole();
+    [$withdrawn, $opponent] = SportTeam::factory()->count(2)->for($sport)->create();
+    $match = SportMatch::factory()->for($sport)->create(['home_team_id' => $withdrawn->id, 'away_team_id' => null, 'scheduled_at' => null]);
+    $args = [$event, $sport];
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.tournament.teams.withdraw', [...$args, $withdrawn]))->assertSessionHasNoErrors();
+
+    expect($match->fresh()->status)->toBe(SportMatch::STATUS_SCHEDULED);
+    $this->patch(route('organization.events.tournament.matches.update', [...$args, $match]), ['status' => SportMatch::STATUS_IN_PROGRESS])
+        ->assertSessionHasErrors('match');
+    $this->patch(route('organization.events.tournament.matches.update', [...$args, $match]), ['away_team_id' => $opponent->id])
+        ->assertSessionHasNoErrors();
+
+    expect($match->fresh()->result_type)->toBe(SportMatch::RESULT_FORFEIT)
+        ->and($match->fresh()->winnerTeamId())->toBe($opponent->id);
+});
+
 test('an existing first-slot bye moves last in the manual draft without changing saved pairings', function () {
     $organization = Organization::factory()->create();
     $event = createSportTournament($organization, ['bracket_format' => 'single_elimination']);
@@ -1120,6 +1301,47 @@ test('organization finalizes and resets top two qualification seeds', function (
     expect($sportEvent->fresh()->qualification_finalized_at)->toBeNull()
         ->and($sportEvent->teams()->where('qualification_status', 'pending')->count())->toBe(4)
         ->and($sportEvent->teams()->whereNotNull('seed')->count())->toBe(0);
+});
+
+test('withdrawn qualifiers stay withdrawn and their completed games remain in standings', function () {
+    $organization = Organization::factory()->create();
+    $event = createSportTournament($organization, ['playoff_format' => 'single_elimination', 'playoff_qualifiers' => 2]);
+    $sport = $event->sportEvents->sole();
+    [$withdrawn, $first, $second] = SportTeam::factory()->count(3)->for($sport)->create();
+
+    foreach ([[$withdrawn, $first], [$withdrawn, $second], [$first, $second]] as [$home, $away]) {
+        SportMatch::factory()->for($sport)->completed(70, 60)->create([
+            'home_team_id' => $home->id,
+            'away_team_id' => $away->id,
+            'phase' => SportMatch::PHASE_ROUND_ROBIN,
+            'scheduled_at' => null,
+        ]);
+    }
+
+    $args = [$event, $sport];
+    $finalize = route('organization.events.tournament.qualification.finalize', $args);
+    $this->actingAs($organization, 'organization')
+        ->post($finalize, ['qualified_team_ids' => [$withdrawn->id, $first->id]])
+        ->assertSessionHasNoErrors();
+    $this->post(route('organization.events.tournament.teams.withdraw', [...$args, $withdrawn]))
+        ->assertSessionHasNoErrors();
+
+    $this->get(route('organization.events.tournament.show', $args))->assertInertia(fn ($page) => $page
+        ->where('canGeneratePlayoffs', false)
+        ->where('qualification.provisional_qualified_ids', [$first->id, $second->id])
+        ->where('standings.0.team_id', $withdrawn->id)
+        ->where('standings.0.played', 2)
+        ->where('standings.1.played', 2)
+    );
+    $this->post(route('organization.events.tournament.generate-playoffs', $args))->assertSessionHasErrors('playoffs');
+    $this->delete(route('organization.events.tournament.qualification.reset', $args))->assertSessionHasNoErrors();
+    $this->post($finalize, ['qualified_team_ids' => [$withdrawn->id, $first->id]])->assertSessionHasErrors('qualification');
+    $this->post($finalize, ['qualified_team_ids' => [$first->id, $second->id]])->assertSessionHasNoErrors();
+    $this->post(route('organization.events.tournament.generate-playoffs', $args))->assertSessionHasNoErrors();
+
+    $final = $sport->matches()->where('phase', SportMatch::PHASE_WINNERS_BRACKET)->sole();
+    expect($withdrawn->fresh()->isWithdrawn())->toBeTrue()
+        ->and([$final->home_team_id, $final->away_team_id])->toBe([$first->id, $second->id]);
 });
 
 test('manual schedules reject shared student and venue conflicts', function () {

@@ -27,21 +27,26 @@ class SportMatchController extends Controller
 
         $validated = $request->validated();
 
-        $match = $sportEvent->matches()->create([
-            'home_team_id' => $validated['home_team_id'] ?? null,
-            'away_team_id' => $validated['away_team_id'] ?? null,
-            'round' => $validated['round'] ?? 1,
-            'phase' => $sportEvent->bracket_format === 'round_robin'
-                ? SportMatch::PHASE_ROUND_ROBIN
-                : SportMatch::PHASE_MAIN,
-            'scheduled_at' => $validated['scheduled_at'] ?? null,
-            'venue' => $validated['venue'] ?? null,
-            'status' => $validated['status'] ?? SportMatch::STATUS_SCHEDULED,
-            'home_score' => $validated['home_score'] ?? null,
-            'away_score' => $validated['away_score'] ?? null,
-            'score_details' => $validated['score_details'] ?? null,
-        ]);
-        app(OrganizationContext::class)->stamp($match);
+        DB::transaction(function () use ($request, $sportEvent, $validated): void {
+            $sport = SportEvent::query()->lockForUpdate()->findOrFail($sportEvent->id);
+            $request->validateLockedParticipants($sport);
+
+            $match = $sport->matches()->create([
+                'home_team_id' => $validated['home_team_id'] ?? null,
+                'away_team_id' => $validated['away_team_id'] ?? null,
+                'round' => $validated['round'] ?? 1,
+                'phase' => $sport->bracket_format === 'round_robin'
+                    ? SportMatch::PHASE_ROUND_ROBIN
+                    : SportMatch::PHASE_MAIN,
+                'scheduled_at' => $validated['scheduled_at'] ?? null,
+                'venue' => $validated['venue'] ?? null,
+                'status' => $validated['status'] ?? SportMatch::STATUS_SCHEDULED,
+                'home_score' => $validated['home_score'] ?? null,
+                'away_score' => $validated['away_score'] ?? null,
+                'score_details' => $validated['score_details'] ?? null,
+            ]);
+            app(OrganizationContext::class)->stamp($match);
+        });
 
         CompetitionUpdated::dispatch($event->id);
 
@@ -171,6 +176,7 @@ class SportMatchController extends Controller
                         : null),
             ]);
 
+            $participantsChanged = $lockedMatch->wasChanged(['home_team_id', 'away_team_id']);
             $lockedMatch->refresh();
 
             if ($request->boolean('correct_completed')) {
@@ -180,6 +186,8 @@ class SportMatchController extends Controller
                 && $lockedMatch->status === SportMatch::STATUS_COMPLETED
             ) {
                 $generator->advanceWinner($lockedMatch);
+            } elseif ($participantsChanged) {
+                $generator->resolvePendingMatch($lockedMatch);
             }
         });
         app(OrganizationContext::class)->stamp($match->fresh());

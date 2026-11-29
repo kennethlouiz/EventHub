@@ -13,7 +13,15 @@ type ByeMatch = Pick<
     | 'winner_to_slot'
     | 'loser_to_match_id'
     | 'loser_to_slot'
+    | 'loser_slot_vacated'
 >;
+
+function hasNoAdvancingParticipant(match: ByeMatch): boolean {
+    return (
+        match.status === 'cancelled' &&
+        (match.result_type === 'forfeit' || match.result_type === 'bye')
+    );
+}
 
 export interface ByeResolver {
     /** The match has an empty slot that can never receive a participant. */
@@ -32,8 +40,7 @@ export interface ByeResolver {
 
 /**
  * Mirrors App\Support\SportByeResolver: a slot is a BYE when its match is a completed BYE match, or when
- * every match feeding it can no longer produce a participant (a BYE has no loser; a match whose two slots
- * are both BYE has no winner).
+ * every match feeding it can no longer produce a participant, including after a withdrawal.
  */
 export function createByeResolver(matches: ByeMatch[]): ByeResolver {
     const byId = new Map(matches.map((match) => [match.id, match]));
@@ -54,12 +61,22 @@ export function createByeResolver(matches: ByeMatch[]): ByeResolver {
     };
 
     matches.forEach((match) => {
-        if (match.status === 'cancelled') {
+        if (match.status === 'cancelled' && !hasNoAdvancingParticipant(match)) {
             return;
         }
 
-        addInbound(match.winner_to_match_id, match.winner_to_slot, match, 'winner');
-        addInbound(match.loser_to_match_id, match.loser_to_slot, match, 'loser');
+        addInbound(
+            match.winner_to_match_id,
+            match.winner_to_slot,
+            match,
+            'winner',
+        );
+        addInbound(
+            match.loser_to_match_id,
+            match.loser_to_slot,
+            match,
+            'loser',
+        );
     });
 
     const memo = new Map<string, boolean>();
@@ -104,6 +121,13 @@ export function createByeResolver(matches: ByeMatch[]): ByeResolver {
 
         const result = sources.every(([source, role]) => {
             const current = byId.get(source.id) ?? source;
+            if (
+                hasNoAdvancingParticipant(current) ||
+                (role === 'loser' && current.loser_slot_vacated)
+            ) {
+                return true;
+            }
+
             const homeBye = slotIsBye(current, 'home');
             const awayBye = slotIsBye(current, 'away');
 
@@ -118,8 +142,7 @@ export function createByeResolver(matches: ByeMatch[]): ByeResolver {
 
     return {
         slotIsBye,
-        isBye: (match) =>
-            slotIsBye(match, 'home') || slotIsBye(match, 'away'),
+        isBye: (match) => slotIsBye(match, 'home') || slotIsBye(match, 'away'),
         participantLabel: (match, side) => {
             const team = side === 'home' ? match.home_team : match.away_team;
 

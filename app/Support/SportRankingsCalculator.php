@@ -146,12 +146,12 @@ class SportRankingsCalculator
                 && $entrants->has([$winner, $loser]);
         })->keyBy('id');
 
-        if ($outcomes->isEmpty()) {
+        $final = $this->decidingMatch($bracket);
+        if ($outcomes->isEmpty() && $final?->winnerTeamId() === null) {
             return $this->section($key, $label, [], false);
         }
 
         $byeSlots = $this->byes->byeSlots($bracket);
-        $final = $this->decidingMatch($bracket);
         $thirdPlace = $bracket->where('phase', SportMatch::PHASE_THIRD_PLACE)->first();
         $places = [];
         foreach ([1 => $final, 3 => $thirdPlace] as $rank => $match) {
@@ -161,10 +161,10 @@ class SportRankingsCalculator
             if ($outcomes->has($match->id)) {
                 $places[$match->winnerTeamId()] = ['place' => $rank, 'end' => $rank, 'note' => $rank === 1 ? 'Champion' : 'Third place'];
                 $places[$match->loserTeamId()] = ['place' => $rank + 1, 'end' => $rank + 1, 'note' => $rank === 1 ? 'Runner-up' : 'Fourth place'];
-            } elseif ($rank === 3 && $match->result_type === SportMatch::RESULT_BYE) {
+            } elseif ($match->result_type === SportMatch::RESULT_BYE) {
                 $winner = $match->winnerTeamId();
                 if ($winner !== null && $entrants->has($winner)) {
-                    $places[$winner] = ['place' => 3, 'end' => 3, 'note' => 'Third place'];
+                    $places[$winner] = ['place' => $rank, 'end' => $rank, 'note' => $rank === 1 ? 'Champion' : 'Third place'];
                 }
             }
         }

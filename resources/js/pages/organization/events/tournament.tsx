@@ -120,6 +120,7 @@ interface TournamentPageProps {
     departmentOptions: DepartmentOption[];
     showDepartmentField: boolean;
     canGenerateFixtures: boolean;
+    eligibleParticipantCount: number;
     manualFixtureSetups?: ManualFixtureSetup[];
     canGeneratePlayoffs: boolean;
     playoffsGenerated: boolean;
@@ -179,6 +180,7 @@ export default function TournamentPage({
     departmentOptions,
     showDepartmentField,
     canGenerateFixtures,
+    eligibleParticipantCount,
     manualFixtureSetups = [],
     canGeneratePlayoffs,
     playoffsGenerated,
@@ -336,7 +338,7 @@ export default function TournamentPage({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <CompetitionLiveRegion eventIds={[event.id]} only={['event', 'sportEvent', 'sports', 'teams', 'matches', 'standings', 'sportRankings', 'overallDepartmentStandings', 'registeredStudents', 'declaredTeams', 'canGenerateFixtures', 'manualFixtureSetups', 'canGeneratePlayoffs', 'playoffsGenerated', 'qualification', 'subpointStandings', 'generatableDivisions', 'lockedDisciplines', 'athleticsResults']} blocked={fixtureForm.processing || playoffForm.processing || rosterProcessing}>
+            <CompetitionLiveRegion eventIds={[event.id]} only={['event', 'sportEvent', 'sports', 'teams', 'matches', 'standings', 'sportRankings', 'overallDepartmentStandings', 'registeredStudents', 'declaredTeams', 'canGenerateFixtures', 'eligibleParticipantCount', 'manualFixtureSetups', 'canGeneratePlayoffs', 'playoffsGenerated', 'qualification', 'subpointStandings', 'generatableDivisions', 'lockedDisciplines', 'athleticsResults']} blocked={fixtureForm.processing || playoffForm.processing || rosterProcessing}>
             <Head title={`${event.title} · ${sportEvent.sport_type}`} />
             <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
                 {/* Header with Back Button */}
@@ -585,10 +587,10 @@ export default function TournamentPage({
                             </Card>
                         )}
 
-                    {!canGenerateFixtures && !usesAthleticsResults && teams.data.length < 2 && (
+                    {!canGenerateFixtures && !usesAthleticsResults && eligibleParticipantCount < 2 && (
                         <Card className="border-dashed">
                             <CardContent className="py-4 text-sm text-muted-foreground">
-                                Add at least two{' '}
+                                Add at least two eligible{' '}
                                 {participantPlural.toLowerCase()} to enable
                                 automatic fixture generation.
                             </CardContent>

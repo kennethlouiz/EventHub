@@ -27,8 +27,10 @@ class SportQualificationService
     public function preview(SportEvent $sportEvent): array
     {
         $teams = $sportEvent->teams()->orderBy('id')->get();
+        $eligibleTeams = $teams->reject(fn (SportTeam $team): bool => $team->isWithdrawn());
         $matches = $sportEvent->matches()
             ->where('phase', SportMatch::PHASE_ROUND_ROBIN)
+            ->where('status', '!=', SportMatch::STATUS_CANCELLED)
             ->get();
         $qualifierCount = (int) $sportEvent->playoff_qualifiers;
         $blockers = [];
@@ -43,61 +45,57 @@ class SportQualificationService
             $blockers[] = 'Complete every initial-stage match before finalizing qualification.';
         }
 
-        if ($qualifierCount < 2 || $qualifierCount > $teams->count()) {
+        if ($qualifierCount < 2 || $qualifierCount > $eligibleTeams->count()) {
             $blockers[] = 'The configured qualifier count must fit the participant count.';
         }
 
-        $standings = $this->standingsCalculator->calculate(
+        if ($sportEvent->qualification_finalized_at !== null
+            && $eligibleTeams->where('qualification_status', SportTeam::QUALIFICATION_QUALIFIED)->count() !== $qualifierCount
+            && ! $sportEvent->matches()->whereIn('phase', $this->playoffPhases())->exists()) {
+            $blockers[] = 'A qualifier withdrew. Reset qualification and confirm the eligible teams before generating playoffs.';
+        }
+
+        $standings = collect($this->standingsCalculator->calculate(
             $teams,
             $matches,
             (int) $sportEvent->win_points,
             (int) $sportEvent->draw_points,
             (int) $sportEvent->loss_points,
             $sportEvent->tie_breakers,
-        );
-        $provisionalIds = collect($standings)
+        ));
+        $candidates = $standings->where('qualification_status', '!=', SportTeam::QUALIFICATION_DISQUALIFIED);
+        $provisionalIds = $candidates
             ->take(max(0, $qualifierCount))
             ->pluck('team_id')
-            ->map(fn (mixed $id): int => (int) $id)
             ->all();
-        $relevantTieGroups = collect($standings)
-            ->filter(fn (array $row, int $index): bool => $row['tie_group'] !== null && $index < $qualifierCount)
-            ->pluck('tie_group')
-            ->unique();
-        $unresolvedTieGroups = $relevantTieGroups->map(function (string $tieGroup) use ($standings): array {
-            return [
+        $unresolvedTieGroups = $candidates->whereNotNull('tie_group')->groupBy('tie_group')
+            ->map(fn (Collection $rows, string $tieGroup): array => [
                 'tie_group' => $tieGroup,
-                'team_ids' => collect($standings)
-                    ->where('tie_group', $tieGroup)
-                    ->pluck('team_id')
-                    ->map(fn (mixed $id): int => (int) $id)
-                    ->values()
-                    ->all(),
-            ];
-        })->values()->all();
+                'team_ids' => $rows->pluck('team_id')->all(),
+            ])
+            ->filter(fn (array $group): bool => count($group['team_ids']) > 1 && array_intersect($group['team_ids'], $provisionalIds) !== [])
+            ->values();
+        $tieGroupsCrossingCutoff = $unresolvedTieGroups
+            ->filter(fn (array $group): bool => array_diff($group['team_ids'], $provisionalIds) !== [])
+            ->pluck('tie_group')->all();
 
-        $standings = collect($standings)->map(function (array $row, int $index) use (
-            $qualifierCount,
-            $standings,
-        ): array {
-            $tieCrossesCutoff = $row['tie_group'] !== null
-                && collect($standings)
-                    ->filter(fn (array $tiedRow): bool => $tiedRow['tie_group'] === $row['tie_group'])
-                    ->keys()
-                    ->contains(fn (int $tiedIndex): bool => $tiedIndex >= $qualifierCount);
+        $standings = $standings->map(function (array $row) use ($provisionalIds, $tieGroupsCrossingCutoff): array {
+            if ($row['qualification_status'] === SportTeam::QUALIFICATION_DISQUALIFIED) {
+                return $row;
+            }
 
             return [
                 ...$row,
-                'provisional_status' => $tieCrossesCutoff
+                'provisional_status' => in_array($row['tie_group'], $tieGroupsCrossingCutoff, true)
                     ? 'tied'
-                    : ($index < $qualifierCount ? 'qualified' : 'eliminated'),
+                    : (in_array($row['team_id'], $provisionalIds, true) ? 'qualified' : 'eliminated'),
             ];
         })->all();
 
         return [
             'standings' => $standings,
             'provisional_qualified_ids' => $provisionalIds,
-            'unresolved_tie_groups' => $unresolvedTieGroups,
+            'unresolved_tie_groups' => $unresolvedTieGroups->all(),
             'blockers' => array_values(array_unique($blockers)),
             'can_finalize' => $blockers === [] && $sportEvent->qualification_finalized_at === null,
         ];
@@ -127,15 +125,15 @@ class SportQualificationService
                 throw new InvalidArgumentException("Select exactly {$qualifierCount} unique qualifiers in seed order.");
             }
 
-            $allTeamIds = $sportEvent->teams()->pluck('id')->map(fn (mixed $id): int => (int) $id);
+            $candidates = collect($preview['standings'])->where('qualification_status', '!=', SportTeam::QUALIFICATION_DISQUALIFIED);
 
-            if (collect($orderedTeamIds)->diff($allTeamIds)->isNotEmpty()) {
-                throw new InvalidArgumentException('Every qualifier must belong to this sport.');
+            if (collect($orderedTeamIds)->diff($candidates->pluck('team_id'))->isNotEmpty()) {
+                throw new InvalidArgumentException('Every qualifier must be an eligible participant in this sport.');
             }
 
-            $this->validateOrdering(collect($preview['standings']), $orderedTeamIds);
+            $this->validateOrdering($candidates, $orderedTeamIds);
 
-            $sportEvent->teams()->update([
+            $sportEvent->teams()->eligibleForMatchups()->update([
                 'seed' => null,
                 'qualification_status' => SportTeam::QUALIFICATION_ELIMINATED,
             ]);
@@ -163,7 +161,7 @@ class SportQualificationService
                 throw new InvalidArgumentException('Delete or reset playoffs before resetting qualification.');
             }
 
-            $sportEvent->teams()->update([
+            $sportEvent->teams()->eligibleForMatchups()->update([
                 'seed' => null,
                 'qualification_status' => SportTeam::QUALIFICATION_PENDING,
             ]);

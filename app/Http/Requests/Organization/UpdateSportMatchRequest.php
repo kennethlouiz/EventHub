@@ -5,6 +5,7 @@ namespace App\Http\Requests\Organization;
 use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
+use App\Models\SportTeam;
 use App\Support\CspcIntramuralsRules;
 use App\Support\SportScheduleConflictValidator;
 use App\Support\SportScoring\SportScoringEngine;
@@ -85,6 +86,37 @@ class UpdateSportMatchRequest extends FormRequest
                 $validator->errors()->add('match', 'The participants changed. Refresh the match before saving a score.');
 
                 return;
+            }
+
+            $newParticipants = collect(['home_team_id', 'away_team_id'])
+                ->filter(fn (string $field): bool => $this->filled($field) && $this->integer($field) !== $match->{$field})
+                ->mapWithKeys(fn (string $field): array => [$field => $this->integer($field)]);
+
+            if ($newParticipants->isNotEmpty()) {
+                $eligible = $sportEvent->teams()->eligibleForMatchups()->whereKey($newParticipants->values()->all())->pluck('id');
+
+                foreach ($newParticipants->diff($eligible)->keys() as $field) {
+                    $validator->errors()->add($field, 'Choose an eligible participant in this category.');
+                }
+            }
+
+            if ($match->hasNoAdvancingParticipant()) {
+                $validator->errors()->add('match', 'This bracket matchup has no participant who can advance.');
+
+                return;
+            }
+
+            if ($match->status !== SportMatch::STATUS_COMPLETED
+                && in_array($status, [SportMatch::STATUS_IN_PROGRESS, SportMatch::STATUS_COMPLETED], true)) {
+                $participants = collect(['home_team_id', 'away_team_id'])->map(
+                    fn (string $field): ?int => $this->has($field) ? ($this->integer($field) ?: null) : $match->{$field},
+                )->filter();
+
+                if ($sportEvent->teams()->whereKey($participants->all())->where('qualification_status', SportTeam::QUALIFICATION_DISQUALIFIED)->exists()) {
+                    $validator->errors()->add('match', 'A match with a withdrawn participant is resolved by forfeit.');
+
+                    return;
+                }
             }
 
             if ($correcting) {

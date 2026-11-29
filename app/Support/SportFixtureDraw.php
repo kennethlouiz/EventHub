@@ -67,13 +67,14 @@ class SportFixtureDraw
      */
     public function participants(Collection $teams, ?string $division): Collection
     {
+        $teams = $teams->reject(fn (SportTeam $team): bool => $team->isWithdrawn());
+
         if ($division === null) {
             return $teams->values();
         }
 
         return $teams->filter(function (SportTeam $team) use ($division): bool {
             return SportEvent::disciplineOfTeamName($team->name) === $division
-                && $team->qualification_status !== SportTeam::QUALIFICATION_DISQUALIFIED
                 && $team->memberships->contains(function ($member): bool {
                     $name = trim((string) ($member->name ?: $member->student?->name));
 

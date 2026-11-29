@@ -228,6 +228,28 @@ class SportMatch extends Model
             : $this->home_team_id;
     }
 
+    public function loserSlotVacated(): bool
+    {
+        if ($this->loser_to_match_id === null || $this->result_type !== self::RESULT_FORFEIT) {
+            return false;
+        }
+
+        $loserId = $this->loserTeamId();
+        if ($loserId === null) {
+            return false;
+        }
+
+        $loser = $loserId === $this->home_team_id ? $this->homeTeam : $this->awayTeam;
+
+        return $loser?->isWithdrawn() ?? false;
+    }
+
+    public function hasNoAdvancingParticipant(): bool
+    {
+        return $this->status === self::STATUS_CANCELLED
+            && in_array($this->result_type, [self::RESULT_FORFEIT, self::RESULT_BYE], true);
+    }
+
     public function isPlayoff(): bool
     {
         return in_array($this->phase, [

@@ -116,6 +116,7 @@ function MatchupEditor({
     onDivisionChange: (division: string) => void;
 }) {
     const roundRobin = setup.format === 'round_robin';
+    const byeCount = setup.matchups.filter(({ bye_slot }) => bye_slot).length;
     const division = setup.division;
     const replacesFixtures = setup.fixture_revision !== null;
     const [confirmReplacement, setConfirmReplacement] = useState(false);
@@ -266,7 +267,9 @@ function MatchupEditor({
                             ? `Saving will replace the current matchups and schedule${division ? ` for ${division}` : ''}.`
                             : roundRobin
                               ? 'Set a round and home side for each pairing.'
-                              : 'Choose the participants in each opening match. Later rounds follow the bracket.'}
+                              : byeCount > 0
+                                ? `Set the opening matchups and choose who receives ${byeCount === 1 ? 'the bye' : `the ${byeCount} byes`}.`
+                                : 'Choose the participants in each opening match. Later rounds follow the bracket.'}
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} className="grid min-w-0 gap-4">

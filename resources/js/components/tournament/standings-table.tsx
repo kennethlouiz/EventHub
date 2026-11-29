@@ -77,6 +77,10 @@ function statusBadge(row: SportStandingRow) {
         );
     }
 
+    if (status === 'disqualified') {
+        return <Badge variant="secondary">Withdrawn</Badge>;
+    }
+
     if (row.is_tied || status === 'tied') {
         return (
             <Badge variant="outline" className="gap-1 border-amber-500">
@@ -473,6 +477,7 @@ export function StandingsTable({
                                                             : 'outline'
                                                     }
                                                     size="sm"
+                                                    disabled={row.qualification_status === 'disqualified'}
                                                     onClick={() =>
                                                         toggleQualifier(
                                                             row.team_id,
