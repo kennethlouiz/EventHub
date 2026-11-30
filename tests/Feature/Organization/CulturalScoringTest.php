@@ -98,6 +98,7 @@ test('organization can finalize rankings across contestants', function () {
         'cultural_event_id' => $cultural->id,
         'department' => 'CCS',
         'contestant_name' => 'CCS Folk Dance Troupe',
+        'participation_status' => CulturalEntry::PARTICIPATED,
         'final_score' => 95.0,
     ]);
 
@@ -106,11 +107,12 @@ test('organization can finalize rankings across contestants', function () {
         'cultural_event_id' => $cultural->id,
         'department' => 'CEA',
         'contestant_name' => 'CEA Dance Guild',
+        'participation_status' => CulturalEntry::PARTICIPATED,
         'final_score' => 88.0,
     ]);
 
     $this->actingAs($organization, 'organization')
-        ->post(route('organization.events.cultural.finalize', [$event, $cultural]))
+        ->post(route('organization.events.cultural.finalize', [$event, $cultural]), ['podium_entry_ids' => [$entry1->id, $entry2->id]])
         ->assertRedirect()
         ->assertSessionHas('toast_success');
 
@@ -225,7 +227,7 @@ test('siklab limit counts sport memberships and cultural contestants together', 
         ->and($entry->students()->pluck('students.id')->all())->toBe([$buhi->id]);
 });
 
-test('quiz bowl scores by round points without judges and ranks by total with tie-break', function () {
+test('quiz bowl keeps round scores while organizers confirm the podium', function () {
     $organization = Organization::factory()->create(['status' => 'approved']);
     $event = Event::factory()->cultural()->create(['organization_id' => $organization->id]);
     $cultural = CulturalEvent::factory()->create([
@@ -236,11 +238,13 @@ test('quiz bowl scores by round points without judges and ranks by total with ti
         'cultural_event_id' => $cultural->id,
         'department' => 'CCS',
         'contestant_name' => 'CCS Quiz Team',
+        'participation_status' => CulturalEntry::PARTICIPATED,
     ]);
     $second = CulturalEntry::create([
         'cultural_event_id' => $cultural->id,
         'department' => 'CEA',
         'contestant_name' => 'CEA Quiz Team',
+        'participation_status' => CulturalEntry::PARTICIPATED,
     ]);
 
     $this->actingAs($organization, 'organization')
@@ -271,7 +275,7 @@ test('quiz bowl scores by round points without judges and ranks by total with ti
         ->and($first->scores()->count())->toBe(0);
 
     $this->actingAs($organization, 'organization')
-        ->post(route('organization.events.cultural.finalize', [$event, $cultural]))
+        ->post(route('organization.events.cultural.finalize', [$event, $cultural]), ['podium_entry_ids' => [$second->id, $first->id]])
         ->assertRedirect();
 
     expect($second->fresh()->rank)->toBe(1)

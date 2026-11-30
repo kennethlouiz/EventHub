@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Organization;
 
 use App\Events\CompetitionUpdated;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\FinalizeCulturalRankingsRequest;
 use App\Http\Requests\Organization\StoreQuizScoreRequest;
+use App\Http\Requests\Organization\UpdateCulturalParticipationRequest;
 use App\Http\Resources\EventResource;
 use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
@@ -44,7 +46,7 @@ class CulturalScoringController extends Controller
             DeclaredTeamRosterService::provisionEntriesForCulturalEvent($culturalEvent);
         }
 
-        $culturalEvent->load([
+        $culturalEvent->refresh()->load([
             'entries' => fn ($query) => $query->orderBy('entry_number')->orderBy('id'),
             'entries.scores',
             'entries.students',
@@ -77,6 +79,7 @@ class CulturalScoringController extends Controller
             'culturalEvent' => [
                 'id' => $culturalEvent->id,
                 'cultural_type' => $culturalEvent->cultural_type,
+                'is_finalized' => $culturalEvent->isFinalized(),
                 ...CspcIntramuralsRules::placementPointsData($culturalEvent->cultural_type, $culturalEvent->placement_points),
                 'venue' => $culturalEvent->venue,
                 'schedule' => $culturalEvent->schedule,
@@ -99,6 +102,9 @@ class CulturalScoringController extends Controller
                     'quiz_scores' => $entry->quiz_scores,
                     'final_score' => $entry->final_score !== null ? (float) $entry->final_score : null,
                     'rank' => $entry->rank,
+                    'participation_status' => $entry->participation_status,
+                    'result_label' => $entry->resultLabel($culturalEvent),
+                    'points' => $entry->resultPoints($culturalEvent),
                     'notes' => $entry->notes,
                     'student_ids' => $entry->students->pluck('id')->values(),
                     'students' => $entry->students->map(fn (Student $student) => [
@@ -271,27 +277,35 @@ class CulturalScoringController extends Controller
                 ->first();
         }
 
-        $entry = CulturalEntry::updateOrCreate(
-            [
-                'cultural_event_id' => $culturalEvent->id,
-                'department' => $validated['department'],
-            ],
-            [
-                'competition_team_id' => $entry?->competition_team_id ?? $declaredTeam?->id,
-                'contestant_name' => $contestantName,
-                'entry_number' => $validated['entry_number'] ?? ($entry?->entry_number ?? null),
-                'materials_submitted' => $validated['materials_submitted'] ?? ($contestantName !== 'TBD'),
-                'deductions' => $validated['deductions'] ?? ($entry?->deductions ?? 0),
-                'deduction_details' => $validated['deduction_details'] ?? ($entry?->deduction_details ?? null),
-                'notes' => $validated['notes'] ?? ($entry?->notes ?? null),
-            ]
-        );
+        DB::transaction(function () use ($culturalEvent, $validated, $entry, $declaredTeam, $contestantName, $studentIds): void {
+            $category = CulturalEvent::query()->lockForUpdate()->findOrFail($culturalEvent->id);
+            $entry = CulturalEntry::updateOrCreate(
+                [
+                    'cultural_event_id' => $culturalEvent->id,
+                    'department' => $validated['department'],
+                ],
+                [
+                    'competition_team_id' => $entry?->competition_team_id ?? $declaredTeam?->id,
+                    'contestant_name' => $contestantName,
+                    'entry_number' => $validated['entry_number'] ?? ($entry?->entry_number ?? null),
+                    'materials_submitted' => $validated['materials_submitted'] ?? ($contestantName !== 'TBD'),
+                    'deductions' => $validated['deductions'] ?? ($entry?->deductions ?? 0),
+                    'deduction_details' => $validated['deduction_details'] ?? ($entry?->deduction_details ?? null),
+                    'notes' => $validated['notes'] ?? ($entry?->notes ?? null),
+                ]
+            );
 
-        if (array_key_exists('student_ids', $validated)) {
-            $entry->students()->sync($studentIds);
-        }
+            if (array_key_exists('student_ids', $validated)) {
+                $existingStudentIds = $entry->students()->pluck('students.id')->map(fn ($id): int => (int) $id)->sort()->values()->all();
+                $nextStudentIds = collect($studentIds)->sort()->values()->all();
+                if ($existingStudentIds !== $nextStudentIds) {
+                    $category->update(['finalized_at' => null]);
+                }
+                $entry->students()->sync($studentIds);
+            }
 
-        $entry->calculateFinalScore();
+            $entry->calculateFinalScore();
+        });
 
         CompetitionUpdated::dispatch($event->id);
 
@@ -441,9 +455,24 @@ class CulturalScoringController extends Controller
     }
 
     /**
-     * Finalize rankings for all entries in this cultural contest.
+     * Confirm whether an entry participated in this cultural contest.
      */
-    public function finalize(Request $request, Event $event, CulturalEvent $culturalEvent): RedirectResponse
+    public function updateParticipation(UpdateCulturalParticipationRequest $request, Event $event, CulturalEvent $culturalEvent, CulturalEntry $entry): RedirectResponse
+    {
+        Gate::forUser(app(OrganizationContext::class)->organization())->authorize('update', $event);
+        abort_unless(! $culturalEvent->isSwiss() && $culturalEvent->event_id === $event->id && $entry->cultural_event_id === $culturalEvent->id, 404);
+
+        DB::transaction(function () use ($request, $culturalEvent, $entry): void {
+            CulturalEvent::query()->lockForUpdate()->findOrFail($culturalEvent->id);
+            $entry->refresh()->update($request->validated());
+        });
+
+        CompetitionUpdated::dispatch($event->id);
+
+        return back()->with('toast_success', 'Participation confirmed. Review and finalize the category results.');
+    }
+
+    public function finalize(FinalizeCulturalRankingsRequest $request, Event $event, CulturalEvent $culturalEvent): RedirectResponse
     {
         /** @var Organization $organization */
         $organization = app(OrganizationContext::class)->organization();
@@ -451,22 +480,25 @@ class CulturalScoringController extends Controller
         abort_if($culturalEvent->isSwiss(), 404, 'Use the Swiss tournament workspace for this category.');
         abort_unless($culturalEvent->event_id === $event->id, 404);
 
-        DB::transaction(function () use ($culturalEvent): void {
-            $entries = $culturalEvent->entries()->with('scores')->lockForUpdate()->get();
-
-            foreach ($entries as $entry) {
-                $entry->calculateFinalScore();
+        DB::transaction(function () use ($request, $culturalEvent): void {
+            $category = CulturalEvent::query()->lockForUpdate()->findOrFail($culturalEvent->id);
+            $entries = $category->entries()->lockForUpdate()->get();
+            if ($entries->contains('participation_status', CulturalEntry::PARTICIPATION_PENDING)) {
+                throw ValidationException::withMessages(['participation_status' => 'Confirm participation for every entry before finalizing.']);
             }
 
-            [$scored, $unscored] = $entries->partition(fn (CulturalEntry $entry): bool => $entry->final_score !== null);
-
-            foreach ($scored->sortByDesc('final_score')->values() as $index => $entry) {
-                $entry->update(['rank' => $index + 1]);
+            $participants = $entries->where('participation_status', CulturalEntry::PARTICIPATED);
+            $podiumIds = array_map('intval', $request->validated('podium_entry_ids'));
+            $requiredCount = min(3, $participants->count());
+            if (count($podiumIds) !== $requiredCount || collect($podiumIds)->diff($participants->modelKeys())->isNotEmpty()) {
+                throw ValidationException::withMessages(['podium_entry_ids' => "Select {$requiredCount} distinct participating entries in place order."]);
             }
 
-            foreach ($unscored->whereNotNull('rank') as $entry) {
-                $entry->update(['rank' => null]);
+            $category->entries()->update(['rank' => null]);
+            foreach ($podiumIds as $index => $entryId) {
+                $category->entries()->whereKey($entryId)->update(['rank' => $index + 1]);
             }
+            $category->update(['finalized_at' => now()]);
         });
 
         CompetitionUpdated::dispatch($event->id);

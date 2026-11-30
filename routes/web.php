@@ -354,6 +354,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::delete('events/{event}/competition-teams/{competitionTeam}', [OrganizationCompetitionTeamController::class, 'destroy'])->name('events.competition-teams.destroy');
         Route::get('events/{event}/cultural/{culturalEvent}', [OrganizationCulturalScoringController::class, 'show'])->name('events.cultural.show');
         Route::post('events/{event}/cultural/{culturalEvent}/entries', [OrganizationCulturalScoringController::class, 'storeEntry'])->name('events.cultural.entries.store');
+        Route::patch('events/{event}/cultural/{culturalEvent}/entries/{entry}/participation', [OrganizationCulturalScoringController::class, 'updateParticipation'])->name('events.cultural.participation.update');
         Route::post('events/{event}/cultural/{culturalEvent}/entries/{entry}/scores', [OrganizationCulturalScoringController::class, 'storeScore'])->name('events.cultural.scores.store');
         Route::post('events/{event}/cultural/{culturalEvent}/entries/{entry}/quiz-score', [OrganizationCulturalScoringController::class, 'storeQuizScore'])->name('events.cultural.quiz-score.store');
         Route::post('events/{event}/cultural/{culturalEvent}/finalize', [OrganizationCulturalScoringController::class, 'finalize'])->name('events.cultural.finalize');

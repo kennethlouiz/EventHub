@@ -171,7 +171,7 @@ export function CulturalContestDetail({ contest }: CulturalContestDetailProps) {
                             <table className="w-full min-w-[460px] text-xs">
                                 <thead>
                                     <tr className="border-b border-border/60 text-left text-[10px] tracking-wider text-muted-foreground uppercase">
-                                        <th className="w-12 py-2 pr-2">{isFinalized ? 'Rank' : '#'}</th>
+                                        <th className="py-2 pr-2">{isFinalized ? 'Result' : '#'}</th>
                                         <th className="py-2 pr-2">Department</th>
                                         <th className="py-2 pr-2">Contestant</th>
                                         {isFinalized && (
@@ -190,7 +190,7 @@ export function CulturalContestDetail({ contest }: CulturalContestDetailProps) {
                                         >
                                             <td className="py-2 pr-2 font-bold text-muted-foreground tabular-nums">
                                                 {isFinalized
-                                                    ? (entry.rank ?? '—')
+                                                    ? (entry.result_label ?? 'Participation')
                                                     : (entry.entry_number ?? index + 1)}
                                             </td>
                                             <td className="py-2 pr-2">

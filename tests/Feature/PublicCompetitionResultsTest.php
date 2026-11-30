@@ -90,7 +90,9 @@ test('guests see cultural results only after rankings are finalized', function (
     $this->get($url)->assertInertia(fn (Assert $page) => $page->has('categories.0.placements', 0));
 
     $this->actingAs($organization, 'organization')
-        ->post(route('organization.events.cultural.finalize', [$event, $contest]))
+        ->patch(route('organization.events.cultural.participation.update', [$event, $contest, $entry]), ['participation_status' => 'participated'])
+        ->assertSessionHasNoErrors();
+    $this->post(route('organization.events.cultural.finalize', [$event, $contest]), ['podium_entry_ids' => [$entry->id]])
         ->assertRedirect()->assertSessionHasNoErrors();
     auth('organization')->logout();
 
@@ -100,6 +102,43 @@ test('guests see cultural results only after rankings are finalized', function (
         ->missing('categories.0.placements.0.scores')
         ->missing('categories.0.placements.0.notes')
     )->assertDontSee('Private Judge')->assertDontSee('Private judge remarks');
+});
+
+test('scoreless cultural results share participation and nonparticipation outcomes consistently', function () {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    $event = Event::factory()->completed()->cultural()->for($organization)->create(['competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025]);
+    $contest = CulturalEvent::factory()->for($event)->create([
+        'cultural_type' => 'Mr. and Ms. Intramurals',
+        'placement_points' => ['champion' => 20, 'first_runner_up' => 15, 'second_runner_up' => 10, 'third_runner_up' => 8, 'fourth_runner_up' => 6, 'participation' => 2],
+    ]);
+    $entries = collect(['CCS', 'CEA', 'CHS', 'CTDE', 'CAS'])->map(fn (string $department): CulturalEntry => CulturalEntry::create([
+        'cultural_event_id' => $contest->id,
+        'department' => $department,
+        'contestant_name' => $department.' Representative',
+        'participation_status' => $department === 'CAS' ? 'did_not_participate' : 'participated',
+    ]));
+    $this->actingAs($organization, 'organization')
+        ->post(route('organization.events.cultural.finalize', [$event, $contest]), ['podium_entry_ids' => $entries->take(3)->pluck('id')->all()])
+        ->assertSessionHasNoErrors();
+    auth('organization')->logout();
+
+    $this->get(route('events.public.results', $event->share_slug))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('categories.0.placements', 5)
+        ->where('categories.0.placements.3.rank', null)
+        ->where('categories.0.placements.3.result_label', 'Participation')
+        ->where('categories.0.placements.3.points', 2)
+        ->where('categories.0.placements.4.result_label', 'Did not participate')
+        ->where('categories.0.placements.4.points', 0)
+    );
+    $response = $this->actingAs(Student::factory()->create(), 'student')->get(route('student.sports'))->assertOk();
+    $studentEntries = collect($response->inertiaProps('events.data.0.cultural_events.0.entries'))->keyBy('department');
+    expect($studentEntries['CTDE'])->toMatchArray(['rank' => null, 'points' => 2, 'result_label' => 'Participation'])
+        ->and($studentEntries['CAS'])->toMatchArray(['rank' => null, 'points' => 0, 'result_label' => 'Did not participate']);
+    foreach (['overallStandingsByEvent', 'culturalStandingsByEvent'] as $prop) {
+        $totals = collect($response->inertiaProps("{$prop}.{$event->id}.departments"))->keyBy('department_code');
+        $key = $prop === 'overallStandingsByEvent' ? 'total_points' : 'points';
+        expect($totals['CTDE'][$key])->toBe(2)->and($totals['CAS'][$key])->toBe(0);
+    }
 });
 
 test('guests can see athletics placements and marks', function () {

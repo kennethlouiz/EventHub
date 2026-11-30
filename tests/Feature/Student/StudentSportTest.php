@@ -372,6 +372,7 @@ test('student sports payload exposes cultural results without judge scorecards o
         'cultural_event_id' => $finalized->id,
         'department' => 'CCS',
         'contestant_name' => 'CCS Singer',
+        'participation_status' => 'participated',
         'final_score' => 92.5,
         'rank' => 1,
         'deductions' => 1,
@@ -381,9 +382,11 @@ test('student sports payload exposes cultural results without judge scorecards o
         'cultural_event_id' => $finalized->id,
         'department' => 'CHS',
         'contestant_name' => 'CHS Singer',
+        'participation_status' => 'participated',
         'final_score' => 88,
         'rank' => 2,
     ]);
+    $finalized->update(['finalized_at' => now()]);
     CulturalScore::create([
         'cultural_entry_id' => $winner->id,
         'judge_name' => 'Judge Secret',

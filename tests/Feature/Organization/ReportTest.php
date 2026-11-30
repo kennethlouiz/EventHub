@@ -392,6 +392,7 @@ test('event report includes scored cultural results and exports them to csv and 
         'cultural_event_id' => $cultural->id,
         'department' => 'CCS',
         'contestant_name' => 'Maria Santos',
+        'participation_status' => 'participated',
         'entry_number' => 1,
         'final_score' => 95.0,
         'rank' => 1,
@@ -410,10 +411,13 @@ test('event report includes scored cultural results and exports them to csv and 
         'cultural_event_id' => $cultural->id,
         'department' => 'CEA',
         'contestant_name' => 'John Doe',
+        'participation_status' => 'participated',
         'entry_number' => 2,
         'final_score' => 88.5,
         'rank' => 2,
     ]);
+
+    $cultural->update(['finalized_at' => now()]);
 
     $this->actingAs($organization, 'organization')
         ->get(route('organization.reports.events.show', ['event' => $event->id]))
@@ -441,10 +445,10 @@ test('event report includes scored cultural results and exports them to csv and 
     expect($csvContent)->toContain('CULTURAL COMPETITION & SCORED RESULTS')
         ->and($csvContent)->toContain('Pop Solo')
         ->and($csvContent)->toContain('Maria Santos')
-        ->and($csvContent)->toContain('#1')
+        ->and($csvContent)->toContain('1st Place')
         ->and($csvContent)->toContain('95.00')
         ->and($csvContent)->toContain('John Doe')
-        ->and($csvContent)->toContain('#2')
+        ->and($csvContent)->toContain('2nd Place')
         ->and($csvContent)->toContain('88.50');
 
     // PDF export renders cleanly
@@ -452,4 +456,42 @@ test('event report includes scored cultural results and exports them to csv and 
         ->get(route('organization.reports.events.export.pdf', ['event' => $event->id]))
         ->assertSuccessful()
         ->assertHeader('content-type', 'application/pdf');
+});
+
+test('cultural reports publish direct placements participation and absence without scorecards', function () {
+    $organization = Organization::factory()->create(['department' => 'CCS']);
+    $event = Event::factory()->cultural()->for($organization)->create();
+    $category = CulturalEvent::factory()->for($event)->create([
+        'cultural_type' => 'Campus Pageant',
+        'placement_points' => ['champion' => 20, 'first_runner_up' => 15, 'second_runner_up' => 10, 'third_runner_up' => 7, 'participation' => 2],
+    ]);
+    foreach (['CCS', 'CEA', 'CHS', 'CAS', 'CTDE'] as $index => $department) {
+        CulturalEntry::query()->create([
+            'cultural_event_id' => $category->id,
+            'department' => $department,
+            'contestant_name' => "Entry {$department}",
+            'participation_status' => $index === 4 ? 'did_not_participate' : 'participated',
+            'rank' => $index < 3 ? $index + 1 : null,
+        ]);
+    }
+    $category->update(['finalized_at' => now()]);
+
+    $response = $this->actingAs($organization, 'organization')
+        ->get(route('organization.reports.events.show', $event))->assertSuccessful();
+    $discipline = $response->inertiaProps('report.cultural.disciplines.0');
+    $entries = collect($discipline['entries'])->keyBy('department');
+    expect($response->inertiaProps('report.cultural.scored_results_available'))->toBeTrue()
+        ->and($discipline['is_finalized'])->toBeTrue()
+        ->and($entries['CCS'])->toMatchArray(['rank' => 1, 'result_label' => '1st Place', 'points' => 20, 'final_score' => null])
+        ->and($entries['CAS'])->toMatchArray(['rank' => null, 'result_label' => 'Participation', 'points' => 2])
+        ->and($entries['CTDE'])->toMatchArray(['rank' => null, 'result_label' => 'Did not participate', 'points' => 0]);
+
+    $csv = $this->get(route('organization.reports.events.export.csv', $event))->assertSuccessful()->streamedContent();
+    expect($csv)->toContain('1st Place')->toContain('Participation')->toContain('Did not participate')->toContain('Points');
+    $this->get(route('organization.reports.events.export.pdf', $event))->assertSuccessful()->assertHeader('content-type', 'application/pdf');
+
+    $category->update(['finalized_at' => null]);
+    $pending = $this->get(route('organization.reports.events.show', $event))->assertSuccessful()
+        ->inertiaProps('report.cultural.disciplines.0.entries.0');
+    expect($pending)->toMatchArray(['rank' => null, 'result_label' => 'Awaiting finalization', 'points' => 0]);
 });

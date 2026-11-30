@@ -39,7 +39,8 @@ interface SportResults extends Category {
 interface CulturalResults extends Category {
     kind: 'cultural';
     placements: Array<{
-        rank: number;
+        rank: number | null;
+        result_label: string;
         name: string | null;
         team: string | null;
         points: number;
@@ -338,13 +339,13 @@ export default function CompetitionResults({
                             <ResultsTable
                                 title="Final rankings"
                                 columns={[
-                                    'Place',
+                                    'Result',
                                     'Contestant',
                                     'Team',
                                     'Points',
                                 ]}
                                 rows={category.placements.map((entry) => [
-                                    entry.rank,
+                                    entry.result_label,
                                     entry.name,
                                     entry.team,
                                     entry.points,

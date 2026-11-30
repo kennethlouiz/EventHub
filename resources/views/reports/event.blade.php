@@ -357,17 +357,18 @@
                 <table class="styled-table">
                     <thead>
                         <tr>
-                            <th style="width: 45px;">Rank</th>
+                            <th>Result</th>
                             <th style="width: 75px;">Department</th>
                             <th>Contestant / Performer</th>
                             <th style="width: 70px; text-align: right;">Deductions</th>
                             <th style="width: 75px; text-align: right;">Final Score</th>
+                            <th style="width: 50px; text-align: right;">Points</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($discipline['entries'] as $entry)
                             <tr>
-                                <td><strong>{{ $entry['rank'] !== null ? '#' . $entry['rank'] : '—' }}</strong></td>
+                                <td><strong>{{ $entry['result_label'] }}</strong></td>
                                 <td>{{ $entry['department'] }}</td>
                                 <td>
                                     <strong>{{ $entry['contestant_name'] }}</strong>
@@ -381,8 +382,9 @@
                                     {{ $entry['deductions'] > 0 ? number_format($entry['deductions'], 2) : '0.00' }}
                                 </td>
                                 <td style="text-align: right;">
-                                    <strong>{{ $entry['final_score'] !== null ? number_format($entry['final_score'], 2) : 'Pending' }}</strong>
+                                    <strong>{{ $entry['final_score'] !== null ? number_format($entry['final_score'], 2) : 'No score recorded' }}</strong>
                                 </td>
+                                <td style="text-align: right;">{{ $entry['points'] }}</td>
                             </tr>
                         @endforeach
                     </tbody>

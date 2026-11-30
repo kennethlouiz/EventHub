@@ -39,9 +39,7 @@ class CulturalEventResource extends JsonResource
             ];
         }
         $contestInfo = CspcIntramuralsRules::culturalContestInfo($this->cultural_type);
-        $isFinalized = $this->relationLoaded('entries')
-            && $this->entries->isNotEmpty()
-            && $this->entries->contains(fn (CulturalEntry $entry): bool => $entry->rank !== null);
+        $isFinalized = $this->isFinalized();
 
         $hasCustomConfig = $this->max_slots !== null
             || ($this->rules_guidelines !== null && trim($this->rules_guidelines) !== '')
@@ -95,7 +93,10 @@ class CulturalEventResource extends JsonResource
             'category' => $hasCustomConfig ? 'Custom Category' : $contestInfo['category'],
             'participants' => $participants,
             'info' => $info,
-            'points_table' => CspcIntramuralsRules::placementPointsRows(CspcIntramuralsRules::generalPointsTable($this->cultural_type, $this->placement_points)),
+            'points_table' => CspcIntramuralsRules::placementPointsRows(array_intersect_key(
+                CspcIntramuralsRules::generalPointsTable($this->cultural_type, $this->placement_points) ?? [],
+                array_flip(['champion', 'first_runner_up', 'second_runner_up', 'participation']),
+            )),
             'is_finalized' => $isFinalized,
             'entries' => $this->whenLoaded('entries', fn () => $this->entries->map(fn (CulturalEntry $entry): array => [
                 'id' => $entry->id,
@@ -105,10 +106,10 @@ class CulturalEventResource extends JsonResource
                 'contestant_name' => $entry->contestant_name,
                 'entry_number' => $entry->entry_number,
                 'final_score' => $entry->final_score !== null ? (float) $entry->final_score : null,
-                'rank' => $entry->rank,
-                'points' => $isFinalized && $entry->rank !== null
-                    ? CspcIntramuralsRules::getGeneralPoints($this->cultural_type, $entry->rank, $this->placement_points)
-                    : null,
+                'rank' => $isFinalized ? $entry->rank : null,
+                'participation_status' => $entry->participation_status,
+                'result_label' => $entry->resultLabel($this->resource),
+                'points' => $isFinalized ? $entry->resultPoints($this->resource) : null,
                 ...($isStudentView ? [] : [
                     'materials_submitted' => (bool) $entry->materials_submitted,
                     'deductions' => (float) ($entry->deductions ?? 0),

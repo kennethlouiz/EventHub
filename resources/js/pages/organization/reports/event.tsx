@@ -991,7 +991,7 @@ function CulturalDisciplineSection({
                             variant="secondary"
                             className="border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-600 dark:text-emerald-400"
                         >
-                            Scored &amp; Ranked
+                            {discipline.is_finalized ? 'Results finalized' : 'Supporting scores recorded'}
                         </Badge>
                     )}
                 </div>
@@ -1002,7 +1002,7 @@ function CulturalDisciplineSection({
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead className="w-16">Rank</TableHead>
+                                <TableHead>Result</TableHead>
                                 <TableHead className="w-28">Department</TableHead>
                                 <TableHead>Contestant / Performer</TableHead>
                                 <TableHead className="text-right">Deductions</TableHead>
@@ -1010,6 +1010,7 @@ function CulturalDisciplineSection({
                                 <TableHead className="w-28 text-right font-bold">
                                     Final Score
                                 </TableHead>
+                                <TableHead className="text-right">Points</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1046,7 +1047,7 @@ function CulturalDisciplineSection({
                                                     </span>
                                                 </div>
                                             ) : (
-                                                <span className="text-muted-foreground">—</span>
+                                                <span className="text-muted-foreground">{entry.result_label}</span>
                                             )}
                                         </TableCell>
                                         <TableCell>
@@ -1102,10 +1103,11 @@ function CulturalDisciplineSection({
                                                     variant="outline"
                                                     className="text-[11px] text-muted-foreground"
                                                 >
-                                                    Pending
+                                                    No score recorded
                                                 </Badge>
                                             )}
                                         </TableCell>
+                                        <TableCell className="text-right tabular-nums">{entry.points}</TableCell>
                                     </TableRow>
                                 );
                             })}

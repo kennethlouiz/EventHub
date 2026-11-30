@@ -2,6 +2,8 @@
 
 use App\Mail\AdminEmailChangeOtpMail;
 use App\Models\Admin;
+use App\Models\CulturalEntry;
+use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
@@ -302,6 +304,24 @@ test('admin can view reports with dynamic analytics', function () {
             ->has('studentsByYearLevel')
             ->has('topOrganizations')
             ->has('recentEventPerformance')
+        );
+});
+
+test('admin reports count finalized cultural contests without numbered placements', function () {
+    $category = CulturalEvent::factory()->create();
+    CulturalEntry::query()->create([
+        'cultural_event_id' => $category->id,
+        'department' => 'CCS',
+        'contestant_name' => 'Absent Team',
+        'participation_status' => 'did_not_participate',
+    ]);
+    $category->update(['finalized_at' => now()]);
+    CulturalEvent::factory()->create();
+
+    $this->actingAs(Admin::factory()->create(), 'admin')
+        ->get(route('admin.reports'))->assertOk()->assertInertia(fn ($page) => $page
+        ->where('competitionOverview.cultural_events', 2)
+        ->where('competitionOverview.finalized_cultural', 1)
         );
 });
 

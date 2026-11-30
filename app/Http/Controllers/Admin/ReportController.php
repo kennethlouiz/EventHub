@@ -299,7 +299,10 @@ class ReportController extends Controller
             'sport_teams' => SportTeam::query()->count(),
             'cultural_events' => CulturalEvent::query()->count(),
             'cultural_entries' => CulturalEntry::query()->count(),
-            'finalized_cultural' => CulturalEntry::query()->whereNotNull('rank')->distinct()->count('cultural_event_id'),
+            'finalized_cultural' => CulturalEvent::query()
+                ->whereNotNull('finalized_at')
+                ->orWhereHas('swissTournament', fn ($query) => $query->where('status', 'finalized'))
+                ->count(),
         ];
     }
 

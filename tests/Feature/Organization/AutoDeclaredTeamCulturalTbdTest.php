@@ -146,7 +146,7 @@ test('organization can leave contestant name blank to default to TBD', function 
     expect($entry->contestant_name)->toBe('TBD');
 });
 
-test('finalizing rankings only ranks scored entries and keeps unscored TBD entries unranked', function () {
+test('finalizing confirmed participants keeps absent TBD entries unranked', function () {
     $organization = Organization::factory()->create(['status' => 'approved']);
 
     $event = Event::factory()->create([
@@ -178,15 +178,19 @@ test('finalizing rankings only ranks scored entries and keeps unscored TBD entri
     $ccsEntry->update([
         'contestant_name' => 'Alice (CCS)',
         'final_score' => 94.5,
+        'participation_status' => CulturalEntry::PARTICIPATED,
     ]);
 
     $ceaEntry->update([
         'contestant_name' => 'Bob (CEA)',
         'final_score' => 89.0,
+        'participation_status' => CulturalEntry::PARTICIPATED,
     ]);
 
+    $buhiEntry->update(['participation_status' => CulturalEntry::DID_NOT_PARTICIPATE]);
+
     $this->actingAs($organization, 'organization')
-        ->post(route('organization.events.cultural.finalize', [$event, $culturalEvent]))
+        ->post(route('organization.events.cultural.finalize', [$event, $culturalEvent]), ['podium_entry_ids' => [$ccsEntry->id, $ceaEntry->id]])
         ->assertRedirect()
         ->assertSessionHas('toast_success');
 

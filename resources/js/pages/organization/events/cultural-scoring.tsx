@@ -33,9 +33,10 @@ import {
     storeEntry,
     storeQuizScore,
     storeScore,
+    updateParticipation,
 } from '@/actions/App/Http/Controllers/Organization/CulturalScoringController';
 import { show as showEvent } from '@/actions/App/Http/Controllers/Organization/EventController';
-import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
+import { CompetitionLiveRegion, useCompetitionEditor } from '@/components/competition/competition-live-region';
 import { CompetitionResultsActions } from '@/components/competition/competition-results-actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,6 @@ import {
 import { DEPARTMENT_HEX_COLORS  } from '@/config/department-colors';
 import type {DepartmentCode} from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
-import { placementPointsSummary } from '@/lib/placement-points';
 import { cn } from '@/lib/utils';
 import type {
     EventResource,
@@ -155,12 +155,54 @@ interface CulturalScoringPageProps {
 }
 
 const TIER_POINTS_MAP: Record<string, string> = {
-    TIER_25: 'Champ: 25 pts · 1st: 20 pts · 2nd: 15 pts · Part: 5 pts',
-    TIER_20: 'Champ: 20 pts · 1st: 15 pts · 2nd: 10 pts · Part: 5 pts',
-    TIER_8: 'Champ: 8 pts · 1st: 6 pts · 2nd: 4 pts · Part: 2 pts',
-    TIER_5: 'Champ: 5 pts · 1st: 4 pts · 2nd: 3 pts · Part: 1 pt',
-    TIER_PAGEANT: 'Champ: 8 pts · 1st: 7 pts · 2nd: 6 pts · 3rd: 5 pts · 4th: 4 pts · Part: 2 pts',
+    TIER_25: '1st: 25 pts · 2nd: 20 pts · 3rd: 15 pts · Participation: 5 pts',
+    TIER_20: '1st: 20 pts · 2nd: 15 pts · 3rd: 10 pts · Participation: 5 pts',
+    TIER_8: '1st: 8 pts · 2nd: 6 pts · 3rd: 4 pts · Participation: 2 pts',
+    TIER_5: '1st: 5 pts · 2nd: 4 pts · 3rd: 3 pts · Participation: 1 pt',
+    TIER_PAGEANT: '1st: 8 pts · 2nd: 7 pts · 3rd: 6 pts · Participation: 2 pts',
 };
+
+function ParticipationSelector({
+    entry,
+    eventId,
+    categoryId,
+}: {
+    entry: CulturalEntry;
+    eventId: number;
+    categoryId: number;
+}) {
+    const form = useForm({ participation_status: entry.participation_status });
+    useCompetitionEditor(form.processing);
+
+    return (
+        <div className="space-y-1.5">
+            <Label htmlFor={`participation-${entry.id}`}>Participation</Label>
+            <Select
+                value={entry.participation_status}
+                disabled={form.processing}
+                onValueChange={(status) => {
+                    form.transform(() => ({ participation_status: status }));
+                    form.patch(
+                        updateParticipation.url({ event: eventId, culturalEvent: categoryId, entry: entry.id }),
+                        { preserveScroll: true },
+                    );
+                }}
+            >
+                <SelectTrigger id={`participation-${entry.id}`} className="w-full">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="pending">Pending confirmation</SelectItem>
+                    <SelectItem value="participated">Participated</SelectItem>
+                    <SelectItem value="did_not_participate">Did not participate</SelectItem>
+                </SelectContent>
+            </Select>
+            {form.errors.participation_status && (
+                <p className="text-xs text-destructive" role="alert">{form.errors.participation_status}</p>
+            )}
+        </div>
+    );
+}
 
 export default function CulturalScoringPage({
     event,
@@ -173,8 +215,9 @@ export default function CulturalScoringPage({
     const currentEvent = event.data;
     const entries = culturalEvent.entries ?? [];
     const showPlacementPoints = !!(culturalEvent.effective_placement_points || spec.general_tier);
-    const pointsSummary = culturalEvent.effective_placement_points
-        ? placementPointsSummary(culturalEvent.effective_placement_points)
+    const pointValues = culturalEvent.effective_placement_points;
+    const pointsSummary = pointValues
+        ? `1st: ${pointValues.champion} pts · 2nd: ${pointValues.first_runner_up} pts · 3rd: ${pointValues.second_runner_up} pts · Participation: ${pointValues.participation} pts`
         : (TIER_POINTS_MAP[spec.general_tier ?? ''] ?? 'General Intramural Placing Points');
 
     const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
@@ -212,7 +255,13 @@ export default function CulturalScoringPage({
         remarks: '',
     });
 
-    const finalizeForm = useForm({});
+    const finalizeForm = useForm({ podium_entry_ids: [] as number[] });
+    const participants = entries.filter((entry) => entry.participation_status === 'participated');
+    const pendingParticipation = entries.filter((entry) => entry.participation_status === 'pending').length;
+    const podiumCount = Math.min(3, participants.length);
+    const podiumComplete = finalizeForm.data.podium_entry_ids.length === podiumCount
+        && finalizeForm.data.podium_entry_ids.every((id) => participants.some((entry) => entry.id === id))
+        && new Set(finalizeForm.data.podium_entry_ids).size === podiumCount;
 
     // Quiz Bowl is scored per round (correct answers x round points), not by judges.
     const quizRounds = spec.rounds ?? [];
@@ -322,10 +371,7 @@ export default function CulturalScoringPage({
         );
     }, [entries, searchEntryQuery]);
 
-    // Check if competition has finalized rankings
-    const isFinalized = useMemo(() => {
-        return entries.some((e) => e.rank !== null && e.rank !== undefined);
-    }, [entries]);
+    const isFinalized = culturalEvent.is_finalized;
 
     const tbdEntriesCount = useMemo(() => {
         return entries.filter(
@@ -528,7 +574,16 @@ export default function CulturalScoringPage({
         );
     };
 
+    const handleOpenFinalize = () => {
+        finalizeForm.clearErrors();
+        finalizeForm.setData('podium_entry_ids', Array.from({ length: podiumCount }, (_, index) =>
+            participants.find((entry) => entry.rank === index + 1)?.id ?? 0,
+        ));
+        setIsFinalizeModalOpen(true);
+    };
+
     const handleConfirmFinalize = () => {
+        if (pendingParticipation > 0 || !podiumComplete) return;
         finalizeForm.post(
             finalize.url({
                 event: currentEvent.id,
@@ -705,11 +760,11 @@ export default function CulturalScoringPage({
                                     'h-10 w-full justify-center gap-2 rounded-xl px-4 font-semibold border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 sm:w-auto dark:text-emerald-400 dark:hover:bg-emerald-500/20',
                                     isFinalized && 'bg-emerald-500/10 border-emerald-500/60',
                                 )}
-                                onClick={() => setIsFinalizeModalOpen(true)}
+                                onClick={handleOpenFinalize}
                                 disabled={entries.length === 0 || finalizeForm.processing}
                             >
                                 <Trophy className="size-4 text-emerald-500" />
-                                <span>{isFinalized ? 'Recalculate & Finalize' : 'Finalize Rankings'}</span>
+                                <span>{isFinalized ? 'Review Rankings' : 'Finalize Rankings'}</span>
                             </Button>
                         </div>
                     </div>
@@ -1131,7 +1186,7 @@ export default function CulturalScoringPage({
                                           ).toFixed(2)
                                         : null;
 
-                                const isPodium = entry.rank && entry.rank <= 3;
+                                const isPodium = isFinalized && entry.rank && entry.rank <= 3;
 
                                 return (
                                     <Card
@@ -1272,6 +1327,13 @@ export default function CulturalScoringPage({
                                         </CardHeader>
 
                                         <CardContent className="p-5 sm:p-6 pt-0 space-y-4 text-xs">
+                                            <ParticipationSelector entry={entry} eventId={currentEvent.id} categoryId={culturalEvent.id!} />
+                                            {isFinalized && (
+                                                <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+                                                    <span>{entry.result_label}</span>
+                                                    <span className="font-semibold">{entry.points ?? 0} points</span>
+                                                </div>
+                                            )}
                                             {isQuizBowl ? (
                                                 <div className="space-y-3">
                                                     <div className="grid grid-cols-4 gap-2 rounded-xl border border-border/70 bg-muted/30 p-3 text-center">
@@ -2222,29 +2284,56 @@ export default function CulturalScoringPage({
                             Finalize Cultural Contest Rankings
                         </DialogTitle>
                         <DialogDescription className="text-center text-xs pt-1">
-                            {isQuizBowl
-                                ? 'Compute final quiz totals, rank participating departments, and award official CSPC Intramurals placing points.'
-                                : 'Compute final average judge scores, rank participating departments, and award official CSPC Intramurals placing points.'}
+                            Choose the top three from confirmed participants. Other participants receive participation points. Judge and quiz scores are optional.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-2.5 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs">
-                        <div className="flex justify-between py-1 border-b border-border/40">
-                            <span className="text-muted-foreground">Participating Entries:</span>
-                            <span className="font-bold">{entries.length} entries</span>
-                        </div>
-                        <div className="flex justify-between py-1 border-b border-border/40">
-                            <span className="text-muted-foreground">Scored Entries:</span>
-                            <span className="font-bold text-primary">
-                                {entries.filter((e) => (isQuizBowl ? Boolean(e.quiz_scores) : e.scores && e.scores.length > 0)).length} of {entries.length}
-                            </span>
-                        </div>
-                        <div className="flex justify-between py-1">
-                            <span className="text-muted-foreground">General Points Tier:</span>
-                            <span className="font-bold text-amber-500">
-                                {spec.general_tier ? spec.general_tier.replace('_', ' ') : 'Standard'}
-                            </span>
-                        </div>
+                    {pendingParticipation > 0 && (
+                        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm" role="alert">
+                            Confirm participation for {pendingParticipation} {pendingParticipation === 1 ? 'entry' : 'entries'} before finalizing.
+                        </p>
+                    )}
+                    <div className="space-y-4">
+                        {Array.from({ length: podiumCount }, (_, index) => (
+                            <div key={index} className="space-y-1.5">
+                                <Label htmlFor={`podium-place-${index}`}>{['First place', 'Second place', 'Third place'][index]}</Label>
+                                <Select
+                                    value={String(finalizeForm.data.podium_entry_ids[index] ?? 0)}
+                                    disabled={finalizeForm.processing}
+                                    onValueChange={(value) => {
+                                        const selected = [...finalizeForm.data.podium_entry_ids];
+                                        selected[index] = Number(value);
+                                        finalizeForm.setData('podium_entry_ids', selected);
+                                        finalizeForm.clearErrors();
+                                    }}
+                                >
+                                    <SelectTrigger id={`podium-place-${index}`} className="w-full">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="0">Choose participant</SelectItem>
+                                        {participants.map((entry) => (
+                                            <SelectItem
+                                                key={entry.id}
+                                                value={String(entry.id)}
+                                                disabled={finalizeForm.data.podium_entry_ids.some((id, place) => place !== index && id === entry.id)}
+                                            >
+                                                {entry.competition_team_name || entry.department_label || entry.department} · {entry.contestant_name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        ))}
+                        {pendingParticipation === 0 && participants.length === 0 && (
+                            <p className="text-sm text-muted-foreground">Every entry is marked Did not participate. This category will finalize with zero points.</p>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                            {participants.length} participated · {entries.filter((entry) => entry.participation_status === 'did_not_participate').length} did not participate
+                        </p>
+                        {Object.entries(finalizeForm.errors).map(([field, message]) => (
+                            <p key={field} className="text-sm text-destructive" role="alert">{message}</p>
+                        ))}
                     </div>
 
                     <DialogFooter className="mt-2 sm:justify-between gap-2">
@@ -2259,10 +2348,10 @@ export default function CulturalScoringPage({
                         <Button
                             size="sm"
                             onClick={handleConfirmFinalize}
-                            disabled={finalizeForm.processing}
+                            disabled={finalizeForm.processing || pendingParticipation > 0 || !podiumComplete}
                             className="rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 flex-1"
                         >
-                            {finalizeForm.processing ? 'Computing...' : 'Confirm & Finalize'}
+                            {finalizeForm.processing ? 'Saving...' : 'Confirm & Finalize'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

@@ -233,6 +233,9 @@ export interface CulturalEntryReport {
     final_score: number | null;
     rank: number | null;
     notes: string | null;
+    participation_status: 'pending' | 'participated' | 'did_not_participate';
+    result_label: string;
+    points: number;
     students: {
         id: number;
         name: string;
@@ -258,6 +261,7 @@ export interface CulturalDisciplineReport {
     schedule: string | null;
     entries_count: number;
     has_scored_results: boolean;
+    is_finalized: boolean;
     entries: CulturalEntryReport[];
 }
 

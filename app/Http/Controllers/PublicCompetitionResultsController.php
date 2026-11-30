@@ -40,7 +40,7 @@ class PublicCompetitionResultsController extends Controller
             'sportEvents.swissTournament',
             'culturalEvents' => fn ($query) => $query->orderBy('cultural_type'),
             'culturalEvents.swissTournament',
-            'culturalEvents.entries' => fn ($query) => $query->whereNotNull('rank')->orderBy('rank')->orderBy('id'),
+            'culturalEvents.entries' => fn ($query) => $query->orderByRaw('rank is null')->orderBy('rank')->orderBy('id'),
             'culturalEvents.entries.competitionTeam',
         ]);
         $sports = $event->sportEvents->reject(fn (SportEvent $sport): bool => $sport->isSwiss());
@@ -149,12 +149,13 @@ class PublicCompetitionResultsController extends Controller
         return [
             ...$category,
             'kind' => 'cultural',
-            'placements' => $contest->entries->map(fn (CulturalEntry $entry): array => [
+            'placements' => $contest->isFinalized() ? $contest->entries->map(fn (CulturalEntry $entry): array => [
                 'rank' => $entry->rank,
+                'result_label' => $entry->resultLabel($contest),
                 'name' => $entry->contestant_name,
                 'team' => $entry->competitionTeam?->name ?? ($entry->department ? Departments::label($entry->department) : null),
-                'points' => CspcIntramuralsRules::getGeneralPoints($contest->cultural_type, $entry->rank, $contest->placement_points),
-            ])->all(),
+                'points' => $entry->resultPoints($contest),
+            ])->all() : [],
         ];
     }
 

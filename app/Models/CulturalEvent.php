@@ -27,6 +27,7 @@ class CulturalEvent extends Model
         'rules_guidelines',
         'rubrics',
         'placement_points',
+        'finalized_at',
     ];
 
     /**
@@ -38,6 +39,7 @@ class CulturalEvent extends Model
             'max_slots' => 'integer',
             'rubrics' => 'array',
             'placement_points' => 'array',
+            'finalized_at' => 'datetime',
         ];
     }
 
@@ -59,5 +61,10 @@ class CulturalEvent extends Model
     public function entries(): HasMany
     {
         return $this->hasMany(CulturalEntry::class);
+    }
+
+    public function isFinalized(): bool
+    {
+        return $this->isSwiss() ? $this->swissTournament?->status === 'finalized' : $this->finalized_at !== null;
     }
 }

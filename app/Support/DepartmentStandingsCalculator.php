@@ -453,13 +453,7 @@ class DepartmentStandingsCalculator
                     $declaredTeam?->color,
                 );
                 $rank = $culturalFinalized ? $entry->rank : null;
-                $points = ($culturalFinalized && $entry->rank !== null)
-                    ? CspcIntramuralsRules::getGeneralPoints(
-                        $culturalEvent->cultural_type,
-                        $entry->rank,
-                        $culturalEvent->placement_points,
-                    )
-                    : 0;
+                $points = $entry->resultPoints($culturalEvent);
 
                 $departmentRows[$rowKey]['placement_points'] += $points;
                 $departmentRows[$rowKey]['sports_breakdown'][] = [
@@ -603,15 +597,11 @@ class DepartmentStandingsCalculator
 
                 $rows[$key]['contests_entered']++;
 
-                if (! $finalized || $entry->rank === null) {
+                if (! $finalized) {
                     continue;
                 }
 
-                $rows[$key]['points'] += CspcIntramuralsRules::getGeneralPoints(
-                    $culturalEvent->cultural_type,
-                    $entry->rank,
-                    $culturalEvent->placement_points,
-                );
+                $rows[$key]['points'] += $entry->resultPoints($culturalEvent);
                 $this->incrementMedal($rows[$key], $entry->rank);
             }
         }
@@ -766,8 +756,7 @@ class DepartmentStandingsCalculator
      */
     public function culturalPlacementsAreFinalized(CulturalEvent $culturalEvent): bool
     {
-        return $culturalEvent->entries->isNotEmpty()
-            && $culturalEvent->entries->contains(fn (CulturalEntry $entry): bool => $entry->rank !== null);
+        return $culturalEvent->isFinalized();
     }
 
     /**

@@ -347,6 +347,8 @@ export interface CulturalScore {
 
 export interface CulturalEntry {
     id: number;
+    participation_status: 'pending' | 'participated' | 'did_not_participate';
+    result_label?: string;
     competition_team_id?: number | null;
     competition_team_name?: string | null;
     competition_team_code?: string | null;

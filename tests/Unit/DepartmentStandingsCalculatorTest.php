@@ -138,14 +138,18 @@ class DepartmentStandingsCalculatorTest extends TestCase
             'cultural_event_id' => $popSolo->id,
             'department' => 'CCS',
             'contestant_name' => 'CCS Singer',
+            'participation_status' => CulturalEntry::PARTICIPATED,
             'rank' => 1,
         ]);
         CulturalEntry::create([
             'cultural_event_id' => $popSolo->id,
             'department' => 'CHS',
             'contestant_name' => 'CHS Singer',
+            'participation_status' => CulturalEntry::PARTICIPATED,
             'rank' => 2,
         ]);
+
+        $popSolo->update(['finalized_at' => now()]);
 
         $result = (new DepartmentStandingsCalculator)->calculateForEvent($event);
         $rows = collect($result['departments'])->keyBy('department_code');
@@ -272,7 +276,7 @@ class DepartmentStandingsCalculatorTest extends TestCase
             ->all());
     }
 
-    public function test_finalized_cultural_event_awards_points_only_to_ranked_entries(): void
+    public function test_finalized_cultural_event_awards_no_points_to_nonparticipants(): void
     {
         $event = Event::factory()->create([
             'title' => 'SIKLAB 2026',
@@ -287,20 +291,25 @@ class DepartmentStandingsCalculatorTest extends TestCase
             'cultural_event_id' => $popSolo->id,
             'department' => 'CCS',
             'contestant_name' => 'CCS Singer',
+            'participation_status' => CulturalEntry::PARTICIPATED,
             'rank' => 1,
         ]);
         CulturalEntry::create([
             'cultural_event_id' => $popSolo->id,
             'department' => 'CHS',
             'contestant_name' => 'CHS Singer',
+            'participation_status' => CulturalEntry::PARTICIPATED,
             'rank' => 2,
         ]);
         CulturalEntry::create([
             'cultural_event_id' => $popSolo->id,
             'department' => 'CEA',
             'contestant_name' => 'CEA Singer',
-            'rank' => null, // No-show or unscored
+            'participation_status' => CulturalEntry::DID_NOT_PARTICIPATE,
+            'rank' => null,
         ]);
+
+        $popSolo->update(['finalized_at' => now()]);
 
         $result = (new DepartmentStandingsCalculator)->calculateForEvent($event);
         $rows = collect($result['departments'])->keyBy('department_code');
@@ -330,6 +339,7 @@ class DepartmentStandingsCalculatorTest extends TestCase
                 'cultural_event_id' => $popSolo->id,
                 'department' => $department,
                 'contestant_name' => $department.' Singer',
+                'participation_status' => CulturalEntry::PARTICIPATED,
                 'rank' => $rank,
             ]);
         }
@@ -344,6 +354,8 @@ class DepartmentStandingsCalculatorTest extends TestCase
             'contestant_name' => 'CHS Kundiman',
             'rank' => null,
         ]);
+
+        $popSolo->update(['finalized_at' => now()]);
 
         $result = (new DepartmentStandingsCalculator)->calculateCulturalForEvent($event);
         $rows = collect($result['departments'])->keyBy('department_code');
@@ -380,14 +392,17 @@ class DepartmentStandingsCalculatorTest extends TestCase
                 'cultural_event_id' => $contest->id,
                 'department' => $winner,
                 'contestant_name' => $winner.' Entry',
+                'participation_status' => CulturalEntry::PARTICIPATED,
                 'rank' => 1,
             ]);
             CulturalEntry::create([
                 'cultural_event_id' => $contest->id,
                 'department' => $other,
                 'contestant_name' => $other.' Entry',
+                'participation_status' => CulturalEntry::PARTICIPATED,
                 'rank' => 2,
             ]);
+            $contest->update(['finalized_at' => now()]);
         }
 
         $result = (new DepartmentStandingsCalculator)->calculateCulturalForEvent($event);
@@ -599,8 +614,11 @@ class DepartmentStandingsCalculatorTest extends TestCase
             'cultural_event_id' => $popSolo->id,
             'department' => 'CCS',
             'contestant_name' => 'CCS Soloist',
+            'participation_status' => CulturalEntry::PARTICIPATED,
             'rank' => 1,
         ]);
+
+        $popSolo->update(['finalized_at' => now()]);
 
         $calculator = new DepartmentStandingsCalculator;
 
@@ -718,6 +736,7 @@ class DepartmentStandingsCalculatorTest extends TestCase
             'competition_team_id' => $team1->id,
             'department' => '1ST',
             'contestant_name' => '1st Year Contestant',
+            'participation_status' => CulturalEntry::PARTICIPATED,
             'rank' => 1,
         ]);
 
@@ -726,6 +745,7 @@ class DepartmentStandingsCalculatorTest extends TestCase
             'competition_team_id' => $team3->id,
             'department' => '3RD',
             'contestant_name' => '3rd Year Contestant',
+            'participation_status' => CulturalEntry::PARTICIPATED,
             'rank' => 2,
         ]);
 
@@ -734,6 +754,7 @@ class DepartmentStandingsCalculatorTest extends TestCase
             'competition_team_id' => $team2->id,
             'department' => '2ND',
             'contestant_name' => '2nd Year Contestant',
+            'participation_status' => CulturalEntry::PARTICIPATED,
             'rank' => 3,
         ]);
 
@@ -742,8 +763,11 @@ class DepartmentStandingsCalculatorTest extends TestCase
             'competition_team_id' => $team4->id,
             'department' => '4TH',
             'contestant_name' => '4th Year Contestant',
-            'rank' => 4,
+            'participation_status' => CulturalEntry::PARTICIPATED,
+            'rank' => null,
         ]);
+
+        $vocalSolo->update(['finalized_at' => now()]);
 
         $calculator = new DepartmentStandingsCalculator;
         $overall = $calculator->calculateForEvent($event->fresh());

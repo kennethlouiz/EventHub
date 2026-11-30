@@ -407,12 +407,13 @@ class ReportController extends Controller
             'Discipline',
             'Venue',
             'Schedule',
-            'Rank',
+            'Result',
             'Department',
             'Contestant / Performer',
             'Final Score',
             'Deductions',
             'Materials Submitted',
+            'Points',
         ]);
 
         foreach ($disciplines as $discipline) {
@@ -430,6 +431,7 @@ class ReportController extends Controller
                     '—',
                     '—',
                     '—',
+                    0,
                 ]);
             } else {
                 $sortedEntries = $discipline->entries->sortBy(
@@ -441,12 +443,13 @@ class ReportController extends Controller
                         $discipline->cultural_type,
                         $discipline->venue ?? 'Not set',
                         $discipline->schedule ?? 'Not set',
-                        $entry->rank !== null ? "#{$entry->rank}" : 'Unranked',
+                        $entry->resultLabel($discipline),
                         $entry->department,
                         $entry->contestant_name,
-                        $entry->final_score !== null ? number_format((float) $entry->final_score, 2) : 'Pending',
+                        $entry->final_score !== null ? number_format((float) $entry->final_score, 2) : 'No score recorded',
                         number_format((float) ($entry->deductions ?? 0), 2),
                         $entry->materials_submitted ? 'Yes' : 'No',
+                        $entry->resultPoints($discipline),
                     ]);
                 }
             }

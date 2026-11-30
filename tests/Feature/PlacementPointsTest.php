@@ -110,7 +110,8 @@ test('changing settings immediately updates eligible results student views and r
     SportTeam::factory()->create(['sport_event_id' => $sport->id, 'department' => 'CHS', 'name' => 'CHS']);
     $sport->update(['champion_team_id' => $winner->id]);
     $contest = $event->culturalEvents()->firstOrFail();
-    $entry = CulturalEntry::create(['cultural_event_id' => $contest->id, 'department' => 'CCS', 'contestant_name' => 'Singer', 'rank' => 1]);
+    $entry = CulturalEntry::create(['cultural_event_id' => $contest->id, 'department' => 'CCS', 'contestant_name' => 'Singer', 'rank' => 1, 'participation_status' => 'participated']);
+    $contest->update(['finalized_at' => now()]);
     $calculator = app(DepartmentStandingsCalculator::class);
     expect(collect($calculator->calculateForEvent($event->fresh())['departments'])->firstWhere('department_code', 'CCS')['total_points'])->toBe(52);
 
@@ -138,7 +139,8 @@ test('unfinalized contests show configured tables without awarding points', func
     $entry = CulturalEntry::create(['cultural_event_id' => $contest->id, 'department' => 'CCS', 'contestant_name' => 'Singer']);
     $resource = (new CulturalEventResource($contest->load('entries')))->resolve();
     expect($resource['points_table'][0]['points'])->toBe(22)->and($resource['entries'][0]['points'])->toBeNull();
-    $entry->update(['rank' => 1]);
+    $entry->update(['rank' => 1, 'participation_status' => 'participated']);
+    $contest->update(['finalized_at' => now()]);
     expect((new CulturalEventResource($contest->fresh()->load('entries')))->resolve()['entries'][0]['points'])->toBe(22);
 });
 

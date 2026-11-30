@@ -647,7 +647,7 @@ class OrganizationReportService
                     })
                     ->values();
 
-                $entriesData = $entries->map(function (CulturalEntry $entry): array {
+                $entriesData = $entries->map(function (CulturalEntry $entry) use ($culturalEvent): array {
                     return [
                         'id' => $entry->id,
                         'department' => $entry->department,
@@ -658,7 +658,10 @@ class OrganizationReportService
                         'deductions' => (float) ($entry->deductions ?? 0),
                         'deduction_details' => $entry->deduction_details,
                         'final_score' => $entry->final_score !== null ? (float) $entry->final_score : null,
-                        'rank' => $entry->rank,
+                        'rank' => $culturalEvent->isFinalized() ? $entry->rank : null,
+                        'participation_status' => $entry->participation_status,
+                        'result_label' => $entry->resultLabel($culturalEvent),
+                        'points' => $entry->resultPoints($culturalEvent),
                         'notes' => $entry->notes,
                         'students' => $entry->students->map(fn (Student $student): array => [
                             'id' => $student->id,
@@ -678,7 +681,7 @@ class OrganizationReportService
                     ];
                 })->all();
 
-                $hasScored = collect($entriesData)->contains(
+                $hasScored = $culturalEvent->isFinalized() || collect($entriesData)->contains(
                     fn (array $entry): bool => $entry['final_score'] !== null || $entry['rank'] !== null || ! empty($entry['scores'])
                 );
 
@@ -689,6 +692,7 @@ class OrganizationReportService
                     'venue' => $culturalEvent->venue,
                     'schedule' => $culturalEvent->schedule,
                     'entries_count' => count($entriesData),
+                    'is_finalized' => $culturalEvent->isFinalized(),
                     'has_scored_results' => $hasScored,
                     'entries' => $entriesData,
                 ];
@@ -699,8 +703,8 @@ class OrganizationReportService
         $hasAnyScoredResults = collect($disciplines)->contains(fn (array $d): bool => $d['has_scored_results']);
 
         $message = match (true) {
-            $hasAnyScoredResults => 'Official scored results, judge evaluations, and department rankings for cultural disciplines.',
-            $disciplines !== [] => 'Cultural disciplines are registered for this event. Scored results will appear once judge scorecards are submitted and rankings finalized.',
+            $hasAnyScoredResults => 'Cultural placements, participation outcomes, points, and supporting scores.',
+            $disciplines !== [] => 'Cultural disciplines are registered for this event. Confirm participation and finalize the top three to publish results.',
             default => 'No cultural disciplines recorded for this event.',
         };
 

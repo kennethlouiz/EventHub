@@ -133,8 +133,11 @@ test('cultural entry judging and finalization broadcast competition changes', fu
             'Deportment' => 18,
         ], 'deductions' => 0,
     ])->assertSessionHasNoErrors();
-    $this->post(route('organization.events.cultural.finalize', [$event, $category]))->assertSessionHasNoErrors();
-    Events::assertDispatchedTimes(CompetitionUpdated::class, 3);
+    $this->patch(route('organization.events.cultural.participation.update', [$event, $category, $entry]), [
+        'participation_status' => 'participated',
+    ])->assertSessionHasNoErrors();
+    $this->post(route('organization.events.cultural.finalize', [$event, $category]), ['podium_entry_ids' => [$entry->id]])->assertSessionHasNoErrors();
+    Events::assertDispatchedTimes(CompetitionUpdated::class, 4);
 });
 
 test('clearing athletics results broadcasts competition changes', function () {
