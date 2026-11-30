@@ -255,11 +255,12 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('reports/export.pdf', [AdminReportController::class, 'exportPdf'])->name('reports.export.pdf');
         Route::get('settings', [AdminSettingsController::class, 'edit'])->name('settings');
         Route::patch('settings', [AdminSettingsController::class, 'update'])->name('settings.update');
-        Route::patch('settings/email', [AdminSettingsController::class, 'updateEmail'])->name('settings.email');
-        Route::post('settings/email/verify', [AdminSettingsController::class, 'verifyEmailOtp'])->name('settings.email.verify');
-        Route::post('settings/email/resend', [AdminSettingsController::class, 'resendEmailOtp'])->name('settings.email.resend');
+        Route::patch('settings/email', [AdminSettingsController::class, 'updateEmail'])->middleware('throttle:admin-credential-send')->name('settings.email');
+        Route::post('settings/email/verify', [AdminSettingsController::class, 'verifyEmailOtp'])->middleware('throttle:admin-credential-verify')->name('settings.email.verify');
+        Route::post('settings/email/resend', [AdminSettingsController::class, 'resendEmailOtp'])->middleware('throttle:admin-credential-send')->name('settings.email.resend');
         Route::post('settings/email/cancel', [AdminSettingsController::class, 'cancelEmailChange'])->name('settings.email.cancel');
-        Route::put('settings/password', [AdminSettingsController::class, 'updatePassword'])->name('settings.password');
+        Route::post('settings/password/code', [AdminSettingsController::class, 'sendPasswordCode'])->middleware('throttle:admin-credential-send')->name('settings.password.code');
+        Route::put('settings/password', [AdminSettingsController::class, 'updatePassword'])->middleware('throttle:admin-credential-verify')->name('settings.password');
     });
 
     // ─── Organization account-only ─────────────────────────────

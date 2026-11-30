@@ -93,6 +93,14 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureRateLimiting(): void
     {
+        RateLimiter::for('admin-credential-send', function (Request $request) {
+            return Limit::perMinute(3)->by('admin:'.$request->user('admin')?->getAuthIdentifier());
+        });
+
+        RateLimiter::for('admin-credential-verify', function (Request $request) {
+            return Limit::perMinute(10)->by('admin:'.$request->user('admin')?->getAuthIdentifier());
+        });
+
         RateLimiter::for('two-factor', function (Request $request) {
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });

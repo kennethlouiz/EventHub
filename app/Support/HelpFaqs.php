@@ -357,10 +357,10 @@ class HelpFaqs
                     'Use Export PDF for the selected report scope.',
                 ], 'admin.reports', 'Open Reports'),
             self::topic('admin-settings', 'Account and settings', 'How do I update my administrator email or password?',
-                'The current Settings screen provides email verification and password-change forms.', [
+                'Administrator Settings requires your current password and email verification codes for credential changes.', [
                     'Open Settings and review the current Administrator Email.',
-                    'Request a new email and enter the verification code sent to that address. Use the displayed resend or cancel controls when needed.',
-                    'For a password change, complete the current password, new password, and confirmation fields and submit that form.',
+                    'For an email change, confirm your password, then enter the separate codes sent to your current and new email addresses.',
+                    'For a password change, enter your current and new passwords, request a code at your current email, and submit it. Sign in again afterward.',
                     'Never share passwords or verification codes with support.',
                 ], 'admin.settings', 'Open Settings'),
         ];

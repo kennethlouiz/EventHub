@@ -33,42 +33,39 @@ interface AdminSettingsProps {
     pendingEmailChange?: {
         email: string;
         expires_at: number;
+        last_sent_at: number;
+    } | null;
+    pendingPasswordChange?: {
+        expires_at: number;
+        last_sent_at: number;
     } | null;
     settings?: Record<string, unknown>;
 }
 
-export default function AdminSettings({ admin, pendingEmailChange }: AdminSettingsProps) {
+export default function AdminSettings({ admin, pendingEmailChange, pendingPasswordChange }: AdminSettingsProps) {
     const { auth, errors: pageErrors } = usePage().props as {
         auth: { user?: { email?: string } };
         errors?: Record<string, string>;
     };
     const currentEmail = admin?.email ?? auth.user?.email ?? '';
 
-    // Step state: if pendingEmailChange is present, default to OTP step
-    const [isOtpStep, setIsOtpStep] = useState<boolean>(Boolean(pendingEmailChange));
-    const [targetEmail, setTargetEmail] = useState<string>(pendingEmailChange?.email ?? '');
-    const [cooldown, setCooldown] = useState<number>(0);
+    const [nowSeconds, setNowSeconds] = useState<number>(() => Math.floor(Date.now() / 1000));
+    const [passwordCodeRequestError, setPasswordCodeRequestError] = useState<string>('');
+    const isOtpStep = Boolean(pendingEmailChange);
+    const targetEmail = pendingEmailChange?.email ?? '';
+    const isPasswordCodeStep = Boolean(pendingPasswordChange);
+    const cooldown = pendingEmailChange ? Math.max(0, 60 - (nowSeconds - pendingEmailChange.last_sent_at)) : 0;
+    const passwordCooldown = pendingPasswordChange ? Math.max(0, 60 - (nowSeconds - pendingPasswordChange.last_sent_at)) : 0;
 
-    // Sync state when props update
     useEffect(() => {
-        if (pendingEmailChange) {
-            setIsOtpStep(true);
-            setTargetEmail(pendingEmailChange.email);
-        }
-    }, [pendingEmailChange]);
-
-    // Cooldown countdown timer
-    useEffect(() => {
-        if (cooldown <= 0) return;
-        const timer = setInterval(() => {
-            setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-        }, 1000);
+        const timer = setInterval(() => setNowSeconds(Math.floor(Date.now() / 1000)), 1000);
         return () => clearInterval(timer);
-    }, [cooldown]);
+    }, []);
 
     // ─── 1. Email Request Form ─────────────────────────────
     const emailForm = useForm({
         email: '',
+        current_password: '',
     });
 
     const submitEmailRequest = (e: React.FormEvent) => {
@@ -76,16 +73,15 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
         emailForm.patch('/admin/settings/email', {
             preserveScroll: true,
             onSuccess: () => {
-                setTargetEmail(emailForm.data.email);
-                setIsOtpStep(true);
-                setCooldown(60);
+                emailForm.reset('current_password');
             },
         });
     };
 
     // ─── 2. OTP Verification Form ──────────────────────────
     const otpForm = useForm({
-        code: '',
+        current_email_code: '',
+        new_email_code: '',
     });
 
     const submitOtpVerification = (e: React.FormEvent) => {
@@ -93,8 +89,6 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
         otpForm.post('/admin/settings/email/verify', {
             preserveScroll: true,
             onSuccess: () => {
-                setIsOtpStep(false);
-                setTargetEmail('');
                 otpForm.reset();
                 emailForm.reset();
             },
@@ -106,12 +100,7 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
         router.post(
             '/admin/settings/email/resend',
             {},
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    setCooldown(60);
-                },
-            },
+            { preserveScroll: true },
         );
     };
 
@@ -122,8 +111,6 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setIsOtpStep(false);
-                    setTargetEmail('');
                     otpForm.reset();
                 },
             },
@@ -138,7 +125,19 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
         current_password: '',
         password: '',
         password_confirmation: '',
+        security_code: '',
     });
+
+    const sendPasswordCode = () => {
+        router.post('/admin/settings/password/code', { current_password: passwordForm.data.current_password }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                passwordForm.setData('security_code', '');
+                setPasswordCodeRequestError('');
+            },
+            onError: (errors) => setPasswordCodeRequestError(errors.current_password || errors.security_code || 'Unable to send a code.'),
+        });
+    };
 
     const submitPassword = (e: React.FormEvent) => {
         e.preventDefault();
@@ -171,7 +170,7 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
                         General Settings
                     </h2>
                     <p className="text-muted-foreground text-sm">
-                        Manage your administrator credentials, email address with OTP verification, and account password.
+                        Protect email and password changes with your current password and verification codes.
                     </p>
                 </div>
 
@@ -189,8 +188,8 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
                                     </CardTitle>
                                     <CardDescription className="text-xs mt-0.5">
                                         {isOtpStep
-                                            ? 'Enter the 6-digit verification code sent to your new email'
-                                            : 'Update the primary administrator email address with email verification'}
+                                            ? 'Enter the codes sent to your current and new email addresses'
+                                            : 'Confirm your password and verify both email addresses'}
                                     </CardDescription>
                                 </div>
                             </div>
@@ -225,24 +224,40 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
                                         />
                                         <InputError message={emailForm.errors.email} />
                                         <p className="text-[11px] text-muted-foreground">
-                                            A 6-digit one-time verification code (OTP) will be sent to this email to confirm ownership.
+                                            One code will go to your current email and another to the new address.
                                         </p>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <Label htmlFor="email-current-password" className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                                            Current Password
+                                        </Label>
+                                        <Input
+                                            id="email-current-password"
+                                            type="password"
+                                            value={emailForm.data.current_password}
+                                            onChange={(e) => emailForm.setData('current_password', e.target.value)}
+                                            autoComplete="current-password"
+                                            className="h-11 rounded-xl bg-muted/30 focus-visible:bg-background"
+                                            required
+                                        />
+                                        <InputError message={emailForm.errors.current_password} />
                                     </div>
 
                                     <div className="flex items-center gap-3 pt-2">
                                         <Button
                                             type="submit"
                                             className="rounded-xl px-5 gap-2 shadow-xs font-semibold"
-                                            disabled={emailForm.processing || !emailForm.data.email || emailForm.data.email === currentEmail}
+                                            disabled={emailForm.processing || !emailForm.data.email || !emailForm.data.current_password || emailForm.data.email === currentEmail}
                                         >
                                             <ShieldCheck className="h-4 w-4" />
-                                            <span>{emailForm.processing ? 'Sending Code...' : 'Send Verification Code'}</span>
+                                            <span>{emailForm.processing ? 'Sending Codes...' : 'Send Verification Codes'}</span>
                                         </Button>
 
                                         {emailForm.recentlySuccessful && (
                                             <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 animate-in fade-in">
                                                 <CheckCircle2 className="h-4 w-4" />
-                                                <span>Verification code sent!</span>
+                                            <span>Verification codes sent!</span>
                                             </p>
                                         )}
                                     </div>
@@ -256,19 +271,19 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
                                             <span>Verification code sent</span>
                                         </div>
                                         <p className="text-xs text-muted-foreground">
-                                            Please enter the 6-digit code sent to <strong className="text-foreground font-bold">{targetEmail}</strong>. Code expires in 10 minutes.
+                                            Enter the code sent to <strong className="text-foreground font-bold">{currentEmail}</strong> and the separate code sent to <strong className="text-foreground font-bold">{targetEmail}</strong>. Both expire in 10 minutes.
                                         </p>
                                     </div>
 
                                     <div className="space-y-2">
-                                        <Label htmlFor="otp-code" className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                                            6-Digit Verification Code
+                                        <Label htmlFor="current-email-code" className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                                            Code From Current Email
                                         </Label>
                                         <div className="flex justify-start">
                                             <InputOTP
                                                 maxLength={6}
-                                                value={otpForm.data.code}
-                                                onChange={(val) => otpForm.setData('code', val)}
+                                                value={otpForm.data.current_email_code}
+                                                onChange={(val) => otpForm.setData('current_email_code', val)}
                                                 disabled={otpForm.processing}
                                             >
                                                 <InputOTPGroup>
@@ -281,19 +296,41 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
                                                 </InputOTPGroup>
                                             </InputOTP>
                                         </div>
-                                        {(otpForm.errors.code || pageErrors?.code) && (
+                                        {(otpForm.errors.current_email_code || pageErrors?.current_email_code) && (
                                             <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-xs text-destructive flex items-start gap-2">
                                                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                                                <span>{otpForm.errors.code || pageErrors?.code}</span>
+                                                <span>{otpForm.errors.current_email_code || pageErrors?.current_email_code}</span>
                                             </div>
                                         )}
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <Label htmlFor="new-email-code" className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                                            Code From New Email
+                                        </Label>
+                                        <InputOTP
+                                            maxLength={6}
+                                            value={otpForm.data.new_email_code}
+                                            onChange={(val) => otpForm.setData('new_email_code', val)}
+                                            disabled={otpForm.processing}
+                                        >
+                                            <InputOTPGroup>
+                                                <InputOTPSlot index={0} />
+                                                <InputOTPSlot index={1} />
+                                                <InputOTPSlot index={2} />
+                                                <InputOTPSlot index={3} />
+                                                <InputOTPSlot index={4} />
+                                                <InputOTPSlot index={5} />
+                                            </InputOTPGroup>
+                                        </InputOTP>
+                                        <InputError message={otpForm.errors.new_email_code} />
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-3 pt-2">
                                         <Button
                                             type="submit"
                                             className="rounded-xl px-5 gap-2 shadow-xs font-semibold"
-                                            disabled={otpForm.processing || otpForm.data.code.length !== 6}
+                                            disabled={otpForm.processing || otpForm.data.current_email_code.length !== 6 || otpForm.data.new_email_code.length !== 6}
                                         >
                                             <CheckCircle2 className="h-4 w-4" />
                                             <span>{otpForm.processing ? 'Verifying...' : 'Verify & Update Email'}</span>
@@ -307,7 +344,7 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
                                             className="rounded-xl gap-1.5 text-xs font-semibold"
                                         >
                                             <RefreshCw className="h-3.5 w-3.5" />
-                                            <span>{cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend Code'}</span>
+                                            <span>{cooldown > 0 ? `Resend codes in ${cooldown}s` : 'Resend Codes'}</span>
                                         </Button>
 
                                         <Button
@@ -337,7 +374,7 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
                                         Account Password
                                     </CardTitle>
                                     <CardDescription className="text-xs mt-0.5">
-                                        Ensure your administrator account uses a strong, protected password
+                                        Confirm your current password and the code sent to your current email
                                     </CardDescription>
                                 </div>
                             </div>
@@ -397,11 +434,43 @@ export default function AdminSettings({ admin, pendingEmailChange }: AdminSettin
                                     <InputError message={passwordForm.errors.password_confirmation} />
                                 </div>
 
+                                <div className="space-y-3">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={sendPasswordCode}
+                                        disabled={!passwordForm.data.current_password || passwordCooldown > 0}
+                                    >
+                                        {passwordCooldown > 0 ? `Request another code in ${passwordCooldown}s` : 'Send Code to Current Email'}
+                                    </Button>
+                                    {passwordCodeRequestError && <InputError message={passwordCodeRequestError} />}
+                                </div>
+
+                                {isPasswordCodeStep && (
+                                    <div className="space-y-2">
+                                        <Label htmlFor="security_code" className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                                            Code From Current Email
+                                        </Label>
+                                        <Input
+                                            id="security_code"
+                                            inputMode="numeric"
+                                            pattern="[0-9]{6}"
+                                            maxLength={6}
+                                            value={passwordForm.data.security_code}
+                                            onChange={(e) => passwordForm.setData('security_code', e.target.value.replace(/\D/g, ''))}
+                                            className="h-11 rounded-xl bg-muted/30 focus-visible:bg-background"
+                                            required
+                                        />
+                                        <InputError message={passwordForm.errors.security_code} />
+                                        <p className="text-xs text-muted-foreground">The code expires in 10 minutes. You will sign in again after changing your password.</p>
+                                    </div>
+                                )}
+
                                 <div className="flex items-center gap-3 pt-2">
                                     <Button
                                         type="submit"
                                         className="rounded-xl px-5 gap-2 shadow-xs font-semibold"
-                                        disabled={passwordForm.processing}
+                                        disabled={passwordForm.processing || !isPasswordCodeStep || passwordForm.data.security_code.length !== 6}
                                     >
                                         <KeyRound className="h-4 w-4" />
                                         <span>{passwordForm.processing ? 'Updating...' : 'Update Password'}</span>

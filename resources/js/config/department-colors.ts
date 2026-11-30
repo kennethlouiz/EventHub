@@ -170,8 +170,15 @@ export function getDepartmentColors(deptCode: string | null | undefined): Depart
  */
 export function getDepartmentHexColor(deptCode: string | null | undefined): string {
     if (!deptCode) return '#3b82f6';
-    const upper = deptCode.toUpperCase() as DepartmentCode;
-    return DEPARTMENT_HEX_COLORS[upper] ?? '#3b82f6';
+
+    const normalized = deptCode.trim().toUpperCase();
+    const code = normalized.match(/\(([A-Z]+)\)$/)?.[1] ?? normalized;
+
+    if (code in DEPARTMENT_HEX_COLORS) {
+        return DEPARTMENT_HEX_COLORS[code as DepartmentCode];
+    }
+
+    return Object.values(departments).find((department) => department.label.toUpperCase() === normalized)?.hex ?? '#3b82f6';
 }
 
 /**

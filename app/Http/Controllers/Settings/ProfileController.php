@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\Admin;
 use App\Models\Student;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +43,16 @@ class ProfileController extends Controller
         $user = $this->resolveUser() ?? $request->user();
 
         if ($user instanceof Student) {
+            return to_route('profile.edit');
+        }
+
+        if ($user instanceof Admin) {
+            if ($request->validated('email') !== $user->email) {
+                return to_route('profile.edit')->withErrors(['email' => 'Change your administrator email in administrator settings.']);
+            }
+
+            $user->update(['name' => $request->validated('name')]);
+
             return to_route('profile.edit');
         }
 

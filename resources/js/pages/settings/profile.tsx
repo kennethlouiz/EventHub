@@ -13,7 +13,6 @@ import {
     CheckCircle2
 } from "lucide-react";
 import { update } from '@/actions/App/Http/Controllers/Settings/ProfileController';
-import { store as avatarStore, destroy as avatarDestroy } from '@/routes/avatar';
 import AvatarUpload from '@/components/avatar-upload';
 import DeleteUser from '@/components/delete-user';
 import InputError from '@/components/input-error';
@@ -24,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getDepartmentLabel } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
+import { store as avatarStore, destroy as avatarDestroy } from '@/routes/avatar';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { BreadcrumbItem } from '@/types';
@@ -54,6 +54,7 @@ export default function Profile({
 }) {
     const { auth } = usePage().props;
     const isStudent = auth.user.role === 'student';
+    const isAdmin = auth.user.role === 'admin';
     const departmentLabel = getDepartmentLabel(auth.user.department);
     const stats = studentStats ?? { registered: 0, attended: 0, certificates: 0 };
 
@@ -237,6 +238,7 @@ export default function Profile({
                                                         />
                                                     </div>
                                                     {!isStudent && <InputError className="mt-1" message={errors.email} />}
+                                                    {isAdmin && <Link href="/admin/settings" className="text-xs font-medium text-primary underline">Change administrator email in General Settings</Link>}
                                                 </div>
                                             </div>
 

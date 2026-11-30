@@ -13,14 +13,14 @@ test('profile page is displayed', function () {
     $response->assertOk();
 });
 
-test('admin profile information can be updated', function () {
+test('admin profile name can be updated without changing email', function () {
     $user = Admin::factory()->create();
 
     $response = $this
         ->actingAs($user, 'admin')
         ->patch(route('profile.update'), [
             'name' => 'Test User',
-            'email' => 'test@example.com',
+            'email' => $user->email,
         ]);
 
     $response
@@ -30,8 +30,18 @@ test('admin profile information can be updated', function () {
     $user->refresh();
 
     expect($user->name)->toBe('Test User');
-    expect($user->email)->toBe('test@example.com');
-    expect($user->email_verified_at)->toBeNull();
+    expect($user->email_verified_at)->not->toBeNull();
+});
+
+test('admin email cannot be changed through the shared profile route', function () {
+    $admin = Admin::factory()->create(['email' => 'current@example.com']);
+
+    $this->actingAs($admin, 'admin')
+        ->patch(route('profile.update'), ['name' => 'Changed', 'email' => 'other@example.com'])
+        ->assertSessionHasErrors('email');
+
+    expect($admin->fresh()->email)->toBe('current@example.com')
+        ->and($admin->fresh()->name)->not->toBe('Changed');
 });
 
 test('student cannot change profile information', function () {

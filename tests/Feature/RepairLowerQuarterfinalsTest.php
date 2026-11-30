@@ -160,3 +160,69 @@ test('the repair rejects a scheduling conflict introduced by the crossover', fun
 
     expect($sport->matches()->orderBy('id')->get()->map->getAttributes()->all())->toBe($saved);
 });
+
+/** @return array{SportEvent, Collection<string, SportMatch>, Collection<string, int>} */
+function basketballQuarterfinalOpponents(): array
+{
+    $sport = SportEvent::factory()->team()->create(['sport_type' => "Basketball (Women's)", 'bracket_format' => 'double_elimination']);
+    $pairs = [['Golden Cheetahs', 'Soaring Vanguards'], ['Venom Vipers', 'Blue Sentinels'], ['Fierce Foxes', 'Red Monarchs'], ['Raging Bulls', null]];
+    $teams = collect($pairs)->flatten()->filter()->mapWithKeys(fn (string $name): array => [$name => SportTeam::factory()->for($sport)->create(['name' => $name])->id]);
+    $generator = app(SportFixtureGenerator::class);
+    $matches = $generator->generate($sport, manualMatchups: array_map(fn (array $pair): array => [
+        'home_team_id' => $teams[$pair[0]], 'away_team_id' => $pair[1] === null ? null : $teams[$pair[1]],
+    ], $pairs))->keyBy('bracket_key');
+    foreach (['W-R1-M1' => 'home', 'W-R1-M2' => 'home', 'W-R1-M3' => 'home', 'W-R2-M1' => 'away', 'W-R2-M2' => 'away', 'L-R1-M1' => 'home', 'W-R3-M1' => 'home'] as $key => $winner) {
+        $match = $matches[$key]->refresh();
+        $match->update(['status' => SportMatch::STATUS_COMPLETED, 'home_score' => $winner === 'home' ? 94 : 23, 'away_score' => $winner === 'away' ? 94 : 23]);
+        $generator->advanceWinner($match);
+    }
+
+    return [$sport, $sport->matches()->get()->keyBy('bracket_key'), $teams];
+}
+
+test('explicit opponents repair the actual basketball pairings after the upper final', function () {
+    Events::fake([CompetitionUpdated::class]);
+    [$sport, $matches, $teams] = basketballQuarterfinalOpponents();
+    $saved = $sport->matches()->orderBy('id')->get()->map->getAttributes()->all();
+    $args = ['sport-event-id' => $sport->id, '--pair' => ['Fierce Foxes|Red Monarchs', 'Soaring Vanguards|Golden Cheetahs']];
+
+    $this->artisan('sports:repair-lower-quarterfinals', $args)->expectsTable(['Fixture', 'Saved pairing', 'Proposed pairing'], [
+        ['L-R2-M1', 'Soaring Vanguards vs Fierce Foxes', 'Soaring Vanguards vs Golden Cheetahs'],
+        ['L-R2-M2', 'Red Monarchs vs Golden Cheetahs', 'Red Monarchs vs Fierce Foxes'],
+    ])->assertSuccessful();
+    expect($sport->matches()->orderBy('id')->get()->map->getAttributes()->all())->toBe($saved);
+
+    $this->artisan('sports:repair-lower-quarterfinals', [...$args, '--apply' => true])->expectsOutput('Lower quarterfinals corrected.')->assertSuccessful();
+    expect($matches['L-R2-M1']->refresh()->away_team_id)->toBe($teams['Golden Cheetahs'])
+        ->and($matches['L-R2-M2']->refresh()->away_team_id)->toBe($teams['Fierce Foxes'])
+        ->and($matches['W-R2-M1']->refresh()->loser_to_match_id)->toBe($matches['L-R2-M1']->id)
+        ->and($matches['W-R2-M2']->refresh()->loser_to_match_id)->toBe($matches['L-R2-M2']->id)
+        ->and($matches['L-R4-M1']->refresh()->away_team_id)->toBe($teams['Raging Bulls'])
+        ->and($matches['GF-1']->refresh()->home_team_id)->toBe($teams['Venom Vipers'])
+        ->and($matches['W-R3-M1']->refresh()->home_score)->toBe(94);
+
+    $this->artisan('sports:repair-lower-quarterfinals', [...$args, '--apply' => true])->expectsOutput('The requested lower-quarterfinal pairings are already saved.')->assertSuccessful();
+    Events::assertDispatchedTimes(CompetitionUpdated::class, 1);
+
+    $quarterfinal = $matches['L-R2-M1']->refresh();
+    $quarterfinal->update(['status' => SportMatch::STATUS_COMPLETED, 'home_score' => 20, 'away_score' => 30]);
+    app(SportFixtureGenerator::class)->advanceWinner($quarterfinal);
+    expect($matches['L-R3-M1']->refresh()->home_team_id)->toBe($teams['Golden Cheetahs']);
+});
+
+test('explicit opponents reject invalid teams and protect saved results', function (array $pairs, string $started) {
+    [$sport, $matches] = basketballQuarterfinalOpponents();
+    if ($started !== '') {
+        $matches[$started]->update(['status' => SportMatch::STATUS_IN_PROGRESS]);
+    }
+    $saved = $sport->matches()->orderBy('id')->get()->map->getAttributes()->all();
+    $this->artisan('sports:repair-lower-quarterfinals', ['sport-event-id' => $sport->id, '--pair' => $pairs, '--apply' => true])->assertFailed();
+    expect($sport->matches()->orderBy('id')->get()->map->getAttributes()->all())->toBe($saved);
+})->with([
+    'unknown name' => [['Unknown|Red Monarchs', 'Soaring Vanguards|Golden Cheetahs'], ''],
+    'reused teams' => [['Fierce Foxes|Red Monarchs', 'Fierce Foxes|Red Monarchs'], ''],
+    'two semifinal losers' => [['Fierce Foxes|Golden Cheetahs', 'Soaring Vanguards|Red Monarchs'], ''],
+    'one pairing' => [['Fierce Foxes|Red Monarchs'], ''],
+    'started quarterfinal' => [['Fierce Foxes|Red Monarchs', 'Soaring Vanguards|Golden Cheetahs'], 'L-R2-M1'],
+    'started lower final' => [['Fierce Foxes|Red Monarchs', 'Soaring Vanguards|Golden Cheetahs'], 'L-R4-M1'],
+]);

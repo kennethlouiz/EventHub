@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Admin;
 use App\Models\Student;
 use Illuminate\Support\Facades\Hash;
 
@@ -47,4 +48,18 @@ test('correct password must be provided to update password', function () {
     $response
         ->assertSessionHasErrors('current_password')
         ->assertRedirect(route('user-password.edit'));
+});
+
+test('admin password cannot be changed through the shared password route', function () {
+    $admin = Admin::factory()->create(['password' => bcrypt('old-password')]);
+
+    $this->actingAs($admin, 'admin')
+        ->put(route('user-password.update'), [
+            'current_password' => 'old-password',
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])
+        ->assertRedirect(route('admin.settings'));
+
+    expect(Hash::check('old-password', $admin->fresh()->password))->toBeTrue();
 });

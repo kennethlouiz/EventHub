@@ -22,8 +22,8 @@ trait PasswordValidationRules
      *
      * @return array<int, Rule|array<mixed>|string>
      */
-    protected function currentPasswordRules(): array
+    protected function currentPasswordRules(?string $guard = null): array
     {
-        return ['required', 'string', 'max:128', 'current_password'];
+        return ['required', 'string', 'max:128', 'current_password'.($guard ? ':'.$guard : '')];
     }
 }

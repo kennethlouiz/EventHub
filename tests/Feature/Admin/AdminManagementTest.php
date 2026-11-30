@@ -1,6 +1,7 @@
 <?php
 
 use App\Mail\AdminEmailChangeOtpMail;
+use App\Mail\AdminSecurityCodeMail;
 use App\Models\Admin;
 use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
@@ -385,6 +386,7 @@ test('admin can request email change OTP and mail is dispatched', function () {
     $this->actingAs($admin, 'admin')
         ->patch(route('admin.settings.email'), [
             'email' => 'newadmin@cspc.edu.ph',
+            'current_password' => 'password',
         ])
         ->assertRedirect()
         ->assertSessionHas('otp_sent', true)
@@ -393,29 +395,47 @@ test('admin can request email change OTP and mail is dispatched', function () {
     Mail::assertSent(AdminEmailChangeOtpMail::class, function ($mail) {
         return $mail->hasTo('newadmin@cspc.edu.ph');
     });
+    Mail::assertSent(AdminSecurityCodeMail::class, function ($mail) {
+        return $mail->hasTo('oldadmin@cspc.edu.ph') && $mail->purpose === 'Email Change';
+    });
 
     expect($admin->fresh()->email)->toBe('oldadmin@cspc.edu.ph');
 });
 
 test('admin can verify valid OTP and email address is updated', function () {
+    Mail::fake();
     $admin = Admin::factory()->create(['email' => 'oldadmin@cspc.edu.ph']);
+    $oldCode = '';
+    $newCode = '';
 
     $this->actingAs($admin, 'admin')
-        ->withSession([
-            'pending_admin_email_change' => [
-                'email' => 'newadmin@cspc.edu.ph',
-                'otp' => Hash::make('654321'),
-                'expires_at' => now()->addMinutes(10)->timestamp,
-                'last_sent_at' => now()->timestamp,
-            ],
+        ->patch(route('admin.settings.email'), [
+            'email' => 'newadmin@cspc.edu.ph',
+            'current_password' => 'password',
         ])
+        ->assertSessionHasNoErrors();
+
+    Mail::assertSent(AdminSecurityCodeMail::class, function ($mail) use (&$oldCode) {
+        $oldCode = $mail->otp;
+
+        return $mail->hasTo('oldadmin@cspc.edu.ph');
+    });
+    Mail::assertSent(AdminEmailChangeOtpMail::class, function ($mail) use (&$newCode) {
+        $newCode = $mail->otp;
+
+        return $mail->hasTo('newadmin@cspc.edu.ph');
+    });
+
+    $this->actingAs($admin, 'admin')
         ->post(route('admin.settings.email.verify'), [
-            'code' => '654321',
+            'current_email_code' => $oldCode,
+            'new_email_code' => $newCode,
         ])
         ->assertRedirect()
         ->assertSessionMissing('pending_admin_email_change');
 
-    expect($admin->fresh()->email)->toBe('newadmin@cspc.edu.ph');
+    expect($admin->fresh()->email)->toBe('newadmin@cspc.edu.ph')
+        ->and($admin->fresh()->email_verified_at)->not->toBeNull();
 });
 
 test('admin email OTP verification rejects invalid code', function () {
@@ -424,34 +444,145 @@ test('admin email OTP verification rejects invalid code', function () {
     $this->actingAs($admin, 'admin')
         ->withSession([
             'pending_admin_email_change' => [
+                'admin_id' => $admin->id,
+                'current_email' => $admin->email,
+                'password_fingerprint' => hash('sha256', $admin->password),
                 'email' => 'newadmin@cspc.edu.ph',
-                'otp' => Hash::make('654321'),
+                'current_email_otp' => Hash::make('654321'),
+                'new_email_otp' => Hash::make('123456'),
+                'attempts' => 0,
                 'expires_at' => now()->addMinutes(10)->timestamp,
                 'last_sent_at' => now()->timestamp,
             ],
         ])
         ->post(route('admin.settings.email.verify'), [
-            'code' => '000000',
+            'current_email_code' => '000000',
+            'new_email_code' => '123456',
         ])
-        ->assertSessionHasErrors('code');
+        ->assertSessionHasErrors('current_email_code');
 
     expect($admin->fresh()->email)->toBe('oldadmin@cspc.edu.ph');
 });
 
+test('admin email change requires the current password before sending codes', function () {
+    Mail::fake();
+    $admin = Admin::factory()->create(['email' => 'oldadmin@cspc.edu.ph']);
+
+    $this->actingAs($admin, 'admin')
+        ->patch(route('admin.settings.email'), [
+            'email' => 'newadmin@cspc.edu.ph',
+            'current_password' => 'incorrect',
+        ])
+        ->assertSessionHasErrors('current_password')
+        ->assertSessionMissing('pending_admin_email_change');
+
+    Mail::assertNothingSent();
+});
+
+test('administrator security code email renders its code and purpose', function () {
+    $message = new AdminSecurityCodeMail('123456', 'Password Change', 'Alex');
+
+    expect($message->render())->toContain('123456', 'Password Change', 'Alex');
+});
+
+test('admin email change codes expire and lock after five wrong attempts', function () {
+    $admin = Admin::factory()->create(['email' => 'oldadmin@cspc.edu.ph']);
+    $pending = [
+        'admin_id' => $admin->id,
+        'current_email' => $admin->email,
+        'password_fingerprint' => hash('sha256', $admin->password),
+        'email' => 'newadmin@cspc.edu.ph',
+        'current_email_otp' => Hash::make('654321'),
+        'new_email_otp' => Hash::make('123456'),
+        'attempts' => 0,
+        'expires_at' => now()->addMinutes(10)->timestamp,
+        'last_sent_at' => now()->timestamp,
+    ];
+
+    $this->actingAs($admin, 'admin')->withSession(['pending_admin_email_change' => $pending]);
+
+    foreach (range(1, 5) as $attempt) {
+        $response = $this->post(route('admin.settings.email.verify'), [
+            'current_email_code' => '000000',
+            'new_email_code' => '123456',
+        ])->assertSessionHasErrors('current_email_code');
+    }
+
+    $response->assertSessionMissing('pending_admin_email_change');
+    $this->post(route('admin.settings.email.verify'), [
+        'current_email_code' => '654321',
+        'new_email_code' => '123456',
+    ])->assertSessionHasErrors('current_email_code');
+    expect($admin->fresh()->email)->toBe('oldadmin@cspc.edu.ph');
+
+    $pending['expires_at'] = now()->subSecond()->timestamp;
+    $this->withSession(['pending_admin_email_change' => $pending])
+        ->post(route('admin.settings.email.verify'), [
+            'current_email_code' => '654321',
+            'new_email_code' => '123456',
+        ])
+        ->assertSessionHasErrors('current_email_code')
+        ->assertSessionMissing('pending_admin_email_change');
+});
+
 test('admin can update password in settings', function () {
+    Mail::fake();
     $admin = Admin::factory()->create([
         'password' => bcrypt('old-secure-password'),
     ]);
+    $code = '';
+
+    $this->actingAs($admin, 'admin')
+        ->post(route('admin.settings.password.code'), ['current_password' => 'old-secure-password'])
+        ->assertSessionHasNoErrors();
+
+    Mail::assertSent(AdminSecurityCodeMail::class, function ($mail) use (&$code, $admin) {
+        $code = $mail->otp;
+
+        return $mail->hasTo($admin->email) && $mail->purpose === 'Password Change';
+    });
 
     $this->actingAs($admin, 'admin')
         ->put(route('admin.settings.password'), [
             'current_password' => 'old-secure-password',
             'password' => 'new-secure-password-123',
             'password_confirmation' => 'new-secure-password-123',
+            'security_code' => $code,
         ])
-        ->assertRedirect();
+        ->assertRedirect(route('login'));
 
-    expect(Hash::check('new-secure-password-123', $admin->fresh()->password))->toBeTrue();
+    expect(Hash::check('new-secure-password-123', $admin->fresh()->password))->toBeTrue()
+        ->and(auth('admin')->check())->toBeFalse();
+});
+
+test('admin password change requires a valid emailed code', function () {
+    Mail::fake();
+    $admin = Admin::factory()->create(['password' => bcrypt('old-secure-password')]);
+
+    $this->actingAs($admin, 'admin')
+        ->put(route('admin.settings.password'), [
+            'current_password' => 'old-secure-password',
+            'password' => 'new-secure-password-123',
+            'password_confirmation' => 'new-secure-password-123',
+            'security_code' => '123456',
+        ])
+        ->assertSessionHasErrors('security_code');
+
+    $this->post(route('admin.settings.password.code'), ['current_password' => 'incorrect'])
+        ->assertSessionHasErrors('current_password');
+    Mail::assertNothingSent();
+
+    $this->post(route('admin.settings.password.code'), ['current_password' => 'old-secure-password'])
+        ->assertSessionHasNoErrors();
+
+    $this->put(route('admin.settings.password'), [
+        'current_password' => 'old-secure-password',
+        'password' => 'new-secure-password-123',
+        'password_confirmation' => 'new-secure-password-123',
+        'security_code' => '000000',
+    ])->assertSessionHasErrors('security_code');
+
+    expect(Hash::check('old-secure-password', $admin->fresh()->password))->toBeTrue();
 });
 
 test('admin can toggle organization suspension', function () {

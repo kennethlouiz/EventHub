@@ -6,6 +6,8 @@ use App\Concerns\PasswordValidationRules;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdatePlatformSettingsRequest;
 use App\Mail\AdminEmailChangeOtpMail;
+use App\Mail\AdminSecurityCodeMail;
+use App\Models\Admin;
 use App\Models\PlatformSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +29,8 @@ class SettingsController extends Controller
     {
         $settings = PlatformSetting::current();
         $admin = auth('admin')->user();
-        $pendingEmailChange = $request->session()->get('pending_admin_email_change');
+        $pendingEmailChange = $this->pendingChange($request, 'pending_admin_email_change', $admin);
+        $pendingPasswordChange = $this->pendingChange($request, 'pending_admin_password_change', $admin);
 
         return Inertia::render('admin/settings', [
             'admin' => [
@@ -37,6 +40,11 @@ class SettingsController extends Controller
             'pendingEmailChange' => $pendingEmailChange ? [
                 'email' => $pendingEmailChange['email'],
                 'expires_at' => $pendingEmailChange['expires_at'],
+                'last_sent_at' => $pendingEmailChange['last_sent_at'],
+            ] : null,
+            'pendingPasswordChange' => $pendingPasswordChange ? [
+                'expires_at' => $pendingPasswordChange['expires_at'],
+                'last_sent_at' => $pendingPasswordChange['last_sent_at'],
             ] : null,
             'settings' => [
                 'site_name' => $settings->site_name,
@@ -63,11 +71,12 @@ class SettingsController extends Controller
     }
 
     /**
-     * Initiate administrator email change by generating and mailing an OTP.
+     * Start an email change after checking the administrator password.
      */
     public function updateEmail(Request $request): RedirectResponse
     {
-        $admin = $request->user('admin') ?? auth('admin')->user();
+        $admin = $request->user('admin');
+        $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
 
         $validated = $request->validate([
             'email' => [
@@ -75,48 +84,42 @@ class SettingsController extends Controller
                 'string',
                 'email',
                 'max:255',
-                Rule::unique('admins', 'email')->ignore($admin?->id),
+                Rule::unique('admins', 'email')->ignore($admin->id),
             ],
+            'current_password' => $this->currentPasswordRules('admin'),
         ]);
 
-        $newEmail = strtolower($validated['email']);
+        $newEmail = $validated['email'];
 
-        if (strtolower((string) $admin?->email) === $newEmail) {
+        if (strtolower($admin->email) === $newEmail) {
             return back()->withErrors([
                 'email' => 'The entered email is already your current email address.',
             ]);
         }
 
-        $otp = sprintf('%06d', random_int(100000, 999999));
-
-        if (app()->environment('local')) {
-            Log::info("Admin email change OTP for [{$newEmail}]: {$otp}");
-        }
+        $currentEmailCode = $this->newCode();
+        do {
+            $newEmailCode = $this->newCode();
+        } while ($newEmailCode === $currentEmailCode);
 
         try {
-            Mail::to($newEmail)->send(
-                new AdminEmailChangeOtpMail($otp, $admin?->name ?? 'Administrator')
-            );
+            Mail::to($admin->email)->send(new AdminSecurityCodeMail($currentEmailCode, 'Email Change', $admin->name));
+            Mail::to($newEmail)->send(new AdminEmailChangeOtpMail($newEmailCode, $admin->name));
         } catch (\Throwable $e) {
             $request->session()->forget('pending_admin_email_change');
+            Log::error('Failed to send administrator email change codes', ['admin_id' => $admin->id, 'error' => $e->getMessage()]);
 
-            Log::error('Failed to send administrator email change OTP', [
-                'email' => $newEmail,
-                'error' => $e->getMessage(),
-            ]);
-
-            $isAuthError = str_contains($e->getMessage(), '535') || str_contains($e->getMessage(), 'BadCredentials');
-
-            return back()->withErrors([
-                'email' => $isAuthError
-                    ? 'SMTP Authentication failed. If your Google account password was recently changed, Google automatically revoked your App Password. Please generate a new 16-character Google App Password and update MAIL_PASSWORD in .env.'
-                    : 'Unable to send verification code right now. Please check your network and mail settings: '.$e->getMessage(),
-            ]);
+            return back()->withErrors(['email' => 'Unable to send verification codes right now. Please try again later.']);
         }
 
         $request->session()->put('pending_admin_email_change', [
+            'admin_id' => $admin->id,
+            'current_email' => $admin->email,
+            'password_fingerprint' => hash('sha256', $admin->password),
             'email' => $newEmail,
-            'otp' => Hash::make($otp),
+            'current_email_otp' => Hash::make($currentEmailCode),
+            'new_email_otp' => Hash::make($newEmailCode),
+            'attempts' => 0,
             'expires_at' => now()->addMinutes(10)->timestamp,
             'last_sent_at' => now()->timestamp,
         ]);
@@ -124,104 +127,87 @@ class SettingsController extends Controller
         return back()->with([
             'otp_sent' => true,
             'pending_email' => $newEmail,
-            'toast_info' => "A 6-digit verification code has been sent to {$newEmail}.",
+            'toast_info' => 'Verification codes were sent to your current and new email addresses.',
         ]);
     }
 
     /**
-     * Verify OTP and finalize the administrator email change.
+     * Require both mailboxes before changing the sign-in address.
      */
     public function verifyEmailOtp(Request $request): RedirectResponse
     {
-        $request->validate([
-            'code' => ['required', 'string', 'size:6'],
+        $validated = $request->validate([
+            'current_email_code' => ['required', 'digits:6'],
+            'new_email_code' => ['required', 'digits:6'],
         ]);
 
-        $pending = $request->session()->get('pending_admin_email_change');
+        $admin = $request->user('admin');
+        $pending = $this->pendingChange($request, 'pending_admin_email_change', $admin);
 
-        if (! $pending) {
-            return back()->withErrors([
-                'code' => 'Verification session expired. Please request a new verification code.',
-            ]);
+        if ($pending === null) {
+            return back()->withErrors(['current_email_code' => 'Verification request expired. Please request new codes.']);
         }
 
-        if (now()->timestamp > $pending['expires_at']) {
+        if (! Hash::check($validated['current_email_code'], $pending['current_email_otp'])
+            || ! Hash::check($validated['new_email_code'], $pending['new_email_otp'])) {
+            return $this->failedCode($request, 'pending_admin_email_change', $pending, 'current_email_code');
+        }
+
+        if (Admin::query()->where('email', $pending['email'])->whereKeyNot($admin->id)->exists()) {
             $request->session()->forget('pending_admin_email_change');
 
-            return back()->withErrors([
-                'code' => 'Verification code has expired. Please request a new one.',
-            ]);
+            return back()->withErrors(['current_email_code' => 'That email address is now in use. Start a new request.']);
         }
 
-        if (! Hash::check($request->code, $pending['otp'])) {
-            return back()->withErrors([
-                'code' => 'Invalid verification code. Please check your inbox and try again.',
-            ]);
-        }
-
-        $admin = $request->user('admin') ?? auth('admin')->user();
-        $admin?->update([
-            'email' => $pending['email'],
-        ]);
+        $admin->email = $pending['email'];
+        $admin->email_verified_at = now();
+        $admin->save();
 
         $request->session()->forget('pending_admin_email_change');
 
-        return back()->with('toast_success', 'Administrator email address verified and updated successfully.');
+        return back()->with('toast_success', 'Administrator email address updated.');
     }
 
     /**
-     * Resend verification code to the pending email.
+     * Resend fresh codes to both email addresses.
      */
     public function resendEmailOtp(Request $request): RedirectResponse
     {
-        $pending = $request->session()->get('pending_admin_email_change');
+        $admin = $request->user('admin');
+        $pending = $this->pendingChange($request, 'pending_admin_email_change', $admin);
 
-        if (! $pending) {
-            return back()->withErrors([
-                'code' => 'No pending email change request found.',
-            ]);
+        if ($pending === null) {
+            return back()->withErrors(['current_email_code' => 'No active email change request was found.']);
         }
 
         if (now()->timestamp - $pending['last_sent_at'] < 60) {
             $secondsRemaining = 60 - (now()->timestamp - $pending['last_sent_at']);
 
-            return back()->withErrors([
-                'code' => "Please wait {$secondsRemaining} seconds before requesting a new code.",
-            ]);
+            return back()->withErrors(['current_email_code' => "Please wait {$secondsRemaining} seconds before requesting new codes."]);
         }
 
-        $admin = $request->user('admin') ?? auth('admin')->user();
-        $otp = sprintf('%06d', random_int(100000, 999999));
-
-        if (app()->environment('local')) {
-            Log::info("Resending Admin email change OTP for [{$pending['email']}]: {$otp}");
-        }
+        $currentEmailCode = $this->newCode();
+        do {
+            $newEmailCode = $this->newCode();
+        } while ($newEmailCode === $currentEmailCode);
 
         try {
-            Mail::to($pending['email'])->send(
-                new AdminEmailChangeOtpMail($otp, $admin?->name ?? 'Administrator')
-            );
+            Mail::to($admin->email)->send(new AdminSecurityCodeMail($currentEmailCode, 'Email Change', $admin->name));
+            Mail::to($pending['email'])->send(new AdminEmailChangeOtpMail($newEmailCode, $admin->name));
         } catch (\Throwable $e) {
-            Log::error('Failed to resend administrator email change OTP', [
-                'email' => $pending['email'],
-                'error' => $e->getMessage(),
-            ]);
+            Log::error('Failed to resend administrator email change codes', ['admin_id' => $admin->id, 'error' => $e->getMessage()]);
 
-            $isAuthError = str_contains($e->getMessage(), '535') || str_contains($e->getMessage(), 'BadCredentials');
-
-            return back()->withErrors([
-                'code' => $isAuthError
-                    ? 'SMTP Authentication failed. If your Google account password was recently changed, Google revoked your App Password. Please update MAIL_PASSWORD in .env.'
-                    : 'Unable to resend verification code right now. Please check your mail settings.',
-            ]);
+            return back()->withErrors(['current_email_code' => 'Unable to resend verification codes right now. Please try again later.']);
         }
 
-        $pending['otp'] = Hash::make($otp);
+        $pending['current_email_otp'] = Hash::make($currentEmailCode);
+        $pending['new_email_otp'] = Hash::make($newEmailCode);
+        $pending['attempts'] = 0;
         $pending['expires_at'] = now()->addMinutes(10)->timestamp;
         $pending['last_sent_at'] = now()->timestamp;
         $request->session()->put('pending_admin_email_change', $pending);
 
-        return back()->with('toast_info', "A fresh verification code has been sent to {$pending['email']}.");
+        return back()->with('toast_info', 'Fresh verification codes were sent to both email addresses.');
     }
 
     /**
@@ -235,21 +221,114 @@ class SettingsController extends Controller
     }
 
     /**
-     * Update administrator account password.
+     * Send a password-change code to the current administrator email.
+     */
+    public function sendPasswordCode(Request $request): RedirectResponse
+    {
+        $admin = $request->user('admin');
+        $request->validate(['current_password' => $this->currentPasswordRules('admin')]);
+        $pending = $this->pendingChange($request, 'pending_admin_password_change', $admin);
+
+        if ($pending && now()->timestamp - $pending['last_sent_at'] < 60) {
+            return back()->withErrors(['security_code' => 'Please wait before requesting another code.']);
+        }
+
+        $code = $this->newCode();
+
+        try {
+            Mail::to($admin->email)->send(new AdminSecurityCodeMail($code, 'Password Change', $admin->name));
+        } catch (\Throwable $e) {
+            Log::error('Failed to send administrator password change code', ['admin_id' => $admin->id, 'error' => $e->getMessage()]);
+
+            return back()->withErrors(['security_code' => 'Unable to send a verification code right now. Please try again later.']);
+        }
+
+        $request->session()->put('pending_admin_password_change', [
+            'admin_id' => $admin->id,
+            'current_email' => $admin->email,
+            'password_fingerprint' => hash('sha256', $admin->password),
+            'otp' => Hash::make($code),
+            'attempts' => 0,
+            'expires_at' => now()->addMinutes(10)->timestamp,
+            'last_sent_at' => now()->timestamp,
+        ]);
+
+        return back()->with('toast_info', 'A password change code was sent to your current email.');
+    }
+
+    /**
+     * Update the password after checking the current password and emailed code.
      */
     public function updatePassword(Request $request): RedirectResponse
     {
-        $admin = $request->user('admin') ?? auth('admin')->user();
+        $admin = $request->user('admin');
 
         $validated = $request->validate([
-            'current_password' => $this->currentPasswordRules(),
-            'password' => $this->passwordRules(),
+            'current_password' => $this->currentPasswordRules('admin'),
+            'password' => [...$this->passwordRules(), 'different:current_password'],
+            'security_code' => ['required', 'digits:6'],
         ]);
 
-        $admin?->update([
-            'password' => Hash::make($validated['password']),
-        ]);
+        $pending = $this->pendingChange($request, 'pending_admin_password_change', $admin);
 
-        return back()->with('toast_success', 'Administrator password updated successfully.');
+        if ($pending === null) {
+            return back()->withErrors(['security_code' => 'Verification request expired. Please request a new code.']);
+        }
+
+        if (! Hash::check($validated['security_code'], $pending['otp'])) {
+            return $this->failedCode($request, 'pending_admin_password_change', $pending, 'security_code');
+        }
+
+        $admin->update(['password' => $validated['password']]);
+        $request->session()->forget(['pending_admin_password_change', 'pending_admin_email_change']);
+        auth('admin')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        Inertia::clearHistory();
+
+        return to_route('login')->with('toast_success', 'Password updated. Please sign in again.');
+    }
+
+    private function newCode(): string
+    {
+        return sprintf('%06d', random_int(0, 999999));
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function pendingChange(Request $request, string $key, ?Admin $admin): ?array
+    {
+        $pending = $request->session()->get($key);
+
+        if (! $admin || ! is_array($pending)
+            || ($pending['admin_id'] ?? null) !== $admin->id
+            || ($pending['current_email'] ?? null) !== $admin->email
+            || ($pending['password_fingerprint'] ?? null) !== hash('sha256', $admin->password)
+            || now()->timestamp >= ($pending['expires_at'] ?? 0)) {
+            $request->session()->forget($key);
+
+            return null;
+        }
+
+        return $pending;
+    }
+
+    /**
+     * @param  array<string, mixed>  $pending
+     */
+    private function failedCode(Request $request, string $key, array $pending, string $field): RedirectResponse
+    {
+        $pending['attempts'] = ($pending['attempts'] ?? 0) + 1;
+
+        if ($pending['attempts'] >= 5) {
+            $request->session()->forget($key);
+
+            return back()->withErrors([$field => 'Too many incorrect codes. Start a new request.']);
+        }
+
+        $request->session()->put($key, $pending);
+
+        return back()->withErrors([$field => 'The verification code is invalid.']);
     }
 }

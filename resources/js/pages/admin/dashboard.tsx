@@ -9,7 +9,6 @@ import {
     Clock,
     GraduationCap,
     Layers,
-    LayoutGrid,
     Medal,
     Star,
     TrendingUp,
@@ -23,7 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { DEPARTMENT_HEX_COLORS, type DepartmentCode } from '@/config/department-colors';
+import { getDepartmentHexColor } from '@/config/department-colors';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
@@ -495,21 +494,20 @@ export default function AdminDashboard({
                                 <CardContent className="p-5 space-y-3.5">
                                     {studentsByDepartment.length > 0 ? (
                                         studentsByDepartment.map((dept) => {
-                                            const code = dept.department as DepartmentCode;
-                                            const hex = DEPARTMENT_HEX_COLORS[code] ?? '#64748b';
+                                            const hex = getDepartmentHexColor(dept.department);
                                             const pct = Math.max(6, Math.round((dept.total / maxDeptTotal) * 100));
 
                                             return (
                                                 <div key={dept.department} className="space-y-1.5">
                                                     <div className="flex items-center justify-between text-xs">
-                                                        <div className="flex items-center gap-2">
+                                                        <div className="flex min-w-0 flex-1 items-center gap-2">
                                                             <span
                                                                 className="h-2.5 w-2.5 rounded-full shrink-0"
                                                                 style={{ backgroundColor: hex }}
                                                             />
-                                                            <span className="font-semibold text-foreground">{dept.department}</span>
+                                                            <span className="min-w-0 font-semibold text-foreground">{dept.department}</span>
                                                         </div>
-                                                        <span className="text-xs font-bold text-muted-foreground tabular-nums">
+                                                        <span className="shrink-0 text-right text-xs font-bold text-muted-foreground tabular-nums">
                                                             {dept.total} {dept.total === 1 ? 'student' : 'students'}
                                                         </span>
                                                     </div>

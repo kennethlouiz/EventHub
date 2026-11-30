@@ -15,6 +15,7 @@ use InvalidArgumentException;
 
 #[Signature('sports:repair-lower-quarterfinals
     {sport-event-id : The sport ID from the tournament workspace}
+    {--pair=* : Desired opponents as "Team A|Team B"; supply both quarterfinal pairs}
     {--apply : Save the crossover for the two unplayed quarterfinals}')]
 #[Description('Preview or repair the lower-quarterfinal crossover in an existing seven-team double-elimination bracket')]
 class RepairLowerQuarterfinalsCommand extends Command
@@ -79,7 +80,7 @@ class RepairLowerQuarterfinalsCommand extends Command
         [$first, $second] = $this->bracketRound($playoffMatches, 'L', 2, 2);
         [$lowerSemifinal] = $this->bracketRound($playoffMatches, 'L', 3, 1);
         [$lowerFinal] = $this->bracketRound($playoffMatches, 'L', 4, 1);
-        $this->bracketRound($playoffMatches, 'W', 3, 1);
+        [$upperFinal] = $this->bracketRound($playoffMatches, 'W', 3, 1);
 
         $quarterfinalIds = [$first->id, $second->id];
         $loserDestinations = [$upperFirst->loser_to_match_id, $upperSecond->loser_to_match_id];
@@ -115,7 +116,7 @@ class RepairLowerQuarterfinalsCommand extends Command
             }
         }
 
-        if ($alreadyCorrected) {
+        if ($alreadyCorrected && $this->option('pair') === []) {
             $this->info('The lower quarterfinals are already correct.');
 
             return null;
@@ -128,6 +129,14 @@ class RepairLowerQuarterfinalsCommand extends Command
         }
 
         $awayTeamChanges = [$first->id => $upperLoserIds[1], $second->id => $upperLoserIds[0]];
+        if ($this->option('pair') !== []) {
+            $awayTeamChanges = $this->requestedOpponents(collect([$first, $second]), $teams, $upperLoserIds);
+            if ($awayTeamChanges === [$first->id => $first->away_team_id, $second->id => $second->away_team_id]) {
+                $this->info('The requested lower-quarterfinal pairings are already saved.');
+
+                return null;
+            }
+        }
         $sport->load('event');
         $this->line("#{$sport->id} {$sport->event->title} · {$sport->sport_type}");
         $this->table(['Fixture', 'Saved pairing', 'Proposed pairing'], collect([$first, $second])
@@ -146,8 +155,15 @@ class RepairLowerQuarterfinalsCommand extends Command
             }
         }
 
+        if ($upperFinal->loser_to_match_id !== $lowerFinal->id || $upperFinal->loser_to_slot !== 'away'
+            || $upperFinal->winner_to_match_id !== $grandFinal->id || $upperFinal->winner_to_slot !== 'home'
+            || $lowerFinal->away_team_id !== $upperFinal->loserTeamId()
+            || $grandFinal->home_team_id !== $upperFinal->winnerTeamId()) {
+            throw new InvalidArgumentException('The saved upper-final advancement does not match its result.');
+        }
+
         if ($lowerSemifinal->home_team_id !== null || $lowerSemifinal->away_team_id !== null
-            || $lowerFinal->home_team_id !== null || $lowerFinal->away_team_id !== null
+            || $lowerFinal->home_team_id !== null
             || $grandFinal->away_team_id !== null || $sport->champion_team_id !== null) {
             throw new InvalidArgumentException('The lower bracket has already advanced beyond the quarterfinals.');
         }
@@ -166,12 +182,55 @@ class RepairLowerQuarterfinalsCommand extends Command
             return null;
         }
 
-        $upperFirst->update(['loser_to_match_id' => $second->id]);
-        $upperSecond->update(['loser_to_match_id' => $first->id]);
+        $upperFirst->update(['loser_to_match_id' => array_search($upperLoserIds[0], $awayTeamChanges, true)]);
+        $upperSecond->update(['loser_to_match_id' => array_search($upperLoserIds[1], $awayTeamChanges, true)]);
         $first->update(['away_team_id' => $awayTeamChanges[$first->id]]);
         $second->update(['away_team_id' => $awayTeamChanges[$second->id]]);
 
         return $sport->event_id;
+    }
+
+    /**
+     * @param  Collection<int, SportMatch>  $fixtures
+     * @param  Collection<int, string>  $teams
+     * @param  list<int>  $upperLoserIds
+     * @return array<int, int>
+     */
+    private function requestedOpponents(Collection $fixtures, Collection $teams, array $upperLoserIds): array
+    {
+        $pairs = $this->option('pair');
+        if (count($pairs) !== 2) {
+            throw new InvalidArgumentException('Supply both desired pairings using --pair="Team A|Team B" twice.');
+        }
+
+        $requested = [];
+        $used = [];
+        foreach ($pairs as $pair) {
+            $names = array_map('trim', explode('|', $pair));
+            if (count($names) !== 2 || in_array('', $names, true)) {
+                throw new InvalidArgumentException('Each pairing must contain two team names separated by |.');
+            }
+
+            $ids = [];
+            foreach ($names as $name) {
+                $matching = $teams->filter(fn (string $team): bool => strcasecmp($team, $name) === 0);
+                if ($matching->count() !== 1) {
+                    throw new InvalidArgumentException("Choose a unique quarterfinal team name: {$name}.");
+                }
+                $ids[] = (int) $matching->keys()->first();
+            }
+
+            $fixture = $fixtures->first(fn (SportMatch $match): bool => in_array($match->home_team_id, $ids, true));
+            $opponents = array_values(array_intersect($ids, $upperLoserIds));
+            if ($fixture === null || count($opponents) !== 1 || count(array_unique($ids)) !== 2
+                || array_intersect($ids, $used) !== []) {
+                throw new InvalidArgumentException('Each pairing must use one lower-bracket winner and one upper-semifinal loser, with each team used once.');
+            }
+            $requested[$fixture->id] = $opponents[0];
+            $used = [...$used, ...$ids];
+        }
+
+        return $fixtures->mapWithKeys(fn (SportMatch $match): array => [$match->id => $requested[$match->id]])->all();
     }
 
     /**
