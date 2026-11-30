@@ -27,7 +27,7 @@ class ReceiptTemplateController extends Controller
 
         return Inertia::render('organization/receipt-template', [
             'event' => new EventResource($event),
-            'mode' => $event->receipt_template_mode ?? 'default',
+            'mode' => $event->receipt_template_mode === 'custom' ? 'custom' : 'default',
             'template' => ReceiptService::templatePayload($event->receipt_template),
             'defaultFields' => ReceiptService::defaultFields(),
             'organizationName' => $event->organization->name,
@@ -42,11 +42,7 @@ class ReceiptTemplateController extends Controller
         if ($mode !== 'custom') {
             $event->update(['receipt_template_mode' => $mode]);
 
-            $message = $mode === 'goods'
-                ? 'The Goods Receipt layout will be used for new payments for this event.'
-                : 'The default receipt will be used for new payments for this event.';
-
-            return back()->with('toast_success', $message);
+            return back()->with('toast_success', 'The default EventHub receipt will be used for new payments for this event.');
         }
 
         $template = $event->receipt_template ?? [];

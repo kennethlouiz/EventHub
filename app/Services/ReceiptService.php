@@ -57,13 +57,11 @@ class ReceiptService
             }
 
             $layout = $template !== null ? 'custom' : 'default';
-            if ($newPayment && $receipt->event->receipt_template_mode === 'goods') {
-                $layout = 'goods';
-            }
 
             $receipt->receipt_snapshot = [
                 'receipt_number' => sprintf('EH-%06d', $receipt->id),
                 'layout' => $layout,
+                'layout_version' => $layout === 'default' && $newPayment ? 2 : null,
                 'fee' => $receipt->event->fee !== null ? (float) $receipt->event->fee : null,
                 'paid_at' => $receipt->fee_paid_at?->toIso8601String(),
                 'registered_at' => $receipt->registered_at?->toIso8601String(),

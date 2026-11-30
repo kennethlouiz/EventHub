@@ -36,7 +36,7 @@ class UpdateReceiptTemplateRequest extends FormRequest
         /** @var Event $event */
         $event = $this->route('event');
         $rules = [
-            'mode' => ['required', Rule::in(['default', 'custom', 'goods'])],
+            'mode' => ['required', Rule::in(['default', 'custom'])],
             'image' => ['bail', Rule::requiredIf($custom && empty($event->receipt_template['image_path'])), 'nullable', 'image', 'mimes:png,jpg,jpeg', 'extensions:png,jpg,jpeg', 'max:5120', 'dimensions:max_width=6000,max_height=6000'],
         ];
         if (! $custom) {

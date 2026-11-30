@@ -31,11 +31,11 @@ import type {
     ReceiptFieldLayout,
     ReceiptTemplate,
 } from '@/lib/receipt-template';
-import type { EventResource, ReceiptLayout, ReceiptResource } from '@/types';
+import type { EventResource, ReceiptMode, ReceiptResource } from '@/types';
 
 interface Props {
     event: { data: EventResource };
-    mode: ReceiptLayout;
+    mode: ReceiptMode;
     template: ReceiptTemplate | null;
     defaultFields: Record<ReceiptFieldKey, ReceiptFieldLayout>;
     organizationName: string;
@@ -113,6 +113,7 @@ export default function ReceiptTemplateEditor({
         id: 0,
         receipt_number: 'EH-000001',
         layout: form.data.mode,
+        layout_version: form.data.mode === 'default' ? 2 : null,
         paid_at: previewPaidAt,
         registered_at: previewPaidAt,
         fee: hostedEvent.fee != null ? Number(hostedEvent.fee) : 0,
@@ -158,7 +159,7 @@ export default function ReceiptTemplateEditor({
         });
     }
 
-    function chooseMode(value: ReceiptLayout) {
+    function chooseMode(value: ReceiptMode) {
         form.setData((data) => ({ ...data, mode: value, image: null }));
         form.clearErrors();
         setUpload(null);
@@ -224,24 +225,6 @@ export default function ReceiptTemplateEditor({
                                                 }
                                             />
                                             Default EventHub receipt
-                                        </Label>
-                                        <Label
-                                            htmlFor="receipt-mode-goods"
-                                            className="flex cursor-pointer items-center gap-3 rounded-lg border p-3"
-                                        >
-                                            <input
-                                                id="receipt-mode-goods"
-                                                type="radio"
-                                                name="receipt-mode"
-                                                value="goods"
-                                                checked={
-                                                    form.data.mode === 'goods'
-                                                }
-                                                onChange={() =>
-                                                    chooseMode('goods')
-                                                }
-                                            />
-                                            Goods Receipt
                                         </Label>
                                         <Label
                                             htmlFor="receipt-mode-custom"

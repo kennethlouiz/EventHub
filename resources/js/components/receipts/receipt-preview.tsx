@@ -32,7 +32,10 @@ export function ReceiptPreview({
     const issuer = values.organization_name;
     const amount = values.amount;
 
-    if (receipt.layout === 'goods') {
+    const isCurrentDefault =
+        receipt.layout === 'default' && receipt.layout_version === 2;
+
+    if (receipt.layout === 'goods' || isCurrentDefault) {
         return (
             <article className="receipt-preview bg-white p-6 text-slate-900 sm:p-10 print:p-0">
                 <header className="border-y-2 border-teal-800 py-5 print:border-slate-900">
@@ -40,7 +43,9 @@ export function ReceiptPreview({
                         {issuer}
                     </p>
                     <h1 className="mt-1 text-3xl leading-tight font-bold">
-                        Goods Receipt
+                        {isCurrentDefault
+                            ? 'Registration/Event Fee Receipt'
+                            : 'Goods Receipt'}
                     </h1>
                     <p className="mt-2 text-sm">
                         Receipt No.{' '}

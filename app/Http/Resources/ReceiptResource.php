@@ -30,6 +30,7 @@ class ReceiptResource extends JsonResource
             'id' => $this->id,
             'receipt_number' => $snapshot['receipt_number'] ?? sprintf('EH-%06d', $this->id),
             'layout' => $snapshot['layout'] ?? ($template === null ? 'default' : 'custom'),
+            'layout_version' => $snapshot['layout_version'] ?? null,
             'fee' => $snapshot['fee'] ?? ($this->event->fee !== null ? (float) $this->event->fee : null),
             'paid_at' => $snapshot['paid_at'] ?? optional($this->fee_paid_at)->toIso8601String(),
             'registered_at' => $snapshot['registered_at'] ?? optional($this->registered_at)->toIso8601String(),

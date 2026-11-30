@@ -305,7 +305,8 @@ test('template editor previews the default event receipt and can save without an
         organizationName: 'Science Society',
     });
     assert.match(rendered.body, /Default EventHub receipt/);
-    assert.match(rendered.body, /Event Registration Fee Receipt/);
+    assert.match(rendered.body, /Registration\/Event Fee Receipt/);
+    assert.doesNotMatch(rendered.body, /Goods Receipt|receipt-mode-goods/);
     assert.match(rendered.body, /Student Summit/);
     assert.match(rendered.body, /375\.00/);
     assert.doesNotMatch(rendered.body, /type="file"/);
@@ -346,7 +347,7 @@ test('template editor previews its event image and offers positioning controls a
     );
 });
 
-test('default choice previews the standard receipt even when an image design is saved', async () => {
+test('default choice previews the Registration/Event Fee receipt even when an image design is saved', async () => {
     const { default: Editor } =
         await import('../pages/organization/receipt-template.tsx');
     const rendered = await renderReceiptPage(Editor, {
@@ -361,7 +362,7 @@ test('default choice previews the standard receipt even when an image design is 
         /<script\b[^>]*>[\s\S]*?<\/script>/g,
         '',
     );
-    assert.match(markup, /Event Registration Fee Receipt/);
+    assert.match(markup, /Registration\/Event Fee Receipt/);
     assert.doesNotMatch(
         markup,
         /receipt-template-canvas|type="file"|Fields to show/,
@@ -373,13 +374,14 @@ test('default choice previews the standard receipt even when an image design is 
     );
 });
 
-test('Goods Receipt uses the same dedicated layout in settings and the printable receipt', async () => {
+test('the default Registration/Event Fee receipt uses the same layout in settings and print', async () => {
     const { default: Editor } =
         await import('../pages/organization/receipt-template.tsx');
     const { default: PrintableReceipt } =
         await import('../pages/student/receipt.tsx');
     const data = receipt({
-        layout: 'goods',
+        layout: 'default',
+        layout_version: 2,
         fee: 375,
         payer: {
             name: 'Maria Dela Cruz',
@@ -389,7 +391,7 @@ test('Goods Receipt uses the same dedicated layout in settings and the printable
     });
     const settings = await renderReceiptPage(Editor, {
         event: { data: { ...data.event, id: 116, fee: data.fee } },
-        mode: 'goods',
+        mode: 'default',
         previewPaidAt: data.paid_at,
         template: template(),
         defaultFields: template().fields,
@@ -407,13 +409,19 @@ test('Goods Receipt uses the same dedicated layout in settings and the printable
     const previewArticle = getReceiptArticle(settings.body);
     assert.ok(previewArticle);
     assert.equal(previewArticle, getReceiptArticle(printable.body));
-    assert.match(previewArticle, /<h1[^>]*>Goods Receipt<\/h1>/);
+    assert.match(previewArticle, /<h1[^>]*>Registration\/Event Fee Receipt<\/h1>/);
     assert.match(previewArticle, /Science Society[\s\S]*EH-000001/);
     assert.match(previewArticle, /Maria Dela Cruz[\s\S]*Student Summit/);
     assert.match(previewArticle, /Total amount paid[\s\S]*375\.00/);
-    assert.match(settings.body, /id="receipt-mode-goods"[^>]*checked=""/);
+    assert.match(settings.body, /id="receipt-mode-default"[^>]*checked=""/);
+    assert.doesNotMatch(settings.body, /Goods Receipt|receipt-mode-goods/);
     assert.doesNotMatch(settings.body, /type="file"/);
     assert.match(printable.body, /@page\s*\{\s*size: A4 portrait/);
+});
+
+test('historical Goods and earlier default receipts retain their issued titles', () => {
+    assert.match(preview(receipt({ layout: 'goods' })), /Goods Receipt/);
+    assert.match(preview(receipt({ layout: 'default' })), /Event Registration Fee Receipt/);
 });
 
 test('custom choice without an image requests an image upload and cannot be saved', async () => {

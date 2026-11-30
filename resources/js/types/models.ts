@@ -716,11 +716,13 @@ export interface ParticipantResource {
 }
 
 export type ReceiptLayout = 'default' | 'custom' | 'goods';
+export type ReceiptMode = 'default' | 'custom';
 
 export interface ReceiptResource {
     id: number;
     receipt_number: string;
     layout: ReceiptLayout;
+    layout_version?: number | null;
     fee: number | null;
     paid_at: string | null;
     registered_at: string | null;
