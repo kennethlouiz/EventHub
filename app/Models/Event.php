@@ -446,7 +446,8 @@ class Event extends Model
         $includesCultural = in_array($kind, ['cultural', 'sports_and_cultural'], true);
 
         if ($includesSports) {
-            $existingSports = $this->sportEvents()->pluck('sport_type')->all();
+            $existingSportEvents = $this->sportEvents()->withExists('matches')->get()->keyBy('sport_type');
+            $existingSports = $existingSportEvents->keys()->all();
             $allowedSports = $selectedSports ?? ($existingSports !== [] ? $existingSports : null);
 
             foreach (CspcIntramuralsRules::getOfficialSportsTemplates() as $tpl) {
@@ -454,12 +455,15 @@ class Event extends Model
                     continue;
                 }
 
+                $existingSport = $existingSportEvents->get($tpl['sport_type']);
+                $preserveBasketballBracket = str_starts_with($tpl['sport_type'], 'Basketball') && $existingSport?->matches_exists;
+
                 $this->sportEvents()->updateOrCreate(
                     ['sport_type' => $tpl['sport_type']],
                     [
                         'format' => $tpl['format'],
-                        'bracket_format' => $tpl['bracket_format'],
-                        'has_third_place_match' => $tpl['has_third_place_match'] ?? true,
+                        'bracket_format' => $preserveBasketballBracket ? $existingSport->bracket_format : $tpl['bracket_format'],
+                        'has_third_place_match' => $preserveBasketballBracket ? $existingSport->has_third_place_match : ($tpl['has_third_place_match'] ?? true),
                         'allow_draws' => $tpl['allow_draws'] ?? false,
                         'win_points' => $tpl['win_points'] ?? 3,
                         'draw_points' => $tpl['draw_points'] ?? 1,

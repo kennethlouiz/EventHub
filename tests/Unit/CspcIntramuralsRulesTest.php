@@ -3,7 +3,9 @@
 use App\Support\CspcIntramuralsRules;
 
 test('intramurals rules support official formats from 2025 proposal', function () {
-    expect(CspcIntramuralsRules::defaultFormatForSport("Basketball (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Basketball (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_DOUBLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport("Basketball (Women's)"))->toBe(CspcIntramuralsRules::FORMAT_DOUBLE_ELIMINATION);
+    expect(CspcIntramuralsRules::defaultFormatForSport('Basketball'))->toBe(CspcIntramuralsRules::FORMAT_DOUBLE_ELIMINATION);
     expect(CspcIntramuralsRules::defaultFormatForSport("Volleyball (Women's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
     expect(CspcIntramuralsRules::defaultFormatForSport("Sepak Takraw (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);
     expect(CspcIntramuralsRules::defaultFormatForSport("Arnis (Men's)"))->toBe(CspcIntramuralsRules::FORMAT_SINGLE_ELIMINATION);

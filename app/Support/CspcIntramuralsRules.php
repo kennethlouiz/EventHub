@@ -252,9 +252,9 @@ class CspcIntramuralsRules
      * @var array<string, string>
      */
     public const SPORT_FORMATS = [
-        'Basketball' => self::FORMAT_SINGLE_ELIMINATION,
-        "Basketball (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
-        "Basketball (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
+        'Basketball' => self::FORMAT_DOUBLE_ELIMINATION,
+        "Basketball (Men's)" => self::FORMAT_DOUBLE_ELIMINATION,
+        "Basketball (Women's)" => self::FORMAT_DOUBLE_ELIMINATION,
         'Volleyball' => self::FORMAT_SINGLE_ELIMINATION,
         "Volleyball (Men's)" => self::FORMAT_SINGLE_ELIMINATION,
         "Volleyball (Women's)" => self::FORMAT_SINGLE_ELIMINATION,
@@ -732,8 +732,8 @@ class CspcIntramuralsRules
             [
                 'sport_type' => "Basketball (Men's)",
                 'format' => 'team',
-                'bracket_format' => 'single_elimination',
-                'has_third_place_match' => true,
+                'bracket_format' => 'double_elimination',
+                'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 40,
                 'min_players' => 5,
@@ -745,8 +745,8 @@ class CspcIntramuralsRules
             [
                 'sport_type' => "Basketball (Women's)",
                 'format' => 'team',
-                'bracket_format' => 'single_elimination',
-                'has_third_place_match' => true,
+                'bracket_format' => 'double_elimination',
+                'has_third_place_match' => false,
                 'allow_draws' => false,
                 'match_duration_minutes' => 40,
                 'min_players' => 5,

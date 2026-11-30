@@ -4,7 +4,9 @@ use App\Models\CulturalEntry;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\OrganizationOfficer;
+use App\Models\SportEvent;
 use App\Models\SportMatch;
+use App\Models\SportTeam;
 use App\Models\Student;
 use App\Support\CspcIntramuralsRules;
 use App\Support\OrganizationContext;
@@ -52,6 +54,63 @@ test('rules expose criteria quiz rounds placement points and proposal confirmati
         ->and($categories['Mr. and Ms. Intramurals']['criteria'])->toBe([])
         ->and($categories['E-Games (Call of Duty: Mobile)']['confirmation_required'])->toContain('no event-specific')
         ->and($categories["Chess (Men's)"]['points_table'][0]['points'])->toBe(8);
+});
+
+test('official basketball creation and editing use a double elimination bracket', function (string $type) {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    $payload = [...siklabSetupPayload(), 'competition_kind' => 'sports', 'selected_sports' => [$type], 'selected_culturals' => []];
+    $this->actingAs($organization, 'organization')->get(route('organization.sports.create'))
+        ->assertInertia(fn (Assert $page) => $page->where('officialSportsTemplates', function ($templates) use ($type): bool {
+            $template = collect($templates)->firstWhere('sport_type', $type);
+
+            return $template['bracket_format'] === 'double_elimination' && $template['has_third_place_match'] === false;
+        }));
+    $this->post(route('organization.sports.store'), $payload)->assertSessionHasNoErrors();
+    $event = Event::whereTitle($payload['title'])->firstOrFail();
+    $sport = $event->sportEvents()->sole();
+    expect($sport->bracket_format)->toBe('double_elimination')->and($sport->has_third_place_match)->toBeFalse();
+    $this->get(route('organization.sports.edit', $event))->assertInertia(fn (Assert $page) => $page
+        ->where('event.data.sport_events.0.bracket_format', 'double_elimination'));
+    $this->put(route('organization.sports.update', $event), $payload)->assertSessionHasNoErrors();
+    $sport = $event->sportEvents()->sole();
+
+    foreach (SportTeam::factory()->count(4)->for($sport)->create() as $team) {
+        foreach (range(1, 5) as $number) {
+            $team->memberships()->create(['name' => "Player {$number}"]);
+        }
+    }
+    $this->post(route('organization.events.tournament.generate-fixtures', [$event, $sport]))->assertSessionHasNoErrors();
+    expect($sport->matches()->where('phase', SportMatch::PHASE_LOSERS_BRACKET)->count())->toBe(2)
+        ->and($sport->matches()->where('phase', SportMatch::PHASE_GRAND_FINAL)->count())->toBe(1)
+        ->and($sport->matches()->where('phase', SportMatch::PHASE_THIRD_PLACE)->exists())->toBeFalse();
+})->with(["Basketball (Men's)", "Basketball (Women's)"]);
+
+test('basketball data alignment changes empty official categories and preserves saved brackets', function () {
+    $event = Event::factory()->sports()->create(['competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025]);
+    $empty = SportEvent::factory()->for($event)->create(['sport_type' => "Basketball (Women's)", 'bracket_format' => 'single_elimination', 'has_third_place_match' => true]);
+    $saved = SportEvent::factory()->for($event)->create(['sport_type' => "Basketball (Men's)", 'bracket_format' => 'single_elimination', 'has_third_place_match' => true]);
+    $match = SportMatch::factory()->for($saved)->inProgress()->create();
+    $migration = require database_path('migrations/2026_11_30_101714_align_empty_official_basketball_double_elimination.php');
+    $migration->up();
+
+    expect($empty->fresh()->bracket_format)->toBe('double_elimination')
+        ->and($empty->fresh()->has_third_place_match)->toBeFalse()
+        ->and($saved->fresh()->bracket_format)->toBe('single_elimination')
+        ->and($saved->fresh()->has_third_place_match)->toBeTrue()
+        ->and($match->fresh()->status)->toBe(SportMatch::STATUS_IN_PROGRESS);
+});
+
+test('editing official basketball retains the saved single elimination bracket', function () {
+    $organization = Organization::factory()->create(['status' => 'approved']);
+    $event = Event::factory()->sports()->for($organization)->create(['competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025]);
+    $sport = SportEvent::factory()->for($event)->create(['sport_type' => "Basketball (Men's)", 'bracket_format' => 'single_elimination', 'has_third_place_match' => true]);
+    $match = SportMatch::factory()->for($sport)->create();
+    $payload = [...siklabSetupPayload(), 'competition_kind' => 'sports', 'selected_sports' => [$sport->sport_type], 'selected_culturals' => [],
+        'sports' => [['id' => $sport->id, 'sport_type' => $sport->sport_type, 'format' => $sport->format, 'bracket_format' => 'single_elimination', 'has_third_place_match' => true]]];
+    $this->actingAs($organization, 'organization')->put(route('organization.sports.update', $event), $payload)->assertSessionHasNoErrors();
+    expect($sport->fresh()->bracket_format)->toBe('single_elimination')
+        ->and($sport->fresh()->has_third_place_match)->toBeTrue()
+        ->and($sport->matches()->sole()->id)->toBe($match->id);
 });
 
 test('creation and editing receive the additive catalog and protected source URL', function () {
