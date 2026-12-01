@@ -6,8 +6,8 @@ run_id=${1:-}
 event_id=${2:-}
 users=${3:-}
 if [[ ! "$run_id" =~ ^eventhub-stress-[a-f0-9]{32}$ || ! "$event_id" =~ ^[1-9][0-9]*$ \
-    || ! "$users" =~ ^(10|30|50|100|150)$ ]]; then
-    echo 'Usage: bash tests/run-isolated-volttest.sh <ready run ID> <event ID> 10|30|50|100|150' >&2
+    || ! "$users" =~ ^([1-9]|[1-9][0-9]|1[0-9][0-9]|200)$ ]]; then
+    echo 'Usage: bash tests/run-isolated-volttest.sh <ready run ID> <event ID> <1-200 users>' >&2
     exit 2
 fi
 
@@ -41,7 +41,7 @@ if ! output=$(docker run --rm --network host --memory 1024m \
     -e CACHE_STORE=array -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync \
     -e VOLTTEST_BASE_URL=http://127.0.0.1:18080 -e VOLTTEST_EVENT_ID="$event_id" \
     -e VOLTTEST_SAVE_REPORTS=false "$image" \
-    php artisan volttest:run --users="$users" --duration=30s --no-interaction 2>&1); then
+    php artisan volttest:run --users="$users" --duration=300s --no-interaction 2>&1); then
     printf '%s\n' "$output"
     exit 1
 fi

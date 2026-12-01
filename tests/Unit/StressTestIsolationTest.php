@@ -131,8 +131,20 @@ BASH);
         chmod($directory.'/docker', 0755);
 
         try {
+            $tooManyUsers = new Process([$bash, '-c', 'export PATH="$MOCK_BIN:$PATH"; bash "$TEST_SCRIPT" "$RUN_ID" 1 201'], null, [
+                'MOCK_BIN' => $this->bashPath($directory),
+                'MOCK_DOCKER_CALLS' => $this->bashPath($directory.'/calls'),
+                'MOCK_STATUS_RUN_ID' => $runId,
+                'TEST_SCRIPT' => $this->bashPath(__DIR__.'/../run-isolated-volttest.sh'),
+                'RUN_ID' => $runId,
+                'TMPDIR' => $this->bashPath($directory),
+            ]);
+            $tooManyUsers->run();
+            $this->assertSame(2, $tooManyUsers->getExitCode());
+            $this->assertFileDoesNotExist($directory.'/calls');
+
             foreach (['eventhub-stress-'.str_repeat('a', 32), $runId] as $statusRunId) {
-                $process = new Process([$bash, '-c', 'export PATH="$MOCK_BIN:$PATH"; bash "$TEST_SCRIPT" "$RUN_ID" 1 150'], null, [
+                $process = new Process([$bash, '-c', 'export PATH="$MOCK_BIN:$PATH"; bash "$TEST_SCRIPT" "$RUN_ID" 1 200'], null, [
                     'MOCK_BIN' => $this->bashPath($directory),
                     'MOCK_DOCKER_CALLS' => $this->bashPath($directory.'/calls'),
                     'MOCK_STATUS_RUN_ID' => $statusRunId,
@@ -151,7 +163,7 @@ BASH);
                     $this->assertStringContainsString('run --rm --network host', $calls);
                     $this->assertStringContainsString('-e DB_CONNECTION=sqlite -e DB_DATABASE=:memory:', $calls);
                     $this->assertStringContainsString('-e VOLTTEST_BASE_URL=http://127.0.0.1:18080 -e VOLTTEST_EVENT_ID=1', $calls);
-                    $this->assertStringContainsString('volttest:run --users=150 --duration=30s', $calls);
+                    $this->assertStringContainsString('volttest:run --users=200 --duration=300s', $calls);
                 }
             }
         } finally {
