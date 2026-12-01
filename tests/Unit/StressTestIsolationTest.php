@@ -107,6 +107,58 @@ class StressTestIsolationTest extends TestCase
         $this->assertSame('', $calls);
     }
 
+    public function test_volttest_runner_requires_a_matching_temporary_target_and_uses_an_isolated_database(): void
+    {
+        $bash = (new ExecutableFinder)->find('bash');
+        if ($bash === null) {
+            $this->markTestSkipped('Bash is required to exercise the VPS runner.');
+        }
+
+        $directory = sys_get_temp_dir().'/eventhub-volttest-'.bin2hex(random_bytes(8));
+        $runId = 'eventhub-stress-'.bin2hex(random_bytes(16));
+        mkdir($directory.'/'.$runId, 0700, true);
+        file_put_contents($directory.'/'.$runId.'/environment', "STRESS_RUN_ID=$runId\nSTRESS_APP_KEY=base64:test\n");
+        file_put_contents($directory.'/curl', <<<'BASH'
+#!/usr/bin/env bash
+printf '{"protocol":"eventhub-stress-v1","event_id":1,"run_id":"%s"}\n' "$MOCK_STATUS_RUN_ID"
+BASH);
+        file_put_contents($directory.'/docker', <<<'BASH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$MOCK_DOCKER_CALLS"
+if [[ "$1" == run ]]; then printf 'Test completed successfully.\n'; fi
+BASH);
+        chmod($directory.'/curl', 0755);
+        chmod($directory.'/docker', 0755);
+
+        try {
+            foreach (['eventhub-stress-'.str_repeat('a', 32), $runId] as $statusRunId) {
+                $process = new Process([$bash, '-c', 'export PATH="$MOCK_BIN:$PATH"; bash "$TEST_SCRIPT" "$RUN_ID" 1 150'], null, [
+                    'MOCK_BIN' => $this->bashPath($directory),
+                    'MOCK_DOCKER_CALLS' => $this->bashPath($directory.'/calls'),
+                    'MOCK_STATUS_RUN_ID' => $statusRunId,
+                    'TEST_SCRIPT' => $this->bashPath(__DIR__.'/../run-isolated-volttest.sh'),
+                    'RUN_ID' => $runId,
+                    'TMPDIR' => $this->bashPath($directory),
+                ]);
+                $process->run();
+                if ($statusRunId !== $runId) {
+                    $this->assertSame(2, $process->getExitCode());
+                    $this->assertFileDoesNotExist($directory.'/calls');
+                } else {
+                    $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+                    $calls = file_get_contents($directory.'/calls');
+                    $this->assertStringContainsString('build --target volttest-runner', $calls);
+                    $this->assertStringContainsString('run --rm --network host', $calls);
+                    $this->assertStringContainsString('-e DB_CONNECTION=sqlite -e DB_DATABASE=:memory:', $calls);
+                    $this->assertStringContainsString('-e VOLTTEST_BASE_URL=http://127.0.0.1:18080 -e VOLTTEST_EVENT_ID=1', $calls);
+                    $this->assertStringContainsString('volttest:run --users=150 --duration=30s', $calls);
+                }
+            }
+        } finally {
+            (new Filesystem)->deleteDirectory($directory);
+        }
+    }
+
     public function test_windows_client_defaults_to_setup_and_requires_an_explicit_switch_for_load_tests(): void
     {
         if (PHP_OS_FAMILY !== 'Windows') {

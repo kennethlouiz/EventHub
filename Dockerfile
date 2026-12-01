@@ -83,3 +83,14 @@ EXPOSE 8080 8081
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["eventhub-entrypoint"]
 CMD ["/usr/bin/supervisord", "--configuration=/etc/supervisor/eventhub.conf"]
+
+# A disposable Linux load generator. The production image above keeps its no-dev dependencies.
+FROM build AS volttest-runner
+
+COPY --from=composer /usr/bin/composer /usr/local/bin/composer
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libcurl4-openssl-dev \
+    && docker-php-ext-install curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN composer install --prefer-dist --no-interaction --no-progress
+COPY tests/Fixtures ./tests/Fixtures

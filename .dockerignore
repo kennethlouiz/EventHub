@@ -13,6 +13,9 @@
 !resources/**
 !routes/
 !routes/**
+!tests/
+!tests/Fixtures/
+!tests/Fixtures/**
 !artisan
 !composer.json
 !composer.lock
