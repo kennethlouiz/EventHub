@@ -9,6 +9,7 @@ import { Counter, Rate } from 'k6/metrics';
 const target = (__ENV.BASE_URL || 'http://127.0.0.1:18080').replace(/\/$/, '');
 const mode = __ENV.MODE || 'smoke';
 const eventId = __ENV.EVENT_ID;
+const runId = __ENV.RUN_ID;
 const eventPath = `/student/events/${eventId}`;
 const fixtureTitle = 'LOAD TEST EVENT - DO NOT DELETE';
 
@@ -41,6 +42,7 @@ function integerOption(name, fallback, max) {
 
 const peakVUs = integerOption('PEAK_VUS', browsingStudents.length, browsingStudents.length);
 const burstUsers = integerOption('BURST_USERS', registrationStudents.length, registrationStudents.length);
+const fixedUsers = mode === 'fixed' ? integerOption('FIXED_USERS', 10, browsingStudents.length) : 10;
 const holdSeconds = integerOption('HOLD_SECONDS', 60, 900);
 const rampSeconds = integerOption('RAMP_SECONDS', 20, 300);
 const loadLevels = [...new Set([Math.ceil(peakVUs / 4), Math.ceil(peakVUs / 2), peakVUs])];
@@ -53,6 +55,13 @@ const profiles = {
     smoke: {
         scenario: { executor: 'shared-iterations', vus: 1, iterations: 1, exec: 'browse' },
         thresholds: { checks: ['rate==1'] },
+    },
+    fixed: {
+        scenario: { executor: 'constant-vus', vus: fixedUsers, duration: '300s', gracefulStop: '30s', exec: 'browse' },
+        thresholds: {
+            successful_browsing_journeys: ['rate>0.99'],
+            'http_req_duration{traffic:browse}': ['p(95)<1000'],
+        },
     },
     stress: {
         scenario: {
@@ -87,7 +96,11 @@ const profiles = {
 };
 
 if (!Object.hasOwn(profiles, mode)) {
-    throw new Error('MODE must be smoke, stress, or spike.');
+    throw new Error('MODE must be smoke, fixed, stress, or spike.');
+}
+
+if (mode === 'fixed' && (target !== 'http://127.0.0.1:18080' || !/^eventhub-stress-[a-f0-9]{32}$/.test(runId ?? ''))) {
+    throw new Error('Fixed load tests require the isolated loopback target and its exact RUN_ID.');
 }
 
 export const options = {
@@ -142,7 +155,14 @@ function isFixture(event) {
 }
 
 export function setup() {
-    if (mode === 'stress') {
+    if (mode === 'fixed') {
+        const status = http.get(`${target}/_stress/status`, requestOptions('isolation_handshake', 'preflight'));
+        if (status.status !== 200 || status.json('protocol') !== 'eventhub-stress-v1'
+            || status.json('event_id') !== Number(eventId) || status.json('run_id') !== runId) {
+            exec.test.abort('The target does not match the isolated test deployment.');
+        }
+    }
+    if (mode === 'stress' || mode === 'fixed') {
         if (!browseEvent(browsingStudents[0], 'preflight')) {
             exec.test.abort('The seeded student, event, or attendance session failed the preflight.');
         }
@@ -203,6 +223,12 @@ export function browse() {
     const student = browsingStudents[exec.vu.idInTest - 1];
     if (mode === 'smoke') {
         browseEvent(student, 'smoke');
+        return;
+    }
+
+    if (mode === 'fixed') {
+        successfulJourneys.add(browseEvent(student, `${fixedUsers}_vus`), { phase: `${fixedUsers}_vus` });
+        sleep(2);
         return;
     }
 

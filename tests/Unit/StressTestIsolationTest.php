@@ -107,6 +107,26 @@ class StressTestIsolationTest extends TestCase
         $this->assertSame('', $calls);
     }
 
+    public function test_k6_fixed_profile_holds_150_users_for_300_seconds(): void
+    {
+        $k6 = (new ExecutableFinder)->find('k6');
+        if ($k6 === null) {
+            $this->markTestSkipped('k6 is required to inspect the fixed load profile.');
+        }
+
+        $process = new Process([
+            $k6, 'inspect', '-e', 'BASE_URL=http://127.0.0.1:18080', '-e', 'EVENT_ID=1',
+            '-e', 'RUN_ID=eventhub-stress-'.str_repeat('a', 32), '-e', 'MODE=fixed',
+            '-e', 'FIXED_USERS=150', __DIR__.'/../eventhub-stress.js',
+        ]);
+        $process->mustRun();
+        $options = json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame('constant-vus', $options['scenarios']['fixed']['executor']);
+        $this->assertSame(150, $options['scenarios']['fixed']['vus']);
+        $this->assertSame('5m0s', $options['scenarios']['fixed']['duration']);
+    }
+
     public function test_volttest_runner_requires_a_matching_temporary_target_and_uses_an_isolated_database(): void
     {
         $bash = (new ExecutableFinder)->find('bash');

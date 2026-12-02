@@ -12,7 +12,47 @@ use App\Models\SportTeam;
 use App\Models\SportTeamMember;
 use App\Models\Student;
 use App\Support\SwissTournamentService;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+
+test('mixed competition results load cultural entries with a quoted rank column', function () {
+    $event = Event::factory()->competition('sports_and_cultural')->create();
+    SportEvent::factory()->for($event)->team()->create([
+        'sport_type' => "Basketball (Men's)",
+        'bracket_format' => 'double_elimination',
+    ]);
+    $contest = CulturalEvent::factory()->for($event)->create([
+        'cultural_type' => 'Pop Solo',
+    ]);
+    CulturalEntry::query()->create([
+        'cultural_event_id' => $contest->id,
+        'department' => 'CCS',
+        'contestant_name' => 'Unranked Performer',
+    ]);
+    CulturalEntry::query()->create([
+        'cultural_event_id' => $contest->id,
+        'department' => 'CAS',
+        'contestant_name' => 'First Place Performer',
+        'participation_status' => CulturalEntry::PARTICIPATED,
+        'rank' => 1,
+    ]);
+    $contest->update(['finalized_at' => now()]);
+    expect($contest->fresh()->isFinalized())->toBeTrue();
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $response = $this->get(route('events.public.results', $event->share_slug))->assertOk();
+    $categories = collect($response->inertiaProps('categories'))->keyBy('kind');
+    expect($categories->keys()->all())->toBe(['sport', 'cultural'])
+        ->and($categories['cultural']['placements'][0]['name'])->toBe('First Place Performer')
+        ->and($categories['cultural']['placements'][1]['name'])->toBe('Unranked Performer');
+
+    $entriesQuery = collect($queries)->first(fn (string $sql): bool => str_contains($sql, 'cultural_entries'));
+    expect($entriesQuery)->not->toBeNull()
+        ->and($entriesQuery)->toMatch('/["`]rank["`] is null/i');
+});
 
 test('guests can see late match results and standings through the archived event link', function () {
     $organization = Organization::factory()->create(['status' => 'approved']);

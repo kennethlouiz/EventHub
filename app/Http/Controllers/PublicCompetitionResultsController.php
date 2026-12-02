@@ -40,7 +40,10 @@ class PublicCompetitionResultsController extends Controller
             'sportEvents.swissTournament',
             'culturalEvents' => fn ($query) => $query->orderBy('cultural_type'),
             'culturalEvents.swissTournament',
-            'culturalEvents.entries' => fn ($query) => $query->orderByRaw('rank is null')->orderBy('rank')->orderBy('id'),
+            'culturalEvents.entries' => fn ($query) => $query
+                ->orderByRaw($query->getQuery()->getGrammar()->wrap('rank').' is null')
+                ->orderBy('rank')
+                ->orderBy('id'),
             'culturalEvents.entries.competitionTeam',
         ]);
         $sports = $event->sportEvents->reject(fn (SportEvent $sport): bool => $sport->isSwiss());

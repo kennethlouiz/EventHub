@@ -374,7 +374,7 @@ export default function TournamentPage({
                 </div>
 
                 <div className="space-y-6">
-                    <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+                    <div className="space-y-5">
                         <div className="space-y-3">
                             <div className="flex flex-wrap items-center gap-2">
                                 <Badge className="capitalize">
@@ -453,7 +453,7 @@ export default function TournamentPage({
                                 </p>
                             </div>
 
-                        <div className="flex flex-wrap items-center gap-2 sm:flex-row">
+                        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card/60 p-4">
                             <CompetitionResultsActions url={event.public_results_url} />
                             <span className="text-xs text-muted-foreground"><GamesStartSummary event={event} /></span>
                             <OfficialRulesModal
