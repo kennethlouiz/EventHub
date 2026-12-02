@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 
 import { CompetitionUpdatesStatus } from '@/components/competition/competition-updates-status';
 import { useCompetitionUpdates } from '@/hooks/use-competition-updates';
+import type { LiveSportScoreMessage } from '@/hooks/use-competition-updates';
 
 const EditingContext = createContext<(id: string, blocked: boolean) => void>(
     () => {},
@@ -28,11 +29,13 @@ export function CompetitionLiveRegion({
     eventIds,
     only,
     blocked = false,
+    onLiveScore,
     children,
 }: {
     eventIds: number[];
     only: string[];
     blocked?: boolean;
+    onLiveScore?: (message: LiveSportScoreMessage) => void;
     children: ReactNode;
 }) {
     const [editors, setEditors] = useState<Set<string>>(() => new Set());
@@ -50,6 +53,7 @@ export function CompetitionLiveRegion({
         eventIds,
         only,
         blocked: isEditing,
+        onLiveScore,
     });
 
     return (

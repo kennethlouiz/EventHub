@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\EventRegistration;
@@ -1068,8 +1069,8 @@ test('organization can start and update a live score', function () {
 
     expect($match->fresh()->status)->toBe(SportMatch::STATUS_IN_PROGRESS)
         ->and($match->fresh()->scheduled_at)->not->toBeNull()
-        ->and($match->fresh()->home_score)->toBe(0)
-        ->and($match->fresh()->away_score)->toBe(0);
+        ->and($match->fresh()->home_score)->toBeNull()
+        ->and($match->fresh()->away_score)->toBeNull();
 
     $this->actingAs($organization, 'organization')
         ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
@@ -1077,10 +1078,10 @@ test('organization can start and update a live score', function () {
             'home_score' => 7,
             'away_score' => 5,
         ])
-        ->assertRedirect();
+        ->assertSessionHasErrors('status');
 
-    expect($match->fresh()->home_score)->toBe(7)
-        ->and($match->fresh()->away_score)->toBe(5);
+    expect($match->fresh()->home_score)->toBeNull()
+        ->and($match->fresh()->away_score)->toBeNull();
 });
 
 test('single elimination game cannot finish tied', function () {
@@ -1746,9 +1747,10 @@ test('competition details include the selected event overall sports and cultural
 
     $contest = CulturalEvent::factory()->create(['event_id' => $event->id, 'cultural_type' => 'Pop Solo']);
     $contest->entries()->createMany([
-        ['competition_team_id' => $teams['CCS']->id, 'department' => 'CCS', 'contestant_name' => 'Singer A', 'rank' => 1],
-        ['competition_team_id' => $teams['CHS']->id, 'department' => 'CHS', 'contestant_name' => 'Singer B', 'rank' => 2],
+        ['competition_team_id' => $teams['CCS']->id, 'department' => 'CCS', 'contestant_name' => 'Singer A', 'participation_status' => CulturalEntry::PARTICIPATED, 'rank' => 1],
+        ['competition_team_id' => $teams['CHS']->id, 'department' => 'CHS', 'contestant_name' => 'Singer B', 'participation_status' => CulturalEntry::PARTICIPATED, 'rank' => 2],
     ]);
+    $contest->update(['finalized_at' => now()]);
 
     $this->actingAs($organization, 'organization')
         ->getJson(route('organization.events.competition-details', $event))

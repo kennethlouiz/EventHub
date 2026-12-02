@@ -11,6 +11,7 @@ use App\Models\SportMatch;
 use App\Support\AppDateTime;
 use App\Support\CspcIntramuralsRules;
 use App\Support\DepartmentStandingsCalculator;
+use App\Support\LiveSportScore;
 use App\Support\SportRankingsCalculator;
 use App\Support\SportStandingsCalculator;
 use App\Support\SwissTournamentService;
@@ -209,6 +210,7 @@ class SportController extends Controller
     {
         $sportEvent = $match->sportEvent;
         $event = $sportEvent?->event;
+        $liveScore = app(LiveSportScore::class)->get($match);
 
         return [
             'id' => $match->id,
@@ -218,9 +220,9 @@ class SportController extends Controller
             'venue' => $match->venue,
             'status' => $match->status,
             'display_status' => $this->displayStatus($match, $event),
-            'home_score' => $match->home_score,
-            'away_score' => $match->away_score,
-            'score_display' => $match->scoreDisplay(),
+            'home_score' => $liveScore['home_score'] ?? $match->home_score,
+            'away_score' => $liveScore['away_score'] ?? $match->away_score,
+            'score_display' => $liveScore['score_display'] ?? $match->scoreDisplay(),
             'division' => $match->score_details['division'] ?? $match->score_details['discipline'] ?? null,
             'result_type' => $match->result_type,
             'awarded_winner_team_id' => $match->awarded_winner_team_id,

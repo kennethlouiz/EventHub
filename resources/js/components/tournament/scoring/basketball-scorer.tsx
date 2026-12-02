@@ -204,7 +204,7 @@ export function BasketballScorer({
                                 {activePeriod.name} Live Scoring Controls
                             </h4>
                             <p className="text-xs text-muted-foreground mt-0.5">
-                                Tap points to increment active quarter score. Total updates automatically.
+                                Tap points to update the live score. The result saves when you finish the game.
                             </p>
                         </div>
                         <Badge variant="secondary" className="font-mono font-bold">

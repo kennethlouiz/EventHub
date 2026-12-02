@@ -17,16 +17,26 @@ export interface RealtimeConfiguration {
     authEndpoint: string;
 }
 
+export interface LiveSportScoreMessage {
+    event_id: number;
+    match_id: number;
+    home_score: number;
+    away_score: number;
+    score_display: string | null;
+}
+
 interface CompetitionUpdatesOptions {
     eventIds: number[];
     only: string[];
     blocked?: boolean;
+    onLiveScore?: (message: LiveSportScoreMessage) => void;
 }
 
 export function useCompetitionUpdates({
     eventIds,
     only,
     blocked = false,
+    onLiveScore,
 }: CompetitionUpdatesOptions) {
     const { realtime, auth } = usePage<{
         realtime?: RealtimeConfiguration;
@@ -38,8 +48,10 @@ export function useCompetitionUpdates({
     > | null>(null);
     const blockedRef = useRef(blocked);
     const onlyRef = useRef(only);
+    const onLiveScoreRef = useRef(onLiveScore);
     blockedRef.current = blocked;
     onlyRef.current = only;
+    onLiveScoreRef.current = onLiveScore;
     const ids = [...new Set(eventIds)].sort((a, b) => a - b).join(',');
     const configuration = JSON.stringify(realtime ?? null);
     const identity = auth.user ? `${auth.user.role}:${auth.user.id}` : '';
@@ -120,12 +132,13 @@ export function useCompetitionUpdates({
             };
         }
 
+        let fallbackTicks = 0;
         const fallback = setInterval(() => {
-            if (
-                !disposed &&
-                !connected &&
-                document.visibilityState === 'visible'
-            ) {
+            if (!disposed && document.visibilityState === 'visible') {
+                fallbackTicks += 1;
+                if (connected && fallbackTicks % 2 !== 0) {
+                    return;
+                }
                 refresh.request();
             }
         }, 15_000);
@@ -227,6 +240,14 @@ export function useCompetitionUpdates({
                                 (message: { event_id: number }) => {
                                     if (message.event_id === eventId) {
                                         refresh.request();
+                                    }
+                                },
+                            )
+                            .listen(
+                                '.LiveSportScoreUpdated',
+                                (message: LiveSportScoreMessage) => {
+                                    if (message.event_id === eventId) {
+                                        onLiveScoreRef.current?.(message);
                                     }
                                 },
                             )

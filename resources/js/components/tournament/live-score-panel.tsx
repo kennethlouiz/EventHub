@@ -1,16 +1,17 @@
-import { useCompetitionEditor } from '@/components/competition/competition-live-region';
 import { router, useForm } from '@inertiajs/react';
 import { AlertTriangle, CheckCircle2, Flame, Layers, MapPin, Pencil, Play, Radio, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { update } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
+import { publishLiveScore, update } from '@/actions/App/Http/Controllers/Organization/SportMatchController';
+import { useCompetitionEditor } from '@/components/competition/competition-live-region';
 import { CompetitionTeamAvatar } from '@/components/competition/competition-team-avatar';
 import InputError from '@/components/input-error';
 import { isSdsTeamTie, isTeamTieDecided } from '@/components/tournament/scoring/badminton-team-tie-scorer';
 import type { TeamTieScoreDetails } from '@/components/tournament/scoring/badminton-team-tie-scorer';
 import { isMatchDecided } from '@/components/tournament/scoring/combat-rules';
 import type { CombatScoreDetails } from '@/components/tournament/scoring/combat-rules';
-import { DirectScoreInputs, SportScorer, type DirectScoreDraft } from '@/components/tournament/scoring/sport-scorer';
+import { DirectScoreInputs, SportScorer } from '@/components/tournament/scoring/sport-scorer';
+import type { DirectScoreDraft } from '@/components/tournament/scoring/sport-scorer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,6 +31,7 @@ import {
     hasPendingChessBoards,
     isChessSport,
 } from '@/lib/chess-scoring';
+import { competitionCsrfHeaders } from '@/lib/competition-refresh';
 import type { SportEventFormat, SportMatchResource } from '@/types';
 
 interface LiveScorePanelProps {
@@ -166,6 +168,8 @@ export function LiveScorePanel({
     const [confirmForfeit, setConfirmForfeit] = useState<{ match: SportMatchResource; winnerId: number } | null>(null);
     const [isSubmittingForfeit, setIsSubmittingForfeit] = useState(false);
     const [confirmFinish, setConfirmFinish] = useState(false);
+    const [livePublishStatus, setLivePublishStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+    const [retryNonce, setRetryNonce] = useState(0);
     const editingId = editingMatch?.id ?? null;
     const correcting = editingMatch?.status === 'completed';
 
@@ -190,7 +194,8 @@ export function LiveScorePanel({
 
     useCompetitionEditor(editingId !== null || form.processing);
 
-    const lastSavedStateRef = useRef<string>('');
+    const lastPublishedStateRef = useRef<string>('');
+    const publishQueueRef = useRef<Promise<void>>(Promise.resolve());
 
     useEffect(() => {
         if (editingId !== null) {
@@ -213,7 +218,7 @@ export function LiveScorePanel({
             form.data.score_details,
         );
 
-        if (currentState === lastSavedStateRef.current) {
+        if (currentState === lastPublishedStateRef.current) {
             return;
         }
 
@@ -222,33 +227,43 @@ export function LiveScorePanel({
                 return;
             }
 
-            const stateToSave = serializeScoreState(
+            const stateToPublish = serializeScoreState(
                 form.data.home_score,
                 form.data.away_score,
                 form.data.score_details,
             );
-
-            form.transform((data) => ({
-                home_score: Math.round(Number(data.home_score) || 0),
-                away_score: Math.round(Number(data.away_score) || 0),
-                score_details: data.score_details,
-                status: 'in_progress',
+            const payload = {
+                home_score: Math.round(Number(form.data.home_score) || 0),
+                away_score: Math.round(Number(form.data.away_score) || 0),
+                score_details: form.data.score_details,
                 ...expectedParticipants(editingMatch),
-            }));
-            form.patch(update.url({ event: eventId, sportEvent: sportEventId, match: editingId }), {
-                preserveScroll: true,
-                preserveState: true,
-                onSuccess: () => {
-                    lastSavedStateRef.current = stateToSave;
-                },
-                onError: () => {
-                    lastSavedStateRef.current = stateToSave;
-                },
+            };
+            const url = publishLiveScore.url({ event: eventId, sportEvent: sportEventId, match: editingId });
+            setLivePublishStatus('sending');
+            publishQueueRef.current = publishQueueRef.current.then(async () => {
+                const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+                const response = await fetch(url, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        ...competitionCsrfHeaders(document.cookie, csrf),
+                    },
+                    body: JSON.stringify(payload),
+                });
+                if (!response.ok) {
+                    throw new Error('Live score could not be sent.');
+                }
+                lastPublishedStateRef.current = stateToPublish;
+                setLivePublishStatus('sent');
+            }).catch(() => {
+                setLivePublishStatus('error');
             });
-        }, 600);
+        }, 200);
 
         return () => clearTimeout(timer);
-    }, [form.data.home_score, form.data.away_score, form.data.score_details, editingId, editingMatch, eventId, sportEventId, form.processing, correcting, mode, readOnly, confirmFinish]);
+    }, [form.data.home_score, form.data.away_score, form.data.score_details, editingId, editingMatch, eventId, sportEventId, form.processing, correcting, mode, readOnly, confirmFinish, retryNonce]);
 
     const playableMatches = useMemo(() => {
         return matches.filter(
@@ -357,7 +372,8 @@ export function LiveScorePanel({
         const resetDetailedTotals = useDirect && match.scoring_profile !== 'simple';
         const detailedHome = resetDetailedTotals ? 0 : initHome;
         const detailedAway = resetDetailedTotals ? 0 : initAway;
-        lastSavedStateRef.current = serializeScoreState(detailedHome, detailedAway, details);
+        lastPublishedStateRef.current = serializeScoreState(detailedHome, detailedAway, details);
+        setLivePublishStatus('idle');
         directVisited.current = useDirect;
         setMode(useDirect ? 'direct' : 'detailed');
         setDirectDraft({ home: String(initHome), away: String(initAway), target: match.direct_score_rules?.target ?? null });
@@ -652,16 +668,24 @@ export function LiveScorePanel({
                                 <span className="text-muted-foreground">
                                     Saving score…
                                 </span>
+                            ) : livePublishStatus === 'error' ? (
+                                <button
+                                    type="button"
+                                    className="font-medium text-destructive underline underline-offset-2"
+                                    onClick={() => setRetryNonce((current) => current + 1)}
+                                >
+                                    Live score not sent. Retry
+                                </button>
+                            ) : livePublishStatus === 'sending' ? (
+                                <span className="text-muted-foreground">Sending live score…</span>
                             ) : finishBlocker ? (
                                 <span className="text-muted-foreground">
                                     {finishBlocker}
                                 </span>
-                            ) : mode === 'detailed' &&
-                              !correcting &&
-                              form.recentlySuccessful ? (
+                            ) : livePublishStatus === 'sent' ? (
                                 <span className="flex items-center gap-1 font-medium text-green-600">
                                     <CheckCircle2 className="size-3.5" />{' '}
-                                    Auto-saved
+                                    Live score sent
                                 </span>
                             ) : null}
                         </div>

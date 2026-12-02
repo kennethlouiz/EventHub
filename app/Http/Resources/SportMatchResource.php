@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\SportMatch;
 use App\Support\AppDateTime;
+use App\Support\LiveSportScore;
 use App\Support\SportScoring\SportScoringEngine;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -18,6 +19,8 @@ class SportMatchResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $liveScore = app(LiveSportScore::class)->get($this->resource);
+
         return [
             'id' => $this->id,
             'round' => (int) $this->round,
@@ -25,10 +28,10 @@ class SportMatchResource extends JsonResource
             'scheduled_at' => AppDateTime::toAppString($this->scheduled_at),
             'venue' => $this->venue,
             'status' => $this->status,
-            'home_score' => $this->home_score,
-            'away_score' => $this->away_score,
-            'score_details' => $this->score_details,
-            'score_display' => $this->scoreDisplay(),
+            'home_score' => $liveScore['home_score'] ?? $this->home_score,
+            'away_score' => $liveScore['away_score'] ?? $this->away_score,
+            'score_details' => $liveScore !== null ? $liveScore['score_details'] : $this->score_details,
+            'score_display' => $liveScore !== null ? $liveScore['score_display'] : $this->scoreDisplay(),
             'scoring_profile' => $this->scoringProfile(),
             'direct_score_rules' => $this->sportEvent === null
                 ? null

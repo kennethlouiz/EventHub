@@ -365,10 +365,18 @@ test('team chess match allows pending boards while in progress but blocks conclu
         'allow_draws' => true,
     ]);
 
-    // Live save with 2 boards pending succeeds
     $this->actingAs($organization, 'organization')
         ->patch(route('organization.events.tournament.matches.update', [$event, $sportEvent, $match]), [
             'status' => SportMatch::STATUS_IN_PROGRESS,
+        ])->assertSessionHasNoErrors();
+
+    // Pending boards are broadcast without saving the score.
+    $this->actingAs($organization, 'organization')
+        ->postJson(route('organization.events.tournament.matches.live-score', [$event, $sportEvent, $match]), [
+            'home_score' => 0,
+            'away_score' => 0,
+            'expected_home_team_id' => $home->id,
+            'expected_away_team_id' => $away->id,
             'score_details' => [
                 'scoring_mode' => 'boards',
                 'boards' => [
@@ -379,7 +387,8 @@ test('team chess match allows pending boards while in progress but blocks conclu
                 ],
             ],
         ])
-        ->assertSessionHasNoErrors();
+        ->assertOk();
+    expect($match->fresh()->score_details)->toBeNull();
 
     // Concluding while Board 4 is still pending fails validation
     $this->actingAs($organization, 'organization')

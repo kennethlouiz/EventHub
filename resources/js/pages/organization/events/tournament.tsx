@@ -374,7 +374,7 @@ export default function TournamentPage({
                 </div>
 
                 <div className="space-y-6">
-                    <div className="space-y-5">
+                    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] xl:items-start">
                         <div className="space-y-3">
                             <div className="flex flex-wrap items-center gap-2">
                                 <Badge className="capitalize">
@@ -416,7 +416,7 @@ export default function TournamentPage({
                                     </>
                                 )}
                             </div>
-                                <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                     <h1 className="text-2xl font-bold tracking-tight">
                                         {sportEvent.sport_type}
                                     </h1>
@@ -446,20 +446,23 @@ export default function TournamentPage({
                                         return null;
                                     })()}
                                 </div>
-                                <p className="text-muted-foreground">
+                            <p className="max-w-xl text-muted-foreground">
                                     {concluded
                                         ? 'This event has ended. You can still manage matchups and record results.'
                                         : `Add ${participantPlural.toLowerCase()}, generate fair fixtures, schedule games, and record live scores.`}
                                 </p>
                             </div>
 
-                        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card/60 p-4">
-                            <CompetitionResultsActions url={event.public_results_url} />
-                            <span className="text-xs text-muted-foreground"><GamesStartSummary event={event} /></span>
-                            <OfficialRulesModal
-                                sportType={sportEvent.sport_type}
-                                points={sportEvent.effective_placement_points}
-                            />
+                        <div className="space-y-4 rounded-xl border bg-card/60 p-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <CompetitionResultsActions url={event.public_results_url} />
+                                <OfficialRulesModal
+                                    sportType={sportEvent.sport_type}
+                                    points={sportEvent.effective_placement_points}
+                                />
+                            </div>
+                            <div className="text-sm text-muted-foreground"><GamesStartSummary event={event} /></div>
+                            <div className="flex flex-wrap items-center gap-2 border-t pt-4">
                             {sports.data.length > 1 && (
                                 <Select
                                     value={String(sportEvent.id)}
@@ -549,6 +552,7 @@ export default function TournamentPage({
                                     Generate playoffs
                                 </Button>
                             )}
+                            </div>
                         </div>
                     </div>
 

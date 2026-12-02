@@ -346,6 +346,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::post('events/{event}/tournament/{sportEvent}/teams/{team}/withdraw', [OrganizationSportTeamController::class, 'withdraw'])->name('events.tournament.teams.withdraw');
         Route::post('events/{event}/tournament/{sportEvent}/matches', [OrganizationSportMatchController::class, 'store'])->name('events.tournament.matches.store');
         Route::patch('events/{event}/tournament/{sportEvent}/matches/{match}', [OrganizationSportMatchController::class, 'update'])->name('events.tournament.matches.update');
+        Route::post('events/{event}/tournament/{sportEvent}/matches/{match}/live-score', [OrganizationSportMatchController::class, 'publishLiveScore'])->name('events.tournament.matches.live-score');
         Route::delete('events/{event}/tournament/{sportEvent}/matches/{match}', [OrganizationSportMatchController::class, 'destroy'])->name('events.tournament.matches.destroy');
         Route::put('events/{event}/tournament/{sportEvent}/athletics-results', [OrganizationAthleticsResultController::class, 'update'])->name('events.tournament.athletics-results.update');
         Route::post('events/{event}/tournament/{sportEvent}/roster-lock', [OrganizationAthleticsRosterController::class, 'lock'])->name('events.tournament.roster-lock.store');

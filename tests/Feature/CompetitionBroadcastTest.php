@@ -17,34 +17,33 @@ use App\Support\EventCollaboration;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use App\Support\SwissTournamentService;
-use Illuminate\Broadcasting\BroadcastEvent;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as Events;
-use Illuminate\Support\Facades\Queue;
 
 test('competition broadcast contains only an event identifier on its private channel', function () {
     $notification = new CompetitionUpdated(42);
-    expect($notification)->toBeInstanceOf(ShouldBroadcast::class)
+    expect($notification)->toBeInstanceOf(ShouldBroadcastNow::class)
+        ->toBeInstanceOf(ShouldRescue::class)
         ->and($notification->broadcastWith())->toBe(['event_id' => 42])
         ->and($notification->broadcastAs())->toBe('CompetitionUpdated')
         ->and($notification->broadcastOn()[0]->name)->toBe('private-competition.42');
 });
 
-test('competition broadcasts are queued only after a successful transaction', function () {
-    Queue::fake();
+test('competition broadcasts immediately only after a successful transaction', function () {
+    Broadcast::spy();
     DB::beginTransaction();
     CompetitionUpdated::dispatch(42);
-    Queue::assertNothingPushed();
+    Broadcast::shouldNotHaveReceived('queue');
     DB::rollBack();
-    Queue::assertNothingPushed();
+    Broadcast::shouldNotHaveReceived('queue');
     DB::transaction(function (): void {
         CompetitionUpdated::dispatch(42);
-        Queue::assertNothingPushed();
+        Broadcast::shouldNotHaveReceived('queue');
     });
-    Queue::assertPushed(BroadcastEvent::class, fn (BroadcastEvent $job): bool => $job->event->eventId === 42);
-    Queue::assertPushed(BroadcastEvent::class, 1);
+    Broadcast::shouldHaveReceived('queue')->once()->withArgs(fn (CompetitionUpdated $notification): bool => $notification->eventId === 42);
 });
 
 test('private channel authorization supports each session guard', function (string $guard) {
@@ -112,7 +111,7 @@ test('saving sports scores broadcasts updated competition and rejects invalid mu
     ])->assertSessionHasErrors();
     Events::assertNotDispatched(CompetitionUpdated::class);
     $this->patch(route('organization.events.tournament.matches.update', [$event, $sport, $match]), [
-        'home_score' => 12, 'away_score' => 3, 'status' => 'in_progress',
+        'status' => 'in_progress',
     ])->assertRedirect()->assertSessionHasNoErrors();
     Events::assertDispatched(CompetitionUpdated::class, fn (CompetitionUpdated $notification): bool => $notification->eventId === $event->id);
 });

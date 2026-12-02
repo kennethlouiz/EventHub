@@ -72,6 +72,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DEPARTMENT_HEX_COLORS, getDepartmentColors  } from '@/config/department-colors';
 import type {DepartmentCode} from '@/config/department-colors';
+import type { LiveSportScoreMessage } from '@/hooks/use-competition-updates';
 import AppLayout from '@/layouts/app-layout';
 import { formatMatchSideScore } from '@/lib/chess-scoring';
 import {
@@ -155,6 +156,8 @@ interface SportsProps {
     overallStandingsByEvent?: Record<number, OverallDepartmentStandings>;
     culturalStandingsByEvent?: Record<number, CulturalStandings>;
 }
+
+const EMPTY_LIVE_SCORES: Record<number, LiveSportScoreMessage> = {};
 
 type EventSection = 'sports' | 'cultural';
 
@@ -261,7 +264,7 @@ function getSportDivision(sportType: string): { label: string; badgeClass: strin
 export default function Sports({
     events,
     initialEventId,
-    liveMatches,
+    liveMatches: initialLiveMatches,
     upcomingMatches,
     recentMatches,
     tournaments: rawTournaments,
@@ -269,16 +272,38 @@ export default function Sports({
     overallStandingsByEvent,
     culturalStandingsByEvent,
 }: SportsProps) {
+    const [liveScoreOverlay, setLiveScoreOverlay] = useState(() => ({
+        matches: initialLiveMatches,
+        tournaments: rawTournaments,
+        scores: EMPTY_LIVE_SCORES,
+    }));
+    const liveScores = liveScoreOverlay.matches === initialLiveMatches && liveScoreOverlay.tournaments === rawTournaments
+        ? liveScoreOverlay.scores
+        : EMPTY_LIVE_SCORES;
+
+    const liveMatches = useMemo(
+        () => initialLiveMatches.map((match) =>
+            match.status === 'in_progress' && liveScores[match.id]
+                ? { ...match, ...liveScores[match.id] }
+                : match,
+        ),
+        [initialLiveMatches, liveScores],
+    );
 
     const tournaments = useMemo(
         () =>
             rawTournaments.map((tournament) => ({
                 ...tournament,
-                matches: tournament.matches.map((match) =>
-                    match.display_status === 'unscored' ? { ...match, status: 'unscored' } : match,
-                ),
+                matches: tournament.matches.map((match) => {
+                    const displayedMatch = match.display_status === 'unscored'
+                        ? { ...match, status: 'unscored' }
+                        : match;
+                    return displayedMatch.status === 'in_progress' && liveScores[match.id]
+                        ? { ...displayedMatch, ...liveScores[match.id] }
+                        : displayedMatch;
+                }),
             })),
-        [rawTournaments],
+        [rawTournaments, liveScores],
     );
 
     const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
@@ -610,10 +635,9 @@ export default function Sports({
         });
     }, [filteredTournaments, overviewSportSearch, overviewCategoryFilter]);
 
-    const eventLiveMatches = useMemo(() => {
-        if (selectedEventId === null) return [];
-        return liveMatches.filter((match) => match.event_id === selectedEventId);
-    }, [liveMatches, selectedEventId]);
+    const eventLiveMatches = selectedEventId === null
+        ? []
+        : liveMatches.filter((match) => match.event_id === selectedEventId);
 
     const eventRecentMatches = useMemo(() => {
         if (selectedEventId === null) return [];
@@ -973,7 +997,13 @@ export default function Sports({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <CompetitionLiveRegion eventIds={events.data.map((event) => event.id)} only={['events', 'liveMatches', 'upcomingMatches', 'recentMatches', 'tournaments', 'eventStats', 'overallStandingsByEvent', 'culturalStandingsByEvent']}>
+            <CompetitionLiveRegion eventIds={events.data.map((event) => event.id)} only={['events', 'liveMatches', 'upcomingMatches', 'recentMatches', 'tournaments', 'eventStats', 'overallStandingsByEvent', 'culturalStandingsByEvent']} onLiveScore={(score) => setLiveScoreOverlay((current) => ({
+                matches: initialLiveMatches,
+                tournaments: rawTournaments,
+                scores: current.matches === initialLiveMatches && current.tournaments === rawTournaments
+                    ? { ...current.scores, [score.match_id]: score }
+                    : { [score.match_id]: score },
+            }))}>
             <Head title="Competition" />
 
             <div className="mx-auto w-full max-w-7xl space-y-4 p-3 md:p-6">

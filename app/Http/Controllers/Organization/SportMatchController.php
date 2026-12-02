@@ -3,16 +3,20 @@
 namespace App\Http\Controllers\Organization;
 
 use App\Events\CompetitionUpdated;
+use App\Events\LiveSportScoreUpdated;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\PublishLiveSportScoreRequest;
 use App\Http\Requests\Organization\StoreSportMatchRequest;
 use App\Http\Requests\Organization\UpdateSportMatchRequest;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\SportEvent;
 use App\Models\SportMatch;
+use App\Support\LiveSportScore;
 use App\Support\OrganizationContext;
 use App\Support\SportFixtureGenerator;
 use App\Support\SportScoring\SportScoringEngine;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +25,41 @@ use Illuminate\Validation\ValidationException;
 
 class SportMatchController extends Controller
 {
+    public function publishLiveScore(
+        PublishLiveSportScoreRequest $request,
+        Event $event,
+        SportEvent $sportEvent,
+        SportMatch $match,
+        LiveSportScore $liveScore,
+        SportScoringEngine $engine,
+    ): JsonResponse {
+        $this->authorizeSport($request, $event, $sportEvent);
+        $this->ensureMatchBelongsToSport($sportEvent, $match);
+        abort_unless($match->status === SportMatch::STATUS_IN_PROGRESS, 409);
+
+        $validated = $request->validated();
+        if ($match->home_team_id !== $validated['expected_home_team_id']
+            || $match->away_team_id !== $validated['expected_away_team_id']) {
+            throw ValidationException::withMessages(['match' => 'The participants changed. Refresh the match before scoring.']);
+        }
+
+        $details = $validated['score_details'] ?? null;
+        $summary = $engine->computeSummary($sportEvent->sport_type, $details, $validated['home_score'], $validated['away_score']);
+        $homeScore = (int) ($summary['home_score'] ?? $validated['home_score']);
+        $awayScore = (int) ($summary['away_score'] ?? $validated['away_score']);
+        $score = [
+            'home_score' => $homeScore,
+            'away_score' => $awayScore,
+            'score_details' => $details,
+            'score_display' => $engine->formatScore($sportEvent->sport_type, $homeScore, $awayScore, $details),
+        ];
+
+        $liveScore->put($match, $score);
+        LiveSportScoreUpdated::dispatch($event->id, $match->id, $score);
+
+        return response()->json($score);
+    }
+
     public function store(StoreSportMatchRequest $request, Event $event, SportEvent $sportEvent): RedirectResponse
     {
         $this->authorizeSport($request, $event, $sportEvent);
@@ -92,10 +131,10 @@ class SportMatchController extends Controller
 
             $homeScore = array_key_exists('home_score', $validated)
                 ? $validated['home_score']
-                : ($startsNow ? ($lockedMatch->home_score ?? 0) : $lockedMatch->home_score);
+                : $lockedMatch->home_score;
             $awayScore = array_key_exists('away_score', $validated)
                 ? $validated['away_score']
-                : ($startsNow ? ($lockedMatch->away_score ?? 0) : $lockedMatch->away_score);
+                : $lockedMatch->away_score;
 
             $engine = app(SportScoringEngine::class);
 
@@ -192,6 +231,10 @@ class SportMatchController extends Controller
         });
         app(OrganizationContext::class)->stamp($match->fresh());
 
+        if ($match->fresh()->status !== SportMatch::STATUS_IN_PROGRESS) {
+            app(LiveSportScore::class)->forget($match);
+        }
+
         CompetitionUpdated::dispatch($event->id);
 
         return back()->with('toast_success', 'Match updated.');
@@ -209,6 +252,7 @@ class SportMatchController extends Controller
         }
 
         $match->newQuery()->whereKey($match->getKey())->delete();
+        app(LiveSportScore::class)->forget($match);
 
         CompetitionUpdated::dispatch($event->id);
 

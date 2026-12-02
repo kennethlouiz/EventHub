@@ -245,6 +245,9 @@ class UpdateSportMatchRequest extends FormRequest
             }
 
             if ($status !== SportMatch::STATUS_COMPLETED) {
+                if ($this->hasAny(['home_score', 'away_score', 'score_details'])) {
+                    $validator->errors()->add('status', 'Live scores are broadcast during play and saved only when the game finishes.');
+                }
                 if ($mode !== null) {
                     $validator->errors()->add('status', 'Finish the game to save this score.');
                 }
