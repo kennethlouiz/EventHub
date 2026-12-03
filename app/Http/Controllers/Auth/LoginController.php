@@ -7,6 +7,7 @@ use App\Models\Admin;
 use App\Models\Organization;
 use App\Models\Student;
 use App\Rules\InstitutionalEmail;
+use App\Support\LoginProtection;
 use App\Support\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class LoginController extends Controller
     /**
      * Handle a login request.
      */
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request, LoginProtection $protection): RedirectResponse
     {
         $request->validate([
             'email' => [
@@ -61,19 +62,20 @@ class LoginController extends Controller
         ]);
 
         TurnstileVerifier::validateRequest($request);
+        $protection->ensureNotCoolingDown($request);
 
         // Resolve user manually so we can check 2FA before logging in
         $user = null;
         $role = null;
 
         $guardModels = self::GUARD_MODELS;
-        $normalizedEmail = strtolower((string) $request->input('email'));
+        $normalizedEmail = $protection->email($request);
         if (str_ends_with($normalizedEmail, '@eventhub.test')) {
             $guardModels['student'] = Student::class;
         }
 
         foreach ($guardModels as $candidateRole => $modelClass) {
-            $candidate = $modelClass::where('email', $request->input('email'))->first();
+            $candidate = $modelClass::where('email', $normalizedEmail)->first();
 
             if ($candidate && Hash::check($request->input('password'), (string) $candidate->password)) {
                 $user = $candidate;
@@ -84,6 +86,9 @@ class LoginController extends Controller
         }
 
         if (! $user) {
+            $protection->recordFailure($request);
+            $protection->ensureNotCoolingDown($request);
+
             throw ValidationException::withMessages([
                 'email' => __('auth.failed'),
             ]);
@@ -97,6 +102,8 @@ class LoginController extends Controller
                 'email' => 'This account has been suspended. Please contact the administrator.',
             ]);
         }
+
+        $protection->clearFailures($request);
 
         if ($user->two_factor_secret && $user->two_factor_confirmed_at) {
             $request->session()->put('login.id', $user->getKey());

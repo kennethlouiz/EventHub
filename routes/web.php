@@ -99,7 +99,7 @@ Route::get('/keep-alive', fn () => response()->json(['status' => 'ok']))->name('
 Route::middleware('guest')->group(function () {
     // Custom login (multi-guard)
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
-    Route::post('login', [LoginController::class, 'login']);
+    Route::post('login', [LoginController::class, 'login'])->middleware('throttle:login');
 
     // Registration supports user-provided credentials and Google OAuth.
     Route::get('register', [RegisterController::class, 'showRegistrationForm'])->name('register');

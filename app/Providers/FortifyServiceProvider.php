@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Support\LoginProtection;
 use App\Support\TurnstileVerifier;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\StatefulGuard;
@@ -10,7 +11,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -106,16 +106,7 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $email = (string) $request->input(Fortify::username());
-
-            // Bypass rate limit for automated load-testing accounts
-            if (str_ends_with(strtolower($email), '@eventhub.test')) {
-                return Limit::none();
-            }
-
-            $throttleKey = Str::transliterate(Str::lower($email).'|'.$request->ip());
-
-            return Limit::perMinute(5)->by($throttleKey);
+            return app(LoginProtection::class)->limit($request);
         });
     }
 }
