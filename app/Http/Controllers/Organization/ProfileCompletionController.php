@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Organization;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\CompleteProfileRequest;
 use App\Models\Organization;
+use App\Support\AcademicCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -31,7 +32,7 @@ class ProfileCompletionController extends Controller
                 'description' => $organization->description,
                 'office_location' => $organization->office_location,
             ],
-            'departments' => CompleteProfileRequest::DEPARTMENTS,
+            'departments' => app(AcademicCatalog::class)->selectableCollegeCodes($request->user('organization')?->department),
         ]);
     }
 

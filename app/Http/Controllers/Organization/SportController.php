@@ -400,7 +400,7 @@ class SportController extends Controller
             'officialCulturalTemplates' => CspcIntramuralsRules::getOfficialCulturalTemplates(),
             'siklabRulesCatalog' => CspcIntramuralsRules::rulesCatalog(route('organization.sports.rules.document')),
             'declaredTeams' => $event ? $event->competitionTeams()->get(['id', 'name', 'code', 'color', 'department']) : [],
-            'departments' => Departments::options(),
+            'departments' => Departments::optionsForEvent($event),
             'venues' => Venues::options(),
             'organizations' => Organization::query()
                 ->where('status', 'approved')

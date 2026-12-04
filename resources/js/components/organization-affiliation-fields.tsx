@@ -7,7 +7,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { getAllDepartments, getDepartmentLabel } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
+
 
 export type OrganizationAffiliationType = 'college' | 'institutional';
 
@@ -31,12 +32,13 @@ export function OrganizationAffiliationFields({
     onAffiliationTypeChange,
     onDepartmentChange,
 }: OrganizationAffiliationFieldsProps) {
-    const departments = departmentCodes?.length
+    const { getAllDepartments, getDepartmentLabel, getDepartmentCode } = useDepartmentCatalog();
+    const departments = departmentCodes !== undefined
         ? departmentCodes.map((code) => ({
               code,
               label: getDepartmentLabel(code),
           }))
-        : getAllDepartments();
+        : getAllDepartments(false, department);
 
     return (
         <div className="grid gap-5">
@@ -78,7 +80,7 @@ export function OrganizationAffiliationFields({
             {affiliationType === 'college' && (
                 <div className="grid gap-2">
                     <Label htmlFor="department">College / campus</Label>
-                    <Select value={department} onValueChange={onDepartmentChange}>
+                    <Select value={getDepartmentCode(department)} onValueChange={onDepartmentChange}>
                         <SelectTrigger id="department" className="w-full">
                             <SelectValue placeholder="Select college or campus" />
                         </SelectTrigger>

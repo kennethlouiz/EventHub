@@ -11,6 +11,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Student;
+use App\Support\Departments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -95,12 +96,13 @@ class DashboardController extends Controller
             ->whereNotNull('department')
             ->groupBy('department')
             ->orderByDesc('total')
-            ->limit(6)
             ->get()
-            ->map(fn ($row) => [
-                'department' => (string) $row->department,
-                'total' => (int) $row->total,
+            ->groupBy(fn ($row) => Departments::resolveCode($row->department) ?? $row->department)
+            ->map(fn ($rows, string $code): array => [
+                'department' => Departments::label($code),
+                'total' => (int) $rows->sum('total'),
             ])
+            ->sortByDesc('total')
             ->values()
             ->all();
 

@@ -784,7 +784,7 @@ class OrganizationReportService
                 $filters['department'],
                 fn (Builder $query, string $department): Builder => $query->whereHas(
                     'student',
-                    fn (Builder $studentQuery): Builder => $studentQuery->where('department', $department),
+                    fn (Builder $studentQuery): Builder => $studentQuery->whereIn('department', Departments::storedValues($department)),
                 ),
             );
     }
@@ -833,7 +833,7 @@ class OrganizationReportService
      */
     private function departmentOptions(Organization $organization): array
     {
-        return Departments::CODES;
+        return Departments::codes();
     }
 
     /**

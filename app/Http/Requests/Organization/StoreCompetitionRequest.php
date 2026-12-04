@@ -6,11 +6,10 @@ use App\Concerns\AuthorizesOrganizationTools;
 use App\Models\Event;
 use App\Models\SportEvent;
 use App\Rules\ImageUpload;
+use App\Support\AcademicCatalog;
 use App\Support\CompetitionConfigurationRules;
 use App\Support\CompetitionTeamAvatar;
-use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
-use App\Support\Departments;
 use App\Support\EventCollaboration;
 use App\Support\EventCompetitionSections;
 use App\Support\EventSchedule;
@@ -87,9 +86,9 @@ class StoreCompetitionRequest extends FormRequest
             'attendance_required' => ['boolean'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
             'fee_exempted_departments' => ['nullable', 'array'],
-            'fee_exempted_departments.*' => ['string', Rule::in(Departments::CODES)],
+            'fee_exempted_departments.*' => ['string', Rule::in(app(AcademicCatalog::class)->eventCodes($this, 'fee_exempted_departments', false))],
             'fee_exempted_programs' => ['nullable', 'array'],
-            'fee_exempted_programs.*' => ['string', Rule::in(CourseCatalog::allProgramCodes())],
+            'fee_exempted_programs.*' => ['string', Rule::in(app(AcademicCatalog::class)->eventCodes($this, 'fee_exempted_programs', true))],
             'banner_image' => ['nullable', new ImageUpload, 'max:4096'],
             'collaborator_ids' => ['sometimes', 'array', 'max:20'],
             'collaborator_ids.*' => [
@@ -107,9 +106,9 @@ class StoreCompetitionRequest extends FormRequest
                 Rule::requiredIf(fn () => $this->boolean('restrict_departments')),
                 Rule::when($this->boolean('restrict_departments'), ['min:1']),
             ],
-            'allowed_departments.*' => ['string', Rule::in(Departments::CODES)],
+            'allowed_departments.*' => ['string', Rule::in(app(AcademicCatalog::class)->eventCodes($this, 'allowed_departments', false))],
             'allowed_programs' => ['nullable', 'array'],
-            'allowed_programs.*' => ['string', Rule::in(CourseCatalog::allProgramCodes())],
+            'allowed_programs.*' => ['string', Rule::in(app(AcademicCatalog::class)->eventCodes($this, 'allowed_programs', true))],
         ];
 
         foreach (EventCompetitionSections::sportRequestKeys() as $key) {

@@ -22,7 +22,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { getDepartmentHexColor } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
 import AppLayout from '@/layouts/app-layout';
 import { reports as adminReports } from '@/routes/admin';
 import { pdf as exportReportPdf } from '@/routes/admin/reports/export';
@@ -510,6 +510,7 @@ function ProgressRow({ label, value, total, color, suffix }: { label: string; va
 }
 
 export default function AdminReports(props: ReportsProps) {
+    const { getDepartmentHexColor } = useDepartmentCatalog();
     const {
         summary,
         eventsByStatus,

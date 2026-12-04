@@ -18,6 +18,7 @@ import {
     UserCircle,
     GraduationCap,
 } from 'lucide-react';
+import { index as academicCatalogIndex } from '@/actions/App/Http/Controllers/Admin/AcademicCatalogController';
 import type { NavItem, UserRole } from '@/types';
 
 // ─── Admin Navigation ──────────────────────────────────────────
@@ -27,6 +28,7 @@ const adminNavItems: NavItem[] = [
     { title: 'Students', href: '/admin/users', icon: GraduationCap },
     { title: 'Events', href: '/admin/events', icon: CalendarDays },
     { title: 'Reports', href: '/admin/reports', icon: BarChart3 },
+    { title: 'Academic Catalog', href: academicCatalogIndex.url(), icon: GraduationCap },
     { title: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 

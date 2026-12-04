@@ -14,7 +14,8 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { getOrganizationAffiliationLabel } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
+
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -40,6 +41,7 @@ interface StudentOrganizationsIndexProps {
 export default function StudentOrganizationsIndex({
     organizations,
 }: StudentOrganizationsIndexProps) {
+    const { getOrganizationAffiliationLabel } = useDepartmentCatalog();
     const { auth } = usePage().props;
     const dutyLabels = Object.fromEntries(
         (auth.duty_options ?? []).map((option) => [option.id, option.label]),

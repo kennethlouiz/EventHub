@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\CompleteProfileRequest;
 use App\Models\Student;
 use App\Support\CourseCatalog;
+use App\Support\Departments;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -32,9 +33,8 @@ class ProfileCompletionController extends Controller
                 'year_level' => $student->year_level,
                 'section' => $student->section,
             ],
-            'departments' => CompleteProfileRequest::DEPARTMENTS,
-            'yearLevels' => CompleteProfileRequest::YEAR_LEVELS,
-            'programsByDepartment' => CourseCatalog::byDepartment(),
+            'departments' => Departments::options(true),
+            'programsByDepartment' => CourseCatalog::byDepartment(true),
         ]);
     }
 

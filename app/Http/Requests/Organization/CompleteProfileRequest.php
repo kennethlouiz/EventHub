@@ -3,20 +3,13 @@
 namespace App\Http\Requests\Organization;
 
 use App\Models\Organization;
-use App\Support\Departments;
+use App\Support\AcademicCatalog;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class CompleteProfileRequest extends FormRequest
 {
-    /**
-     * The selectable departments.
-     *
-     * @var list<string>
-     */
-    public const DEPARTMENTS = Departments::CODES;
-
     public function authorize(): bool
     {
         return $this->user('organization') !== null;
@@ -24,6 +17,13 @@ class CompleteProfileRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if (is_string($this->input('department'))) {
+            $college = app(AcademicCatalog::class)->college($this->input('department'));
+            if ($college !== null) {
+                $this->merge(['department' => $college['code']]);
+            }
+        }
+
         if (! $this->filled('affiliation_type') && $this->filled('department')) {
             $this->merge(['affiliation_type' => Organization::AFFILIATION_COLLEGE]);
         }
@@ -51,7 +51,7 @@ class CompleteProfileRequest extends FormRequest
                 Rule::requiredIf(! $isInstitutional),
                 'nullable',
                 'string',
-                Rule::in(self::DEPARTMENTS),
+                Rule::in(app(AcademicCatalog::class)->selectableCollegeCodes($this->user('organization')?->department)),
                 Rule::prohibitedIf($isInstitutional),
             ],
             'description' => ['nullable', 'string', 'max:2000'],

@@ -58,10 +58,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import {
-    getDepartmentColors,
-    getOrganizationAffiliationLabel,
-} from '@/config/department-colors';
+import { getDepartmentColors } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
 import AppLayout from '@/layouts/app-layout';
 import {
     store as avatarStore,
@@ -145,6 +143,7 @@ export default function OrganizationProfile({
     pending_update_request,
     latest_rejected_request,
 }: OrganizationProfileProps) {
+    const { getOrganizationAffiliationLabel } = useDepartmentCatalog();
     const { auth } = usePage().props;
     const deptColors = getDepartmentColors(auth.user.department);
     const affiliationLabel = getOrganizationAffiliationLabel(

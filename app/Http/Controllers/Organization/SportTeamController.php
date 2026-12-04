@@ -210,7 +210,7 @@ class SportTeamController extends Controller
      */
     private function participantAttributes(Event $event, SportEvent $sportEvent, array $validated): array
     {
-        $eligibleDepartments = $event->allowed_departments ?: Departments::CODES;
+        $eligibleDepartments = $event->allowed_departments ?: Departments::codes();
         $singleDepartment = count($eligibleDepartments) === 1 ? $eligibleDepartments[0] : null;
 
         if ($sportEvent->format === 'individual') {

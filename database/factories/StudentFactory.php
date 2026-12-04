@@ -3,6 +3,8 @@
 namespace Database\Factories;
 
 use App\Models\Student;
+use App\Support\AcademicCatalog;
+use App\Support\Departments;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -23,7 +25,11 @@ class StudentFactory extends Factory
      */
     public function definition(): array
     {
-        $departments = ['CEA', 'CHS', 'CCS', 'CTHBM', 'CTDE', 'CAS', 'BUHI'];
+        $departments = Departments::codes(true);
+
+        $department = fake()->randomElement($departments);
+        $programs = app(AcademicCatalog::class)->programs($department, true);
+        $program = $programs === [] ? null : fake()->randomElement($programs);
 
         return [
             'name' => fake()->name(),
@@ -32,11 +38,11 @@ class StudentFactory extends Factory
             'profile_completed_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
-            'department' => fake()->randomElement($departments),
+            'department' => $department,
             'student_number' => fake()->numerify('####-####'),
-            'year_level' => fake()->randomElement(['1st', '2nd', '3rd', '4th']),
-            'section' => fake()->randomElement(['A', 'B', 'C']),
-            'course' => fake()->randomElement(['BSCS', 'BSIT', 'BSN', 'BSCE']),
+            'year_level' => $program ? fake()->randomElement($program['year_levels']) : null,
+            'section' => $program ? fake()->randomElement($program['sections']) : null,
+            'course' => $program['code'] ?? null,
             'google_id' => null,
             'avatar' => null,
             'two_factor_secret' => null,

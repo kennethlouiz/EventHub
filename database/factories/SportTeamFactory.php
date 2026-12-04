@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\SportEvent;
 use App\Models\SportTeam;
+use App\Support\Departments;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -13,11 +14,9 @@ class SportTeamFactory extends Factory
 {
     protected $model = SportTeam::class;
 
-    private static array $departments = ['CEA', 'CHS', 'CCS', 'CTHBM', 'CTDE', 'CAS', 'BUHI'];
-
     public function definition(): array
     {
-        $department = fake()->randomElement(self::$departments);
+        $department = fake()->randomElement(Departments::codes(true));
 
         return [
             'sport_event_id' => SportEvent::factory(),

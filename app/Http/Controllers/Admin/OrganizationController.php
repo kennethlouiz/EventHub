@@ -7,6 +7,7 @@ use App\Http\Resources\OrganizationResource;
 use App\Mail\OrganizationStatusUpdatedMail;
 use App\Models\Organization;
 use App\Models\OrganizationUpdateRequest;
+use App\Support\Departments;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -57,12 +58,8 @@ class OrganizationController extends Controller
                 if (strtolower($department) === 'institutional') {
                     $query->where('affiliation_type', Organization::AFFILIATION_INSTITUTIONAL);
                 } else {
-                    $dept = strtoupper($department);
                     $query->where('affiliation_type', Organization::AFFILIATION_COLLEGE)
-                        ->where(function ($sub) use ($dept, $department) {
-                            $sub->where('department', $dept)
-                                ->orWhere('department', $department);
-                        });
+                        ->whereIn('department', Departments::storedValues($department));
                 }
             })
             ->when($status !== '' && $status !== 'all', function ($query) use ($status) {
@@ -77,7 +74,9 @@ class OrganizationController extends Controller
             ->whereNotNull('department')
             ->selectRaw('department, COUNT(*) as total')
             ->groupBy('department')
-            ->pluck('total', 'department');
+            ->get()
+            ->groupBy(fn ($row) => Departments::resolveCode($row->department) ?? $row->department)
+            ->map(fn ($rows): int => (int) $rows->sum('total'));
 
         $pendingUpdateRequests = OrganizationUpdateRequest::query()
             ->with('organization')

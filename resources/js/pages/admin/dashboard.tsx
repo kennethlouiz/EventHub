@@ -22,7 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { getDepartmentHexColor } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem, EventResource } from '@/types';
 
@@ -251,6 +251,7 @@ export default function AdminDashboard({
     topOrganizations = [],
     events = [],
 }: AdminDashboardProps) {
+    const { getDepartmentHexColor } = useDepartmentCatalog();
     const eventList = Array.isArray(events) ? events : events?.data ?? [];
     const maxRegistrations = Math.max(...registrationGrowth.map((p) => p.total), 1);
     const totalSignups6Mos = registrationGrowth.reduce((acc, curr) => acc + curr.total, 0);

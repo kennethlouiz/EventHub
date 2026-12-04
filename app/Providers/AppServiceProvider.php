@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\AcademicCatalog;
 use App\Support\OrganizationContext;
 use App\Support\RenderApplicationError;
 use Carbon\CarbonImmutable;
@@ -22,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(OrganizationContext::class);
+        $this->app->scoped(AcademicCatalog::class);
     }
 
     /**

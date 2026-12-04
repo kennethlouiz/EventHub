@@ -26,7 +26,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { getAllDepartments } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
+
 import AuthLayout from '@/layouts/auth-layout';
 
 type RegisterProps = {
@@ -46,9 +47,9 @@ export default function Register({
     turnstileSiteKey,
     otpSent = false,
     pendingEmail = '',
-    departments = [],
     errors: pageErrors,
 }: RegisterProps) {
+    const { getAllDepartments } = useDepartmentCatalog();
     const [isOtpStep, setIsOtpStep] = useState<boolean>(Boolean(otpSent));
     const [resendCooldown, setResendCooldown] = useState<number>(0);
     const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -119,9 +120,7 @@ export default function Register({
         });
     };
 
-    const deptList = departments && departments.length > 0
-        ? departments
-        : getAllDepartments().map((d) => ({ code: d.code, label: d.label }));
+    const deptList = getAllDepartments();
 
     const passwordRules = [
         { label: 'At least 8 characters', met: data.password.length >= 8 },

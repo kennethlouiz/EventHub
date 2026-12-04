@@ -107,10 +107,9 @@ class ReportFilterRequest extends FormRequest
      */
     private function departmentValues(): array
     {
-        return array_values(array_unique([
-            ...Departments::CODES,
-            ...array_keys(Departments::LABELS),
-            ...array_values(Departments::LABELS),
-        ]));
+        return array_values(array_unique(array_merge(...array_map(
+            fn (string $code): array => Departments::storedValues($code),
+            Departments::codes(),
+        ))));
     }
 }

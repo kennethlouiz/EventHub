@@ -4,9 +4,12 @@ namespace Tests\Unit;
 
 use App\Models\Event;
 use PHPUnit\Framework\TestCase;
+use Tests\UsesAcademicCatalogFixture;
 
 class EventProgramCatalogTest extends TestCase
 {
+    use UsesAcademicCatalogFixture;
+
     public function test_allowed_program_labels_resolves_using_course_catalog(): void
     {
         $event = new Event([

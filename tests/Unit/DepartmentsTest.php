@@ -5,9 +5,12 @@ namespace Tests\Unit;
 use App\Support\Departments;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Tests\UsesAcademicCatalogFixture;
 
 class DepartmentsTest extends TestCase
 {
+    use UsesAcademicCatalogFixture;
+
     #[DataProvider('departmentCodeResolutionDataProvider')]
     public function test_resolves_department_code_accurately(?string $input, ?string $expectedCode): void
     {
@@ -56,13 +59,13 @@ class DepartmentsTest extends TestCase
     {
         $options = Departments::options();
 
-        $this->assertCount(count(Departments::CODES), $options);
+        $this->assertCount(count(Departments::codes()), $options);
 
         foreach ($options as $option) {
             $this->assertArrayHasKey('code', $option);
             $this->assertArrayHasKey('label', $option);
             $this->assertArrayHasKey('programs', $option);
-            $this->assertContains($option['code'], Departments::CODES);
+            $this->assertContains($option['code'], Departments::codes());
             $this->assertIsArray($option['programs']);
         }
     }

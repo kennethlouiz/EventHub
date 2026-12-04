@@ -32,9 +32,9 @@ class RegisterController extends Controller
             'otpSent' => (bool) $request->session()->get('otp_sent', false),
             'pendingEmail' => (string) $request->session()->get('pending_email', ''),
             'demoOtp' => null,
-            'departments' => collect(Departments::CODES)->map(fn ($code) => [
+            'departments' => collect(Departments::codes(true))->map(fn ($code) => [
                 'code' => $code,
-                'label' => Departments::LABELS[$code] ?? $code,
+                'label' => Departments::labels()[$code] ?? $code,
             ])->values(),
         ]);
     }
@@ -70,7 +70,7 @@ class RegisterController extends Controller
                 Rule::requiredIf($request->input('affiliation_type', Organization::AFFILIATION_COLLEGE) === Organization::AFFILIATION_COLLEGE),
                 'nullable',
                 'string',
-                Rule::in(Departments::CODES),
+                Rule::in(Departments::codes(true)),
                 Rule::prohibitedIf($request->input('affiliation_type') === Organization::AFFILIATION_INSTITUTIONAL),
             ],
             'description' => ['nullable', 'string', 'max:2000'],
@@ -168,6 +168,13 @@ class RegisterController extends Controller
             return back()->withErrors([
                 'code' => 'Invalid verification code. Please check your email and try again.',
             ]);
+        }
+
+        if (($pending['affiliation_type'] ?? Organization::AFFILIATION_COLLEGE) === Organization::AFFILIATION_COLLEGE
+            && ! in_array($pending['department'] ?? null, Departments::codes(true), true)) {
+            $request->session()->forget(['pending_org_registration', 'otp_sent', 'pending_email']);
+
+            return to_route('register')->withErrors(['department' => 'This college is no longer available. Please select an active college.']);
         }
 
         // Create the organization in pending status with completed profile

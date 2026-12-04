@@ -70,50 +70,6 @@ interface DeclaredTeamInput {
     avatar?: File | null;
 }
 
-const CSPC_COLLEGE_PRESETS: DeclaredTeamInput[] = [
-    {
-        name: 'College of Engineering and Architecture (CEA)',
-        code: 'CEA',
-        color: DEPARTMENT_HEX_COLORS.CEA,
-        department: 'CEA',
-    },
-    {
-        name: 'College of Computer Studies (CCS)',
-        code: 'CCS',
-        color: DEPARTMENT_HEX_COLORS.CCS,
-        department: 'CCS',
-    },
-    {
-        name: 'College of Health Sciences (CHS)',
-        code: 'CHS',
-        color: DEPARTMENT_HEX_COLORS.CHS,
-        department: 'CHS',
-    },
-    {
-        name: 'College of Tourism, Hospitality and Business Management (CTHBM)',
-        code: 'CTHBM',
-        color: DEPARTMENT_HEX_COLORS.CTHBM,
-        department: 'CTHBM',
-    },
-    {
-        name: 'College of Technological and Developmental Education (CTDE)',
-        code: 'CTDE',
-        color: DEPARTMENT_HEX_COLORS.CTDE,
-        department: 'CTDE',
-    },
-    {
-        name: 'College of Arts and Sciences (CAS)',
-        code: 'CAS',
-        color: DEPARTMENT_HEX_COLORS.CAS,
-        department: 'CAS',
-    },
-    {
-        name: 'Buhi Campus',
-        code: 'BUHI',
-        color: DEPARTMENT_HEX_COLORS.BUHI,
-        department: 'BUHI',
-    },
-];
 
 const PRESET_COLORS = [
     { label: 'CEA (Slate Gray)', hex: DEPARTMENT_HEX_COLORS.CEA },
@@ -163,6 +119,12 @@ export default function CreateCompetition({
     organizations,
     siklabRulesCatalog,
 }: CreateCompetitionProps) {
+    const CSPC_COLLEGE_PRESETS: DeclaredTeamInput[] = departments.map((department) => ({
+        name: department.label,
+        code: department.code,
+        color: DEPARTMENT_HEX_COLORS[department.code] ?? '#3b82f6',
+        department: department.code,
+    }));
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Organization', href: '/organization/dashboard' },
         { title: 'Competition', href: sportsIndex.url() },

@@ -123,7 +123,7 @@ class TournamentController extends Controller
         $sportEvent->load(['champion.competitionTeam']);
         $sportEvent->setRelation('teams', $teams)->setRelation('matches', $matches);
 
-        $eligibleDepartmentCodes = $event->allowed_departments ?: Departments::CODES;
+        $eligibleDepartmentCodes = $event->allowed_departments ?: Departments::codes();
         $assignedStudentIds = $teams->flatMap->memberships->pluck('student_id')->filter()->all();
         $registeredStudents = $event->registrations()
             ->active()

@@ -5,9 +5,12 @@ namespace Tests\Unit;
 use App\Support\CourseCatalog;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Tests\UsesAcademicCatalogFixture;
 
 class CourseCatalogTest extends TestCase
 {
+    use UsesAcademicCatalogFixture;
+
     public function test_all_returns_valid_course_entries(): void
     {
         $all = CourseCatalog::all();

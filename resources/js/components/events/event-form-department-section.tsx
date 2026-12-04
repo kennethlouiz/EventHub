@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { retainSelectedPrograms } from '@/lib/academic-catalog';
 import type { EventFormData } from '@/lib/event-form-sections';
 
 interface ProgramOption {
@@ -95,12 +96,7 @@ export function EventFormDepartmentSection({
 
         // If untoggling department, also remove any of its restricted programs
         if (!checked && department.programs) {
-            const deptProgramCodes = new Set(
-                department.programs.map((p) => p.code),
-            );
-            const nextPrograms = selectedPrograms.filter(
-                (p) => !deptProgramCodes.has(p),
-            );
+            const nextPrograms = retainSelectedPrograms(selectedPrograms, departments, nextDepts);
             setData('allowed_programs', nextPrograms);
         }
     };

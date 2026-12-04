@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\PlatformSetting;
 use App\Models\Student;
+use App\Support\AcademicCatalog;
 use App\Support\EventCollaboration;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
@@ -46,6 +47,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'academicCatalog' => fn (): array => app(AcademicCatalog::class)->snapshot(),
             'privacy' => $request->routeIs('home', 'login', 'register', 'privacy-policy')
                 ? fn (): array => [
                     'supportEmail' => PlatformSetting::query()->value('support_email') ?: 'support@cspc.edu.ph',

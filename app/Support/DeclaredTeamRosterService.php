@@ -368,7 +368,7 @@ class DeclaredTeamRosterService
             $entry = $culturalEvent->entries()
                 ->where(function ($query) use ($declaredTeam, $department) {
                     $query->where('competition_team_id', $declaredTeam->id)
-                        ->orWhere('department', $department);
+                        ->orWhereIn('department', Departments::storedValues($department));
                 })
                 ->first();
 
@@ -418,7 +418,7 @@ class DeclaredTeamRosterService
         $entry = $culturalEvent->entries()
             ->where(function ($query) use ($declaredTeam, $department) {
                 $query->where('competition_team_id', $declaredTeam->id)
-                    ->orWhere('department', $department);
+                    ->orWhereIn('department', Departments::storedValues($department));
             })
             ->first();
 

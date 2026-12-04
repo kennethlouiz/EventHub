@@ -6,9 +6,12 @@ use App\Models\Event;
 use App\Models\Student;
 use Carbon\Carbon;
 use Tests\TestCase;
+use Tests\UsesAcademicCatalogFixture;
 
 class EventEligibilityAndLifecycleTest extends TestCase
 {
+    use UsesAcademicCatalogFixture;
+
     public function test_has_concluded_based_on_status_and_end_datetime(): void
     {
         $draftEvent = new Event([

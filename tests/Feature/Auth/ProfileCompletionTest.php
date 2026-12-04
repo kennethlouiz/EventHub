@@ -99,7 +99,7 @@ test('student profile completion allows 5th year for CEA architecture program', 
     $student->refresh();
     expect($student->profile_completed_at)->not->toBeNull();
     expect($student->year_level)->toBe('5th');
-    expect($student->course)->toBe('Bachelor of Science in Architecture');
+    expect($student->course)->toBe('BSArch');
 });
 
 test('student cannot change email through the completion form', function () {

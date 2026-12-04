@@ -1,0 +1,16 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Support\AcademicCatalog;
+use Illuminate\Database\Seeder;
+
+class CollegeSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $migration = require database_path('migrations/2026_12_04_102041_seed_initial_academic_catalog.php');
+        $migration->up();
+        app(AcademicCatalog::class)->forget();
+    }
+}

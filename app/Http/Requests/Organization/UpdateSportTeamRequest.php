@@ -187,7 +187,7 @@ class UpdateSportTeamRequest extends FormRequest
         /** @var Event $event */
         $event = $this->route('event');
 
-        return $event->allowed_departments ?: Departments::CODES;
+        return $event->allowed_departments ?: Departments::codes();
     }
 
     /**

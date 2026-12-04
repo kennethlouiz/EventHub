@@ -78,11 +78,8 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import {
-    getAllDepartments,
-    getDepartmentColors,
-    getOrganizationAffiliationLabel,
-} from '@/config/department-colors';
+import { getDepartmentColors } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
 import AppLayout from '@/layouts/app-layout';
 import type {
     BreadcrumbItem,
@@ -131,6 +128,7 @@ function OrganizationProfileModal({
     ) => void;
     onToggleSuspension?: (org: OrganizationResource) => void;
 }) {
+    const { getOrganizationAffiliationLabel } = useDepartmentCatalog();
     return (
         <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
@@ -459,6 +457,7 @@ export default function Organizations({
     institutionalCount = 0,
     filters,
 }: OrganizationsProps) {
+    const { getAllDepartments, getOrganizationAffiliationLabel } = useDepartmentCatalog();
     const [activeTab, setActiveTab] = useState<'organizations' | 'requests'>(
         'organizations',
     );
@@ -789,7 +788,7 @@ export default function Organizations({
         return [1, '...', current - 1, current, current + 1, '...', total];
     }, [organizations.meta]);
 
-    const departments = getAllDepartments();
+    const departments = getAllDepartments(true);
     const pendingCount = stats.pending ?? 0;
     const approvedCount = stats.approved ?? 0;
 

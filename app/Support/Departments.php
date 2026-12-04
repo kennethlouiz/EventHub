@@ -2,113 +2,72 @@
 
 namespace App\Support;
 
+use App\Models\Event;
+
 class Departments
 {
-    /**
-     * @var list<string>
-     */
-    public const CODES = ['CEA', 'CHS', 'CCS', 'CTHBM', 'CTDE', 'CAS', 'BUHI'];
-
-    /**
-     * @var array<string, string>
-     */
-    public const LABELS = [
-        'CEA' => 'College of Engineering and Architecture',
-        'CHS' => 'College of Health Sciences',
-        'CCS' => 'College of Computer Studies',
-        'CTHBM' => 'College of Tourism, Hospitality and Business Management',
-        'CTDE' => 'College of Technological and Developmental Education',
-        'CAS' => 'College of Arts and Sciences',
-        'BUHI' => 'Buhi Campus',
-    ];
-
-    /**
-     * Student profile labels mapped to department codes.
-     *
-     * @var array<string, string>
-     */
-    private const STUDENT_LABEL_TO_CODE = [
-        'College of Engineering and Architecture (CEA)' => 'CEA',
-        'College of Computer Studies (CCS)' => 'CCS',
-        'College of Health Sciences (CHS)' => 'CHS',
-        'College of Tourism, Hospitality and Business Management (CTHBM)' => 'CTHBM',
-        'College of Tourism, Hospitality and Business Managament (CTHBM)' => 'CTHBM',
-        'College of Technological and Developmental Education (CTDE)' => 'CTDE',
-        'College of Teacher Development and Education (CTDE)' => 'CTDE',
-        'College of Arts and Sciences (CAS)' => 'CAS',
-        'Buhi Campus' => 'BUHI',
-    ];
-
-    /**
-     * Resolve a stored department value to a canonical code.
-     */
-    public static function resolveCode(?string $value): ?string
+    /** @return list<string> */
+    public static function codes(bool $activeOnly = false): array
     {
-        if ($value === null || trim($value) === '') {
-            return null;
-        }
-
-        $trimmed = trim($value);
-        $upper = strtoupper($trimmed);
-
-        if (in_array($upper, self::CODES, true)) {
-            return $upper;
-        }
-
-        if (isset(self::STUDENT_LABEL_TO_CODE[$trimmed])) {
-            return self::STUDENT_LABEL_TO_CODE[$trimmed];
-        }
-
-        if (preg_match('/\(([^)]+)\)\s*$/', $trimmed, $matches) === 1) {
-            $code = strtoupper(trim($matches[1]));
-
-            if (in_array($code, self::CODES, true)) {
-                return $code;
-            }
-        }
-
-        foreach (self::LABELS as $code => $label) {
-            if ($trimmed === $label) {
-                return $code;
-            }
-        }
-
-        return null;
+        return array_column(app(AcademicCatalog::class)->colleges($activeOnly), 'code');
     }
 
-    /**
-     * @param  list<string>  $codes
+    /** @return array<string, string> */
+    public static function labels(): array
+    {
+        return array_column(app(AcademicCatalog::class)->colleges(), 'name', 'code');
+    }
+
+    public static function resolveCode(?string $value): ?string
+    {
+        return app(AcademicCatalog::class)->college($value)['code'] ?? null;
+    }
+
+    /** @return list<string> */
+    public static function storedValues(string $value): array
+    {
+        $code = self::resolveCode($value);
+
+        return $code === null ? [$value] : app(AcademicCatalog::class)->collegeValues($code);
+    }
+
+    /** @param list<string> $codes
      * @return list<string>
      */
     public static function labelsFor(array $codes): array
     {
-        return array_values(array_map(
-            fn (string $code) => self::label($code),
-            $codes,
-        ));
+        return array_map(fn (string $code): string => self::label($code), $codes);
     }
 
-    /**
-     * Get human-readable label for a department code.
-     */
     public static function label(string $code): string
     {
-        return self::LABELS[$code] ?? $code;
+        return app(AcademicCatalog::class)->college($code)['name'] ?? $code;
     }
 
-    /**
-     * @return list<array{code: string, label: string, programs: list<array{code: string, name: string}>}>
-     */
-    public static function options(): array
+    /** @return list<array{code: string, label: string, programs: list<array{code: string, name: string}>}> */
+    public static function options(bool $activeOnly = false): array
     {
-        return array_map(
-            fn (string $code) => [
-                'code' => $code,
-                'label' => self::LABELS[$code],
-                'programs' => CourseCatalog::programsForDepartmentCode($code),
-            ],
-            self::CODES,
-        );
+        return array_map(fn (array $college): array => [
+            'code' => $college['code'],
+            'label' => $college['name'],
+            'programs' => CourseCatalog::programsForDepartmentCode($college['code'], $activeOnly),
+        ], app(AcademicCatalog::class)->colleges($activeOnly));
+    }
+
+    /** @return list<array{code: string, label: string, programs: list<array{code: string, name: string}>}> */
+    public static function optionsForEvent(?Event $event = null): array
+    {
+        $savedColleges = [...($event?->allowed_departments ?? []), ...($event?->fee_exempted_departments ?? [])];
+        $savedPrograms = [...($event?->allowed_programs ?? []), ...($event?->fee_exempted_programs ?? [])];
+        $activeCodes = self::codes(true);
+        $activePrograms = CourseCatalog::programsByDepartmentCode(true);
+
+        return array_values(array_map(function (array $option) use ($activePrograms, $savedPrograms): array {
+            $allowed = [...array_column($activePrograms[$option['code']] ?? [], 'code'), ...$savedPrograms];
+            $option['programs'] = array_values(array_filter($option['programs'], fn (array $program): bool => in_array($program['code'], $allowed, true)));
+
+            return $option;
+        }, array_filter(self::options(), fn (array $option): bool => in_array($option['code'], [...$activeCodes, ...$savedColleges], true))));
     }
 
     /**

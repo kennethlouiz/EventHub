@@ -28,10 +28,8 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import {
-    getDepartmentColors,
-    getOrganizationAffiliationLabel,
-} from '@/config/department-colors';
+import { getDepartmentColors } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -90,6 +88,7 @@ export default function StudentOrganizationShow({
     duty_options,
     officers,
 }: StudentOrganizationShowProps) {
+    const { getOrganizationAffiliationLabel } = useDepartmentCatalog();
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'My Organization', href: organizationsIndex.url() },
         { title: organization.acronym || organization.name, href: '#' },

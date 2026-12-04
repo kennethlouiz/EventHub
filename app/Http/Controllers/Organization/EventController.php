@@ -318,7 +318,7 @@ class EventController extends Controller
         return [
             'categories' => StoreEventRequest::CATEGORIES,
             'statuses' => StoreEventRequest::STATUSES,
-            'departments' => Departments::options(),
+            'departments' => Departments::optionsForEvent($event),
             'venues' => Venues::options(),
             'organizations' => Organization::query()
                 ->where('status', 'approved')

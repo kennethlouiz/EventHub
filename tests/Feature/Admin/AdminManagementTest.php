@@ -3,6 +3,7 @@
 use App\Mail\AdminEmailChangeOtpMail;
 use App\Mail\AdminSecurityCodeMail;
 use App\Models\Admin;
+use App\Models\College;
 use App\Models\CulturalEntry;
 use App\Models\CulturalEvent;
 use App\Models\Event;
@@ -11,6 +12,7 @@ use App\Models\Organization;
 use App\Models\OrganizationOfficer;
 use App\Models\Student;
 use Illuminate\Support\Facades\Mail;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('admin can view the dashboard with platform stats', function () {
     $admin = Admin::factory()->create();
@@ -180,6 +182,55 @@ test('admin can view all events', function () {
     $this->actingAs($admin, 'admin')
         ->get(route('admin.events'))
         ->assertOk();
+});
+
+test('admin event college cards count and filter by organizing affiliation', function () {
+    $admin = Admin::factory()->create();
+    $collegeOrganization = Organization::factory()->create(['department' => 'CEA']);
+    $legacyOrganization = Organization::factory()->create(['department' => 'College of Engineering and Architecture']);
+    $institutionalOrganization = Organization::factory()->institutional()->create();
+    $unassignedOrganization = Organization::factory()->create(['department' => 'Unknown College']);
+    College::factory()->create(['code' => 'CNEW', 'name' => 'New College']);
+    $newCollegeOrganization = Organization::factory()->create(['department' => 'CNEW']);
+
+    Event::factory()->create(['organization_id' => $collegeOrganization->id, 'title' => 'Engineering Forum']);
+    Event::factory()->completed()->create(['organization_id' => $legacyOrganization->id, 'title' => 'Engineering Retrospective']);
+    Event::factory()->create(['organization_id' => $institutionalOrganization->id, 'title' => 'Campus Forum']);
+    Event::factory()->create(['organization_id' => $unassignedOrganization->id, 'title' => 'Other Forum']);
+    Event::factory()->create(['organization_id' => $newCollegeOrganization->id, 'title' => 'New College Forum']);
+
+    $this->actingAs($admin, 'admin')
+        ->get(route('admin.events'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('departmentCounts.CEA', 2)
+            ->where('departmentCounts.CNEW', 1)
+            ->where('institutionalCount', 1)
+            ->where('unassignedCount', 1)
+            ->where('events.meta.total', 5));
+
+    $this->get(route('admin.events', ['department' => 'CEA', 'status' => 'completed']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.department', 'CEA')
+            ->where('filters.status', 'completed')
+            ->where('events.meta.total', 1)
+            ->where('events.data.0.title', 'Engineering Retrospective'));
+
+    $this->get(route('admin.events', ['department' => 'institutional']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('events.meta.total', 1)
+            ->where('events.data.0.title', 'Campus Forum'));
+
+    $this->get(route('admin.events', ['department' => 'unassigned']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('events.meta.total', 1)
+            ->where('events.data.0.title', 'Other Forum'));
+
+    $this->get(route('admin.events', ['department' => 'CNEW']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('events.meta.total', 1)
+            ->where('events.data.0.title', 'New College Forum'));
 });
 
 test('admin can view event details via admin route', function () {

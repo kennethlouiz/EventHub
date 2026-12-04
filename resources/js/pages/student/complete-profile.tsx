@@ -1,6 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { GraduationCap, LogOut } from 'lucide-react';
-import { useEffect } from 'react';
 import { store } from '@/actions/App/Http/Controllers/Student/ProfileCompletionController';
 import { AppearanceToggle } from '@/components/appearance-toggle';
 import AvatarUpload from '@/components/avatar-upload';
@@ -16,6 +15,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useAcademicCatalog, useDepartmentCatalog } from '@/hooks/use-academic-catalog';
+import { resolveCollege, resolveProgram, selectablePrograms, preserveSelection } from '@/lib/academic-catalog';
 import { clearEventDraftSession } from '@/lib/event-drafts';
 import { logout } from '@/routes';
 import { store as avatarStore, destroy as avatarDestroy } from '@/routes/student/avatar';
@@ -34,76 +35,27 @@ interface StudentData {
 
 interface CompleteProfileProps {
     student: StudentData;
-    yearLevels: string[];
-    programsByDepartment: Record<string, string[]>;
 }
 
-const DEPARTMENTS = [
-    'College of Engineering and Architecture (CEA)',
-    'College of Computer Studies (CCS)',
-    'College of Health Sciences (CHS)',
-    'College of Tourism, Hospitality and Business Managament (CTHBM)',
-    'College of Technological and Developmental Education (CTDE)',
-    'College of Arts and Sciences (CAS)',
-    'Buhi Campus',
-];
-
-const PROGRAM_SECTION_RULES: Record<string, string> = {
-    'Bachelor of Science in Nursing': 'N',
-    'Bachelor of Science in Information Technology': 'H',
-};
-
-const DEFAULT_SECTION_MAX = 'D';
-
-function buildSectionOptions(program: string): string[] {
-    const maxLetter = PROGRAM_SECTION_RULES[program] ?? DEFAULT_SECTION_MAX;
-    const startCode = 'A'.charCodeAt(0);
-    const endCode = maxLetter.charCodeAt(0);
-    const sections: string[] = [];
-
-    for (let code = startCode; code <= endCode; code += 1) {
-        sections.push(String.fromCharCode(code));
-    }
-
-    return sections;
-}
-
-export default function CompleteStudentProfile({ student, yearLevels, programsByDepartment }: CompleteProfileProps) {
+export default function CompleteStudentProfile({ student }: CompleteProfileProps) {
+    const catalog = useAcademicCatalog();
+    const { getAllDepartments } = useDepartmentCatalog();
+    const currentCollege = resolveCollege(catalog, student.department);
+    const currentProgram = resolveProgram(catalog, student.course);
     const { data, setData, post, processing, errors } = useForm({
         student_number: student.student_number ?? '',
-        department: student.department ?? '',
-        course: student.course ?? '',
+        department: currentCollege?.code ?? student.department ?? '',
+        course: currentProgram?.code ?? student.course ?? '',
         year_level: student.year_level ?? '',
         section: student.section ?? '',
     });
 
-    const isCea = Boolean(
-        data.department && (
-            data.department.includes('CEA') ||
-            data.department.includes('Engineering and Architecture')
-        )
-    );
-
-    const isArchitecture = Boolean(
-        isCea && data.course && (
-            data.course.toLowerCase().includes('architecture') ||
-            data.course === 'BSArch'
-        )
-    );
-
-    const availableYearLevels = isArchitecture
-        ? yearLevels
-        : yearLevels.filter((level) => level !== '5th');
-
-    useEffect(() => {
-        if (data.year_level === '5th' && !isArchitecture) {
-            setData('year_level', '');
-            setData('section', '');
-        }
-    }, [isArchitecture, data.year_level]);
-
-    const programs = data.department ? programsByDepartment[data.department] ?? [] : [];
-    const sections = data.course ? buildSectionOptions(data.course) : [];
+    const departments = getAllDepartments(false, student.department);
+    const programs = selectablePrograms(catalog, data.department, student.department, student.course);
+    const selectedProgram = resolveProgram(catalog, data.course);
+    const isCurrentProgram = data.department === currentCollege?.code && data.course === currentProgram?.code;
+    const availableYearLevels = preserveSelection(selectedProgram?.year_levels ?? [], isCurrentProgram ? student.year_level : null);
+    const sections = preserveSelection(selectedProgram?.sections ?? [], isCurrentProgram ? student.section : null);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -197,9 +149,9 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
                                         <SelectValue placeholder="Select" className="truncate" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {DEPARTMENTS.map((dept) => (
-                                            <SelectItem key={dept} value={dept}>
-                                                {dept}
+                                        {departments.map((dept) => (
+                                            <SelectItem key={dept.code} value={dept.code}>
+                                                {dept.label}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -226,8 +178,8 @@ export default function CompleteStudentProfile({ student, yearLevels, programsBy
                                     </SelectTrigger>
                                     <SelectContent>
                                         {programs.map((program) => (
-                                            <SelectItem key={program} value={program}>
-                                                {program}
+                                            <SelectItem key={program.code} value={program.code}>
+                                                {program.name}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>

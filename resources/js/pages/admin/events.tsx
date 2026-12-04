@@ -24,6 +24,7 @@ import {
     ChevronsRight,
     Download,
     RotateCcw,
+    GraduationCap,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -49,6 +50,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { getDepartmentColors } from '@/config/department-colors';
+import { useAcademicCatalog } from '@/hooks/use-academic-catalog';
 import AppLayout from '@/layouts/app-layout';
 import { formatEventSchedule, formatEventScheduleDetails } from '@/lib/event-datetime';
 import type { BreadcrumbItem, EventResource, PaginatedResponse } from '@/types';
@@ -61,10 +64,14 @@ const breadcrumbs: BreadcrumbItem[] = [
 interface EventsProps {
     events: PaginatedResponse<EventResource>;
     stats: { total: number; ongoing: number; completed: number; cancelled: number };
+    departmentCounts: Record<string, number>;
+    institutionalCount: number;
+    unassignedCount: number;
     filters: {
         search: string;
         status?: string;
         category?: string;
+        department?: string;
         per_page?: number;
         sort_by?: string;
         sort_direction?: 'asc' | 'desc';
@@ -78,13 +85,6 @@ const STATUS_STYLES: Record<string, string> = {
     published: 'bg-yellow-500/10 text-yellow-600 border-yellow-500/20',
     draft: 'bg-muted text-muted-foreground',
 };
-
-function formatDate(iso: string | null): string {
-    if (!iso) {
-        return 'TBA';
-    }
-    return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-}
 
 function organizationLabel(event: EventResource): string {
     return event.organization?.acronym || event.organization?.name || 'Unknown';
@@ -257,10 +257,12 @@ function EventDetailsModal({
     );
 }
 
-export default function AllEvents({ events, stats, filters }: EventsProps) {
+export default function AllEvents({ events, stats, departmentCounts, institutionalCount, unassignedCount, filters }: EventsProps) {
+    const catalog = useAcademicCatalog();
     const [search, setSearch] = useState(filters.search ?? '');
     const selectedStatus = filters.status || 'all';
     const selectedCategory = filters.category || 'all';
+    const selectedDepartment = filters.department || 'all';
     const pageSize = filters.per_page || 10;
     const sortColumn =
         (filters.sort_by as
@@ -277,6 +279,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
         search?: string;
         status?: string;
         category?: string;
+        department?: string;
         per_page?: number;
         sort_by?: string;
         sort_direction?: 'asc' | 'desc';
@@ -287,6 +290,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
         const nextSearch = newParams.search !== undefined ? newParams.search : search;
         const nextStatus = newParams.status !== undefined ? newParams.status : selectedStatus;
         const nextCategory = newParams.category !== undefined ? newParams.category : selectedCategory;
+        const nextDepartment = newParams.department !== undefined ? newParams.department : selectedDepartment;
         const nextPerPage = newParams.per_page !== undefined ? newParams.per_page : pageSize;
         const nextSortBy = newParams.sort_by !== undefined ? newParams.sort_by : sortColumn;
         const nextSortDir = newParams.sort_direction !== undefined ? newParams.sort_direction : sortDirection;
@@ -294,6 +298,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
         if (nextSearch.trim()) query.search = nextSearch.trim();
         if (nextStatus && nextStatus !== 'all') query.status = nextStatus;
         if (nextCategory && nextCategory !== 'all') query.category = nextCategory;
+        if (nextDepartment && nextDepartment !== 'all') query.department = nextDepartment;
         if (nextPerPage && nextPerPage !== 10) query.per_page = nextPerPage;
         if (nextSortBy && (nextSortBy !== 'start_datetime' || nextSortDir !== 'desc')) {
             query.sort_by = nextSortBy;
@@ -333,6 +338,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
             search: '',
             status: 'all',
             category: 'all',
+            department: 'all',
             per_page: 10,
             sort_by: 'start_datetime',
             sort_direction: 'desc',
@@ -344,6 +350,7 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
         Boolean(search.trim()) ||
         selectedStatus !== 'all' ||
         selectedCategory !== 'all' ||
+        selectedDepartment !== 'all' ||
         pageSize !== 10;
 
     const eventList = events.data;
@@ -557,6 +564,138 @@ export default function AllEvents({ events, stats, filters }: EventsProps) {
                         </CardContent>
                     </Card>
                 </div>
+
+                <section
+                    aria-labelledby="event-colleges-heading"
+                    className="space-y-3"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3
+                                id="event-colleges-heading"
+                                className="text-base font-semibold"
+                            >
+                                Events by organizing college
+                            </h3>
+                            <p className="text-xs text-muted-foreground">
+                                Select a card to filter the event directory.
+                                Counts include all event statuses.
+                            </p>
+                        </div>
+                        {selectedDepartment !== 'all' && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                    updateFilters({
+                                        department: 'all',
+                                        page: 1,
+                                    })
+                                }
+                            >
+                                Clear college filter
+                            </Button>
+                        )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+                        {catalog.colleges.map((college) => {
+                            const colors = getDepartmentColors(college.code);
+                            const isSelected =
+                                selectedDepartment === college.code;
+                            return (
+                                <button
+                                    key={college.id}
+                                    type="button"
+                                    title={college.name}
+                                    aria-label={`${college.name}: ${departmentCounts[college.code] ?? 0} events`}
+                                    aria-pressed={isSelected}
+                                    onClick={() =>
+                                        updateFilters({
+                                            department: isSelected
+                                                ? 'all'
+                                                : college.code,
+                                            page: 1,
+                                        })
+                                    }
+                                    className={`group flex min-h-36 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-3 text-center shadow-sm transition-all hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${isSelected ? 'ring-2 ring-primary' : ''}`}
+                                >
+                                    <span
+                                        className={`rounded-xl p-2 transition-transform group-hover:scale-110 ${colors.className}`}
+                                    >
+                                        <GraduationCap className="size-4" />
+                                    </span>
+                                    <span className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+                                        {college.code}
+                                    </span>
+                                    <strong className="text-lg leading-none">
+                                        {departmentCounts[college.code] ?? 0}
+                                    </strong>
+                                    {!college.is_active && (
+                                        <span className="text-[10px] text-muted-foreground">
+                                            Inactive
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                        <button
+                            type="button"
+                            aria-label={`Institutional: ${institutionalCount} events`}
+                            aria-pressed={
+                                selectedDepartment === 'institutional'
+                            }
+                            onClick={() =>
+                                updateFilters({
+                                    department:
+                                        selectedDepartment === 'institutional'
+                                            ? 'all'
+                                            : 'institutional',
+                                    page: 1,
+                                })
+                            }
+                            className={`group flex min-h-36 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-3 text-center shadow-sm transition-all hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${selectedDepartment === 'institutional' ? 'ring-2 ring-primary' : ''}`}
+                        >
+                            <span className="rounded-xl bg-primary/10 p-2 text-primary transition-transform group-hover:scale-110">
+                                <Building2 className="size-4" />
+                            </span>
+                            <span className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+                                Inst.
+                            </span>
+                            <strong className="text-lg leading-none">
+                                {institutionalCount}
+                            </strong>
+                        </button>
+                        {unassignedCount > 0 && (
+                            <button
+                                type="button"
+                                aria-label={`Unassigned: ${unassignedCount} events`}
+                                aria-pressed={
+                                    selectedDepartment === 'unassigned'
+                                }
+                                onClick={() =>
+                                    updateFilters({
+                                        department:
+                                            selectedDepartment === 'unassigned'
+                                                ? 'all'
+                                                : 'unassigned',
+                                        page: 1,
+                                    })
+                                }
+                                className={`group flex min-h-36 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-3 text-center shadow-sm transition-all hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${selectedDepartment === 'unassigned' ? 'ring-2 ring-primary' : ''}`}
+                            >
+                                <span className="rounded-xl bg-muted p-2 text-muted-foreground transition-transform group-hover:scale-110">
+                                    <Building2 className="size-4" />
+                                </span>
+                                <span className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+                                    Other
+                                </span>
+                                <strong className="text-lg leading-none">
+                                    {unassignedCount}
+                                </strong>
+                            </button>
+                        )}
+                    </div>
+                </section>
 
                 {/* Global Events DataTable */}
                 <Card className="border-border shadow-sm overflow-hidden">

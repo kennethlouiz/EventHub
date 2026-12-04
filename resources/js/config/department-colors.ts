@@ -6,14 +6,7 @@
  * both organizers and students based on their assigned department.
  */
 
-export type DepartmentCode =
-    | 'CEA'
-    | 'CHS'
-    | 'CCS'
-    | 'CTHBM'
-    | 'CTDE'
-    | 'CAS'
-    | 'BUHI';
+export type DepartmentCode = string;
 
 export interface DepartmentColorSet {
     /** Light mode icon background class */
@@ -178,32 +171,9 @@ export function getDepartmentHexColor(deptCode: string | null | undefined): stri
         return DEPARTMENT_HEX_COLORS[code as DepartmentCode];
     }
 
-    return Object.values(departments).find((department) => department.label.toUpperCase() === normalized)?.hex ?? '#3b82f6';
+    return '#3b82f6';
 }
 
 /**
  * Get the display label for a department code.
  */
-export function getDepartmentLabel(deptCode: string | null | undefined): string {
-    if (!deptCode) return 'No Department';
-    const upper = deptCode.toUpperCase();
-    return departments[upper]?.label ?? deptCode;
-}
-
-export function getOrganizationAffiliationLabel(
-    affiliationType?: string | null,
-    department?: string | null,
-): string {
-    if (affiliationType === 'institutional') {
-        return 'Institutional Organization';
-    }
-
-    return getDepartmentLabel(department);
-}
-
-/**
- * Get all department codes for use in dropdowns, etc.
- */
-export function getAllDepartments(): DepartmentInfo[] {
-    return Object.values(departments);
-}

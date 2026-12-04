@@ -56,7 +56,7 @@ class CulturalScoringController extends Controller
         $spec = $this->resolveSpec($event, $culturalEvent);
         $spec['max_score'] = collect($spec['criteria'])->sum('weight');
 
-        $deptCodes = collect($event->allowed_departments ?: Departments::CODES);
+        $deptCodes = collect($event->allowed_departments ?: Departments::codes());
         foreach ($event->competitionTeams as $declaredTeam) {
             $code = Departments::resolveCode($declaredTeam->department)
                 ?? Departments::resolveCode($declaredTeam->code)
@@ -212,7 +212,7 @@ class CulturalScoringController extends Controller
                 ]);
             }
 
-            if (in_array($validated['department'], Departments::CODES, true)) {
+            if (in_array($validated['department'], Departments::codes(), true)) {
                 $mismatched = Student::query()
                     ->whereKey($studentIds)
                     ->where('department', '!=', $validated['department'])

@@ -2,71 +2,57 @@
 
 namespace App\Http\Requests\Student;
 
-use App\Support\CourseCatalog;
-use App\Support\Departments;
-use Illuminate\Contracts\Validation\ValidationRule;
+use App\Support\AcademicCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class CompleteProfileRequest extends FormRequest
 {
-    /**
-     * The selectable academic departments.
-     *
-     * @var list<string>
-     */
-    public const DEPARTMENTS = [
-        'College of Engineering and Architecture (CEA)',
-        'College of Computer Studies (CCS)',
-        'College of Health Sciences (CHS)',
-        'College of Tourism, Hospitality and Business Managament (CTHBM)',
-        'College of Technological and Developmental Education (CTDE)',
-        'College of Arts and Sciences (CAS)',
-        'Buhi Campus',
-    ];
-
-    /**
-     * The selectable year levels.
-     *
-     * @var list<string>
-     */
-    public const YEAR_LEVELS = ['1st', '2nd', '3rd', '4th', '5th'];
-
     public function authorize(): bool
     {
         return $this->user('student') !== null;
     }
 
-    /**
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
+    protected function prepareForValidation(): void
+    {
+        $catalog = app(AcademicCatalog::class);
+        if (is_string($this->input('department'))) {
+            $college = $catalog->college($this->input('department'));
+            if ($college !== null) {
+                $this->merge(['department' => $college['code']]);
+            }
+        }
+        if (is_string($this->input('course'))) {
+            $program = $catalog->program($this->input('course'));
+            if ($program !== null) {
+                $this->merge(['course' => $program['code']]);
+            }
+        }
+    }
+
+    /** @return array<string, mixed> */
     public function rules(): array
     {
-        $deptCode = Departments::resolveCode($this->input('department'));
-        $course = $this->input('course');
-        $courseCode = CourseCatalog::resolveCode($course);
-        $isArchitecture = $deptCode === 'CEA' && ($courseCode === 'BSArch' || (is_string($course) && str_contains(strtolower($course), 'architecture')));
-
-        $allowedYearLevels = $isArchitecture
-            ? self::YEAR_LEVELS
-            : array_values(array_diff(self::YEAR_LEVELS, ['5th']));
+        $catalog = app(AcademicCatalog::class);
+        $student = $this->user('student');
+        $department = is_string($this->input('department')) ? $this->input('department') : null;
+        $course = is_string($this->input('course')) ? $this->input('course') : null;
+        $currentCollege = $catalog->college($student?->department);
+        $currentProgram = $catalog->program($student?->course);
+        $sameCollege = $department !== null && $department === ($currentCollege['code'] ?? null);
+        $sameProgram = $sameCollege && $course !== null && $course === ($currentProgram['code'] ?? null);
+        $program = $catalog->program($course);
+        $programs = array_column($catalog->programs($department, true), 'code');
+        if ($sameProgram) {
+            $programs[] = $currentProgram['code'];
+        }
 
         return [
             'student_number' => ['required', 'string', 'max:50'],
-            'department' => ['required', 'string', Rule::in(self::DEPARTMENTS)],
-            'course' => ['required', 'string', 'max:100', Rule::in(CourseCatalog::acceptedForDepartment($this->input('department')))],
-            'year_level' => ['required', 'string', Rule::in($allowedYearLevels)],
-            'section' => ['required', 'string', 'max:50'],
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function messages(): array
-    {
-        return [
-            'year_level.in' => '5th year is only available for Architecture students in CEA.',
+            'department' => ['required', 'string', Rule::in($catalog->selectableCollegeCodes($student?->department))],
+            'course' => ['required', 'string', 'max:191', Rule::in($programs)],
+            'year_level' => ['required', 'string', Rule::in(array_values(array_unique([...($program['year_levels'] ?? []), ...($sameProgram && $student?->year_level ? [$student->year_level] : [])])))],
+            'section' => ['required', 'string', 'max:50', Rule::in(array_values(array_unique([...($program['sections'] ?? []), ...($sameProgram && $student?->section ? [$student->section] : [])])))],
         ];
     }
 }

@@ -30,6 +30,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { getDepartmentColors } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
 import AppLayout from '@/layouts/app-layout';
 import {
     formatEventSchedule,
@@ -104,6 +105,7 @@ export default function StudentDashboard({
     recommendedEvents,
     announcements = [],
 }: StudentDashboardProps) {
+    const { getDepartmentLabel } = useDepartmentCatalog();
     const { auth } = usePage().props;
     const [currentTime, setCurrentTime] = useState(new Date());
     const [announcementFilter, setAnnouncementFilter] = useState<'registered' | 'all'>('registered');
@@ -144,7 +146,7 @@ export default function StudentDashboard({
         return 'Good Evening';
     };
 
-    const department = auth.user.department || 'College of Computer Studies';
+    const department = auth.user.department ?? null;
     const deptColors = getDepartmentColors(department);
 
     const handleJoinClick = (event: EventResource) => {
@@ -637,7 +639,7 @@ export default function StudentDashboard({
 
                             {/* Student info prompt */}
                             <div className="rounded-lg bg-primary/5 border border-primary/15 p-3 text-xs text-muted-foreground">
-                                Registering as: <strong className="text-foreground">{auth.user.name}</strong> ({auth.user.department || 'CSPC Student'})
+                                Registering as: <strong className="text-foreground">{auth.user.name}</strong> ({auth.user.department ? getDepartmentLabel(auth.user.department) : 'CSPC Student'})
                             </div>
                         </div>
                     )}

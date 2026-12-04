@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Organization;
 
 use App\Models\Organization;
-use App\Support\Departments;
+use App\Support\AcademicCatalog;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,6 +38,13 @@ class UpdateProfileRequest extends FormRequest
         if (! $this->filled('department') && $organization instanceof Organization && filled($organization->department)) {
             $this->merge(['department' => $organization->department]);
         }
+
+        if (is_string($this->input('department'))) {
+            $college = app(AcademicCatalog::class)->college($this->input('department'));
+            if ($college !== null) {
+                $this->merge(['department' => $college['code']]);
+            }
+        }
     }
 
     /**
@@ -55,7 +62,7 @@ class UpdateProfileRequest extends FormRequest
                 Rule::requiredIf(! $isInstitutional),
                 'nullable',
                 'string',
-                Rule::in(Departments::CODES),
+                Rule::in(app(AcademicCatalog::class)->selectableCollegeCodes($this->user('organization')?->department)),
                 Rule::prohibitedIf($isInstitutional),
             ],
             'description' => ['nullable', 'string', 'max:2000'],

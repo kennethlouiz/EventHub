@@ -21,7 +21,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { getDepartmentLabel } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
+
 import AppLayout from '@/layouts/app-layout';
 import { store as avatarStore, destroy as avatarDestroy } from '@/routes/avatar';
 import { edit } from '@/routes/profile';
@@ -52,6 +53,7 @@ export default function Profile({
     studentStats?: StudentStats | null;
     avatarType?: string | null;
 }) {
+    const { getDepartmentLabel, getProgramLabel } = useDepartmentCatalog();
     const { auth } = usePage().props;
     const isStudent = auth.user.role === 'student';
     const isAdmin = auth.user.role === 'admin';
@@ -89,7 +91,7 @@ export default function Profile({
                                 </Badge>
                             </div>
                             <div className="flex items-center gap-4 text-muted-foreground font-medium text-sm">
-                                <span className="flex items-center gap-1"><GraduationCap className="h-4 w-4" /> {auth.user.course || departmentLabel}</span>
+                                <span className="flex items-center gap-1"><GraduationCap className="h-4 w-4" /> {getProgramLabel(auth.user.course) || departmentLabel}</span>
                                 {auth.user.student_number && (
                                     <span className="hidden md:flex items-center gap-1"><Calendar className="h-4 w-4" /> {auth.user.student_number}</span>
                                 )}
@@ -145,7 +147,7 @@ export default function Profile({
                                 </div>
                                 <div className="space-y-1">
                                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Course</p>
-                                    <p className="font-semibold text-sm">{auth.user.course || 'Not set'}</p>
+                                    <p className="font-semibold text-sm">{getProgramLabel(auth.user.course) || 'Not set'}</p>
                                 </div>
                                 <div className="space-y-1">
                                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">Year Level &amp; Section</p>

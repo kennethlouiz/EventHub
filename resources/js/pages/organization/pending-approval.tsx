@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { getOrganizationAffiliationLabel } from '@/config/department-colors';
+import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
+
 import { clearEventDraftSession } from '@/lib/event-drafts';
 
 interface PendingApprovalProps {
@@ -20,6 +21,7 @@ interface PendingApprovalProps {
 }
 
 export default function PendingApproval({ organization }: PendingApprovalProps) {
+    const { getOrganizationAffiliationLabel } = useDepartmentCatalog();
     const [isRefreshing, setIsRefreshing] = useState(false);
     const isRejected = organization.status === 'rejected';
 

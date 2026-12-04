@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AcademicCatalogController;
 use App\Http\Controllers\Admin\CalendarController as AdminCalendarController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
@@ -233,6 +234,11 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
 
     // ─── Admin Routes ──────────────────────────────────────────
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('academic-catalog', [AcademicCatalogController::class, 'index'])->name('academic-catalog');
+        Route::post('colleges', [AcademicCatalogController::class, 'storeCollege'])->name('colleges.store');
+        Route::patch('colleges/{college}', [AcademicCatalogController::class, 'updateCollege'])->name('colleges.update');
+        Route::post('programs', [AcademicCatalogController::class, 'storeProgram'])->name('programs.store');
+        Route::patch('programs/{program}', [AcademicCatalogController::class, 'updateProgram'])->name('programs.update');
         Route::get('dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
         Route::get('organizations', [AdminOrganizationController::class, 'index'])->name('organizations');

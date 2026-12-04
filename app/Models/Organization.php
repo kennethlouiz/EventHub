@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AcademicCatalog;
 use App\Support\Departments;
 use Database\Factories\OrganizationFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -138,14 +139,7 @@ class Organization extends Authenticatable implements MustVerifyEmail
 
         return Student::query()
             ->whereNotNull('profile_completed_at')
-            ->where(function (Builder $query) use ($department, $departmentCode): void {
-                $query->where('department', $department);
-
-                if ($departmentCode !== null) {
-                    $query->orWhere('department', $departmentCode)
-                        ->orWhere('department', 'like', '%('.$departmentCode.')');
-                }
-            });
+            ->whereIn('department', $departmentCode === null ? [$department] : app(AcademicCatalog::class)->collegeValues($departmentCode));
     }
 
     public function affiliationLabel(): string
