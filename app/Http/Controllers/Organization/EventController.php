@@ -14,6 +14,7 @@ use App\Support\Departments;
 use App\Support\EventCollaboration;
 use App\Support\EventPersistence;
 use App\Support\EventVenueConflictValidator;
+use App\Support\EventVerification;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use App\Support\Venues;
@@ -21,8 +22,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EventController extends Controller
 {
@@ -98,14 +102,22 @@ class EventController extends Controller
         $organization = $this->organization($request);
 
         $validated = $request->validated();
-        $data = EventPersistence::withOrganizationPublicationStatus(
+        $submitting = $request->boolean('submit_for_verification');
+        $data = EventVerification::applyOrganizationSave(
             EventPersistence::eventAttributes($validated),
             $validated,
+            null,
+            $submitting,
         );
+        $data = $this->storeProposal($request, $data, null, $submitting);
         $data['banner_image'] = EventPersistence::storeBannerImage($request);
 
         $event = $organization->events()->create($data);
         $event->applyScheduleLifecycleStatus();
+        if ($submitting) {
+            EventVerification::record($event, 'submitted', null, (string) $event->proposal_path, $organization);
+            EventVerification::notifyAdminsOfSubmission($event);
+        }
         if ($event->organization_id === $organization->id && array_key_exists('collaborator_ids', $validated)) {
             EventCollaboration::sync($event, $validated);
         }
@@ -156,7 +168,7 @@ class EventController extends Controller
 
         Event::syncLifecycleStatuses();
 
-        $event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])
+        $event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents', 'latestVerificationReview'])
             ->loadCount(['registrations', 'attendances']);
 
         return Inertia::render('organization/events/show', [
@@ -178,7 +190,7 @@ class EventController extends Controller
         }
 
         return Inertia::render('organization/events/edit', [
-            'event' => new EventResource($event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])),
+            'event' => new EventResource($event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents', 'latestVerificationReview'])),
             ...$this->formProps($event),
         ]);
     }
@@ -214,11 +226,14 @@ class EventController extends Controller
                     : 'Event rescheduled and reopened.');
         }
 
-        $data = EventPersistence::withOrganizationPublicationStatus(
+        $submitting = $request->boolean('submit_for_verification');
+        $data = EventVerification::applyOrganizationSave(
             EventPersistence::eventAttributes($validated),
             $validated,
             $event,
+            $submitting,
         );
+        $data = $this->storeProposal($request, $data, $event, $submitting);
 
         if ($request->hasFile('banner_image')) {
             $data['banner_image'] = EventPersistence::storeBannerImage($request);
@@ -228,6 +243,10 @@ class EventController extends Controller
 
         $event->update($data);
         $event->applyScheduleLifecycleStatus();
+        if ($submitting) {
+            EventVerification::record($event, 'submitted', null, (string) $event->proposal_path, $organization);
+            EventVerification::notifyAdminsOfSubmission($event);
+        }
         EventCollaboration::sync($event, $validated);
         EventPersistence::syncRegistrationFeeWaivers($event);
         $event->notifyRegistrantsIfCancelled();
@@ -363,5 +382,40 @@ class EventController extends Controller
             ->all();
 
         abort_if($submittedIds !== $existingIds, 403, 'Only the primary organization can manage collaborators.');
+    }
+
+    /**
+     * Download the private SASO proposal for an event this organization manages.
+     */
+    public function proposal(Request $request, Event $event): StreamedResponse
+    {
+        Gate::forUser($this->organization($request))->authorize('view', $event);
+        abort_if($event->proposal_path === null, 404);
+
+        return Storage::disk('local')->download($event->proposal_path, 'saso-proposal.pdf');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function storeProposal(Request $request, array $data, ?Event $event, bool $submitting): array
+    {
+        if ($request->hasFile('proposal')) {
+            $data['proposal_path'] = EventVerification::storeProposal($request, $event);
+            if (! $submitting && $event?->verification_status === EventVerification::PENDING) {
+                $data['verification_status'] = EventVerification::NOT_SUBMITTED;
+                $data['status'] = 'draft';
+            }
+        }
+
+        $path = $data['proposal_path'] ?? $event?->proposal_path;
+        if ($submitting && blank($path)) {
+            throw ValidationException::withMessages([
+                'proposal' => 'Attach the SASO-approved event proposal PDF before submitting for verification.',
+            ]);
+        }
+
+        return $data;
     }
 }

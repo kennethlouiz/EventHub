@@ -12,6 +12,7 @@ declare module '@inertiajs/core' {
                 info: string | null;
                 warning: string | null;
             };
+            adminAttention?: { pendingEvents: number } | null;
             sidebarOpen: boolean;
             inactivityTimeoutMinutes?: number;
             inactivityWarningSeconds?: number;

@@ -67,7 +67,8 @@ class EventVenueConflictValidator
         $candidateDates = $scheduleDays === null ? null : collect($scheduleDays)->pluck('date')->filter(fn ($date) => is_string($date))->all();
         /** @var Event|null $conflictingEvent */
         $conflictingEvent = Event::query()
-            ->whereNotIn('status', ['cancelled'])
+            ->where('verification_status', 'verified')
+            ->whereIn('status', ['published', 'ongoing', 'completed'])
             ->whereNotNull('venue')
             ->whereRaw('LOWER(TRIM(venue)) = ?', [$normalizedVenue])
             ->when($ignoreEventId !== null, fn (Builder $query) => $query->where('id', '!=', $ignoreEventId))

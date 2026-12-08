@@ -12,6 +12,7 @@ use App\Support\CspcIntramuralsRules;
 use App\Support\EventCollaboration;
 use App\Support\EventCompetitionSections;
 use App\Support\EventSchedule;
+use App\Support\EventVerification;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use App\Support\SwissConfiguration;
@@ -97,6 +98,7 @@ class UpdateCompetitionRequest extends FormRequest
             'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'status' => ['sometimes', 'string'],
             'is_published' => ['sometimes', 'boolean'],
+            ...EventVerification::rules($this->route('event') instanceof Event ? $this->route('event') : null),
             'is_featured' => ['boolean'],
             'attendance_required' => ['boolean'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
@@ -250,17 +252,7 @@ class UpdateCompetitionRequest extends FormRequest
             function (Validator $validator): void {
                 $this->validateModeNarrowing($validator);
 
-                if (! $validator->errors()->has('venue') && ! $validator->errors()->has('start_datetime') && ! $validator->errors()->has('end_datetime')) {
-                    $event = $this->route('event');
-                    $ignoreEventId = $event instanceof Event ? $event->id : null;
-                    $venue = $this->has('venue') ? $this->input('venue') : ($event instanceof Event ? $event->venue : null);
-
-                    $conflict = EventSchedule::venueConflict($this, $ignoreEventId);
-
-                    if ($conflict['has_conflict']) {
-                        $validator->errors()->add('venue', $conflict['message']);
-                    }
-                }
+                EventVerification::guardVenue($validator, $this);
 
                 if ($this->eventHasConcluded()) {
                     return;

@@ -101,6 +101,57 @@ test('shared programs remain selected when another offering college is still sel
     assert.deepEqual(retainSelectedPrograms(['BSOA'], departments, []), []);
 });
 
+test('programs remain manageable after their last college is deleted', () => {
+    const afterDeletion = structuredClone(catalog);
+    afterDeletion.colleges = [];
+    afterDeletion.programs.forEach((program) => {
+        program.colleges = [];
+    });
+
+    assert.deepEqual(
+        groupProgramsByCollege(afterDeletion, '', 'all').map(
+            ({ college, programs }) => [
+                college,
+                programs.map((program) => program.code),
+            ],
+        ),
+        [[null, ['BSNew', 'BSOld']]],
+    );
+    assert.deepEqual(
+        groupProgramsByCollege(afterDeletion, 'new', 'active')[0].programs.map(
+            (program) => program.code,
+        ),
+        ['BSNew'],
+    );
+    assert.deepEqual(
+        groupProgramsByCollege(afterDeletion, 'missing', 'all'),
+        [],
+    );
+    assert.deepEqual(groupProgramsByCollege(afterDeletion, '', 'all', 1), []);
+    assert.deepEqual(selectablePrograms(afterDeletion, 'NEW'), []);
+});
+
+test('shared programs remain in their surviving college without an unassigned duplicate', () => {
+    const afterDeletion = structuredClone(catalog);
+    afterDeletion.programs[0].colleges.push({ id: 2, is_active: true });
+    afterDeletion.colleges = afterDeletion.colleges.filter(
+        (college) => college.id !== 1,
+    );
+    afterDeletion.programs.forEach((program) => {
+        program.colleges = program.colleges.filter(
+            (offering) => offering.id !== 1,
+        );
+    });
+
+    const groups = groupProgramsByCollege(afterDeletion, '', 'all');
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].college.id, 2);
+    assert.equal(
+        groups[0].programs.filter((program) => program.id === 1).length,
+        1,
+    );
+});
+
 test('catalog resolves new codes and historical labels without a fixed enum', () => {
     assert.equal(resolveCollege(catalog, 'new')?.name, 'New College');
     assert.equal(resolveCollege(catalog, 'Former College')?.code, 'NEW');

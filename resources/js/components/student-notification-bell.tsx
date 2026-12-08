@@ -92,7 +92,7 @@ export function StudentNotificationBell() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="relative h-9 w-9"
+                className="relative size-11 sm:size-9"
                 aria-label="Open notifications"
                 onClick={() => setOpen(true)}
             >
@@ -105,7 +105,7 @@ export function StudentNotificationBell() {
             </Button>
 
             <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="max-h-[min(680px,calc(100vh-2rem))] overflow-hidden sm:max-w-xl">
+                <DialogContent className="max-h-[min(680px,calc(100dvh-2rem))] w-[calc(100%-1rem)] overflow-hidden sm:max-w-xl">
                     <DialogHeader>
                         <DialogTitle>Notifications</DialogTitle>
                         <DialogDescription>

@@ -10,6 +10,7 @@ import {
 import { useMemo, useState, useEffect } from 'react';
 
 import { StudentEventCard } from '@/components/events/student-event-card';
+import { FilterChipScroller } from '@/components/layout/filter-chip-scroller';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -116,7 +117,7 @@ export default function Events({ events, studentDepartment }: EventsProps) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Browse Events" />
 
-            <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-8">
+            <div className="mx-auto w-full min-w-0 max-w-7xl space-y-8 p-4 md:p-8">
                 <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h1 className="text-3xl font-bold tracking-tight">
@@ -162,27 +163,27 @@ export default function Events({ events, studentDepartment }: EventsProps) {
                         />
                     </div>
 
-                    <div className="flex w-full items-center gap-2 overflow-x-auto pb-2 md:w-auto md:pb-0">
-                        <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <div className="flex gap-2">
-                            {categories.map((category) => (
-                                <Badge
-                                    key={category}
-                                    variant={
-                                        selectedCategory === category
-                                            ? 'default'
-                                            : 'outline'
-                                    }
-                                    className="cursor-pointer px-4 py-1 whitespace-nowrap capitalize"
-                                    onClick={() =>
-                                        setSelectedCategory(category)
-                                    }
-                                >
-                                    {category}
-                                </Badge>
-                            ))}
-                        </div>
-                    </div>
+                    <FilterChipScroller
+                        className="md:w-auto md:max-w-none"
+                        leading={
+                            <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        }
+                    >
+                        {categories.map((category) => (
+                            <Badge
+                                key={category}
+                                variant={
+                                    selectedCategory === category
+                                        ? 'default'
+                                        : 'outline'
+                                }
+                                className="inline-flex min-h-11 shrink-0 cursor-pointer snap-start items-center px-4 py-2 whitespace-nowrap capitalize"
+                                onClick={() => setSelectedCategory(category)}
+                            >
+                                {category}
+                            </Badge>
+                        ))}
+                    </FilterChipScroller>
                 </div>
 
                 <div className="flex gap-4 border-b pb-1">

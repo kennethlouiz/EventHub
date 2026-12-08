@@ -59,6 +59,8 @@ export interface EventFormData {
     selected_sports?: string[];
     selected_culturals?: string[];
     is_published: boolean;
+    submit_for_verification?: boolean;
+    proposal?: File | null;
     venue: string;
     location_url?: string;
     start_datetime: string;

@@ -2,14 +2,18 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Admin;
+use App\Models\Event;
 use App\Models\PlatformSetting;
 use App\Models\Student;
 use App\Support\AcademicCatalog;
 use App\Support\EventCollaboration;
+use App\Support\EventVerification;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -82,6 +86,13 @@ class HandleInertiaRequests extends Middleware
                 'info' => $request->session()->pull('toast_info') ?? $request->session()->get('info'),
                 'warning' => $request->session()->pull('toast_warning') ?? $request->session()->get('warning'),
             ],
+            'adminAttention' => $user instanceof Admin
+                ? Inertia::defer(fn (): array => [
+                    'pendingEvents' => Event::query()
+                        ->where('verification_status', EventVerification::PENDING)
+                        ->count(),
+                ])
+                : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'inactivityTimeoutMinutes' => (float) $this->inactivityTimeoutMinutes(),
             'inactivityWarningSeconds' => (int) config('inactivity.warning_seconds', 30),

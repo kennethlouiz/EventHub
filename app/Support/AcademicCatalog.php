@@ -4,9 +4,17 @@ namespace App\Support;
 
 use App\Models\AcademicProgram;
 use App\Models\College;
+use App\Models\CompetitionTeam;
+use App\Models\CulturalEntry;
 use App\Models\Event;
+use App\Models\Organization;
+use App\Models\OrganizationUpdateRequest;
+use App\Models\Student;
+use App\Models\SwissPlayer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
 class AcademicCatalog
@@ -32,6 +40,79 @@ class AcademicCatalog
     public function forget(): void
     {
         $this->snapshot = null;
+    }
+
+    public function deleteCollege(College $college): void
+    {
+        DB::transaction(function () use ($college): void {
+            $college = College::query()->lockForUpdate()->findOrFail($college->id);
+            $this->forget();
+
+            foreach ([
+                [Student::class, 'department'],
+                [Organization::class, 'department'],
+                [OrganizationUpdateRequest::class, 'department'],
+                [OrganizationUpdateRequest::class, 'old_department'],
+                [CompetitionTeam::class, 'department'],
+                [CulturalEntry::class, 'department'],
+                [SwissPlayer::class, 'department'],
+            ] as [$model, $field]) {
+                if ($model::query()->whereNotNull($field)->distinct()->pluck($field)->contains(
+                    fn (string $value): bool => ($this->college($value)['id'] ?? null) === $college->id,
+                )) {
+                    throw ValidationException::withMessages(['deletion' => 'This college is used by existing records. Deactivate it instead to preserve academic history.']);
+                }
+            }
+
+            if ($this->hasEventReference($college->id, ['allowed_departments', 'fee_exempted_departments'])) {
+                throw ValidationException::withMessages(['deletion' => 'This college is used by existing events. Deactivate it instead to preserve event rules.']);
+            }
+
+            $college->programs()->detach();
+            $college->delete();
+        });
+
+        $this->forget();
+    }
+
+    public function deleteProgram(AcademicProgram $program): void
+    {
+        DB::transaction(function () use ($program): void {
+            $program = AcademicProgram::query()->lockForUpdate()->findOrFail($program->id);
+            $this->forget();
+
+            if (Student::query()->whereNotNull('course')->distinct()->pluck('course')->contains(
+                fn (string $value): bool => ($this->program($value)['id'] ?? null) === $program->id,
+            )) {
+                throw ValidationException::withMessages(['deletion' => 'This program is used by existing students. Deactivate it instead to preserve academic history.']);
+            }
+
+            if ($this->hasEventReference($program->id, ['allowed_programs', 'fee_exempted_programs'], true)) {
+                throw ValidationException::withMessages(['deletion' => 'This program is used by existing events. Deactivate it instead to preserve event rules.']);
+            }
+
+            $program->colleges()->detach();
+            $program->delete();
+        });
+
+        $this->forget();
+    }
+
+    /** @param list<string> $fields */
+    private function hasEventReference(int $id, array $fields, bool $program = false): bool
+    {
+        foreach (Event::query()->select($fields)->cursor() as $event) {
+            foreach ($fields as $field) {
+                foreach ($event->{$field} ?? [] as $value) {
+                    $record = $program ? $this->program($value) : $this->college($value);
+                    if (($record['id'] ?? null) === $id) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /** @return list<array<string, mixed>> */

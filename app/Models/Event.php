@@ -11,6 +11,7 @@ use App\Support\CourseCatalog;
 use App\Support\CspcIntramuralsRules;
 use App\Support\DeclaredTeamRosterService;
 use App\Support\Departments;
+use App\Support\EventVerification;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\EventFactory;
@@ -70,6 +71,8 @@ class Event extends Model
         'accepts_registrations',
         'max_participants',
         'status',
+        'verification_status',
+        'proposal_path',
         'is_featured',
         'attendance_required',
         'archived_at',
@@ -124,6 +127,22 @@ class Event extends Model
     public function scheduleDays(): HasMany
     {
         return $this->hasMany(EventScheduleDay::class)->orderBy('date');
+    }
+
+    /**
+     * @return HasMany<EventVerificationReview, $this>
+     */
+    public function verificationReviews(): HasMany
+    {
+        return $this->hasMany(EventVerificationReview::class);
+    }
+
+    /**
+     * @return HasOne<EventVerificationReview, $this>
+     */
+    public function latestVerificationReview(): HasOne
+    {
+        return $this->hasOne(EventVerificationReview::class)->latestOfMany();
     }
 
     /** @param list<array{date:string,start_time:string,end_time:string}> $days */
@@ -624,7 +643,7 @@ class Event extends Model
      */
     public function reschedule(array $attributes): void
     {
-        $this->fill([
+        $incoming = [
             'schedule_mode' => $attributes['schedule_mode'] ?? $this->schedule_mode,
             'schedule_days' => $attributes['schedule_days'] ?? $this->scheduleDaysPayload(),
             'start_datetime' => $attributes['start_datetime'],
@@ -632,8 +651,25 @@ class Event extends Model
             'games_start_date' => array_key_exists('games_start_date', $attributes) ? $attributes['games_start_date'] : $this->games_start_date,
             'venue' => array_key_exists('venue', $attributes) ? $attributes['venue'] : $this->venue,
             'location_url' => array_key_exists('location_url', $attributes) ? $attributes['location_url'] : $this->location_url,
-        ]);
+        ];
+        $material = EventVerification::materialFieldsChanged($this, $incoming);
+        $this->fill($incoming);
+
+        if ($material && $this->verification_status === EventVerification::VERIFIED) {
+            $this->verification_status = EventVerification::NOT_SUBMITTED;
+            $this->status = 'draft';
+            $this->save();
+
+            return;
+        }
+
         $this->applyScheduleLifecycleStatus();
+
+        if ($this->verification_status !== EventVerification::VERIFIED
+            && in_array($this->status, ['published', 'ongoing'], true)) {
+            $this->status = 'draft';
+        }
+
         $this->save();
     }
 
@@ -933,7 +969,11 @@ class Event extends Model
      */
     public function notifyRegistrantsIfRescheduled(array $previousSchedule): void
     {
-        if (in_array($this->status, ['draft', 'cancelled'], true)) {
+        $demotedFromPublication = $this->status === 'draft'
+            && $this->wasChanged('verification_status')
+            && $this->verification_status === 'not_submitted';
+
+        if (in_array($this->status, ['draft', 'cancelled'], true) && ! $demotedFromPublication) {
             return;
         }
 

@@ -26,7 +26,7 @@ import {
     RotateCcw,
     Users,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { destroy as destroyOrg } from '@/actions/App/Http/Controllers/Admin/OrganizationController';
@@ -34,6 +34,7 @@ import {
     approve as approveUpdateRequest,
     reject as rejectUpdateRequest,
 } from '@/actions/App/Http/Controllers/Admin/OrganizationUpdateRequestController';
+import { DataTableShell } from '@/components/layout/data-table-shell';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -81,6 +82,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { getDepartmentColors } from '@/config/department-colors';
 import { useDepartmentCatalog } from '@/hooks/use-academic-catalog';
 import AppLayout from '@/layouts/app-layout';
+import { activateFilterCard, scrollToResults } from '@/lib/scroll-to-results';
 import type {
     BreadcrumbItem,
     OrganizationPendingUpdateRequest,
@@ -131,11 +133,11 @@ function OrganizationProfileModal({
     const { getOrganizationAffiliationLabel } = useDepartmentCatalog();
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
             onClick={onClose}
         >
             <div
-                className="w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+                className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
@@ -191,9 +193,12 @@ function OrganizationProfileModal({
                                         <XCircle className="h-3 w-3" /> Rejected
                                     </Badge>
                                 )}
-                                {Boolean(org.is_suspended || org.suspended_at) && (
+                                {Boolean(
+                                    org.is_suspended || org.suspended_at,
+                                ) && (
                                     <Badge className="gap-1 border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-400">
-                                        <ShieldAlert className="h-3 w-3" /> Suspended
+                                        <ShieldAlert className="h-3 w-3" />{' '}
+                                        Suspended
                                     </Badge>
                                 )}
                             </div>
@@ -210,7 +215,7 @@ function OrganizationProfileModal({
                 </div>
 
                 {/* Details */}
-                <div className="flex-1 overflow-y-auto space-y-4 p-6 text-sm">
+                <div className="flex-1 space-y-4 overflow-y-auto p-6 text-sm">
                     <div className="grid grid-cols-2 gap-4 rounded-xl border border-border/50 bg-muted/40 p-4">
                         <div>
                             <span className="block text-xs font-bold tracking-wider text-muted-foreground uppercase">
@@ -316,8 +321,8 @@ function OrganizationProfileModal({
                                             <Avatar className="h-10 w-10 shrink-0 rounded-lg border border-border/60">
                                                 <AvatarImage
                                                     src={
-                                                        officer.student.avatar ??
-                                                        undefined
+                                                        officer.student
+                                                            .avatar ?? undefined
                                                     }
                                                 />
                                                 <AvatarFallback className="rounded-lg bg-primary/10 text-xs font-bold text-primary">
@@ -328,38 +333,44 @@ function OrganizationProfileModal({
                                                 </AvatarFallback>
                                             </Avatar>
                                             <div className="min-w-0">
-                                                <p className="truncate text-sm font-bold leading-tight">
+                                                <p className="truncate text-sm leading-tight font-bold">
                                                     {officer.student.name}
                                                 </p>
-                                                <p className="truncate text-xs font-medium text-primary mt-0.5">
+                                                <p className="mt-0.5 truncate text-xs font-medium text-primary">
                                                     {officer.position}
                                                 </p>
-                                                <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-muted-foreground">
+                                                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                                                     <span className="truncate">
                                                         {officer.student.email}
                                                     </span>
-                                                    {officer.student.student_number && (
+                                                    {officer.student
+                                                        .student_number && (
                                                         <>
                                                             <span>•</span>
                                                             <span className="shrink-0">
-                                                                {officer.student.student_number}
+                                                                {
+                                                                    officer
+                                                                        .student
+                                                                        .student_number
+                                                                }
                                                             </span>
                                                         </>
                                                     )}
                                                 </div>
                                             </div>
                                         </div>
-                                        {officer.duties && officer.duties.length > 0 && (
-                                            <Badge
-                                                variant="outline"
-                                                className="hidden shrink-0 text-[10px] text-muted-foreground sm:inline-flex"
-                                            >
-                                                {officer.duties.length}{' '}
-                                                {officer.duties.length === 1
-                                                    ? 'duty'
-                                                    : 'duties'}
-                                            </Badge>
-                                        )}
+                                        {officer.duties &&
+                                            officer.duties.length > 0 && (
+                                                <Badge
+                                                    variant="outline"
+                                                    className="hidden shrink-0 text-[10px] text-muted-foreground sm:inline-flex"
+                                                >
+                                                    {officer.duties.length}{' '}
+                                                    {officer.duties.length === 1
+                                                        ? 'duty'
+                                                        : 'duties'}
+                                                </Badge>
+                                            )}
                                     </div>
                                 ))}
                             </div>
@@ -418,11 +429,13 @@ function OrganizationProfileModal({
                             >
                                 {org.is_suspended || org.suspended_at ? (
                                     <>
-                                        <CheckCircle2 className="h-4 w-4" /> Reactivate Account
+                                        <CheckCircle2 className="h-4 w-4" />{' '}
+                                        Reactivate Account
                                     </>
                                 ) : (
                                     <>
-                                        <ShieldAlert className="h-4 w-4" /> Suspend Account
+                                        <ShieldAlert className="h-4 w-4" />{' '}
+                                        Suspend Account
                                     </>
                                 )}
                             </Button>
@@ -436,7 +449,8 @@ function OrganizationProfileModal({
                                     onClose();
                                 }}
                             >
-                                <Check className="h-4 w-4" /> Re-approve Organization
+                                <Check className="h-4 w-4" /> Re-approve
+                                Organization
                             </Button>
                         )}
                     </div>
@@ -457,7 +471,10 @@ export default function Organizations({
     institutionalCount = 0,
     filters,
 }: OrganizationsProps) {
-    const { getAllDepartments, getOrganizationAffiliationLabel } = useDepartmentCatalog();
+    const { getAllDepartments, getOrganizationAffiliationLabel } =
+        useDepartmentCatalog();
+    const organizationsRef = useRef<HTMLDivElement>(null);
+    const requestsRef = useRef<HTMLDivElement>(null);
     const [activeTab, setActiveTab] = useState<'organizations' | 'requests'>(
         'organizations',
     );
@@ -534,15 +551,18 @@ export default function Organizations({
         setSearch(filters.search || '');
     }, [filters.search]);
 
-    const updateFilters = (newParams: {
-        search?: string;
-        department?: string;
-        status?: string;
-        per_page?: number;
-        sort_by?: string;
-        sort_direction?: 'asc' | 'desc';
-        page?: number;
-    }) => {
+    const updateFilters = (
+        newParams: {
+            search?: string;
+            department?: string;
+            status?: string;
+            per_page?: number;
+            sort_by?: string;
+            sort_direction?: 'asc' | 'desc';
+            page?: number;
+        },
+        scrollAfterFilter = false,
+    ) => {
         const query: Record<string, string | number> = {};
 
         const nextSearch =
@@ -586,6 +606,10 @@ export default function Organizations({
             preserveState: true,
             preserveScroll: true,
             replace: true,
+            onSuccess: () => {
+                if (scrollAfterFilter)
+                    scrollToResults(() => organizationsRef.current);
+            },
         });
     };
 
@@ -821,10 +845,13 @@ export default function Organizations({
                 {/* Stats Row */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Card
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={activateFilterCard}
                         className={`cursor-pointer border-border shadow-sm transition-all hover:shadow-md ${selectedStatus === 'all' && activeTab === 'organizations' ? 'ring-2 ring-primary' : ''}`}
                         onClick={() => {
                             setActiveTab('organizations');
-                            updateFilters({ status: 'all' });
+                            updateFilters({ status: 'all', page: 1 }, true);
                         }}
                     >
                         <CardContent className="flex items-center gap-4 p-5">
@@ -843,15 +870,23 @@ export default function Organizations({
                     </Card>
 
                     <Card
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={activateFilterCard}
                         className={`cursor-pointer border-border shadow-sm transition-all hover:shadow-md ${selectedStatus === 'pending' && activeTab === 'organizations' ? 'ring-2 ring-amber-500' : ''} ${pendingCount > 0 ? 'border-amber-500/40 bg-amber-500/5' : ''}`}
                         onClick={() => {
                             setActiveTab('organizations');
-                            updateFilters({
-                                status:
-                                    selectedStatus === 'pending'
-                                        ? 'all'
-                                        : 'pending',
-                            });
+                            updateFilters(
+                                {
+                                    status:
+                                        selectedStatus === 'pending'
+                                            ? 'all'
+                                            : 'pending',
+
+                                    page: 1,
+                                },
+                                true,
+                            );
                         }}
                     >
                         <CardContent className="flex items-center gap-4 p-5">
@@ -880,15 +915,23 @@ export default function Organizations({
                     </Card>
 
                     <Card
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={activateFilterCard}
                         className={`cursor-pointer border-border shadow-sm transition-all hover:shadow-md ${selectedStatus === 'approved' && activeTab === 'organizations' ? 'ring-2 ring-emerald-500' : ''}`}
                         onClick={() => {
                             setActiveTab('organizations');
-                            updateFilters({
-                                status:
-                                    selectedStatus === 'approved'
-                                        ? 'all'
-                                        : 'approved',
-                            });
+                            updateFilters(
+                                {
+                                    status:
+                                        selectedStatus === 'approved'
+                                            ? 'all'
+                                            : 'approved',
+
+                                    page: 1,
+                                },
+                                true,
+                            );
                         }}
                     >
                         <CardContent className="flex items-center gap-4 p-5">
@@ -907,8 +950,14 @@ export default function Organizations({
                     </Card>
 
                     <Card
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={activateFilterCard}
                         className={`cursor-pointer border-border shadow-sm transition-all hover:shadow-md ${activeTab === 'requests' ? 'ring-2 ring-primary' : ''} ${pendingRequestsCount > 0 ? 'border-amber-500/40 bg-amber-500/5' : ''}`}
-                        onClick={() => setActiveTab('requests')}
+                        onClick={() => {
+                            setActiveTab('requests');
+                            scrollToResults(() => requestsRef.current);
+                        }}
                     >
                         <CardContent className="flex items-center gap-4 p-5">
                             <div className="rounded-2xl bg-purple-500/15 p-3 text-purple-700 dark:text-purple-400">
@@ -1046,7 +1095,10 @@ export default function Organizations({
                         </div>
 
                         {/* Main Table Card (DataTable) */}
-                        <Card className="overflow-hidden border-border shadow-sm">
+                        <Card
+                            ref={organizationsRef}
+                            className="scroll-mt-4 overflow-hidden border-border shadow-sm"
+                        >
                             <CardHeader className="space-y-4 border-b py-4">
                                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                                     <div>
@@ -1055,7 +1107,8 @@ export default function Organizations({
                                             Organization Directory
                                         </CardTitle>
                                         <CardDescription>
-                                            A complete, searchable directory of registered student organizations.
+                                            A complete, searchable directory of
+                                            registered student organizations.
                                         </CardDescription>
                                     </div>
                                     {hasActiveFilters && (
@@ -1063,7 +1116,7 @@ export default function Organizations({
                                             variant="outline"
                                             size="sm"
                                             onClick={resetFilters}
-                                            className="h-8 gap-1.5 text-xs rounded-lg"
+                                            className="h-8 gap-1.5 rounded-lg text-xs"
                                         >
                                             <RotateCcw className="h-3.5 w-3.5" />
                                             <span>Reset Filters</span>
@@ -1157,7 +1210,10 @@ export default function Organizations({
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                updateFilters({ status: 'all', page: 1 })
+                                                updateFilters({
+                                                    status: 'all',
+                                                    page: 1,
+                                                })
                                             }
                                             className={`rounded-lg px-2.5 py-1 font-medium transition-all ${
                                                 selectedStatus === 'all'
@@ -1211,10 +1267,10 @@ export default function Organizations({
                                 </div>
 
                                 {/* DataTables Controls Toolbar */}
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t">
+                                <div className="flex flex-col justify-between gap-3 border-t pt-3 sm:flex-row sm:items-center">
                                     {/* Left: Page size selector & CSV export */}
                                     <div className="flex flex-wrap items-center gap-3">
-                                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
+                                        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                                             <span>Show</span>
                                             <Select
                                                 value={String(pageSize)}
@@ -1225,14 +1281,22 @@ export default function Organizations({
                                                     });
                                                 }}
                                             >
-                                                <SelectTrigger className="h-8 w-[72px] rounded-lg text-xs font-semibold bg-background">
+                                                <SelectTrigger className="h-8 w-[72px] rounded-lg bg-background text-xs font-semibold">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent className="rounded-xl">
-                                                    <SelectItem value="10">10</SelectItem>
-                                                    <SelectItem value="25">25</SelectItem>
-                                                    <SelectItem value="50">50</SelectItem>
-                                                    <SelectItem value="100">100</SelectItem>
+                                                    <SelectItem value="10">
+                                                        10
+                                                    </SelectItem>
+                                                    <SelectItem value="25">
+                                                        25
+                                                    </SelectItem>
+                                                    <SelectItem value="50">
+                                                        50
+                                                    </SelectItem>
+                                                    <SelectItem value="100">
+                                                        100
+                                                    </SelectItem>
                                                 </SelectContent>
                                             </Select>
                                             <span>entries</span>
@@ -1242,8 +1306,10 @@ export default function Organizations({
                                             variant="outline"
                                             size="sm"
                                             onClick={exportToCsv}
-                                            disabled={sortedOrgList.length === 0}
-                                            className="h-8 gap-1.5 text-xs font-semibold rounded-lg"
+                                            disabled={
+                                                sortedOrgList.length === 0
+                                            }
+                                            className="h-8 gap-1.5 rounded-lg text-xs font-semibold"
                                             title="Export organizations to CSV"
                                         >
                                             <Download className="h-3.5 w-3.5 text-emerald-500" />
@@ -1256,9 +1322,9 @@ export default function Organizations({
                                         onSubmit={submitSearch}
                                         className="relative w-full sm:w-72"
                                     >
-                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                        <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                                         <Input
-                                            className="pl-9 pr-8 h-8 text-xs rounded-lg"
+                                            className="h-8 rounded-lg pr-8 pl-9 text-xs"
                                             placeholder="Search by name, acronym, or email..."
                                             value={search}
                                             onChange={(e) =>
@@ -1269,7 +1335,7 @@ export default function Organizations({
                                             <button
                                                 type="button"
                                                 onClick={clearSearch}
-                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                                                 title="Clear search"
                                             >
                                                 <X className="h-3.5 w-3.5" />
@@ -1281,20 +1347,26 @@ export default function Organizations({
 
                             {/* Table Content */}
                             <CardContent className="p-0">
-                                <div className="overflow-x-auto">
+                                <DataTableShell>
                                     <Table>
                                         <TableHeader>
                                             <TableRow className="bg-muted/30">
                                                 {/* Sortable: Organization */}
                                                 <TableHead
-                                                    className="font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
-                                                    onClick={() => handleSort('name')}
+                                                    className="cursor-pointer font-bold transition-colors select-none hover:bg-muted/60"
+                                                    onClick={() =>
+                                                        handleSort('name')
+                                                    }
                                                     title="Click to sort by Organization"
                                                 >
                                                     <div className="flex items-center gap-1.5">
-                                                        <span>Organization</span>
-                                                        {sortColumn === 'name' ? (
-                                                            sortDirection === 'asc' ? (
+                                                        <span>
+                                                            Organization
+                                                        </span>
+                                                        {sortColumn ===
+                                                        'name' ? (
+                                                            sortDirection ===
+                                                            'asc' ? (
                                                                 <ArrowUp className="h-3.5 w-3.5 text-primary" />
                                                             ) : (
                                                                 <ArrowDown className="h-3.5 w-3.5 text-primary" />
@@ -1307,14 +1379,20 @@ export default function Organizations({
 
                                                 {/* Sortable: Contact Email */}
                                                 <TableHead
-                                                    className="font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
-                                                    onClick={() => handleSort('email')}
+                                                    className="cursor-pointer font-bold transition-colors select-none hover:bg-muted/60"
+                                                    onClick={() =>
+                                                        handleSort('email')
+                                                    }
                                                     title="Click to sort by Contact Email"
                                                 >
                                                     <div className="flex items-center gap-1.5">
-                                                        <span>Contact Email</span>
-                                                        {sortColumn === 'email' ? (
-                                                            sortDirection === 'asc' ? (
+                                                        <span>
+                                                            Contact Email
+                                                        </span>
+                                                        {sortColumn ===
+                                                        'email' ? (
+                                                            sortDirection ===
+                                                            'asc' ? (
                                                                 <ArrowUp className="h-3.5 w-3.5 text-primary" />
                                                             ) : (
                                                                 <ArrowDown className="h-3.5 w-3.5 text-primary" />
@@ -1327,14 +1405,18 @@ export default function Organizations({
 
                                                 {/* Sortable: Affiliation */}
                                                 <TableHead
-                                                    className="font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
-                                                    onClick={() => handleSort('department')}
+                                                    className="cursor-pointer font-bold transition-colors select-none hover:bg-muted/60"
+                                                    onClick={() =>
+                                                        handleSort('department')
+                                                    }
                                                     title="Click to sort by Affiliation"
                                                 >
                                                     <div className="flex items-center gap-1.5">
                                                         <span>Affiliation</span>
-                                                        {sortColumn === 'department' ? (
-                                                            sortDirection === 'asc' ? (
+                                                        {sortColumn ===
+                                                        'department' ? (
+                                                            sortDirection ===
+                                                            'asc' ? (
                                                                 <ArrowUp className="h-3.5 w-3.5 text-primary" />
                                                             ) : (
                                                                 <ArrowDown className="h-3.5 w-3.5 text-primary" />
@@ -1347,14 +1429,18 @@ export default function Organizations({
 
                                                 {/* Sortable: Status */}
                                                 <TableHead
-                                                    className="text-center font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
-                                                    onClick={() => handleSort('status')}
+                                                    className="cursor-pointer text-center font-bold transition-colors select-none hover:bg-muted/60"
+                                                    onClick={() =>
+                                                        handleSort('status')
+                                                    }
                                                     title="Click to sort by Status"
                                                 >
                                                     <div className="flex items-center justify-center gap-1.5">
                                                         <span>Status</span>
-                                                        {sortColumn === 'status' ? (
-                                                            sortDirection === 'asc' ? (
+                                                        {sortColumn ===
+                                                        'status' ? (
+                                                            sortDirection ===
+                                                            'asc' ? (
                                                                 <ArrowUp className="h-3.5 w-3.5 text-primary" />
                                                             ) : (
                                                                 <ArrowDown className="h-3.5 w-3.5 text-primary" />
@@ -1367,14 +1453,20 @@ export default function Organizations({
 
                                                 {/* Sortable: Events */}
                                                 <TableHead
-                                                    className="text-center font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors"
-                                                    onClick={() => handleSort('events_count')}
+                                                    className="cursor-pointer text-center font-bold transition-colors select-none hover:bg-muted/60"
+                                                    onClick={() =>
+                                                        handleSort(
+                                                            'events_count',
+                                                        )
+                                                    }
                                                     title="Click to sort by Events count"
                                                 >
                                                     <div className="flex items-center justify-center gap-1.5">
                                                         <span>Events</span>
-                                                        {sortColumn === 'events_count' ? (
-                                                            sortDirection === 'asc' ? (
+                                                        {sortColumn ===
+                                                        'events_count' ? (
+                                                            sortDirection ===
+                                                            'asc' ? (
                                                                 <ArrowUp className="h-3.5 w-3.5 text-primary" />
                                                             ) : (
                                                                 <ArrowDown className="h-3.5 w-3.5 text-primary" />
@@ -1400,7 +1492,9 @@ export default function Organizations({
                                                         <div
                                                             className="group flex cursor-pointer items-center gap-3"
                                                             onClick={() =>
-                                                                setViewingOrg(org)
+                                                                setViewingOrg(
+                                                                    org,
+                                                                )
                                                             }
                                                         >
                                                             <Avatar className="h-9 w-9 rounded-lg border transition-colors group-hover:border-primary/50">
@@ -1470,7 +1564,7 @@ export default function Organizations({
                                                             )}
                                                             {Boolean(
                                                                 org.is_suspended ||
-                                                                    org.suspended_at,
+                                                                org.suspended_at,
                                                             ) && (
                                                                 <Badge className="gap-1 border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-400">
                                                                     <ShieldAlert className="h-3 w-3" />{' '}
@@ -1481,7 +1575,8 @@ export default function Organizations({
                                                     </TableCell>
                                                     <TableCell className="text-center text-sm font-medium">
                                                         <span className="font-semibold text-foreground">
-                                                            {org.events_count ?? 0}
+                                                            {org.events_count ??
+                                                                0}
                                                         </span>
                                                     </TableCell>
                                                     <TableCell className="text-right">
@@ -1548,7 +1643,8 @@ export default function Organizations({
                                                                         }
                                                                     >
                                                                         <Eye className="h-4 w-4" />{' '}
-                                                                        View Details
+                                                                        View
+                                                                        Details
                                                                     </DropdownMenuItem>
 
                                                                     {/* Pending status actions */}
@@ -1662,12 +1758,16 @@ export default function Organizations({
                                                         className="py-12 text-center"
                                                     >
                                                         <div className="flex flex-col items-center justify-center space-y-3">
-                                                            <div className="p-3 rounded-full bg-muted text-muted-foreground">
+                                                            <div className="rounded-full bg-muted p-3 text-muted-foreground">
                                                                 <Search className="h-6 w-6" />
                                                             </div>
                                                             <div className="space-y-1">
-                                                                <p className="font-semibold text-sm">No matching organizations found</p>
-                                                                <p className="text-xs text-muted-foreground max-w-sm">
+                                                                <p className="text-sm font-semibold">
+                                                                    No matching
+                                                                    organizations
+                                                                    found
+                                                                </p>
+                                                                <p className="max-w-sm text-xs text-muted-foreground">
                                                                     {hasActiveFilters
                                                                         ? 'No organizations match your current search and filter criteria.'
                                                                         : 'No student organizations are currently registered on the platform.'}
@@ -1677,10 +1777,14 @@ export default function Organizations({
                                                                 <Button
                                                                     variant="outline"
                                                                     size="sm"
-                                                                    onClick={resetFilters}
-                                                                    className="gap-1.5 text-xs rounded-lg mt-2"
+                                                                    onClick={
+                                                                        resetFilters
+                                                                    }
+                                                                    className="mt-2 gap-1.5 rounded-lg text-xs"
                                                                 >
-                                                                    <RotateCcw className="h-3 w-3" /> Reset Filters
+                                                                    <RotateCcw className="h-3 w-3" />{' '}
+                                                                    Reset
+                                                                    Filters
                                                                 </Button>
                                                             )}
                                                         </div>
@@ -1689,21 +1793,38 @@ export default function Organizations({
                                             )}
                                         </TableBody>
                                     </Table>
-                                </div>
+                                </DataTableShell>
 
                                 {/* DataTables Footer: Info + Pagination */}
-                                <div className="p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+                                <div className="flex flex-col items-center justify-between gap-4 border-t p-4 text-xs text-muted-foreground sm:flex-row">
                                     <div>
                                         {organizations.meta.total === 0 ? (
-                                            <span>Showing 0 to 0 of 0 entries</span>
+                                            <span>
+                                                Showing 0 to 0 of 0 entries
+                                            </span>
                                         ) : (
                                             <span>
-                                                Showing <strong className="font-semibold text-foreground">{organizations.meta.from ?? 1}</strong> to{' '}
-                                                <strong className="font-semibold text-foreground">{organizations.meta.to ?? organizations.meta.total}</strong> of{' '}
-                                                <strong className="font-semibold text-foreground">{organizations.meta.total}</strong> entries
-                                                {organizations.meta.total !== stats.total && (
+                                                Showing{' '}
+                                                <strong className="font-semibold text-foreground">
+                                                    {organizations.meta.from ??
+                                                        1}
+                                                </strong>{' '}
+                                                to{' '}
+                                                <strong className="font-semibold text-foreground">
+                                                    {organizations.meta.to ??
+                                                        organizations.meta
+                                                            .total}
+                                                </strong>{' '}
+                                                of{' '}
+                                                <strong className="font-semibold text-foreground">
+                                                    {organizations.meta.total}
+                                                </strong>{' '}
+                                                entries
+                                                {organizations.meta.total !==
+                                                    stats.total && (
                                                     <span className="ml-1 opacity-80">
-                                                        (filtered from {stats.total} total)
+                                                        (filtered from{' '}
+                                                        {stats.total} total)
                                                     </span>
                                                 )}
                                             </span>
@@ -1718,8 +1839,13 @@ export default function Organizations({
                                                 variant="outline"
                                                 size="icon"
                                                 className="h-8 w-8 rounded-lg"
-                                                onClick={() => updateFilters({ page: 1 })}
-                                                disabled={organizations.meta.current_page === 1}
+                                                onClick={() =>
+                                                    updateFilters({ page: 1 })
+                                                }
+                                                disabled={
+                                                    organizations.meta
+                                                        .current_page === 1
+                                                }
                                                 title="First page"
                                             >
                                                 <ChevronsLeft className="h-3.5 w-3.5" />
@@ -1730,8 +1856,18 @@ export default function Organizations({
                                                 variant="outline"
                                                 size="icon"
                                                 className="h-8 w-8 rounded-lg"
-                                                onClick={() => updateFilters({ page: organizations.meta.current_page - 1 })}
-                                                disabled={organizations.meta.current_page === 1}
+                                                onClick={() =>
+                                                    updateFilters({
+                                                        page:
+                                                            organizations.meta
+                                                                .current_page -
+                                                            1,
+                                                    })
+                                                }
+                                                disabled={
+                                                    organizations.meta
+                                                        .current_page === 1
+                                                }
                                                 title="Previous page"
                                             >
                                                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -1740,20 +1876,35 @@ export default function Organizations({
                                             {/* Numbered Page Buttons */}
                                             {paginationPages.map((p, idx) =>
                                                 p === '...' ? (
-                                                    <span key={`dots-${idx}`} className="px-1.5 text-muted-foreground font-semibold">
+                                                    <span
+                                                        key={`dots-${idx}`}
+                                                        className="px-1.5 font-semibold text-muted-foreground"
+                                                    >
                                                         ...
                                                     </span>
                                                 ) : (
                                                     <Button
                                                         key={`page-${p}`}
-                                                        variant={organizations.meta.current_page === p ? 'default' : 'outline'}
+                                                        variant={
+                                                            organizations.meta
+                                                                .current_page ===
+                                                            p
+                                                                ? 'default'
+                                                                : 'outline'
+                                                        }
                                                         size="icon"
                                                         className={`h-8 w-8 rounded-lg text-xs font-semibold ${
-                                                            organizations.meta.current_page === p
-                                                                ? 'shadow-xs pointer-events-none'
+                                                            organizations.meta
+                                                                .current_page ===
+                                                            p
+                                                                ? 'pointer-events-none shadow-xs'
                                                                 : 'hover:bg-muted'
                                                         }`}
-                                                        onClick={() => updateFilters({ page: Number(p) })}
+                                                        onClick={() =>
+                                                            updateFilters({
+                                                                page: Number(p),
+                                                            })
+                                                        }
                                                     >
                                                         {p}
                                                     </Button>
@@ -1765,8 +1916,19 @@ export default function Organizations({
                                                 variant="outline"
                                                 size="icon"
                                                 className="h-8 w-8 rounded-lg"
-                                                onClick={() => updateFilters({ page: organizations.meta.current_page + 1 })}
-                                                disabled={organizations.meta.current_page === organizations.meta.last_page}
+                                                onClick={() =>
+                                                    updateFilters({
+                                                        page:
+                                                            organizations.meta
+                                                                .current_page +
+                                                            1,
+                                                    })
+                                                }
+                                                disabled={
+                                                    organizations.meta
+                                                        .current_page ===
+                                                    organizations.meta.last_page
+                                                }
                                                 title="Next page"
                                             >
                                                 <ChevronRight className="h-3.5 w-3.5" />
@@ -1777,8 +1939,17 @@ export default function Organizations({
                                                 variant="outline"
                                                 size="icon"
                                                 className="h-8 w-8 rounded-lg"
-                                                onClick={() => updateFilters({ page: organizations.meta.last_page })}
-                                                disabled={organizations.meta.current_page === organizations.meta.last_page}
+                                                onClick={() =>
+                                                    updateFilters({
+                                                        page: organizations.meta
+                                                            .last_page,
+                                                    })
+                                                }
+                                                disabled={
+                                                    organizations.meta
+                                                        .current_page ===
+                                                    organizations.meta.last_page
+                                                }
                                                 title="Last page"
                                             >
                                                 <ChevronsRight className="h-3.5 w-3.5" />
@@ -1792,7 +1963,7 @@ export default function Organizations({
                 )}
 
                 {activeTab === 'requests' && (
-                    <div className="space-y-6">
+                    <div ref={requestsRef} className="space-y-6">
                         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                             <div>
                                 <h3 className="text-lg font-bold">

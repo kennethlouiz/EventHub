@@ -29,6 +29,7 @@ import {
 import { useMemo, useState } from 'react';
 
 import { CompetitionLiveRegion } from '@/components/competition/competition-live-region';
+import { FilterChipScroller } from '@/components/layout/filter-chip-scroller';
 import { CulturalContestDetail } from '@/components/cultural/cultural-contest-detail';
 import { CulturalSection } from '@/components/cultural/cultural-section';
 import { EventBanner } from '@/components/events/event-banner';
@@ -1161,7 +1162,7 @@ export default function Sports({
                         {/* ========================================================= */}
                         <div className="space-y-5">
                             <div className="space-y-3">
-                                <div className="flex gap-2 overflow-x-auto pb-1">
+                                <FilterChipScroller>
                                     {(
                                         [
                                             { value: 'all', label: 'All' },
@@ -1175,7 +1176,7 @@ export default function Sports({
                                             type="button"
                                             onClick={() => setStatusFilter(chip.value)}
                                             className={cn(
-                                                'inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                                                'inline-flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors',
                                                 statusFilter === chip.value
                                                     ? 'border-primary bg-primary text-primary-foreground shadow-sm'
                                                     : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground',
@@ -1192,7 +1193,7 @@ export default function Sports({
                                             </span>
                                         </button>
                                     ))}
-                                </div>
+                                </FilterChipScroller>
                                 <div className="flex flex-col gap-2 sm:flex-row">
                                     <div className="relative flex-1">
                                         <Search className="absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />

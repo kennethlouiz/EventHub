@@ -64,31 +64,52 @@ export function groupProgramsByCollege(
     search: string,
     status: 'all' | 'active' | 'inactive',
     collegeId?: number,
-): { college: College; programs: AcademicProgram[] }[] {
+): { college: College | null; programs: AcademicProgram[] }[] {
     const query = search.trim().toLowerCase();
     const matchesQuery = (entry: College): boolean =>
         (entry.code + ' ' + entry.name).toLowerCase().includes(query);
 
-    return catalog.colleges
-        .filter(
-            (college) => collegeId === undefined || college.id === collegeId,
-        )
-        .map((college) => ({
-            college,
-            programs: catalog.programs.filter(
-                (program) =>
-                    program.colleges.some(
-                        (offering) => offering.id === college.id,
-                    ) &&
-                    (status === 'all' ||
-                        program.is_active === (status === 'active')) &&
-                    (matchesQuery(program) || matchesQuery(college)),
-            ),
-        }))
-        .filter(
-            ({ programs }) =>
-                programs.length > 0 || (!query && status === 'all'),
+    const groups: { college: College | null; programs: AcademicProgram[] }[] =
+        catalog.colleges
+            .filter(
+                (college) =>
+                    collegeId === undefined || college.id === collegeId,
+            )
+            .map((college) => ({
+                college,
+                programs: catalog.programs.filter(
+                    (program) =>
+                        program.colleges.some(
+                            (offering) => offering.id === college.id,
+                        ) &&
+                        (status === 'all' ||
+                            program.is_active === (status === 'active')) &&
+                        (matchesQuery(program) || matchesQuery(college)),
+                ),
+            }))
+            .filter(
+                ({ programs }) =>
+                    programs.length > 0 || (!query && status === 'all'),
+            );
+
+    if (collegeId === undefined) {
+        const unassignedPrograms = catalog.programs.filter(
+            (program) =>
+                !program.colleges.some((offering) =>
+                    catalog.colleges.some(
+                        (college) => college.id === offering.id,
+                    ),
+                ) &&
+                (status === 'all' ||
+                    program.is_active === (status === 'active')) &&
+                (!query || matchesQuery(program)),
         );
+        if (unassignedPrograms.length > 0) {
+            groups.push({ college: null, programs: unassignedPrograms });
+        }
+    }
+
+    return groups;
 }
 
 export function preserveSelection(

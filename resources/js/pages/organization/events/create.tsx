@@ -111,6 +111,8 @@ export default function CreateEvent({
             fee_exempted_programs: stripped.has_fee
                 ? (stripped.fee_exempted_programs ?? [])
                 : [],
+            submit_for_verification: formData.submit_for_verification ? '1' : '0',
+            is_published: '0',
         };
     });
 
@@ -253,11 +255,27 @@ export default function CreateEvent({
                                 <Link href={index.url()}>Cancel</Link>
                             </Button>
                             <Button
-                                type="submit"
+                                type="button"
+                                variant="outline"
+                                disabled={processing}
+                                onClick={() => {
+                                    setData('submit_for_verification', false);
+                                    setShowConfirmModal(true);
+                                }}
+                            >
+                                Save draft
+                            </Button>
+                            <Button
+                                type="button"
                                 disabled={processing}
                                 className="min-w-[120px] cursor-pointer"
+                                onClick={() => {
+                                    setData('submit_for_verification', true);
+                                    setData('is_published', false);
+                                    setShowConfirmModal(true);
+                                }}
                             >
-                                {processing ? 'Creating...' : 'Create Event'}
+                                {processing ? 'Submitting...' : 'Submit for verification'}
                             </Button>
                         </div>
                     </div>

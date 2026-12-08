@@ -5,9 +5,14 @@ use App\Http\Requests\Organization\UpdateEventRequest;
 use App\Models\AcademicProgram;
 use App\Models\Admin;
 use App\Models\College;
+use App\Models\CompetitionTeam;
+use App\Models\CulturalEntry;
+use App\Models\CulturalEvent;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\OrganizationUpdateRequest;
 use App\Models\Student;
+use App\Models\SwissPlayer;
 use App\Support\AcademicCatalog;
 use App\Support\CourseCatalog;
 use App\Support\Departments;
@@ -36,11 +41,15 @@ test('only admins can manage the academic catalog', function (string $role) {
     $this->patch(route('admin.colleges.update', $college), [])->assertForbidden();
     $this->post(route('admin.programs.store'), [])->assertForbidden();
     $this->patch(route('admin.programs.update', $program), [])->assertForbidden();
+    $this->delete(route('admin.colleges.destroy', $college))->assertForbidden();
+    $this->delete(route('admin.programs.destroy', $program))->assertForbidden();
 })->with(['student', 'organization']);
 
 test('guests cannot access the catalog editor', function () {
     $this->get(route('admin.academic-catalog'))->assertRedirect(route('login'));
     $this->post(route('admin.colleges.store'), [])->assertRedirect(route('login'));
+    $this->delete(route('admin.colleges.destroy', College::first()))->assertRedirect(route('login'));
+    $this->delete(route('admin.programs.destroy', AcademicProgram::first()))->assertRedirect(route('login'));
 });
 
 test('admins see shared catalog data and can add and edit colleges', function () {
@@ -225,3 +234,117 @@ test('organization completion preserves a retired college stored under a histori
 
     expect($organization->fresh()->department)->toBe('CCS');
 });
+
+test('admins delete unused colleges while preserving shared and unassigned programs', function () {
+    $college = College::factory()->create();
+    $otherCollege = College::factory()->create();
+    $shared = AcademicProgram::factory()->create();
+    $unassigned = AcademicProgram::factory()->create();
+    $catalog = app(AcademicCatalog::class);
+    $catalog->saveOfferings($shared, [$college->id, $otherCollege->id]);
+    $catalog->saveOfferings($unassigned, [$college->id]);
+    $catalog->snapshot();
+
+    $this->actingAs(Admin::factory()->create(), 'admin')
+        ->delete(route('admin.colleges.destroy', $college))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('toast_success', 'College deleted.')
+        ->assertRedirect(route('admin.academic-catalog'));
+
+    $this->assertModelMissing($college);
+    $this->assertModelExists($shared);
+    $this->assertModelExists($unassigned);
+    expect($shared->colleges()->pluck('colleges.id')->all())->toBe([$otherCollege->id])
+        ->and($unassigned->colleges()->count())->toBe(0)
+        ->and($catalog->college($college->code))->toBeNull();
+
+    $this->get(route('admin.academic-catalog'))->assertInertia(fn (Assert $page) => $page
+        ->where('academicCatalog.colleges', fn ($items) => ! collect($items)->contains('id', $college->id))
+        ->where('academicCatalog.programs', fn ($items) => collect($items)->contains('id', $unassigned->id)));
+});
+
+test('admins delete an unused program from all colleges including inactive offerings', function () {
+    $program = AcademicProgram::factory()->create();
+    $colleges = College::factory()->count(2)->create();
+    $catalog = app(AcademicCatalog::class);
+    $catalog->saveOfferings($program, $colleges->modelKeys());
+    $catalog->saveOfferings($program, [$colleges[0]->id]);
+    $catalog->snapshot();
+
+    $this->actingAs(Admin::factory()->create(), 'admin')
+        ->delete(route('admin.programs.destroy', $program))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('toast_success', 'Academic program deleted.')
+        ->assertRedirect(route('admin.academic-catalog'));
+
+    $this->assertModelMissing($program);
+    foreach ($colleges as $college) {
+        $this->assertModelExists($college);
+        expect($college->programs()->count())->toBe(0);
+    }
+    expect($catalog->program($program->code))->toBeNull();
+});
+
+test('colleges referenced by saved records cannot be deleted', function (string $source, string $identity) {
+    $college = College::factory()->create(['aliases' => ['Historical Faculty']]);
+    $program = AcademicProgram::factory()->create();
+    app(AcademicCatalog::class)->saveOfferings($program, [$college->id]);
+    $value = match ($identity) {
+        'code' => strtolower($college->code),
+        'name' => $college->name,
+        'alias' => 'Historical Faculty',
+        'label' => 'Previous Faculty ('.$college->code.')',
+    };
+
+    match ($source) {
+        'student' => Student::factory()->create(['department' => $value]),
+        'organization' => Organization::factory()->create(['department' => $value]),
+        'request' => OrganizationUpdateRequest::factory()->create(['department' => $value]),
+        'request history' => OrganizationUpdateRequest::factory()->approved()->create(['old_department' => $value]),
+        'team' => CompetitionTeam::create(['event_id' => Event::factory()->create()->id, 'name' => 'Team', 'department' => $value]),
+        'cultural entry' => CulturalEntry::create(['cultural_event_id' => CulturalEvent::factory()->create()->id, 'contestant_name' => 'Participant', 'department' => $value]),
+        'swiss player' => SwissPlayer::factory()->create(['department' => $value]),
+        'allowed departments' => Event::factory()->create(['allowed_departments' => [$value]]),
+        'fee exempted departments' => Event::factory()->create(['fee_exempted_departments' => [$value]]),
+    };
+
+    $this->actingAs(Admin::factory()->create(), 'admin')
+        ->from(route('admin.academic-catalog'))
+        ->delete(route('admin.colleges.destroy', $college))
+        ->assertSessionHasErrors('deletion')
+        ->assertRedirect(route('admin.academic-catalog'));
+
+    $this->assertModelExists($college);
+    expect($program->colleges()->whereKey($college->id)->exists())->toBeTrue();
+})->with(['student', 'organization', 'request', 'request history', 'team', 'cultural entry', 'swiss player', 'allowed departments', 'fee exempted departments'])
+    ->with(['code', 'name', 'alias', 'label']);
+
+test('programs referenced by students or event rules cannot be deleted', function (string $source, string $identity) {
+    $program = AcademicProgram::factory()->create(['aliases' => ['Historical Program']]);
+    $college = College::factory()->create();
+    app(AcademicCatalog::class)->saveOfferings($program, [$college->id]);
+    $value = match ($identity) {
+        'code' => strtolower($program->code),
+        'name' => $program->name,
+        'alias' => 'Historical Program',
+    };
+
+    if ($source === 'student') {
+        Student::factory()->create(['course' => $value]);
+    } else {
+        Event::factory()->create([$source => [$value]]);
+    }
+
+    $this->actingAs(Admin::factory()->create(), 'admin')
+        ->from(route('admin.academic-catalog'))
+        ->delete(route('admin.programs.destroy', $program))
+        ->assertSessionHasErrors('deletion');
+
+    $this->assertModelExists($program);
+    expect($program->colleges()->whereKey($college->id)->exists())->toBeTrue();
+})->with(['student', 'allowed_programs', 'fee_exempted_programs'])->with(['code', 'name', 'alias']);
+
+test('admins receive not found when deleting a missing catalog entry', function (string $route) {
+    $this->actingAs(Admin::factory()->create(), 'admin')
+        ->delete(route($route, 999999))->assertNotFound();
+})->with(['admin.colleges.destroy', 'admin.programs.destroy']);

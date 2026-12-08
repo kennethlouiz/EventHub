@@ -3,6 +3,7 @@ import {
     SidebarGroup,
     SidebarGroupLabel,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
@@ -28,6 +29,17 @@ export function NavMain({ items = [], label = 'Platform' }: { items: NavItem[]; 
                                 <span>{item.title}</span>
                             </Link>
                         </SidebarMenuButton>
+                        {item.badge != null && item.badge > 0 && (
+                            <>
+                                <SidebarMenuBadge className="bg-amber-500 font-semibold text-white group-data-[collapsible=icon]:hidden">
+                                    {item.badge}
+                                </SidebarMenuBadge>
+                                <span
+                                    aria-hidden
+                                    className="absolute top-1.5 right-1 hidden size-2 rounded-full bg-amber-500 group-data-[collapsible=icon]:block"
+                                />
+                            </>
+                        )}
                     </SidebarMenuItem>
                 ))}
             </SidebarMenu>

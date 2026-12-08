@@ -22,7 +22,7 @@ function placementCompetitionPayload(array $overrides = []): array
         'competition_ruleset' => Event::RULESET_CSPC_INTRAMURALS_2025,
         'start_datetime' => now()->addDays(2)->toDateTimeString(),
         'end_datetime' => now()->addDays(3)->toDateTimeString(),
-        'is_published' => true,
+        'is_published' => false,
         'selected_sports' => ["Basketball (Men's)"],
         'selected_culturals' => ['Pop Solo'],
         'sports' => [[
@@ -128,6 +128,7 @@ test('changing settings immediately updates eligible results student views and r
     $this->get(route('organization.events.cultural.show', [$event, $contest]))->assertInertia(fn (Assert $page) => $page
         ->where('culturalEvent.effective_placement_points.champion', 70));
 
+    $event->update(['verification_status' => 'verified', 'status' => 'published']);
     $this->actingAs(Student::factory()->create(), 'student')->get(route('student.sports'))->assertInertia(fn (Assert $page) => $page
         ->where('tournaments.0.effective_placement_points.champion', 0)
         ->where('events.data.0.cultural_events.0.entries.0.points', 70));

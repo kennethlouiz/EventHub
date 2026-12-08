@@ -196,18 +196,18 @@ test('organization can reschedule a concluded event to reopen it', function () {
 
     $event->refresh();
 
-    expect($event->status)->toBe('published');
-    expect($event->venue)->toBe('Gymnasium');
-    expect($event->hasConcluded())->toBeFalse();
+    expect($event->status)->toBe('draft')
+        ->and($event->verification_status)->toBe('not_submitted')
+        ->and($event->venue)->toBe('Gymnasium')
+        ->and($event->hasConcluded())->toBeFalse();
 
     $this->actingAs($student, 'student')
         ->post(route('student.events.register', $event))
         ->assertRedirect();
 
-    $this->assertDatabaseHas('event_registrations', [
+    $this->assertDatabaseMissing('event_registrations', [
         'event_id' => $event->id,
         'student_id' => $student->id,
-        'status' => 'registered',
     ]);
 });
 
@@ -228,5 +228,6 @@ test('organization can extend an ongoing concluded event back to ongoing', funct
         ])
         ->assertRedirect(route('organization.events.show', $event));
 
-    expect($event->fresh()->status)->toBe('ongoing');
+    expect($event->fresh()->status)->toBe('draft')
+        ->and($event->fresh()->verification_status)->toBe('not_submitted');
 });

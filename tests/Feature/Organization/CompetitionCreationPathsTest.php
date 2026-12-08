@@ -16,7 +16,7 @@ function activityCompetitionPayload(string $kind = 'sports'): array
 {
     return ['title' => 'Configured campus competition', 'competition_kind' => $kind,
         'start_datetime' => now()->addDays(2)->toDateTimeString(), 'end_datetime' => now()->addDays(3)->toDateTimeString(),
-        'is_published' => true, 'competition_ruleset' => null];
+        'is_published' => false, 'competition_ruleset' => null];
 }
 function swissChessActivity(): array
 {
@@ -122,6 +122,7 @@ test('sport Swiss endpoints publish reviewed rounds reject stale writes and prot
     $this->post(route('organization.events.tournament.generate-fixtures', $args), [])->assertForbidden();
     $this->post(route('organization.events.tournament.teams.store', $args), ['student_id' => $student->id, 'name' => 'Bypass'])->assertForbidden();
     auth('organization')->logout();
+    $event->update(['verification_status' => 'verified', 'status' => 'published']);
     $this->actingAs(Student::factory()->create(), 'student')->get(route('student.events.tournament.swiss.show', $args))->assertInertia(fn (Assert $page) => $page
         ->where('ownerType', 'sport')->has('tournament.rounds', 1)->has('tournament.audits', 0)->has('tournament.players', 0));
 });

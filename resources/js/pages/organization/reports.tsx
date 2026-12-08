@@ -44,6 +44,7 @@ import {
     index,
     show as eventReportShow,
 } from '@/actions/App/Http/Controllers/Organization/ReportController';
+import { DataTableShell } from '@/components/layout/data-table-shell';
 import { EmptyState } from '@/components/reports/empty-state';
 import {
     CHART_TOOLTIP_STYLE,
@@ -285,7 +286,7 @@ export default function Reports({
 
                 {/* Global filters */}
                 <Card className="border-border shadow-sm">
-                    <CardContent className="flex flex-wrap items-end gap-3 p-4">
+                    <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
                         <div className="flex items-center gap-2 pr-1 pb-2 text-sm font-semibold text-muted-foreground">
                             <Filter className="size-4" /> Filters
                             {activeFilterCount > 0 && (
@@ -539,7 +540,7 @@ export default function Reports({
                         </p>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="overflow-x-auto">
+                        <DataTableShell>
                             <Table>
                                 <TableHeader>
                                     <TableRow>
@@ -695,7 +696,7 @@ export default function Reports({
                                     )}
                                 </TableBody>
                             </Table>
-                        </div>
+                        </DataTableShell>
 
                         {eventPerformance.last_page > 1 && (
                             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -957,7 +958,7 @@ export default function Reports({
                                 hint="Check-ins appear once QR attendance sessions are scanned."
                             />
                         ) : (
-                            <div className="h-72 w-full">
+                            <div className="min-h-[220px] h-72 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart
                                         data={attendanceBars}
@@ -1162,7 +1163,7 @@ export default function Reports({
                             />
                         ) : (
                             <div className="grid gap-6 lg:grid-cols-3">
-                                <div className="overflow-x-auto lg:col-span-2">
+                                <DataTableShell className="lg:col-span-2">
                                     <Table>
                                         <TableHeader>
                                             <TableRow>
@@ -1230,7 +1231,7 @@ export default function Reports({
                                             )}
                                         </TableBody>
                                     </Table>
-                                </div>
+                                </DataTableShell>
                                 <div className="space-y-3">
                                     {evaluation.highest_rated !== null && (
                                         <HighlightBox

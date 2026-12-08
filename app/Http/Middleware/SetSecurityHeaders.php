@@ -93,7 +93,7 @@ class SetSecurityHeaders
             'img-src '.implode(' ', array_unique($imgSources)),
             'connect-src '.implode(' ', array_unique($connectSources)),
             "frame-src 'self' https://challenges.cloudflare.com",
-            "object-src 'none'",
+            $response->headers->get('Content-Type') === 'application/pdf' ? "object-src 'self'" : "object-src 'none'",
             "frame-ancestors 'self'",
             "base-uri 'self'",
             "form-action 'self'",

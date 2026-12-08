@@ -480,6 +480,9 @@ export interface EventResource {
     accepts_registrations?: boolean;
     max_participants: number | null;
     status: EventStatus;
+    verification_status?: 'not_submitted' | 'pending' | 'for_revision' | 'verified' | 'rejected';
+    has_proposal?: boolean;
+    verification_remarks?: string | null;
     is_featured: boolean;
     attendance_required?: boolean;
     archived_at?: string | null;

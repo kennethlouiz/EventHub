@@ -21,6 +21,7 @@ use App\Support\Departments;
 use App\Support\DepartmentStandingsCalculator;
 use App\Support\EventCollaboration;
 use App\Support\EventPersistence;
+use App\Support\EventVerification;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use App\Support\SwissTournamentService;
@@ -31,6 +32,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -254,10 +256,21 @@ class SportController extends Controller
 
         $organization = $this->organization($request);
         $validated = $request->validated();
-        $data = EventPersistence::withOrganizationPublicationStatus(
+        $submitting = $request->boolean('submit_for_verification');
+        $data = EventVerification::applyOrganizationSave(
             EventPersistence::eventAttributes($validated),
             $validated,
+            null,
+            $submitting,
         );
+        if ($request->hasFile('proposal')) {
+            $data['proposal_path'] = EventVerification::storeProposal($request);
+        }
+        if ($submitting && blank($data['proposal_path'] ?? null)) {
+            throw ValidationException::withMessages([
+                'proposal' => 'Attach the SASO-approved event proposal PDF before submitting for verification.',
+            ]);
+        }
         $data['banner_image'] = EventPersistence::storeBannerImage($request);
 
         $uploads = collect($validated['declared_teams'] ?? [])
@@ -266,9 +279,13 @@ class SportController extends Controller
             ->keyBy(fn (array $team): string => trim($team['name']));
         $storedAvatars = [];
         try {
-            $event = DB::transaction(function () use ($organization, $data, $validated, $uploads, $avatars, &$storedAvatars): Event {
+            $event = DB::transaction(function () use ($organization, $data, $validated, $uploads, $avatars, $submitting, &$storedAvatars): Event {
                 $event = $organization->events()->create($data);
                 $event->applyScheduleLifecycleStatus();
+                if ($submitting) {
+                    EventVerification::record($event, 'submitted', null, (string) $event->proposal_path, $organization);
+                    EventVerification::notifyAdminsOfSubmission($event);
+                }
                 EventCollaboration::sync($event, $validated);
                 EventPersistence::syncCompetitionSections($event, $validated);
                 if ($uploads->isNotEmpty()) {
@@ -308,7 +325,7 @@ class SportController extends Controller
         }
 
         return Inertia::render('organization/sports/edit', [
-            'event' => new EventResource($event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents'])),
+            'event' => new EventResource($event->load(['organization', 'collaborators', 'sportEvents', 'culturalEvents', 'latestVerificationReview'])),
             ...$this->formProps($event),
         ]);
     }
@@ -342,11 +359,25 @@ class SportController extends Controller
                     : 'Competition rescheduled and reopened.');
         }
 
-        $data = EventPersistence::withOrganizationPublicationStatus(
+        $submitting = $request->boolean('submit_for_verification');
+        $data = EventVerification::applyOrganizationSave(
             EventPersistence::eventAttributes($validated),
             $validated,
             $event,
+            $submitting,
         );
+        if ($request->hasFile('proposal')) {
+            $data['proposal_path'] = EventVerification::storeProposal($request, $event);
+            if (! $submitting && $event->verification_status === EventVerification::PENDING) {
+                $data['verification_status'] = EventVerification::NOT_SUBMITTED;
+                $data['status'] = 'draft';
+            }
+        }
+        if ($submitting && blank($data['proposal_path'] ?? $event->proposal_path)) {
+            throw ValidationException::withMessages([
+                'proposal' => 'Attach the SASO-approved event proposal PDF before submitting for verification.',
+            ]);
+        }
 
         if ($request->hasFile('banner_image')) {
             $data['banner_image'] = EventPersistence::storeBannerImage($request);
@@ -354,9 +385,13 @@ class SportController extends Controller
             unset($data['banner_image']);
         }
 
-        DB::transaction(function () use ($event, $data, $validated, $request, $previousSchedule): void {
+        DB::transaction(function () use ($event, $data, $validated, $request, $previousSchedule, $submitting): void {
             $event->update($data);
             $event->applyScheduleLifecycleStatus();
+            if ($submitting) {
+                EventVerification::record($event, 'submitted', null, (string) $event->proposal_path, $this->organization($request));
+                EventVerification::notifyAdminsOfSubmission($event);
+            }
             EventPersistence::syncRegistrationFeeWaivers($event);
             if ($event->organization_id === $this->organization($request)->id
                 && array_key_exists('collaborator_ids', $validated)) {

@@ -179,7 +179,7 @@ export default function Login({ canRegister, canResetPassword = true, turnstileE
                     <a
                         href={canSubmit ? googleRedirectUrl : '#'}
                         onClick={(e) => !canSubmit && e.preventDefault()}
-                        className={`inline-flex w-full items-center justify-center gap-2.5 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium transition-colors shadow-xs ${canSubmit
+                        className={`inline-flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border border-border bg-background px-4 py-2.5 text-sm font-medium transition-colors shadow-xs ${canSubmit
                             ? 'hover:bg-accent hover:border-primary/40 active:scale-[0.99]'
                             : 'cursor-not-allowed opacity-50'
                             }`}

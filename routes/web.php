@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AcademicCatalogController;
 use App\Http\Controllers\Admin\CalendarController as AdminCalendarController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
+use App\Http\Controllers\Admin\EventVerificationController as AdminEventVerificationController;
 use App\Http\Controllers\Admin\OrganizationController as AdminOrganizationController;
 use App\Http\Controllers\Admin\OrganizationUpdateRequestController as AdminOrganizationUpdateRequestController;
 use App\Http\Controllers\Admin\ReportController as AdminReportController;
@@ -237,8 +238,10 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('academic-catalog', [AcademicCatalogController::class, 'index'])->name('academic-catalog');
         Route::post('colleges', [AcademicCatalogController::class, 'storeCollege'])->name('colleges.store');
         Route::patch('colleges/{college}', [AcademicCatalogController::class, 'updateCollege'])->name('colleges.update');
+        Route::delete('colleges/{college}', [AcademicCatalogController::class, 'destroyCollege'])->name('colleges.destroy');
         Route::post('programs', [AcademicCatalogController::class, 'storeProgram'])->name('programs.store');
         Route::patch('programs/{program}', [AcademicCatalogController::class, 'updateProgram'])->name('programs.update');
+        Route::delete('programs/{program}', [AcademicCatalogController::class, 'destroyProgram'])->name('programs.destroy');
         Route::get('dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
         Route::get('organizations', [AdminOrganizationController::class, 'index'])->name('organizations');
@@ -251,6 +254,10 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('users', [AdminUserController::class, 'index'])->name('users');
         Route::delete('users/{type}/{id}', [AdminUserController::class, 'destroy'])->name('users.destroy');
 
+        Route::get('events/verifications', [AdminEventVerificationController::class, 'index'])->name('events.verifications.index');
+        Route::get('events/{event}/verification', [AdminEventVerificationController::class, 'show'])->name('events.verifications.show');
+        Route::post('events/{event}/verification', [AdminEventVerificationController::class, 'decide'])->name('events.verifications.decide');
+        Route::get('events/{event}/proposal', [AdminEventVerificationController::class, 'proposal'])->name('events.proposal');
         Route::get('events', [AdminEventController::class, 'index'])->name('events');
         Route::get('events/{event}', [AdminEventController::class, 'show'])->name('events.show');
         Route::get('calendar', [AdminCalendarController::class, 'index'])->name('calendar');
@@ -294,6 +301,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::get('reports/events/{event}/export.pdf', [OrganizationReportController::class, 'exportEventPdf'])->name('reports.events.export.pdf');
         Route::get('calendar', [OrganizationCalendarController::class, 'index'])->name('calendar');
         Route::get('events/check-venue', [OrganizationEventController::class, 'checkVenueConflict'])->name('events.check-venue');
+        Route::get('events/{event}/proposal', [OrganizationEventController::class, 'proposal'])->name('events.proposal');
         Route::post('events/{event}/archive', [OrganizationEventController::class, 'archive'])->name('events.archive');
         Route::post('events/{event}/unarchive', [OrganizationEventController::class, 'unarchive'])->name('events.unarchive');
         Route::patch('events/{event}/toggle-registration', [OrganizationEventController::class, 'toggleRegistration'])->name('events.toggle-registration');

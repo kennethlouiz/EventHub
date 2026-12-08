@@ -13,6 +13,7 @@ use App\Support\CspcIntramuralsRules;
 use App\Support\EventCollaboration;
 use App\Support\EventCompetitionSections;
 use App\Support\EventSchedule;
+use App\Support\EventVerification;
 use App\Support\OrganizationContext;
 use App\Support\SwissConfiguration;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -82,6 +83,7 @@ class StoreCompetitionRequest extends FormRequest
             'max_participants' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'status' => ['sometimes', 'string'],
             'is_published' => ['sometimes', 'boolean'],
+            ...EventVerification::rules(),
             'is_featured' => ['boolean'],
             'attendance_required' => ['boolean'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
@@ -228,13 +230,7 @@ class StoreCompetitionRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if (! $validator->errors()->has('venue') && ! $validator->errors()->has('start_datetime') && ! $validator->errors()->has('end_datetime')) {
-                    $conflict = EventSchedule::venueConflict($this, null);
-
-                    if ($conflict['has_conflict']) {
-                        $validator->errors()->add('venue', $conflict['message']);
-                    }
-                }
+                EventVerification::guardVenue($validator, $this);
 
                 foreach ($this->input('sports', []) as $index => $sport) {
                     $playoffFormat = $sport['playoff_format'] ?? 'none';

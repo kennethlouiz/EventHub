@@ -54,6 +54,9 @@ interface EventFormSharedFieldsProps {
     hideCompetitionType?: boolean;
     eventId?: number;
     initialBannerUrl?: string | null;
+    verificationStatus?: 'not_submitted' | 'pending' | 'for_revision' | 'verified' | 'rejected';
+    verificationRemarks?: string | null;
+    hasProposal?: boolean;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -83,6 +86,9 @@ export function EventFormSharedFields({
     hideCompetitionType = false,
     eventId,
     initialBannerUrl,
+    verificationStatus = 'not_submitted',
+    verificationRemarks = null,
+    hasProposal = false,
 }: EventFormSharedFieldsProps) {
     const context = resolveFormContext(data.category, data.competition_kind);
 
@@ -689,7 +695,63 @@ export function EventFormSharedFields({
                         </div>
                     </button>
 
-                    {/* Publish Status Card */}
+                    <div className="rounded-lg border border-border bg-muted/20 p-4 sm:col-span-2 lg:col-span-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <FileText className="h-4 w-4 text-primary" />
+                            <span className="text-sm font-semibold text-foreground">
+                                SASO proposal
+                            </span>
+                            <Badge variant="outline" className="capitalize">
+                                {verificationStatus.replaceAll('_', ' ')}
+                            </Badge>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                            Save a draft without a file. Submitting for verification
+                            requires the SASO-approved proposal PDF. The event is
+                            published automatically once an admin verifies it.
+                        </p>
+                        {verificationRemarks && (
+                            <p className="mt-2 text-xs text-foreground">
+                                Latest remarks: {verificationRemarks}
+                            </p>
+                        )}
+                        {hasProposal && (
+                            <p className="mt-2 text-xs text-muted-foreground">
+                                A proposal PDF is already on file. Upload a new one only to replace it.
+                            </p>
+                        )}
+                        <Label htmlFor="proposal" className="mt-3 block text-xs">
+                            Proposal PDF (PDF only, up to 20 MB)
+                        </Label>
+                        <Input
+                            id="proposal"
+                            type="file"
+                            accept="application/pdf"
+                            className="mt-1"
+                            disabled={rescheduleOnly}
+                            onChange={(event) => {
+                                setData('proposal', event.target.files?.[0] ?? null);
+                            }}
+                        />
+                        <FieldError message={errors.proposal} />
+                        <label className="mt-3 flex items-start gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                className="mt-1"
+                                checked={Boolean(data.submit_for_verification)}
+                                disabled={rescheduleOnly}
+                                onChange={(event) => {
+                                    setData('submit_for_verification', event.target.checked);
+                                    if (event.target.checked) {
+                                        setData('is_published', false);
+                                    }
+                                }}
+                            />
+                            <span>Submit for verification with this save</span>
+                        </label>
+                    </div>
+
+                    {verificationStatus === 'verified' && (
                     <button
                         type="button"
                         disabled={rescheduleOnly}
@@ -734,6 +796,7 @@ export function EventFormSharedFields({
                             <FieldError message={errors.is_published} />
                         </div>
                     </button>
+                    )}
 
                     {/* Feature Event Card */}
                     <button

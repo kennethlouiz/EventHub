@@ -1,5 +1,12 @@
-import { Head, useForm } from '@inertiajs/react';
-import { BookOpen, Building2, Pencil, Plus, Search } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import {
+    BookOpen,
+    Building2,
+    Pencil,
+    Plus,
+    Search,
+    Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
     index,
@@ -7,6 +14,8 @@ import {
     updateCollege,
     storeProgram,
     updateProgram,
+    destroyCollege,
+    destroyProgram,
 } from '@/actions/App/Http/Controllers/Admin/AcademicCatalogController';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +27,7 @@ import {
     DialogContent,
     DialogDescription,
     DialogHeader,
+    DialogFooter,
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -258,7 +268,7 @@ function ProgramEditor({
                 <legend className="mb-2 text-sm font-medium">
                     Available year levels
                 </legend>
-                <div className="grid grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                     {yearOptions.map((year) => (
                         <div key={year} className="flex items-center gap-2">
                             <Checkbox
@@ -336,6 +346,42 @@ export default function AcademicCatalogPage() {
     const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all');
     const [collegeFilter, setCollegeFilter] = useState('all');
     const [editor, setEditor] = useState<Editor | null>(null);
+    const [deleting, setDeleting] = useState<{
+        kind: 'college' | 'program';
+        record: College;
+    } | null>(null);
+    const [deletionError, setDeletionError] = useState('');
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    const confirmDeletion = () => {
+        if (!deleting || isDeleting) return;
+        const { kind, record } = deleting;
+        setIsDeleting(true);
+        setDeletionError('');
+        router.delete(
+            kind === 'college'
+                ? destroyCollege.url(record.id)
+                : destroyProgram.url(record.id),
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    setDeleting(null);
+                    if (kind === 'college') {
+                        setCollegeFilter((current) =>
+                            current === String(record.id) ? 'all' : current,
+                        );
+                    }
+                },
+                onError: (errors) =>
+                    setDeletionError(
+                        errors.deletion ??
+                            'Unable to delete this entry. Please try again.',
+                    ),
+                onFinish: () => setIsDeleting(false),
+            },
+        );
+    };
     const query = search.trim().toLowerCase();
     const matchesQuery = (entry: College) =>
         (entry.code + ' ' + entry.name).toLowerCase().includes(query);
@@ -363,7 +409,7 @@ export default function AcademicCatalogPage() {
             ]}
         >
             <Head title="Academic Catalog" />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-semibold tracking-tight">
@@ -371,8 +417,8 @@ export default function AcademicCatalogPage() {
                         </h1>
                         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
                             Maintain colleges, programs, and academic choices
-                            used throughout EventHub. Deactivate entries to
-                            retire them while keeping existing records.
+                            used throughout EventHub. Delete unused entries or
+                            deactivate entries to preserve existing records.
                         </p>
                     </div>
                     <Button
@@ -493,7 +539,7 @@ export default function AcademicCatalogPage() {
                                   catalog.colleges.length +
                                   ' colleges shown'
                                 : programGroups.length +
-                                  ' college groups shown; shared programs appear in each offering college'}
+                                  ' groups shown; shared programs appear in each offering college'}
                         </p>
                     </div>
                     {hasFilters && (
@@ -575,7 +621,10 @@ export default function AcademicCatalogPage() {
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                aria-label={'View programs in ' + college.name}
+                                                aria-label={
+                                                    'View programs in ' +
+                                                    college.name
+                                                }
                                                 onClick={() => {
                                                     setCollegeFilter(
                                                         String(college.id),
@@ -600,6 +649,23 @@ export default function AcademicCatalogPage() {
                                             >
                                                 <Pencil className="size-4" />
                                             </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="text-destructive hover:text-destructive"
+                                                aria-label={
+                                                    'Delete ' + college.name
+                                                }
+                                                onClick={() => {
+                                                    setDeletionError('');
+                                                    setDeleting({
+                                                        kind: 'college',
+                                                        record: college,
+                                                    });
+                                                }}
+                                            >
+                                                <Trash2 className="size-4" />
+                                            </Button>
                                         </div>
                                     </CardContent>
                                 </Card>
@@ -614,14 +680,16 @@ export default function AcademicCatalogPage() {
                 ) : (
                     <div className="space-y-5">
                         {programGroups.map(({ college, programs }) => {
-                            const colors = getDepartmentColors(college.code);
+                            const colors = getDepartmentColors(
+                                college?.code ?? '',
+                            );
                             return (
                                 <Card
-                                    key={college.id}
+                                    key={college?.id ?? 'unassigned'}
                                     className="gap-0 overflow-hidden border-l-4"
                                     style={{
                                         borderLeftColor: getDepartmentHexColor(
-                                            college.code,
+                                            college?.code ?? '',
                                         ),
                                     }}
                                 >
@@ -638,16 +706,20 @@ export default function AcademicCatalogPage() {
                                             <div className="min-w-0">
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <CardTitle className="text-base">
-                                                        {college.name}
+                                                        {college?.name ??
+                                                            'Unassigned programs'}
                                                     </CardTitle>
-                                                    {!college.is_active && (
-                                                        <Badge variant="outline">
-                                                            Inactive college
-                                                        </Badge>
-                                                    )}
+                                                    {college &&
+                                                        !college.is_active && (
+                                                            <Badge variant="outline">
+                                                                Inactive college
+                                                            </Badge>
+                                                        )}
                                                 </div>
                                                 <p className="mt-1 text-xs text-muted-foreground">
-                                                    {college.code} -{' '}
+                                                    {college
+                                                        ? college.code + ' - '
+                                                        : ''}
                                                     {programs.length}{' '}
                                                     {programs.length === 1
                                                         ? 'program'
@@ -655,20 +727,22 @@ export default function AcademicCatalogPage() {
                                                 </p>
                                             </div>
                                         </div>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() =>
-                                                setEditor({
-                                                    kind: 'program',
-                                                    record: null,
-                                                    collegeId: college.id,
-                                                })
-                                            }
-                                        >
-                                            <Plus className="mr-2 size-4" /> Add
-                                            program
-                                        </Button>
+                                        {college && (
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    setEditor({
+                                                        kind: 'program',
+                                                        record: null,
+                                                        collegeId: college.id,
+                                                    })
+                                                }
+                                            >
+                                                <Plus className="mr-2 size-4" />{' '}
+                                                Add program
+                                            </Button>
+                                        )}
                                     </CardHeader>
                                     <CardContent className="pt-4">
                                         {programs.length === 0 ? (
@@ -683,7 +757,7 @@ export default function AcademicCatalogPage() {
                                                         program.colleges.find(
                                                             (item) =>
                                                                 item.id ===
-                                                                college.id,
+                                                                college?.id,
                                                         );
                                                     return (
                                                         <div
@@ -715,23 +789,26 @@ export default function AcademicCatalogPage() {
                                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                                                 <div className="space-y-1 text-xs text-muted-foreground">
                                                                     <p>
-                                                                        Year levels:{' '}
+                                                                        Year
+                                                                        levels:{' '}
                                                                         {program.year_levels.join(
                                                                             ', ',
                                                                         )}{' '}
-                                                                        | Sections:{' '}
+                                                                        |
+                                                                        Sections:{' '}
                                                                         {
                                                                             program
                                                                                 .sections
                                                                                 .length
                                                                         }
                                                                     </p>
-                                                                    {!offering?.is_active && (
-                                                                        <p>
-                                                                            Inactive
-                                                                            offering
-                                                                        </p>
-                                                                    )}
+                                                                    {college &&
+                                                                        !offering?.is_active && (
+                                                                            <p>
+                                                                                Inactive
+                                                                                offering
+                                                                            </p>
+                                                                        )}
                                                                 </div>
                                                                 <div className="flex items-center gap-1">
                                                                     <Badge
@@ -763,6 +840,28 @@ export default function AcademicCatalogPage() {
                                                                     >
                                                                         <Pencil className="size-4" />
                                                                     </Button>
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="text-destructive hover:text-destructive"
+                                                                        aria-label={
+                                                                            'Delete ' +
+                                                                            program.name
+                                                                        }
+                                                                        onClick={() => {
+                                                                            setDeletionError(
+                                                                                '',
+                                                                            );
+                                                                            setDeleting(
+                                                                                {
+                                                                                    kind: 'program',
+                                                                                    record: program,
+                                                                                },
+                                                                            );
+                                                                        }}
+                                                                    >
+                                                                        <Trash2 className="size-4" />
+                                                                    </Button>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -782,6 +881,48 @@ export default function AcademicCatalogPage() {
                     </div>
                 )}
             </div>
+            <Dialog
+                open={deleting !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isDeleting) setDeleting(null);
+                }}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Delete {deleting?.kind}?</DialogTitle>
+                        <DialogDescription>
+                            Permanently delete {deleting?.record.name} (
+                            {deleting?.record.code})?
+                            {deleting?.kind === 'college'
+                                ? ' Its program assignments will be removed. Programs themselves will be kept.'
+                                : ' This program will be removed from every offering college.'}{' '}
+                            Entries used by existing records cannot be deleted;
+                            deactivate them instead.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {deletionError && (
+                        <p role="alert" className="text-sm text-destructive">
+                            {deletionError}
+                        </p>
+                    )}
+                    <DialogFooter>
+                        <Button
+                            variant="outline"
+                            disabled={isDeleting}
+                            onClick={() => setDeleting(null)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            disabled={isDeleting}
+                            onClick={confirmDeletion}
+                        >
+                            {isDeleting ? 'Deleting…' : 'Delete permanently'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
             <Dialog
                 open={editor !== null}
                 onOpenChange={(open) => {

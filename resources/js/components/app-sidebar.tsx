@@ -24,7 +24,12 @@ export function AppSidebar() {
     const role = (auth.user.role as UserRole) ?? 'student';
     const isOrganizationOfficer =
         role === 'student' && (auth.officer_organizations?.length ?? 0) > 0;
-    const mainNavItems = getRoleNavItems(role, { isOrganizationOfficer });
+    const pendingEvents = props.adminAttention?.pendingEvents ?? 0;
+    const mainNavItems = getRoleNavItems(role, { isOrganizationOfficer }).map((item) =>
+        item.title === 'Events' && item.href === '/admin/events'
+            ? { ...item, badge: pendingEvents }
+            : item,
+    );
     const groupLabel = getRoleLabel(role);
     const helpAudience = helpAudienceForPage(
         role,

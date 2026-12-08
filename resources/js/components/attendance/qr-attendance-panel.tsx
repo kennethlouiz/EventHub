@@ -1415,11 +1415,11 @@ export default function QrAttendancePanel({
                     <div
                         className={
                             cameraOn
-                                ? 'mx-auto max-w-xl space-y-3 pt-1'
+                                ? 'w-[calc(100%+2rem)] max-w-none space-y-3 pt-1 -mx-4 sm:mx-auto sm:w-full sm:max-w-2xl'
                                 : 'hidden'
                         }
                     >
-                        <div className="relative aspect-[4/3] max-h-[380px] w-full overflow-hidden rounded-2xl border bg-black shadow-xl">
+                        <div className="scanner-viewport relative aspect-square w-full min-h-[min(62dvh,22rem)] max-h-[min(72dvh,28rem)] overflow-hidden rounded-xl border bg-black shadow-xl sm:aspect-[4/3] sm:min-h-0 sm:max-h-[min(420px,55dvh)] sm:rounded-2xl">
                             <ScannerSurface />
                             {cameraOn && (
                                 <>
@@ -1442,7 +1442,7 @@ export default function QrAttendancePanel({
                                     </div>
 
                                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                                        <div className="relative size-52 rounded-2xl border-2 border-white/25 sm:size-60">
+                                        <div className="relative size-[min(78vw,18.5rem)] rounded-2xl border-2 border-white/25 sm:size-64 md:size-72">
                                             <div className="absolute -top-0.5 -left-0.5 size-5 rounded-tl-lg border-t-3 border-l-3 border-primary" />
                                             <div className="absolute -top-0.5 -right-0.5 size-5 rounded-tr-lg border-t-3 border-r-3 border-primary" />
                                             <div className="absolute -bottom-0.5 -left-0.5 size-5 rounded-bl-lg border-b-3 border-l-3 border-primary" />

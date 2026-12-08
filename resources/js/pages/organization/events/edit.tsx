@@ -1,4 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
+import { useRef } from 'react';
 
 import {
     edit,
@@ -100,6 +101,8 @@ export default function EditEvent({
             banner_image: null,
         });
 
+    const submitForVerification = useRef(false);
+
     const setDataMany = (patch: Partial<EventFormData>) => {
         Object.entries(patch).forEach(([key, value]) => {
             setData(
@@ -132,6 +135,8 @@ export default function EditEvent({
             fee_exempted_programs: stripped.has_fee
                 ? (stripped.fee_exempted_programs ?? [])
                 : [],
+            submit_for_verification: submitForVerification.current ? '1' : '0',
+            is_published: current.verification_status === 'verified' && formData.is_published ? '1' : '0',
             _method: 'put',
         };
     });
@@ -186,6 +191,9 @@ export default function EditEvent({
                                 rescheduleOnly={concluded}
                                 eventId={current.id}
                                 initialBannerUrl={current.banner_image}
+                                verificationStatus={current.verification_status}
+                                verificationRemarks={current.verification_remarks}
+                                hasProposal={current.has_proposal}
                             />
                             <div className="flex justify-end gap-3 border-t border-border pt-6">
                                 <Button type="button" variant="outline" asChild>
@@ -193,13 +201,27 @@ export default function EditEvent({
                                         Cancel
                                     </Link>
                                 </Button>
-                                <Button type="submit" disabled={processing}>
-                                    {processing
-                                        ? 'Saving...'
-                                        : concluded
-                                          ? 'Save schedule'
-                                          : 'Save Changes'}
+                                <Button
+                                    type="submit"
+                                    variant="outline"
+                                    disabled={processing}
+                                    onClick={() => {
+                                        submitForVerification.current = false;
+                                    }}
+                                >
+                                    {processing ? 'Saving...' : concluded ? 'Save schedule' : 'Save draft'}
                                 </Button>
+                                {!concluded && (
+                                    <Button
+                                        type="submit"
+                                        disabled={processing}
+                                        onClick={() => {
+                                            submitForVerification.current = true;
+                                        }}
+                                    >
+                                        Submit for verification
+                                    </Button>
+                                )}
                             </div>
                         </form>
                     </CardContent>

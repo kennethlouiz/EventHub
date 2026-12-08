@@ -27,6 +27,20 @@ class AcademicCatalogController extends Controller
         return to_route('admin.academic-catalog')->with('toast_success', 'College added.');
     }
 
+    public function destroyCollege(College $college, AcademicCatalog $catalog): RedirectResponse
+    {
+        $catalog->deleteCollege($college);
+
+        return to_route('admin.academic-catalog')->with('toast_success', 'College deleted.');
+    }
+
+    public function destroyProgram(AcademicProgram $program, AcademicCatalog $catalog): RedirectResponse
+    {
+        $catalog->deleteProgram($program);
+
+        return to_route('admin.academic-catalog')->with('toast_success', 'Academic program deleted.');
+    }
+
     public function updateCollege(CollegeRequest $request, College $college): RedirectResponse
     {
         $college->update($request->safe()->except('code'));

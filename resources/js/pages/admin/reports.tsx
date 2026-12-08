@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { DataTableShell } from '@/components/layout/data-table-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -1118,7 +1119,7 @@ export default function AdminReports(props: ReportsProps) {
                     </CardHeader>
                     <CardContent className="p-0">
                         {recentEventPerformance.length > 0 ? (
-                            <div className="overflow-x-auto">
+                            <DataTableShell>
                                 <table className="w-full text-sm text-left">
                                     <thead className="bg-muted/40 text-muted-foreground text-xs uppercase tracking-wider border-b">
                                         <tr>
@@ -1166,7 +1167,7 @@ export default function AdminReports(props: ReportsProps) {
                                         ))}
                                     </tbody>
                                 </table>
-                            </div>
+                            </DataTableShell>
                         ) : (
                             <div className="p-8 text-center text-muted-foreground flex flex-col items-center gap-2">
                                 <AlertCircle className="h-8 w-8 opacity-30" />

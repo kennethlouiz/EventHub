@@ -315,6 +315,11 @@ export default function EventWorkspaceLayout({
                                 <Badge variant="outline" className="capitalize">
                                     {event.category_label ?? event.category}
                                 </Badge>
+                                {event.verification_status && (
+                                    <Badge variant="outline" className="capitalize">
+                                        {event.verification_status.replaceAll('_', ' ')}
+                                    </Badge>
+                                )}
                                 {!concluded && (
                                     <Badge
                                         variant="outline"

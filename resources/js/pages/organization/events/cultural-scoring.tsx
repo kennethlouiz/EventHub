@@ -1336,7 +1336,7 @@ export default function CulturalScoringPage({
                                             )}
                                             {isQuizBowl ? (
                                                 <div className="space-y-3">
-                                                    <div className="grid grid-cols-4 gap-2 rounded-xl border border-border/70 bg-muted/30 p-3 text-center">
+                                                    <div className="grid grid-cols-2 gap-2 rounded-xl border border-border/70 bg-muted/30 p-3 text-center sm:grid-cols-4">
                                                         {quizRounds.map((round) => (
                                                             <div key={round.name}>
                                                                 <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">

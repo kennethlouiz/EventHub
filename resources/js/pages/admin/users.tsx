@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { DataTableShell } from '@/components/layout/data-table-shell';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -478,7 +479,7 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
 
                     {/* Table Area */}
                     <CardContent className="p-0">
-                        <div className="overflow-x-auto">
+                        <DataTableShell>
                             <Table>
                                 <TableHeader>
                                     <TableRow className="bg-muted/30">
@@ -668,7 +669,7 @@ export default function UsersManagement({ users, stats, filters }: UsersProps) {
                                     )}
                                 </TableBody>
                             </Table>
-                        </div>
+                        </DataTableShell>
 
                         {/* DataTables Footer: Info + Pagination */}
                         <div className="p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">

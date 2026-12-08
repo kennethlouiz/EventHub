@@ -347,6 +347,11 @@ export default function EditCompetition({
             ...stripped,
             category: 'competition',
             is_featured: stripped.is_featured ? '1' : '0',
+            is_published:
+                current.verification_status === 'verified' && stripped.is_published
+                    ? '1'
+                    : '0',
+            submit_for_verification: formData.submit_for_verification ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',
             allowed_departments: stripped.restrict_departments
@@ -661,6 +666,9 @@ export default function EditCompetition({
                                     lockCategory
                                     rescheduleOnly={concluded}
                                     initialBannerUrl={current.banner_image}
+                                    verificationStatus={current.verification_status}
+                                    verificationRemarks={current.verification_remarks}
+                                    hasProposal={current.has_proposal}
                                 />
                                 <div className="flex justify-end gap-3 border-t border-border pt-6">
                                     <Button

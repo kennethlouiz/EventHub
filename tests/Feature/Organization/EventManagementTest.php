@@ -339,7 +339,7 @@ test('organization can create an event', function () {
             'title' => 'Tech Summit 2026',
             'description' => 'A great event.',
             'category' => 'academic',
-            'status' => 'published',
+            'status' => 'draft',
             'venue' => 'Main Auditorium',
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
@@ -353,7 +353,7 @@ test('organization can create an event', function () {
     $this->assertDatabaseHas('events', [
         'title' => 'Tech Summit 2026',
         'organization_id' => $organization->id,
-        'status' => 'published',
+        'status' => 'draft',
         'attendance_required' => true,
         'fee' => '150.00',
     ]);
@@ -366,7 +366,7 @@ test('organization can create an event with department and program restrictions'
         ->post(route('organization.events.store'), [
             'title' => 'CCS Coding Cup',
             'category' => 'academic',
-            'status' => 'published',
+            'status' => 'draft',
             'venue' => 'Computer Lab 1',
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
@@ -510,7 +510,7 @@ test('organization can create a free event without a fee', function () {
         ->post(route('organization.events.store'), [
             'title' => 'Free Workshop',
             'category' => 'workshop',
-            'status' => 'published',
+            'status' => 'draft',
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
             'is_featured' => '0',
@@ -565,7 +565,7 @@ test('academic event does not persist competition or section data', function () 
         ->post(route('organization.events.store'), [
             'title' => 'Academic Talk',
             'category' => 'academic',
-            'status' => 'published',
+            'status' => 'draft',
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(4)->format('Y-m-d H:i:s'),
             'is_featured' => '0',
@@ -630,7 +630,7 @@ test('organization can create event restricted to specific departments', functio
         ->post(route('organization.events.store'), [
             'title' => 'CCS Only Workshop',
             'category' => 'workshop',
-            'status' => 'published',
+            'status' => 'draft',
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
             'is_featured' => '0',
@@ -654,7 +654,7 @@ test('event creation rejects invalid department code', function () {
         ->post(route('organization.events.store'), [
             'title' => 'Invalid Department Event',
             'category' => 'workshop',
-            'status' => 'published',
+            'status' => 'draft',
             'start_datetime' => now()->addWeek()->format('Y-m-d H:i:s'),
             'end_datetime' => now()->addWeek()->addHours(2)->format('Y-m-d H:i:s'),
             'restrict_departments' => '1',

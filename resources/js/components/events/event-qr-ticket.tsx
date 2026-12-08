@@ -1,5 +1,5 @@
 import { CheckCircle2, RefreshCcw } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import QRCode from 'react-qr-code';
 
 import { show as attendanceQr } from '@/actions/App/Http/Controllers/Student/AttendanceQrController';
@@ -150,21 +150,50 @@ export function EventQrTicket({
         return () => clearInterval(poll);
     }, [token, fetchQr]);
 
+    const qrContainerRef = useRef<HTMLDivElement>(null);
+    const [qrSize, setQrSize] = useState(224);
+
+    useLayoutEffect(() => {
+        const element = qrContainerRef.current;
+        if (!element) {
+            return;
+        }
+
+        const updateSize = () => {
+            const width = element.clientWidth;
+            const next = Math.min(256, Math.max(200, Math.floor(width)));
+            setQrSize(next);
+        };
+
+        updateSize();
+        const observer = new ResizeObserver(updateSize);
+        observer.observe(element);
+
+        return () => observer.disconnect();
+    }, [token]);
+
     return (
-        <div className="flex flex-col items-center justify-center space-y-4 py-4">
+        <div className="flex w-full min-w-0 flex-col items-center justify-center space-y-4 py-4">
             {token ? (
                 <>
-                    <div className="rounded-xl border-4 border-dashed border-black bg-white p-4">
-                        {isLoading && !token ? (
-                            <div className="flex size-48 animate-pulse items-center justify-center rounded-lg bg-muted" />
-                        ) : (
-                            <QRCode
-                                value={token}
-                                size={192}
-                                bgColor="#ffffff"
-                                fgColor="#000000"
-                            />
-                        )}
+                    <div className="w-full max-w-[min(16rem,80vw)]">
+                        <div className="rounded-xl border-4 border-dashed border-black bg-white p-3 sm:p-4">
+                            {isLoading && !token ? (
+                                <div className="aspect-square w-full animate-pulse rounded-lg bg-muted" />
+                            ) : (
+                                <div
+                                    ref={qrContainerRef}
+                                    className="mx-auto aspect-square w-full max-w-[16rem]"
+                                >
+                                    <QRCode
+                                        value={token}
+                                        size={qrSize}
+                                        bgColor="#ffffff"
+                                        fgColor="#000000"
+                                    />
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     <div className="flex items-center gap-2 rounded-full border border-border bg-muted/50 px-4 py-1.5 text-[11px] font-medium">

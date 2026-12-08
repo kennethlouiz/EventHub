@@ -211,7 +211,7 @@ export function StudentEventCard({
                     </div>
                 </div>
             </Link>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/15 px-3 py-2.5">
+            <div className="flex flex-col gap-2 border-t border-border/70 bg-muted/15 px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <p className="text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">
                         {event.registrations_count ?? 0}
@@ -225,7 +225,7 @@ export function StudentEventCard({
                     asChild
                     variant="outline"
                     size="sm"
-                    className="h-8 px-2.5 text-xs"
+                    className="min-h-11 w-full text-xs sm:h-8 sm:min-h-0 sm:w-auto sm:px-2.5"
                 >
                     <Link href={eventShow.url(event.id)}>View Details</Link>
                 </Button>

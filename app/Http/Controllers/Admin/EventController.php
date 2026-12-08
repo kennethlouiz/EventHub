@@ -7,9 +7,11 @@ use App\Http\Resources\EventResource;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Support\Departments;
+use App\Support\EventVerification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,6 +26,7 @@ class EventController extends Controller
 
         $search = $request->string('search')->toString();
         $status = $request->string('status')->toString();
+        $verification = $request->string('verification')->toString() === 'pending' ? 'pending' : 'all';
         $category = $request->string('category')->toString();
         $department = $request->string('department')->toString();
         $department = in_array($department, [...Departments::codes(), 'institutional', 'unassigned'], true) ? $department : 'all';
@@ -47,13 +50,17 @@ class EventController extends Controller
                 $query->where(function ($sub) use ($search) {
                     $sub->where('title', 'like', "%{$search}%")
                         ->orWhere('category', 'like', "%{$search}%")
+                        ->orWhere('venue', 'like', "%{$search}%")
                         ->orWhereHas('organization', function ($orgQuery) use ($search) {
                             $orgQuery->where('name', 'like', "%{$search}%")
                                 ->orWhere('acronym', 'like', "%{$search}%");
                         });
                 });
             })
-            ->when($status !== '' && $status !== 'all', function ($query) use ($status) {
+            ->when($verification === 'pending', function ($query) {
+                $query->where('verification_status', EventVerification::PENDING);
+            })
+            ->when($verification !== 'pending' && $status !== '' && $status !== 'all', function ($query) use ($status) {
                 $query->where('status', strtolower($status));
             })
             ->when($category !== '' && $category !== 'all', function ($query) use ($category) {
@@ -124,6 +131,7 @@ class EventController extends Controller
             'events' => EventResource::collection($events),
             'stats' => [
                 'total' => Event::count(),
+                'pending' => Event::query()->where('verification_status', EventVerification::PENDING)->count(),
                 'ongoing' => (int) ($statusCounts['ongoing'] ?? 0),
                 'completed' => (int) ($statusCounts['completed'] ?? 0),
                 'cancelled' => (int) ($statusCounts['cancelled'] ?? 0),
@@ -134,6 +142,7 @@ class EventController extends Controller
             'filters' => [
                 'search' => $search,
                 'status' => $status ?: 'all',
+                'verification' => $verification,
                 'category' => $category ?: 'all',
                 'department' => $department,
                 'per_page' => $perPage,
@@ -153,6 +162,19 @@ class EventController extends Controller
             'is_featured' => ['sometimes', 'boolean'],
         ]);
 
+        $this->abortIfPendingReview($event);
+
+        if (in_array($validated['status'] ?? null, ['published', 'ongoing'], true)
+            && $event->verification_status !== EventVerification::VERIFIED) {
+            throw ValidationException::withMessages([
+                'status' => 'Only verified events can be published.',
+            ]);
+        }
+
+        if (($validated['status'] ?? null) === 'published' && $event->verification_status === EventVerification::VERIFIED) {
+            EventVerification::assertVenueAvailable($event);
+        }
+
         $event->update($validated);
         $event->notifyRegistrantsIfCancelled();
 
@@ -164,9 +186,23 @@ class EventController extends Controller
      */
     public function destroy(Event $event): RedirectResponse
     {
+        $this->abortIfPendingReview($event);
+
         $event->delete();
 
         return back()->with('toast_success', 'Event removed.');
+    }
+
+    /**
+     * Events waiting for verification are only decided from the review page.
+     */
+    private function abortIfPendingReview(Event $event): void
+    {
+        if ($event->verification_status === EventVerification::PENDING) {
+            throw ValidationException::withMessages([
+                'event' => 'Review this event before changing it.',
+            ]);
+        }
     }
 
     /**

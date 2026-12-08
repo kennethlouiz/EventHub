@@ -42,6 +42,7 @@ class EventFactory extends Factory
             'registration_deadline' => $deadline,
             'max_participants' => fake()->optional(0.7)->numberBetween(30, 500),
             'status' => 'published',
+            'verification_status' => 'verified',
             'is_featured' => fake()->boolean(20),
             'attendance_required' => true,
             'fee' => fake()->optional(0.2)->randomFloat(2, 50, 500),

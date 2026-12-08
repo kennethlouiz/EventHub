@@ -1393,7 +1393,7 @@ export default function EventDashboard({
             </div>
 
             <Dialog open={qrOpen} onOpenChange={setQrOpen}>
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>Attendance QR Code</DialogTitle>
                         <DialogDescription>

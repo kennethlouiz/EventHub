@@ -45,6 +45,7 @@ import type {
     ExportRosterSubmitPayload,
     RosterSortOption,
 } from '@/components/organization/export-roster-dialog';
+import { DataTableShell } from '@/components/layout/data-table-shell';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -1491,7 +1492,8 @@ export default function EventParticipants({
 
                     {/* Participants Table */}
                     <div className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs">
-                        <Table>
+                        <DataTableShell>
+                            <Table>
                             <TableHeader>
                                 <TableRow className="bg-muted/40 hover:bg-muted/40">
                                     <TableHead className="py-3 font-bold text-foreground/80">
@@ -1903,7 +1905,8 @@ export default function EventParticipants({
                                     </TableRow>
                                 )}
                             </TableBody>
-                        </Table>
+                            </Table>
+                        </DataTableShell>
                     </div>
 
                     {/* Customizable Export Roster Dialog */}

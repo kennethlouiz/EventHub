@@ -344,6 +344,8 @@ export default function CreateCompetition({
                     ? (formData.selected_culturals ?? [])
                     : undefined,
             is_featured: stripped.is_featured ? '1' : '0',
+            is_published: '0',
+            submit_for_verification: formData.submit_for_verification ? '1' : '0',
             attendance_required: stripped.attendance_required ? '1' : '0',
             restrict_departments: stripped.restrict_departments ? '1' : '0',
             allowed_departments: stripped.restrict_departments

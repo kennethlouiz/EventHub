@@ -603,7 +603,7 @@ function BannerAdjustModal({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
-                className="max-w-[calc(100%-2rem)] sm:max-w-3xl md:max-w-4xl p-0 gap-0 overflow-hidden rounded-2xl"
+                className="max-h-[90dvh] max-w-[calc(100%-1rem)] gap-0 overflow-y-auto rounded-2xl p-0 sm:max-w-3xl md:max-w-4xl"
                 onMouseUp={handleMouseUp}
             >
                 {/* Modal Header */}

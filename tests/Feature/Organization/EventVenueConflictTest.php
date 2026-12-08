@@ -25,7 +25,7 @@ test('organization can create an event when venue is available', function () {
     ]);
 });
 
-test('organization cannot create an event if venue has a conflict on that date', function () {
+test('a draft does not occupy a venue already held by a verified event', function () {
     $organization = Organization::factory()->create();
     $otherOrganization = Organization::factory()->create();
 
@@ -49,9 +49,9 @@ test('organization cannot create an event if venue has a conflict on that date',
             'is_featured' => '0',
             'attendance_required' => '1',
         ])
-        ->assertSessionHasErrors(['venue']);
+        ->assertRedirect(route('organization.events.index'));
 
-    expect(Event::where('title', 'Second Event Same Venue')->exists())->toBeFalse();
+    expect(Event::where('title', 'Second Event Same Venue')->exists())->toBeTrue();
 });
 
 test('venue conflict matching is case-insensitive and trims whitespace', function () {
@@ -60,20 +60,29 @@ test('venue conflict matching is case-insensitive and trims whitespace', functio
     Event::factory()->create([
         'organization_id' => $organization->id,
         'title' => 'Gym Event',
-        'status' => 'draft',
+        'status' => 'published',
         'venue' => 'CSPC Gymnasium',
         'start_datetime' => now()->addWeeks(2)->setTime(8, 0),
         'end_datetime' => now()->addWeeks(2)->setTime(17, 0),
     ]);
 
+    $draft = Event::factory()->create([
+        'organization_id' => $organization->id,
+        'title' => 'Another Gym Event',
+        'status' => 'draft',
+        'venue' => 'CSPC Gymnasium',
+        'start_datetime' => now()->addWeeks(2)->setTime(9, 0),
+        'end_datetime' => now()->addWeeks(2)->setTime(12, 0),
+    ]);
+
     $this->actingAs($organization, 'organization')
-        ->post(route('organization.events.store'), [
+        ->put(route('organization.events.update', $draft), [
             'title' => 'Another Gym Event',
-            'category' => 'seminar',
-            'status' => 'draft',
+            'category' => $draft->category,
             'venue' => '  cspc gymnasium  ',
-            'start_datetime' => now()->addWeeks(2)->setTime(9, 0)->format('Y-m-d H:i:s'),
-            'end_datetime' => now()->addWeeks(2)->setTime(12, 0)->format('Y-m-d H:i:s'),
+            'start_datetime' => $draft->start_datetime->format('Y-m-d H:i:s'),
+            'end_datetime' => $draft->end_datetime->format('Y-m-d H:i:s'),
+            'is_published' => '1',
             'is_featured' => '0',
             'attendance_required' => '1',
         ])
@@ -186,7 +195,7 @@ test('updating an event to conflict with another event venue fails', function ()
         'organization_id' => $organization->id,
         'title' => 'Second Event',
         'status' => 'draft',
-        'venue' => 'CSPC Library',
+        'venue' => 'AVR Room',
         'start_datetime' => now()->addWeeks(2)->setTime(8, 0),
         'end_datetime' => now()->addWeeks(2)->setTime(17, 0),
     ]);
@@ -195,8 +204,8 @@ test('updating an event to conflict with another event venue fails', function ()
         ->put(route('organization.events.update', $secondEvent), [
             'title' => 'Second Event Updated',
             'category' => $secondEvent->category,
-            'status' => 'draft',
             'venue' => 'AVR Room',
+            'is_published' => '1',
             'start_datetime' => $secondEvent->start_datetime->format('Y-m-d H:i:s'),
             'end_datetime' => $secondEvent->end_datetime->format('Y-m-d H:i:s'),
             'is_featured' => '0',
@@ -229,9 +238,7 @@ test('competition creation detects venue conflict', function () {
             'is_featured' => '0',
             'attendance_required' => '0',
         ])
-        ->assertSessionHasErrors(['venue']);
-
-    expect(Event::where('title', 'Intramural Meet')->exists())->toBeFalse();
+        ->assertSessionDoesntHaveErrors(['venue']);
 });
 
 test('check venue conflict endpoint returns accurate conflict status', function () {

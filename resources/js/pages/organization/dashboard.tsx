@@ -225,14 +225,14 @@ export default function OrganizationDashboard({
                 <div className="grid gap-6 md:grid-cols-7">
                     {/* Upcoming Events Section */}
                     <div className="flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-6 md:col-span-4">
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <Calendar className="h-5 w-5 text-muted-foreground" />
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex min-w-0 items-center gap-2">
+                                <Calendar className="h-5 w-5 shrink-0 text-muted-foreground" />
                                 <h3 className="text-lg font-semibold">
                                     Upcoming Events
                                 </h3>
                             </div>
-                            <Button variant="ghost" size="sm" asChild>
+                            <Button variant="ghost" size="sm" className="w-full sm:w-auto" asChild>
                                 <Link
                                     href="/organization/events"
                                     className="flex items-center gap-1"

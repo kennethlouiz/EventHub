@@ -22,7 +22,7 @@ function gamesCompetitionPayload(array $overrides = []): array
     return array_replace([
         'title' => 'Games begin after opening activities', 'competition_kind' => 'sports', 'competition_ruleset' => null,
         'start_datetime' => '2026-11-23 08:00:00', 'end_datetime' => '2026-11-28 18:00:00',
-        'games_start_date' => '2026-11-25', 'is_published' => true,
+        'games_start_date' => '2026-11-25', 'is_published' => false,
         'sports' => [['sport_type' => "Basketball (Men's)", 'format' => 'team', 'bracket_format' => 'round_robin']],
     ], $overrides);
 }
@@ -69,6 +69,7 @@ test('games date saves independently of overall event dates and reloads for orga
         ->where('event.data.games_start_date', '2026-11-25')
         ->where('event.data.effective_games_start_date', '2026-11-25'));
     $this->get(route('organization.events.competition-details', $event))->assertJsonPath('games_start_date', '2026-11-25');
+    $event->update(['verification_status' => 'verified', 'status' => 'published']);
     $this->actingAs(Student::factory()->create(), 'student')->get(route('student.sports'))->assertInertia(fn (Assert $page) => $page
         ->where('events.data.0.games_start_date', '2026-11-25'));
 });
@@ -194,7 +195,9 @@ test('concluded competitions require rescheduling before games date corrections'
     $this->put(route('organization.sports.update', $event), $payload)->assertSessionHasErrors('games_start_date');
     $payload['games_start_date'] = null;
     $this->put(route('organization.sports.update', $event), $payload)->assertSessionHasNoErrors();
-    expect($event->fresh()->games_start_date)->toBeNull()->and($event->fresh()->status)->toBe('published');
+    expect($event->fresh()->games_start_date)->toBeNull()
+        ->and($event->fresh()->status)->toBe('draft')
+        ->and($event->fresh()->verification_status)->toBe('not_submitted');
 });
 
 test('games date changes require competition management permission', function () {

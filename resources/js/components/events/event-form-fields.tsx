@@ -37,6 +37,9 @@ interface EventFormFieldsProps {
     hideCompetitionType?: boolean;
     eventId?: number;
     initialBannerUrl?: string | null;
+    verificationStatus?: 'not_submitted' | 'pending' | 'for_revision' | 'verified' | 'rejected';
+    verificationRemarks?: string | null;
+    hasProposal?: boolean;
 }
 
 export function EventFormFields({
@@ -63,6 +66,9 @@ export function EventFormFields({
     hideCompetitionType = false,
     eventId,
     initialBannerUrl,
+    verificationStatus,
+    verificationRemarks,
+    hasProposal,
 }: EventFormFieldsProps) {
     const { visibleSections } = resolveFormContext(
         data.category,
@@ -96,6 +102,9 @@ export function EventFormFields({
                     hideCompetitionType={hideCompetitionType}
                     eventId={eventId}
                     initialBannerUrl={initialBannerUrl}
+                    verificationStatus={verificationStatus}
+                    verificationRemarks={verificationRemarks}
+                    hasProposal={hasProposal}
                 />
             </fieldset>
             <fieldset

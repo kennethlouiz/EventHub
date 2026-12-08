@@ -17,6 +17,7 @@ import {
 import { useMemo, useState } from 'react';
 
 import { showForEvent } from '@/actions/App/Http/Controllers/Organization/ParticipantController';
+import { DataTableShell } from '@/components/layout/data-table-shell';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -500,7 +501,7 @@ export default function Participants({
                             </CardHeader>
 
                             <CardContent className="p-0">
-                                <div className="overflow-x-auto">
+                                <DataTableShell>
                                     <Table>
                                         <TableHeader>
                                             <TableRow className="bg-muted/30">
@@ -723,7 +724,7 @@ export default function Participants({
                                             )}
                                         </TableBody>
                                     </Table>
-                                </div>
+                                </DataTableShell>
 
                                 {/* DataTables Footer: Info + Pagination */}
                                 <div className="flex flex-col items-center justify-between gap-4 border-t p-4 text-xs text-muted-foreground sm:flex-row">

@@ -209,7 +209,7 @@ export default function StudentDashboard({
                     <div className="absolute bottom-0 left-0 -mb-16 -ml-16 h-64 w-64 rounded-full bg-blue-500/10 opacity-50 blur-3xl" />
 
                     <div className="relative z-10 flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
-                        <div className="space-y-4">
+                        <div className="min-w-0 space-y-4">
                             <div className="flex items-center gap-2">
                                 <Badge
                                     variant="secondary"
@@ -226,9 +226,11 @@ export default function StudentDashboard({
                                 </span>
                             </div>
                             <div className="space-y-1">
-                                <h1 className="text-3xl font-black tracking-tight sm:text-4xl md:text-5xl">
-                                    {greeting()}, <br className="md:hidden" />
-                                    <span className="bg-gradient-to-r from-sky-400 via-blue-300 to-indigo-300 bg-clip-text text-transparent italic font-black">
+                                <h1 className="flex flex-col gap-2 text-3xl font-black tracking-tight sm:text-4xl md:text-5xl">
+                                    <span className="leading-normal text-white">
+                                        {greeting()},
+                                    </span>
+                                    <span className="inline-block max-w-full bg-gradient-to-r from-sky-400 via-blue-300 to-indigo-300 bg-clip-text text-3xl leading-normal text-transparent italic font-black [overflow-wrap:anywhere] sm:text-4xl md:text-5xl">
                                         {auth.user.name}!
                                     </span>
                                 </h1>
@@ -296,8 +298,8 @@ export default function StudentDashboard({
                 <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
                     {/* Recommended Events */}
                     <div className="space-y-8 lg:col-span-8">
-                        <div className="flex items-center justify-between px-2">
-                            <h2 className="flex items-center gap-3 text-2xl font-black tracking-tight">
+                        <div className="flex min-w-0 items-center justify-between gap-2 px-2">
+                            <h2 className="flex min-w-0 items-center gap-2 text-xl font-black tracking-tight sm:gap-3 sm:text-2xl">
                                 <Zap className="size-6 fill-primary text-primary" />
                                 Recommended For You
                             </h2>
