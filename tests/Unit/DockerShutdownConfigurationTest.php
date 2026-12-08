@@ -25,16 +25,57 @@ class DockerShutdownConfigurationTest extends TestCase
         $this->assertGreaterThanOrEqual((int) $supervisor['program:queue']['stopwaitsecs'], (int) $configuration['services']['app']['stop_grace_period']);
     }
 
-    public function test_the_deployment_has_only_app_and_database_and_keeps_existing_storage(): void
+    public function test_the_deployment_includes_silo_and_keeps_existing_storage(): void
     {
         $configuration = Yaml::parseFile(__DIR__.'/../../compose.yaml');
 
-        $this->assertEqualsCanonicalizing(['database', 'app'], array_keys($configuration['services']));
+        $this->assertEqualsCanonicalizing(['database', 'app', 'silo'], array_keys($configuration['services']));
         $this->assertSame('eventhub', $configuration['name']);
         $this->assertSame(['database-data:/var/lib/mysql'], $configuration['services']['database']['volumes']);
         $this->assertSame(['application-storage:/var/www/html/storage'], $configuration['services']['app']['volumes']);
         $this->assertSame('service_healthy', $configuration['services']['app']['depends_on']['database']['condition']);
         $this->assertArrayNotHasKey('ports', $configuration['services']['database']);
+        $this->assertArrayNotHasKey('silo', $configuration['services']['app']['depends_on']);
+    }
+
+    public function test_silo_requires_credentials_and_has_persistent_localhost_bound_storage(): void
+    {
+        $configuration = Yaml::parseFile(__DIR__.'/../../compose.yaml');
+        $silo = $configuration['services']['silo'];
+
+        $this->assertSame('eventhub-silo', $silo['container_name']);
+        $this->assertSame('docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z', $silo['image']);
+        $this->assertSame(['server', '/data', '--console-address', ':9001'], $silo['command']);
+        $this->assertSame('${SILO_ROOT_USER:?Set SILO_ROOT_USER in .env.docker}', $silo['environment']['MINIO_ROOT_USER']);
+        $this->assertSame('${SILO_ROOT_PASSWORD:?Set SILO_ROOT_PASSWORD in .env.docker}', $silo['environment']['MINIO_ROOT_PASSWORD']);
+        $this->assertSame([
+            '${SILO_BIND_ADDRESS:-127.0.0.1}:${SILO_API_PORT:-9000}:9000',
+            '${SILO_BIND_ADDRESS:-127.0.0.1}:${SILO_CONSOLE_PORT:-9001}:9001',
+        ], $silo['ports']);
+        $this->assertSame(['silo-data:/data'], $silo['volumes']);
+        $this->assertArrayHasKey('silo-data', $configuration['volumes']);
+        $this->assertSame(['CMD', 'silo', 'healthcheck', 'ready'], $silo['healthcheck']['test']);
+        $this->assertSame('30s', $silo['healthcheck']['interval']);
+        $this->assertSame('10s', $silo['healthcheck']['timeout']);
+        $this->assertSame(3, $silo['healthcheck']['retries']);
+        $this->assertSame('30s', $silo['healthcheck']['start_period']);
+        $this->assertSame('unless-stopped', $silo['restart']);
+        $this->assertSame('json-file', $silo['logging']['driver']);
+        $this->assertSame('10m', $silo['logging']['options']['max-size']);
+        $this->assertSame('3', $silo['logging']['options']['max-file']);
+        $this->assertArrayNotHasKey('depends_on', $silo);
+    }
+
+    public function test_silo_environment_template_requires_a_password_and_matches_default_ports(): void
+    {
+        $template = file_get_contents(__DIR__.'/../../.env.docker.example');
+
+        $this->assertIsString($template);
+        $this->assertMatchesRegularExpression('/^SILO_ROOT_USER=eventhub-admin\r?$/m', $template);
+        $this->assertMatchesRegularExpression('/^SILO_ROOT_PASSWORD=\r?$/m', $template);
+        $this->assertMatchesRegularExpression('/^SILO_BIND_ADDRESS=127\.0\.0\.1\r?$/m', $template);
+        $this->assertMatchesRegularExpression('/^SILO_API_PORT=9000\r?$/m', $template);
+        $this->assertMatchesRegularExpression('/^SILO_CONSOLE_PORT=9001\r?$/m', $template);
     }
 
     public function test_every_application_process_is_supervised_and_logs_to_the_container(): void
