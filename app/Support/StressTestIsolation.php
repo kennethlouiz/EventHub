@@ -6,6 +6,13 @@ use App\Models\Event;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
+/**
+ * Guard synthetic traffic with a dedicated DB identity and per-run marker.
+ *
+ * Permits the named Docker MySQL target, or in-memory SQLite under testing.
+ * Do not enable against operational data; cleanup and seeded identities are
+ * part of the isolated harness contract in docs/testing.md.
+ */
 class StressTestIsolation
 {
     public const EVENT_TITLE = 'LOAD TEST EVENT - DO NOT DELETE';
@@ -26,6 +33,11 @@ class StressTestIsolation
             || (app()->environment('testing') && $connection->getDriverName() === 'sqlite' && $connection->getDatabaseName() === ':memory:');
     }
 
+    /**
+     * Fail closed when the isolated database/run marker contract is absent.
+     *
+     * @throws LogicException When the stress-test target is not explicitly isolated.
+     */
     public static function ensureEnabled(): void
     {
         if (! self::enabled()) {

@@ -3,12 +3,11 @@
 namespace App\Http\Middleware;
 
 use App\Models\Admin;
-use App\Models\Event;
 use App\Models\PlatformSetting;
 use App\Models\Student;
 use App\Support\AcademicCatalog;
+use App\Support\AdminAttention;
 use App\Support\EventCollaboration;
-use App\Support\EventVerification;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Illuminate\Http\Request;
@@ -16,6 +15,10 @@ use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Middleware;
 
+/**
+ * Supply the shared client contract for identity, workspace navigation, catalog,
+ * notifications, realtime configuration, flash messages, and inactivity timers.
+ */
 class HandleInertiaRequests extends Middleware
 {
     /**
@@ -38,7 +41,12 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * Define the props that are shared by default.
+     * Define shared props, resolving query-heavy values lazily when Inertia requests them.
+     *
+     * Admin attention is deferred; notification lists contain the latest twenty
+     * records while unread_count counts all unread records. Reading flash props
+     * consumes toast_* session values. Workspace metadata may clear stale selection.
+     * Client duty options guide navigation and do not replace server authorization.
      *
      * @see https://inertiajs.com/shared-data
      *
@@ -87,11 +95,7 @@ class HandleInertiaRequests extends Middleware
                 'warning' => $request->session()->pull('toast_warning') ?? $request->session()->get('warning'),
             ],
             'adminAttention' => $user instanceof Admin
-                ? Inertia::defer(fn (): array => [
-                    'pendingEvents' => Event::query()
-                        ->where('verification_status', EventVerification::PENDING)
-                        ->count(),
-                ])
+                ? Inertia::defer(fn (): array => app(AdminAttention::class)->counts())
                 : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'inactivityTimeoutMinutes' => (float) $this->inactivityTimeoutMinutes(),
@@ -101,7 +105,8 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * Idle minutes before the logout warning, based on the authenticated guard.
+     * Client inactivity threshold in minutes, selected in admin/organization/student order.
+     * This value configures the frontend timer rather than enforcing server session expiry.
      */
     private function inactivityTimeoutMinutes(): float
     {
@@ -132,7 +137,10 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * List current student officer memberships for workspace selection, sorted by name.
+     * Membership display does not itself authorize a later organization request.
+     *
+     * @return list<array{id: int, name: string, acronym: string|null, position: string, duties: list<string>, logo: string|null}>
      */
     private function officerOrganizations(mixed $user): array
     {

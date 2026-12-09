@@ -1,5 +1,10 @@
 type Schedule = (callback: () => void, delay: number) => () => void;
 
+/**
+ * Prefer the decoded XSRF cookie, falling back to the document meta token.
+ *
+ * Returns no header when neither exists; the server still validates the request.
+ */
 export function competitionCsrfHeaders(
     cookieHeader: string,
     metaToken = '',
@@ -23,6 +28,7 @@ export function competitionCsrfHeaders(
     return metaToken ? { 'X-CSRF-TOKEN': metaToken } : {};
 }
 
+/** Preserve cancellation requested before an asynchronous reload supplies its cancel callback. */
 export function createDeferredCancellation() {
     let requested = false;
     let cancel: (() => void) | undefined;
@@ -49,6 +55,14 @@ interface CompetitionRefreshOptions {
     schedule?: Schedule;
 }
 
+/**
+ * Coalesce automatic reloads for 300 ms without overwriting active edits.
+ *
+ * Navigation, editing and in-flight work defer pending requests. Manual refresh
+ * requests discardEdits when a reload can proceed; navigation still defers it.
+ * reload must call finish on completion/cancellation and may return a cancel
+ * callback. Dispose with the owning hook to cancel timers and active reloads.
+ */
 export function createCompetitionRefresh({
     reload,
     onPending,

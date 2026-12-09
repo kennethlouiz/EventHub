@@ -17,6 +17,12 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Manage event-scoped announcements under organization/event duty checks.
+ *
+ * Authorization verifies both the managed event and announcement ownership;
+ * student notifications are a side effect of the announcement workflow.
+ */
 class EventAnnouncementController extends Controller
 {
     /**

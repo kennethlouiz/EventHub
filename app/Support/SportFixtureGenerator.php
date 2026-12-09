@@ -13,6 +13,12 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use LogicException;
 
+/**
+ * Persist fixture graphs and propagate participants through winner/loser slots.
+ * Generation locks the sport row in a transaction. Advancement and correction
+ * methods also lock touched matches, but callers of correction/withdrawal methods
+ * own the surrounding transaction and authorization boundary.
+ */
 class SportFixtureGenerator
 {
     public function __construct(
@@ -22,6 +28,11 @@ class SportFixtureGenerator
 
     /**
      * Generate the initial competition fixtures.
+     * Eligible entrants are randomly drawn unless explicit manual matchups supply
+     * seed order. Replacement is rejected after saved results or finalized state;
+     * manual replacement additionally requires the current fixture attribute hash.
+     * CSPC athletics uses individual results instead, and combat draws require
+     * locked weight-class rosters. Created byes advance before returning fresh models.
      *
      * @param  list<array{home_team_id: int|null, away_team_id: int|null, round?: int}>|null  $manualMatchups
      * @return Collection<int, SportMatch>
@@ -242,6 +253,8 @@ class SportFixtureGenerator
 
     /**
      * Generate playoffs only from organizer-finalized qualification seeds.
+     * Lock the sport and reject incomplete initial results, invalid qualifier seeds,
+     * or an existing playoff bracket before creating any playoff graph.
      *
      * @return Collection<int, SportMatch>
      */
@@ -306,6 +319,7 @@ class SportFixtureGenerator
         return $qualifiers;
     }
 
+    /** Resolve pending appearances after withdrawal; the caller supplies the transaction. */
     public function advanceWithdrawal(SportEvent $sport, SportTeam $team): void
     {
         $pendingMatches = $sport->matches()
@@ -323,6 +337,12 @@ class SportFixtureGenerator
         }
     }
 
+    /**
+     * Propagate a completed result or a no-advancing-participant outcome.
+     * Lock the source and destination rows in a transaction, reject occupied slots,
+     * and recursively resolve newly known byes/withdrawals. Terminal bracket results
+     * set the champion; round-robin champions require all counted matches complete.
+     */
     public function advanceWinner(SportMatch $match): void
     {
         $match->refresh();
@@ -388,6 +408,15 @@ class SportFixtureGenerator
         });
     }
 
+    /**
+     * Reconcile a changed result with unplayed downstream slots and propagated byes.
+     * Verify prior participants, eligibility, unstarted targets, and distinct sides
+     * before applying updates. Saved results/score breakdowns or an existing active
+     * Grand Final reset block incompatible changes. The caller owns rollback scope;
+     * this method does not begin its own surrounding correction transaction.
+     *
+     * @throws ValidationException A downstream participant or result cannot safely be replaced.
+     */
     public function correctAdvancement(SportEvent $sport, SportMatch $match, ?int $previousWinner, ?int $previousLoser): void
     {
         if ($match->phase === SportMatch::PHASE_ROUND_ROBIN) {
@@ -799,6 +828,7 @@ class SportFixtureGenerator
         return $allMatches;
     }
 
+    /** Record the Grand Final winner directly; this implementation does not create a reset here. */
     private function completeGrandFinal(SportMatch $grandFinal, int $winnerId): void
     {
         $grandFinal->sportEvent->update(['champion_team_id' => $winnerId]);
@@ -861,6 +891,12 @@ class SportFixtureGenerator
         return $target->fresh();
     }
 
+    /**
+     * Award an automatic bye/withdrawal outcome only when all empty slots are proven vacant.
+     * Keep unresolved bracket feeds pending. An active survivor wins; no survivors
+     * cancel the match. Clear score breakdowns while retaining division metadata,
+     * then propagate the resulting participant or vacancy through the graph.
+     */
     public function resolvePendingMatch(SportMatch $match): void
     {
         $match->refresh();

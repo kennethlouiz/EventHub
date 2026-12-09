@@ -8,6 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
+/**
+ * One student's recorded check-in for an event attendance session.
+ * Lateness is a stored status determined during scanning; this model does not
+ * dynamically reclassify it when the session's timing changes.
+ */
 class Attendance extends Model
 {
     /** @use HasFactory<AttendanceFactory> */
@@ -66,7 +71,7 @@ class Attendance extends Model
         return $this->belongsTo(Student::class);
     }
 
-    /** Polymorphic: the Admin or Organization who recorded the check-in. */
+    /** Polymorphic recorder identity; officer scans retain the acting Student rather than workspace owner. */
     public function checkedInBy(): MorphTo
     {
         return $this->morphTo();

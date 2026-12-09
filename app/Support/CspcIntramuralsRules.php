@@ -4,6 +4,12 @@ namespace App\Support;
 
 use App\Models\AthleticsResult;
 
+/**
+ * Keep the repository's 2025 CSPC proposal reference data and scoring lookup tables.
+ * Templates, display guidelines, participant limits, and calculators consume this
+ * shared catalog. Reference prose is not automatically enforced: requests/services
+ * implement selected checks, and historical source dates are not current deadlines.
+ */
 class CspcIntramuralsRules
 {
     /** @return list<array{id: string, label: string, kind: string, subgroups: list<string>}> */
@@ -52,7 +58,12 @@ class CspcIntramuralsRules
         return array_map(fn (string $text, int $index): array => ['number' => $index + 1, 'text' => $text], $rules, array_keys($rules));
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Build the categorized reference guide, including source-page metadata and criteria.
+     * The supplied document URL is a presentation link; this method does not fetch it.
+     *
+     * @return array<string, mixed>
+     */
     public static function rulesCatalog(string $documentUrl): array
     {
         $sports = collect(self::getOfficialSportsTemplates())->keyBy('sport_type');
@@ -530,6 +541,8 @@ class CspcIntramuralsRules
 
     /**
      * General championship points table (per placing) for an event, or null when the event has no tier.
+     * The first case-insensitive name match selects the tier. Nonempty overrides
+     * replace individual keys; unknown events start from a zero-valued default tier.
      *
      * @param  array<string, int>|null  $overrides
      * @return array<string, int>|null
@@ -562,6 +575,8 @@ class CspcIntramuralsRules
 
     /**
      * Get general championship points awarded for a given placement.
+     * Ranks beyond named podium places receive participation points. Callers decide
+     * whether a participant actually competed or whether a result is final enough to count.
      *
      * @param  array<string, int>|null  $overrides
      */

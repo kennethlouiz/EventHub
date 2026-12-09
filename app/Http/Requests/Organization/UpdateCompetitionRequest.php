@@ -21,6 +21,12 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate competition edits while preserving existing category participation.
+ *
+ * Mode-narrowing checks prevent incompatible removal of used sections; schedule
+ * and concluded-event rules depend on persisted context, not client flags alone.
+ */
 class UpdateCompetitionRequest extends FormRequest
 {
     use AuthorizesOrganizationTools;

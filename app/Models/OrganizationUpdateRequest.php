@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\InvalidatesAdminOverview;
 use App\Support\Departments;
 use Database\Factories\OrganizationUpdateRequestFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -9,10 +10,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * Pending/approved/rejected/cancelled organization identity-change request.
+ * Old/new affiliation and naming values are stored together for review history;
+ * approval controllers apply accepted changes rather than a model save hook.
+ */
 class OrganizationUpdateRequest extends Model
 {
     /** @use HasFactory<OrganizationUpdateRequestFactory> */
-    use HasFactory;
+    use HasFactory, InvalidatesAdminOverview;
 
     public const STATUS_PENDING = 'pending';
 

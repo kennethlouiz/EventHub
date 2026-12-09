@@ -5,10 +5,15 @@ namespace App\Notifications;
 use App\Models\Event;
 use Illuminate\Support\Carbon;
 
+/**
+ * Describe changed event dates/day windows or venue using a caller-captured prior snapshot.
+ * Delivery channels and queue behavior come from StudentEventNotification; the event
+ * may be reloaded for later email delivery rather than frozen as a complete content snapshot.
+ */
 class EventRescheduledNotification extends StudentEventNotification
 {
     /**
-     * @param  array{start: ?string, end: ?string, venue: ?string}  $previousSchedule  Snapshot taken before the change.
+     * @param  array{start: ?string, end: ?string, venue: ?string, mode?: string, days?: list<array{date: string, start_time: string, end_time: string}>}  $previousSchedule  Snapshot taken before the change.
      */
     public function __construct(
         public Event $event,

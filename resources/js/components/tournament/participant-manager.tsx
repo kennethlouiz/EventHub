@@ -105,6 +105,13 @@ interface ParticipantManagerProps {
     onSelectDivision?: (division: string) => void;
 }
 
+/**
+ * Manage sport entrants, declared rosters and discipline-specific lineup editing.
+ *
+ * Local selection/search state is distinct from persisted roster locks. Server
+ * requests recheck eligibility and participation caps; removing a participant
+ * may also reconcile synthetic roster attendance.
+ */
 export function ParticipantManager({
     eventId,
     sportEventId,
@@ -313,6 +320,7 @@ export function ParticipantManager({
         setTeamPlayerInput('');
     };
 
+    // Roster account selection is local; server eligibility is rechecked when saving.
     const handleToggleAccountStudent = (student: {
         id: number;
         name: string;
@@ -595,6 +603,7 @@ export function ParticipantManager({
     const [confirmWithdrawTeam, setConfirmWithdrawTeam] =
         useState<SportTeamResource | null>(null);
 
+    // Destructive roster actions are distinct from temporary form removal/selection.
     const handleConfirmRemove = () => {
         if (!confirmRemoveTeam) return;
         const participant = confirmRemoveTeam;

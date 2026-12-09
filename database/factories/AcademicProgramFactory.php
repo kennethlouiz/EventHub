@@ -5,7 +5,11 @@ namespace Database\Factories;
 use App\Models\AcademicProgram;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/** @extends Factory<AcademicProgram> */
+/**
+ * Creates a program without college offerings; tests selecting it must attach an active offering.
+ *
+ * @extends Factory<AcademicProgram>
+ */
 class AcademicProgramFactory extends Factory
 {
     /** @return array<string, mixed> */

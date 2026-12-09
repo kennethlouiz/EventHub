@@ -7,6 +7,13 @@ use App\Services\ParticipationCertificatePdf;
 use App\Services\StudentCertificateFile;
 use Illuminate\Notifications\Messages\MailMessage;
 
+/**
+ * Notify through the student channel policy and generate a PDF mail attachment.
+ *
+ * Mail rendering reads/creates the private PNG and converts it to PDF; storage,
+ * GD/fonts and PDF dependencies are required on the delivery worker. A database
+ * notification can already exist when rendering or delivery fails.
+ */
 class CertificateIssuedNotification extends StudentEventNotification
 {
     public function __construct(public Certificate $certificate) {}

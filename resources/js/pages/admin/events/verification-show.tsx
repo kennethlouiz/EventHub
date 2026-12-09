@@ -136,6 +136,12 @@ function formatReviewDate(iso: string | null): string {
     });
 }
 
+/**
+ * Review a private proposal and submit a decision for a pending event.
+ *
+ * Remarks accompany return/reject decisions. The server rechecks pending state
+ * and venue availability; a displayed proposal/review is not a reservation.
+ */
 export default function EventVerificationShow({ event, reviews }: Props) {
     const current = event.data;
     const breadcrumbs: BreadcrumbItem[] = [

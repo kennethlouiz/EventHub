@@ -16,6 +16,12 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate an event edit using the existing event and normalized schedule.
+ *
+ * Concluded-event handling differs from a new event. Client publication intent
+ * cannot directly set verification status; controllers apply the state workflow.
+ */
 class UpdateEventRequest extends FormRequest
 {
     use AuthorizesOrganizationTools;

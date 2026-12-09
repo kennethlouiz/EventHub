@@ -608,7 +608,10 @@ export default function AllEvents({
     };
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
+        <AppLayout
+            breadcrumbs={breadcrumbs}
+            adminRealtimeBlocked={viewingEvent !== null}
+        >
             <Head title="Events" />
 
             {viewingEvent && (

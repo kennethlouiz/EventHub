@@ -12,6 +12,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class ParticipantResource extends JsonResource
 {
     /**
+     * Serialize registration/payment state using optional attendance/event context.
+     *
+     * With event/student loaded, automatic exemption can be reflected in the output.
+     * Answers are conditional on eager loading; absent relations differ from null.
+     *
      * Transform the resource into an array.
      *
      * @return array<string, mixed>

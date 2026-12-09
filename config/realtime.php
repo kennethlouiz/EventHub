@@ -1,5 +1,7 @@
 <?php
 
+// Public settings go to browsers; internal publishing uses broadcasting.php.
+// A shared live-score cache is required if app processes span multiple replicas.
 return [
     'enabled' => env('BROADCAST_CONNECTION', 'null') === 'reverb' && (bool) env('REVERB_APP_KEY'),
     'key' => env('REVERB_APP_KEY'),

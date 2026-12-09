@@ -9,12 +9,24 @@ use GdImage;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
+/**
+ * Render certificate PNG bytes using GD/FreeType and bundled Dompdf fonts.
+ *
+ * Public templates are decoded with an image-memory check and scaled to a
+ * maximum 1920-pixel edge. Name offsets are percentages; font size scales with
+ * canvas width. This renderer neither checks eligibility nor stores output.
+ */
 class StudentCertificateImage
 {
     private const FONT_DIRECTORY = 'vendor/dompdf/dompdf/lib/fonts/';
 
     private const MAX_TEMPLATE_EDGE = 1920;
 
+    /**
+     * Load certificate relations and encode either the custom or default canvas.
+     *
+     * @throws RuntimeException When template reading/decoding or PNG encoding fails.
+     */
     public function render(Certificate $certificate): string
     {
         $certificate->loadMissing(['event.organization', 'student']);

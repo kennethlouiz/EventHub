@@ -5,6 +5,12 @@ namespace App\Support;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
+/**
+ * Translate legacy public URLs and disk-relative keys at persistence/presentation boundaries.
+ *
+ * URL parsing is compatibility normalization, not an allow-list or authorization
+ * check. Private proposal/certificate keys must use their protected endpoints.
+ */
 class PublicStoragePath
 {
     /**

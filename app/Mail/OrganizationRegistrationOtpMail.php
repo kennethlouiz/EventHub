@@ -9,6 +9,11 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Render the staged organization registration's mailbox code and expiry guidance.
+ * RegisterController currently uses synchronous send and owns the hashed session
+ * challenge. This Queueable mailable does not implement ShouldQueue or verify codes.
+ */
 class OrganizationRegistrationOtpMail extends Mailable
 {
     use Queueable, SerializesModels;

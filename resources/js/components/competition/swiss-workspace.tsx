@@ -159,6 +159,13 @@ function ResultEditor({
         </div>
     );
 }
+/**
+ * Present organizer mutations or a read-only public Swiss tournament workspace.
+ *
+ * Managed requests include the current revision; stale writes must reload rather
+ * than replay against an unseen state. Publishing, results, ties and reopening
+ * remain distinct server transitions. Dirty forms block automatic refresh.
+ */
 export function SwissWorkspace({
     event,
     category,
@@ -223,6 +230,7 @@ export function SwissWorkspace({
             round.pairings.some((pairing) => Boolean(pairing.result) || pairing.bye_player_id !== null),
         );
     const disabled = busy || !canManage || finalized;
+    // All managed operations carry the snapshot revision; do not silently retry stale mutations.
     const send: Mutation = (route, data = {}) => {
         setBusy(true);
         setErrors({});

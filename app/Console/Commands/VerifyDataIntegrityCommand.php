@@ -12,6 +12,12 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Check synthetic workflow invariants for an explicitly isolated stress run.
+ *
+ * Database identity and event markers are preconditions. Results validate the
+ * implemented assertions, not a general proof of ACID behavior or production readiness.
+ */
 class VerifyDataIntegrityCommand extends Command
 {
     /**

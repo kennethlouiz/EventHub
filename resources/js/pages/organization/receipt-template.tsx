@@ -42,6 +42,12 @@ interface Props {
     previewPaidAt: string;
 }
 
+/**
+ * Edit receipt image overlays using percentage coordinates and server field keys.
+ *
+ * Preview values are examples, not issued payment receipts. Persisted receipts
+ * retain snapshots so later template edits do not rewrite their history.
+ */
 export default function ReceiptTemplateEditor({
     event: eventProp,
     mode,

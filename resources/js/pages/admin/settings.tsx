@@ -42,6 +42,14 @@ interface AdminSettingsProps {
     settings?: Record<string, unknown>;
 }
 
+/**
+ * Edit platform settings and follow server-controlled administrator OTP flows.
+ *
+ * Email changes require current/new mailbox codes; password changes require a
+ * current-mailbox code and current password. Pending props expose timing/state,
+ * never codes. The controller enforces expiry, attempts, identity binding and
+ * logout; browser countdowns and disabled controls are presentation only.
+ */
 export default function AdminSettings({ admin, pendingEmailChange, pendingPasswordChange }: AdminSettingsProps) {
     const { auth, errors: pageErrors } = usePage().props as {
         auth: { user?: { email?: string } };

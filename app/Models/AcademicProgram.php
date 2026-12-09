@@ -8,6 +8,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
+/**
+ * Shared academic program with stable code, historical aliases, and selectable levels/sections.
+ * Program activity and each college offering's pivot activity are separate flags.
+ */
 class AcademicProgram extends Model
 {
     /** @use HasFactory<AcademicProgramFactory> */
@@ -25,6 +29,10 @@ class AcademicProgram extends Model
         return ['aliases' => 'array', 'is_active' => 'boolean', 'year_levels' => 'array', 'sections' => 'array'];
     }
 
+    /**
+     * Reject code changes, maintain the lowercase lookup key, and retain renamed labels.
+     * Successful saves invalidate the AcademicCatalog snapshot for subsequent reads.
+     */
     protected static function booted(): void
     {
         static::saving(function (self $record): void {

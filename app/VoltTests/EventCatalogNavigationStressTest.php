@@ -6,6 +6,13 @@ use App\Support\StressTestConfiguration;
 use VoltTest\Laravel\Contracts\VoltTestCase;
 use VoltTest\Laravel\VoltTestManager;
 
+/**
+ * Measure authenticated event/module navigation against synthetic fixture data.
+ *
+ * Scenario weights describe traffic mix, not coverage or concurrency guarantees.
+ * Uses StressTestConfiguration/Scenario and dedicated fixtures; never target real
+ * accounts. See docs/testing.md for isolation and harness prerequisites.
+ */
 class EventCatalogNavigationStressTest implements VoltTestCase
 {
     public function define(VoltTestManager $manager): void

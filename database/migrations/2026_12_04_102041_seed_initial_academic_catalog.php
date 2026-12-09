@@ -3,6 +3,12 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Insert baseline colleges, programs and shared offerings without replacing existing rows.
+ *
+ * Aliases retain historic spellings used by profile/event strings. down() leaves
+ * data intact deliberately because live records may already reference it.
+ */
 return new class extends Migration
 {
     public function up(): void

@@ -45,7 +45,11 @@ class Certificate extends Model
     }
 
     /**
-     * Issue a certificate for a student after they evaluate an event.
+     * Find or create the certificate record for an event/student pair.
+     *
+     * Does not enforce attendance or evaluation eligibility. Callers such as
+     * ParticipationCertificateService perform those checks before issuing.
+     * Existing records retain their original code and issue timestamp.
      */
     public static function issueFor(Event $event, Student $student): self
     {

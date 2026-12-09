@@ -22,6 +22,12 @@ class AttendanceScanController extends Controller
 {
     /**
      * Record attendance from a scanned QR token.
+     *
+     * Policy and effective attendance duties authorize the scanner. Signed IDs
+     * are then checked against the selected event, available open session, and
+     * registered/waitlisted student. Expected rejections return JSON codes with
+     * HTTP 422; existing check-ins return 200 and new records return 201.
+     * Both successful paths retry certificate eligibility for that student.
      */
     public function store(
         StoreAttendanceScanRequest $request,

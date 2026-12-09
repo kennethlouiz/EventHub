@@ -6,6 +6,12 @@ use App\Models\Event;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate a manual attendance session's date and timeframe against its event.
+ *
+ * Session end_time is a lateness cutoff, not an automatic close instruction.
+ * The controller separately authorizes and opens/closes the persisted session.
+ */
 class StoreAttendanceSessionRequest extends FormRequest
 {
     public function authorize(): bool

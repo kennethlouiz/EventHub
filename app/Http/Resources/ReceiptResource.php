@@ -13,6 +13,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class ReceiptResource extends JsonResource
 {
     /**
+     * Prefer frozen receipt/event/payer values, with legacy live-data fallbacks.
+     *
+     * Template storage keys become public delivery URLs. Rendering an old receipt
+     * must not be assumed to use the latest event title, fee or template.
+     *
      * Transform the resource into an array.
      *
      * @return array<string, mixed>

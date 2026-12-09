@@ -12,6 +12,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Category entrant representing a team, individual, relay, or weight-class entry.
+ * Disqualified is also the withdrawal state used by fixture advancement; eliminated
+ * league entrants remain eligible for recorded matchups. Declared-team logos take
+ * precedence over this entrant's own logo.
+ */
 class SportTeam extends Model
 {
     /** @use HasFactory<SportTeamFactory> */
@@ -64,6 +70,7 @@ class SportTeam extends Model
         return $this->qualification_status === self::QUALIFICATION_DISQUALIFIED;
     }
 
+    /** Exclude withdrawal/disqualification only; roster completeness is checked by callers. */
     public function scopeEligibleForMatchups(Builder $query): void
     {
         $query->where('qualification_status', '!=', self::QUALIFICATION_DISQUALIFIED);

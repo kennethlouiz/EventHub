@@ -4,6 +4,12 @@ namespace App\Support;
 
 use VoltTest\Laravel\Scenarios\LaravelScenario;
 
+/**
+ * Build authenticated synthetic HTTP scenarios with CSRF and workflow verification.
+ *
+ * Keep fixture credentials/requests isolated; never reuse real accounts or
+ * print captured session/CSRF values in documentation or operational logs.
+ */
 class StressTestScenario
 {
     public static function login(LaravelScenario $scenario, string $role, string $email = '${email}', string $password = '${password}'): void

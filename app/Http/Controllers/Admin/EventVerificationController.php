@@ -16,6 +16,12 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+/**
+ * Administrator review and private proposal access behind the admin route group.
+ *
+ * Decisions persist before synchronous notification delivery; mail failure does
+ * not imply the decision or its review record was rolled back.
+ */
 class EventVerificationController extends Controller
 {
     /**
@@ -50,6 +56,11 @@ class EventVerificationController extends Controller
 
     /**
      * Verify, return, or reject a pending submission.
+     *
+     * Verification checks venue availability, publishes, then derives lifecycle
+     * status from the schedule. Return/reject require remarks and restore draft.
+     *
+     * @throws ValidationException When input, pending state, or venue checks fail.
      */
     public function decide(Request $request, Event $event): RedirectResponse
     {
@@ -101,11 +112,11 @@ class EventVerificationController extends Controller
         abort_if($event->proposal_path === null, 404);
 
         if ($request->boolean('inline')) {
-            return Storage::disk('local')->response($event->proposal_path, 'saso-proposal.pdf', [
+            return Storage::disk('private')->response($event->proposal_path, 'saso-proposal.pdf', [
                 'Content-Type' => 'application/pdf',
             ], 'inline');
         }
 
-        return Storage::disk('local')->download($event->proposal_path, 'saso-proposal.pdf');
+        return Storage::disk('private')->download($event->proposal_path, 'saso-proposal.pdf');
     }
 }

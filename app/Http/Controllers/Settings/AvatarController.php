@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\AvatarUpdateRequest;
+use App\Support\PublicStoragePath;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use League\Flysystem\UnableToWriteFile;
 
 class AvatarController extends Controller
 {
@@ -22,19 +25,27 @@ class AvatarController extends Controller
             return back()->withErrors(['avatar' => 'Unauthorized.']);
         }
 
-        // Delete old uploaded file if one exists
-        if ($user->avatar_type === 'uploaded' && $user->avatar !== null) {
-            $oldPath = preg_replace('#^.*?/storage/#', '', $user->avatar);
-            Storage::disk('public')->delete($oldPath);
+        $oldPath = $user->avatar_type === 'uploaded' ? PublicStoragePath::toStoredPath($user->getRawOriginal('avatar')) : null;
+
+        try {
+            $path = $request->file('avatar')->store('avatars', 'public');
+        } catch (UnableToWriteFile $exception) {
+            report($exception);
+            $path = false;
         }
 
-        $path = $request->file('avatar')->store('avatars', 'public');
-        $url = Storage::disk('public')->url($path);
+        if ($path === false) {
+            throw ValidationException::withMessages(['avatar' => 'The profile picture could not be stored. Please try again.']);
+        }
 
         $user->update([
-            'avatar' => $url,
+            'avatar' => $path,
             'avatar_type' => 'uploaded',
         ]);
+
+        if ($oldPath !== null && $oldPath !== $path) {
+            rescue(fn () => Storage::disk('public')->delete($oldPath));
+        }
 
         return back()->with('toast_success', 'Profile picture updated.');
     }
@@ -51,7 +62,7 @@ class AvatarController extends Controller
         }
 
         if ($user->avatar_type === 'uploaded' && $user->avatar !== null) {
-            $path = preg_replace('#^.*?/storage/#', '', $user->avatar);
+            $path = PublicStoragePath::toStoredPath($user->getRawOriginal('avatar'));
             Storage::disk('public')->delete($path);
         }
 

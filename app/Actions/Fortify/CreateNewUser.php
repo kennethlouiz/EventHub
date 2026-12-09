@@ -16,7 +16,9 @@ class CreateNewUser implements CreatesNewUsers
      * Validate and create a newly registered user.
      *
      * Note: Registration is handled by App\Http\Controllers\Auth\RegisterController.
-     * This action is kept for Fortify contract compliance.
+     * This retained action is not registered by FortifyServiceProvider. If explicitly
+     * invoked, it validates the shared profile/password rules and creates a Student;
+     * it does not perform Google identity verification or organization OTP registration.
      *
      * @param  array<string, string>  $input
      */

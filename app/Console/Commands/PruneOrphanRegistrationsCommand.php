@@ -14,6 +14,11 @@ use Illuminate\Support\Facades\DB;
 class PruneOrphanRegistrationsCommand extends Command
 {
     /**
+     * Count and optionally delete orphaned registrations/attendance in a transaction.
+     *
+     * This is destructive maintenance, not a read-only audit. Confirmation defaults
+     * to yes; --force bypasses it. Operators must establish backup and target first.
+     *
      * Execute the console command.
      */
     public function handle(): int

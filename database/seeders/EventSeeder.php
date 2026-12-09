@@ -16,6 +16,12 @@ use App\Models\SportTeam;
 use App\Models\Student;
 use Illuminate\Database\Seeder;
 
+/**
+ * Create randomized demo lifecycle data using existing organizations/students.
+ *
+ * Skips when prerequisite accounts are missing. Generates registrations,
+ * attendance/evaluation/certificate examples rather than importing real history.
+ */
 class EventSeeder extends Seeder
 {
     public function run(): void

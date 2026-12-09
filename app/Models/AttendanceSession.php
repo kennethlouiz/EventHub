@@ -105,6 +105,12 @@ class AttendanceSession extends Model
         return null;
     }
 
+    /**
+     * Resolve the session start in app timezone, clamped to the event start.
+     *
+     * A specific-day event can supply its day's start when the session has no
+     * explicit time. Missing event start yields null rather than opening early.
+     */
     public function scheduledStartAt(): ?CarbonImmutable
     {
         $eventStart = $this->event?->start_datetime;
@@ -124,6 +130,7 @@ class AttendanceSession extends Model
         return $sessionStart->max($eventStart);
     }
 
+    /** Resolve a manual session's app-timezone date; system roster sessions have none. */
     public function effectiveDate(): ?CarbonImmutable
     {
         if ($this->is_system) {
@@ -151,7 +158,15 @@ class AttendanceSession extends Model
         return $this->name.($date !== null ? ' ('.$date.')' : '');
     }
 
-    /** @return array{code: string, message: string}|null */
+    /**
+     * Explain schedule unavailability; null means no schedule rejection.
+     *
+     * Manual sessions require today's eligible date and a reached start time.
+     * System roster sessions bypass manual timing checks but still honor event
+     * gap days. This does not itself check whether the session is open.
+     *
+     * @return array{code: string, message: string}|null
+     */
     public function availabilityError(?CarbonInterface $moment = null): ?array
     {
         if ($this->event?->schedule_mode === 'specific_days' && ! $this->event->occursOn($this->is_system ? ($moment ?? now()) : ($this->effectiveDate() ?? now()))) {
@@ -197,6 +212,12 @@ class AttendanceSession extends Model
             .($start !== null ? ' It starts on '.$start->format('F j, Y \a\t g:i A').'.' : '');
     }
 
+    /**
+     * Mark check-ins after the configured end minute as late, without closing.
+     *
+     * The cutoff includes the full end minute in app timezone. An absent end
+     * time leaves the check-in on time; opening/closing is a separate operation.
+     */
     public function determineAttendanceStatus(?CarbonInterface $checkedInAt = null): string
     {
         $endTime = $this->normalizedEndTime();

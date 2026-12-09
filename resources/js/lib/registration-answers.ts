@@ -5,6 +5,11 @@ export type ChoiceAnswer = {
     other_text: string | null;
 };
 
+/**
+ * Serialize selected options and explicit Other text for StoreRegistrationRequest.
+ *
+ * Text is trimmed only when Other is selected; display labels are not option IDs.
+ */
 export function choiceAnswer(
     value: string | string[] | undefined,
     other?: OtherAnswerDraft,

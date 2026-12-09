@@ -7,6 +7,12 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate program identity, shared offerings and supported year/section choices.
+ *
+ * Existing codes are immutable; offering IDs must exist and at least one is
+ * required. Alias-aware identity checks run after structural validation.
+ */
 class AcademicProgramRequest extends FormRequest
 {
     public function authorize(): bool

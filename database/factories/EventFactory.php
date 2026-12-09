@@ -18,6 +18,11 @@ class EventFactory extends Factory
 
     private static array $statuses = ['draft', 'published', 'ongoing', 'completed', 'cancelled'];
 
+    /**
+     * Default to a future, verified/published event without running proposal approval.
+     * Status states alone do not normalize verification state; use explicit times
+     * and attributes for lifecycle boundaries, and completed() for a past event window.
+     */
     public function definition(): array
     {
         $start = fake()->dateTimeBetween('+1 week', '+3 months');

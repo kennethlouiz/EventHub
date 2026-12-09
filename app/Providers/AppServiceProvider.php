@@ -17,7 +17,9 @@ use Inertia\Inertia;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
+/**
+     * Bind workspace/catalog state to the request or container scope.
+     *
      * Register any application services.
      */
     public function register(): void
@@ -26,7 +28,14 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(AcademicCatalog::class);
     }
 
-    /**
+/**
+     * Configure error rendering, DB compatibility and request URL generation.
+     *
+     * Boot can query/alter the historical sport schema, even outside explicit
+     * migration commands. Compatibility failures are currently swallowed. HTTPS
+     * and root URL handling reads request/proxy data and app.url; trust boundaries
+     * are described in docs/authorization.md, not guaranteed by these heuristics.
+     *
      * Bootstrap any application services.
      */
     public function boot(): void
@@ -42,7 +51,7 @@ class AppServiceProvider extends ServiceProvider
                 });
             }
         } catch (\Throwable $e) {
-            // Ignore
+            // This compatibility probe currently suppresses failures during application boot.
         }
 
         if (! $this->app->runningInConsole()) {

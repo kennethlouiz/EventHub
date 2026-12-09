@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+/** Centralize which competition kind owns each nested sports/cultural request section. */
 class EventCompetitionSections
 {
     /**

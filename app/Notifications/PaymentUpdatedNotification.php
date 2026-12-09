@@ -4,6 +4,11 @@ namespace App\Notifications;
 
 use App\Models\EventRegistration;
 
+/**
+ * Distinguish a fee waiver from paid receipt availability in student notifications.
+ * Nonwaived mail links to receipts and formats the current event fee, not a historical
+ * receipt snapshot. Issuing payment/receipt state is the caller's responsibility.
+ */
 class PaymentUpdatedNotification extends StudentEventNotification
 {
     public function __construct(public EventRegistration $registration) {}

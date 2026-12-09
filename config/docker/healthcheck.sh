@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
+# Readiness only: SMTP, S3 permissions and complete user workflows still need the
+# acceptance checks described in docs/ictu-turnover-checklist.md.
 
 cd /var/www/html
 

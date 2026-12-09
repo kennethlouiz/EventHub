@@ -10,6 +10,12 @@ use App\Support\SwissTournamentService;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Present student-visible Swiss results using the service's public view.
+ *
+ * Unpublished pairings, mutation revisions and organizer audit details are not
+ * part of the public workspace contract.
+ */
 class SwissTournamentController extends Controller
 {
     public function show(Event $event, CulturalEvent $culturalEvent, SwissTournamentService $service): Response

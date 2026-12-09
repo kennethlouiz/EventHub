@@ -9,9 +9,17 @@ use App\Models\SportTeam;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
+/**
+ * Build and validate draw data without persisting fixtures.
+ * Manual replacements carry a hash of existing match attributes so generators can
+ * reject stale setup screens. Weight-class draws require named, eligible athletes.
+ */
 class SportFixtureDraw
 {
     /**
+     * Offer manual setup only while fixtures remain replaceable, preserving valid
+     * existing pairings and required bye positions where possible.
+     *
      * @param  Collection<int, SportTeam>  $teams
      * @param  Collection<int, SportMatch>  $matches
      * @return list<array<string, mixed>>
@@ -98,6 +106,9 @@ class SportFixtureDraw
     }
 
     /**
+     * Completed automatic byes may be replaced; saved scores, normal completed
+     * results, finalized qualification, or an applicable champion prevent replacement.
+     *
      * @param  Collection<int, SportMatch>  $matches
      */
     public function canReplace(SportEvent $sport, Collection $matches, bool $weightClass = false): bool
@@ -208,6 +219,9 @@ class SportFixtureDraw
     }
 
     /**
+     * Use a fixed-anchor circle rotation, skipping the padded bye for odd rosters.
+     * Home/away balances guide orientation without changing each pair's round.
+     *
      * @param  list<int>  $participantIds
      * @return list<array{home_team_id: int, away_team_id: int, round: int}>
      */

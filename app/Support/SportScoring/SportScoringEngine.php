@@ -6,6 +6,11 @@ use App\Models\SportEvent;
 use App\Models\SportMatch;
 use App\Support\CspcIntramuralsRules;
 
+/**
+ * Map sport names to application scoring profiles and compute displayable score summaries.
+ * This engine interprets supplied breakdowns; request validators enforce legal scores
+ * and controllers decide when a match becomes completed or advances its winner.
+ */
 class SportScoringEngine
 {
     public const PROFILE_SET_BASED = 'set_based';
@@ -31,6 +36,10 @@ class SportScoringEngine
     public const ENTRY_DETAILED = 'detailed';
 
     /**
+     * Describe compact score entry, or return null for profiles needing result/metric detail.
+     * Draws require a nontarget league format and the sport's draw setting; playoff
+     * matches never allow them. An esports match may override its series target.
+     *
      * @return array{unit: string, target: int|null, allow_draw: bool, series: bool}|null
      */
     public function directScoreRules(SportEvent $sport, SportMatch $match): ?array
@@ -635,7 +644,7 @@ class SportScoringEngine
     }
 
     /**
-     * Compute Tennis sets won and games breakdown.
+     * Compute current pro-set games, falling back to legacy completed-set breakdowns.
      *
      * @param  array<string, mixed>  $details
      * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}
@@ -749,6 +758,8 @@ class SportScoringEngine
 
     /**
      * Compute Chess match result.
+     * Preserve exact fractional board points separately; integer home/away scores
+     * are rounded for compatibility. Winner selection uses exact board totals.
      *
      * @param  array<string, mixed>  $details
      * @return array{
@@ -841,6 +852,8 @@ class SportScoringEngine
 
     /**
      * Compute Combat sports summary (Taekwondo, Arnis).
+     * Prefer completed round wins; when those cannot distinguish sides, use total
+     * recorded points. This summary alone does not enforce the two-round winning threshold.
      *
      * @param  array<string, mixed>  $details
      * @return array{home_score: int, away_score: int, winner_side: 'home'|'away'|'draw'|null, formatted: string}

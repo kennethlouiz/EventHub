@@ -32,6 +32,15 @@ interface CompetitionUpdatesOptions {
     onLiveScore?: (message: LiveSportScoreMessage) => void;
 }
 
+/**
+ * Keep competition props current through private broadcasts and polling fallback.
+ *
+ * Event IDs become one subscription set for the authenticated actor. Automatic
+ * partial reloads wait while blocked by editing/navigation; manual refresh can
+ * discard edits. Live-score callbacks handle transient score payloads.
+ * Visible tabs poll every 15 seconds, skipping alternate ticks while connected.
+ * Teardown removes router/browser listeners, timers and realtime subscriptions.
+ */
 export function useCompetitionUpdates({
     eventIds,
     only,

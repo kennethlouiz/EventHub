@@ -401,6 +401,12 @@ class ParticipantController extends Controller
     }
 
     /**
+     * Persist an authorized fee-status change under a registration row lock.
+     *
+     * A newly paid registration receives a receipt snapshot in the transaction.
+     * Non-unpaid notifications run after commit; later mail failure cannot undo
+     * payment. The actor stamp can identify a student managing an officer workspace.
+     *
      * Mark or undo fee payment for a participant registration.
      */
     public function updatePayment(Request $request, Event $event, EventRegistration $registration, ReceiptService $receipts): RedirectResponse
@@ -478,6 +484,11 @@ class ParticipantController extends Controller
     }
 
     /**
+     * Load participant rows and reconcile automatic fee-waiver flags for display.
+     *
+     * This read-facing helper can saveQuietly() when current exemption rules change;
+     * it is not a pure serializer or an immutable historical payment query.
+     *
      * @return Collection<int, EventRegistration>
      */
     private function participantsForEvent(Event $event): Collection

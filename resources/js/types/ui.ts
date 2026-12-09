@@ -4,6 +4,8 @@ import type { BreadcrumbItem } from '@/types/navigation';
 export type AppLayoutProps = {
     children: ReactNode;
     breadcrumbs?: BreadcrumbItem[];
+    /** Defer live admin row replacement while a dialog or review is active. */
+    adminRealtimeBlocked?: boolean;
 };
 
 export type AuthLayoutProps = {

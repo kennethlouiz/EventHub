@@ -1,3 +1,11 @@
+/**
+ * Browser-only creation recovery, separate from server-persisted events.
+ *
+ * Versioned JSON metadata lives in sessionStorage; File blobs live in IndexedDB.
+ * Web Locks, where available, protect session ownership against copied-tab writes.
+ * Stale image records are pruned after 24 hours, except protected sessions.
+ * This is best-effort browser persistence, not an encrypted backup.
+ */
 export const EVENT_DRAFT_PREFIX = 'eventhub:creation-draft:';
 export const EVENT_DRAFT_SESSION_KEY = 'eventhub:creation-draft-session';
 export const EVENT_DRAFT_CACHE_AGE = 24 * 60 * 60 * 1000;
@@ -91,6 +99,7 @@ function compatible(value: unknown, template: unknown): boolean {
     return typeof value === typeof template;
 }
 
+/** Replace Files with stable references; their blobs are persisted separately from JSON. */
 function encode(
     data: unknown,
     ids: WeakMap<File, string>,
@@ -116,6 +125,7 @@ function encode(
     return { json, files, signature: Object.keys(files).sort().join(',') };
 }
 
+/** Rehydrate available Files; missing blobs become null and set the recovery warning flag. */
 function decode(
     data: unknown,
     files: DraftFiles,
@@ -147,6 +157,14 @@ function decode(
     return { data: result, missing };
 }
 
+/**
+ * Own one session/workspace draft and serialize asynchronous file operations.
+ *
+ * Revisions prevent older writes from publishing a newer save's status. Pending
+ * recovery must be accepted/discarded before normal autosave. finish permanently
+ * ends this store; flush waits for queued work without guaranteeing durability
+ * when browser storage fails.
+ */
 export function createEventDraftStore<T>({
     storage,
     images,
@@ -475,6 +493,7 @@ function removeSessionMetadata(id: string): void {
     }
 }
 
+/** Acquire browser draft ownership and prune expired, unprotected image sessions. */
 export function getEventDraftSession(): Promise<DraftSession> {
     if (!sessionPromise) {
         const generation = sessionGeneration;
@@ -544,6 +563,12 @@ export function getEventDraftSession(): Promise<DraftSession> {
     return sessionPromise;
 }
 
+/**
+ * Invalidate ownership immediately and queue image cleanup after pending writes.
+ *
+ * Releases the Web Lock and removes session metadata synchronously when possible.
+ * IndexedDB cleanup is asynchronous and best-effort; this function does not wait.
+ */
 export function clearEventDraftSession(): void {
     sessionGeneration += 1;
     const pending = currentSession?.pending;

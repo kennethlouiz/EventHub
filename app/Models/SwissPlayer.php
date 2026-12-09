@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * Tournament roster identity with registration linkage and snapshotted display values.
+ * Seeds are one-based initial order. Withdrawal excludes future drafts while retaining
+ * previous pairings and points; the service prevents postpublication roster deletion.
+ */
 class SwissPlayer extends Model
 {
     use HasFactory;

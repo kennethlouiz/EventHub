@@ -15,6 +15,13 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
+ * Event payload shared across public/student and managed-organization views.
+ *
+ * Organization-only access fields are omitted outside authorized internal
+ * routes. Relations use conditional serialization, so absent, null and empty
+ * values are not interchangeable. Schedule strings use AppDateTime wall clocks;
+ * stored public image keys become delivery URLs here.
+ *
  * @mixin Event
  */
 class EventResource extends JsonResource

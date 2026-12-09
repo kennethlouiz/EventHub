@@ -11,8 +11,10 @@ class ResolvePasswordBroker
 {
     /**
      * Select the password broker for Fortify's forgot/reset password routes.
-     * Students sign in with Google only, so resets target organizations,
-     * falling back to admins when the email belongs to an admin account.
+     * Normalize the submitted email for lookup and select admins when it exists
+     * there; otherwise use organizations. There is no student password broker path,
+     * including for the test-domain student credential exception in LoginController.
+     * The selected broker changes Fortify configuration for the current request.
      *
      * @param  Closure(Request): (Response)  $next
      */

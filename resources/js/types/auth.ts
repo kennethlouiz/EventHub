@@ -1,3 +1,4 @@
+/** Actual signed-in guard identity; selecting an officer workspace does not change this role. */
 export type UserRole = 'admin' | 'organization' | 'student';
 
 export type User = {
@@ -37,6 +38,7 @@ export type OfficerOrganization = {
     logo?: string | null;
 };
 
+/** Managed organization context for a student officer, separate from auth.user. */
 export type OfficerWorkspace = {
     id: number;
     name: string;

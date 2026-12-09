@@ -8,6 +8,11 @@ use App\Models\SportMatch;
 use App\Models\SportTeam;
 use Illuminate\Support\Collection;
 
+/**
+ * Present league, playoff, division, and athletics outcomes as ranking sections.
+ * Sections distinguish empty, provisional, and final data; tied elimination bands
+ * carry a place range instead of inventing individual positions.
+ */
 class SportRankingsCalculator
 {
     public function __construct(
@@ -17,6 +22,10 @@ class SportRankingsCalculator
     ) {}
 
     /**
+     * Prefer subpoint divisions when supplied, then finalized-qualification playoffs,
+     * then elimination placements, otherwise league standings. This is a read model:
+     * status labels do not finalize qualification or mutate match/champion state.
+     *
      * @param  Collection<int, SportTeam>  $teams
      * @param  Collection<int, SportMatch>  $matches
      * @param  list<array<string, mixed>>  $roundRobinStandings
@@ -127,6 +136,10 @@ class SportRankingsCalculator
     }
 
     /**
+     * Derive terminal and eliminated-stage placements, leaving unresolved feeds unplaced.
+     * Entrant IDs select models through Eloquent collection only(); a plain support
+     * collection must instead be keyed by team ID to preserve that lookup behavior.
+     *
      * @param  Collection<int, SportTeam>  $teams
      * @param  Collection<int, SportMatch>  $matches
      * @return array<string, mixed>

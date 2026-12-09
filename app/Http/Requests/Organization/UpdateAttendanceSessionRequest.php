@@ -6,6 +6,12 @@ use App\Models\Event;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate manual-session date/time edits within the associated event schedule.
+ *
+ * System roster sessions are protected by controller guards; editing a timeframe
+ * does not by itself perform a session status transition.
+ */
 class UpdateAttendanceSessionRequest extends FormRequest
 {
     public function authorize(): bool

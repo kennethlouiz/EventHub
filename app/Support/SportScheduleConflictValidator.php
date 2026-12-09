@@ -7,9 +7,19 @@ use App\Models\SportMatch;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
+/**
+ * Check match windows, venues, shared teams/students, and rest within one SportEvent.
+ * Durations/rest values are minutes in the application timezone. Comparisons query
+ * persisted noncancelled matches; other sport events and nonlinked named athletes
+ * are outside this validator's conflict scope.
+ */
 class SportScheduleConflictValidator
 {
     /**
+     * Return deduplicated messages, allowing touching match endpoints when rest permits.
+     * A null schedule has no conflicts. Specific-day events require the entire match
+     * inside a selected window; continuous events are checked by date boundaries.
+     *
      * @return list<string>
      */
     public function conflicts(
@@ -28,6 +38,9 @@ class SportScheduleConflictValidator
 
     /**
      * @param  array<int, int>  $awayTeamChanges  Proposed away team IDs keyed by match ID.
+     * Only conflict keys newly introduced by the proposed swaps are returned;
+     * preexisting conflicts do not become blockers merely because a swap is checked.
+     *
      * @return list<string>
      */
     public function newConflictsAfterAwayTeamChanges(SportEvent $sportEvent, SportMatch $match, array $awayTeamChanges): array

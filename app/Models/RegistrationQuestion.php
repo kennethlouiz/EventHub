@@ -8,6 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Event registration question with ordered section placement and selectable options.
+ * Checkbox answers allow multiple selections. Free-text Other is supported only
+ * for multiple-choice/checkbox types and additionally requires allows_other.
+ */
 class RegistrationQuestion extends Model
 {
     /** @use HasFactory<RegistrationQuestionFactory> */

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AcademicCatalogController;
+use App\Http\Controllers\Admin\AttentionController;
 use App\Http\Controllers\Admin\CalendarController as AdminCalendarController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
@@ -45,6 +46,7 @@ use App\Http\Controllers\Organization\SportTeamController as OrganizationSportTe
 use App\Http\Controllers\Organization\SwissTournamentController;
 use App\Http\Controllers\Organization\TournamentController as OrganizationTournamentController;
 use App\Http\Controllers\PublicCompetitionResultsController;
+use App\Http\Controllers\PublicStorageController;
 use App\Http\Controllers\Settings\AvatarController;
 use App\Http\Controllers\Student\AttendanceQrController as StudentAttendanceQrController;
 use App\Http\Controllers\Student\CalendarController as StudentCalendarController;
@@ -73,6 +75,8 @@ require __DIR__.'/stress.php';
 */
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+
+Route::get('storage/{path}', PublicStorageController::class)->where('path', '.*')->name('storage.public');
 
 Route::inertia('privacy-policy', 'privacy-policy')->name('privacy-policy');
 
@@ -103,7 +107,7 @@ Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('login', [LoginController::class, 'login'])->middleware('throttle:login');
 
-    // Registration supports user-provided credentials and Google OAuth.
+    // Organization credentials are staged until emailed OTP verification; student OAuth has separate routes.
     Route::get('register', [RegisterController::class, 'showRegistrationForm'])->name('register');
     Route::post('register', [RegisterController::class, 'register']);
     Route::post('register/organization/verify-otp', [RegisterController::class, 'verifyOrganizationOtp'])->name('register.organization.verify-otp');
@@ -208,7 +212,7 @@ Route::middleware('role:organization')->group(function () {
 
 /*
 |--------------------------------------------------------------------------
-| Authenticated & Verified Routes
+| Authenticated & Profile-Complete Routes
 |--------------------------------------------------------------------------
 */
 
@@ -235,6 +239,7 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
 
     // ─── Admin Routes ──────────────────────────────────────────
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('attention', AttentionController::class)->name('attention');
         Route::get('academic-catalog', [AcademicCatalogController::class, 'index'])->name('academic-catalog');
         Route::post('colleges', [AcademicCatalogController::class, 'storeCollege'])->name('colleges.store');
         Route::patch('colleges/{college}', [AcademicCatalogController::class, 'updateCollege'])->name('colleges.update');

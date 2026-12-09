@@ -7,6 +7,12 @@ use App\Models\Event;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Produce harness summaries from observed synthetic workflow outcomes.
+ *
+ * Report success covers the assertions and traffic exercised in that isolated
+ * run; it is not deployment certification or proof of unrestricted concurrency.
+ */
 class StressTestReport
 {
     public function matchesDatabase(Request $request, Event $event): bool

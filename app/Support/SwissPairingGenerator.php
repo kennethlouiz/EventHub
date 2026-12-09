@@ -4,14 +4,27 @@ namespace App\Support;
 
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Produce application-specific Swiss drafts without repeat opponents or repeated byes.
+ *
+ * Round one pairs seeded halves with alternating colours. Later rounds use bounded
+ * backtracking, preferring nearby scores and lower colour penalties. Colour balance
+ * is a preference, not an absolute legality constraint or a claim of FIDE compliance.
+ */
 class SwissPairingGenerator
 {
     private int $states = 0;
 
     public function __construct(private readonly int $searchLimit = 100000) {}
 
-    /** @param list<array<string, mixed>> $players
+    /**
+     * Exclude withdrawn players and try eligible low-score bye candidates when odd.
+     * The search returns the first legal complete draft under its candidate ordering;
+     * it does not persist anything or prove global optimality.
+     *
+     * @param list<array{id: int, withdrawn: bool, points_units: int, seed: int, had_bye: bool, opponents: list<int>, colours: list<string>, ...}> $players
      * @return list<array{white_player_id: ?int, black_player_id: ?int, bye_player_id: ?int}>
+     * @throws ValidationException Too few active players, exhausted search budget, or no legal draft.
      */
     public function generate(array $players, int $round): array
     {
@@ -90,6 +103,10 @@ class SwissPairingGenerator
         return [$a[0] + $b[0], $a[1] + $b[1], $a[2] + $b[2]];
     }
 
+    /**
+     * @param list<string> $colours Recorded played-game colours, excluding forfeits/byes.
+     * @return array{int, int, int} Three-in-a-row penalty, resulting imbalance, repeated-last-colour penalty.
+     */
     private function playerCost(array $colours, string $colour): array
     {
         $counts = array_count_values($colours);

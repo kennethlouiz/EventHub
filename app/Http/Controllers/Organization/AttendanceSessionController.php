@@ -17,6 +17,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Authorize manual attendance session CRUD and explicit open/close transitions.
+ *
+ * Event access and attendance duties are checked separately. System competition
+ * roster sessions cannot be managed through the manual session actions.
+ */
 class AttendanceSessionController extends Controller
 {
     /**

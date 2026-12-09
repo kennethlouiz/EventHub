@@ -8,7 +8,7 @@ use App\Models\SportTeam;
 use Illuminate\Support\Collection;
 
 /**
- * Official CSPC athletics standing built from per-athlete results.
+ * CSPC athletics standings calculated from the application's per-athlete results.
  *
  * Every athlete or relay team that competes earns sub-points for its department
  * (Proposal Page 13). Departments are ranked by total sub-points, men and women being
@@ -17,6 +17,12 @@ use Illuminate\Support\Collection;
 class AthleticsStandingsCalculator
 {
     /**
+     * Aggregate per-discipline subpoints into one representative row per department.
+     * Missing core disciplines mark totals partial. A playoff place orders only
+     * departments otherwise tied on total subpoints; unresolved top-three ties are
+     * flagged for a playoff rather than silently resolved by representative team ID.
+     * This calculation loads relationships but does not persist ranks or points.
+     *
      * @return array{
      *     is_subpoint_sport: bool,
      *     is_athletics: bool,

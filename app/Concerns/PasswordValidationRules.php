@@ -8,7 +8,9 @@ use Illuminate\Validation\Rules\Password;
 trait PasswordValidationRules
 {
     /**
-     * Get the validation rules used to validate passwords.
+     * Require confirmation and the centrally configured Password::default() policy.
+     * The 128-character maximum applies in every environment; policy complexity
+     * may differ by environment according to the application's provider configuration.
      *
      * @return array<int, Rule|array<mixed>|string>
      */
@@ -18,7 +20,7 @@ trait PasswordValidationRules
     }
 
     /**
-     * Get the validation rules used to validate the current password.
+     * Verify the current password against an explicit guard, or the active default guard.
      *
      * @return array<int, Rule|array<mixed>|string>
      */

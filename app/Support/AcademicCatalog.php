@@ -17,6 +17,13 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
+/**
+ * Resolve current academic choices and legacy aliases from a scoped DB snapshot.
+ *
+ * Programs can be offered by multiple colleges. Active catalog/offerings control
+ * new choices; historical strings remain resolvable after deactivation. Call
+ * forget() after mutations so the same scoped instance does not serve stale data.
+ */
 class AcademicCatalog
 {
     /** @param array{colleges: list<array<string, mixed>>, programs: list<array<string, mixed>>}|null $snapshot */
@@ -42,6 +49,16 @@ class AcademicCatalog
         $this->snapshot = null;
     }
 
+    /**
+     * Delete only a college unused by historical records and event rules.
+     *
+     * Alias-aware checks include pending/old organization departments and
+     * competition participants. Locks the college in a transaction, detaches
+     * offerings and clears the scoped snapshot; deactivate in-use entries.
+     *
+     * @throws ValidationException When records or event rules reference the college.
+     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException When already removed.
+     */
     public function deleteCollege(College $college): void
     {
         DB::transaction(function () use ($college): void {
@@ -75,6 +92,14 @@ class AcademicCatalog
         $this->forget();
     }
 
+    /**
+     * Delete an unreferenced program and its offerings under a row lock.
+     *
+     * Student courses and event eligibility/exemption rules are resolved through
+     * aliases before deletion. Deactivation preserves history for in-use programs.
+     *
+     * @throws ValidationException When students or event rules reference the program.
+     */
     public function deleteProgram(AcademicProgram $program): void
     {
         DB::transaction(function () use ($program): void {

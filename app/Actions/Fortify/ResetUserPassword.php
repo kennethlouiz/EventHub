@@ -12,7 +12,9 @@ class ResetUserPassword implements ResetsUserPasswords
     use PasswordValidationRules;
 
     /**
-     * Validate and reset the user's forgotten password.
+     * Validate the replacement password and persist it on the broker-resolved account.
+     * Fortify's reset workflow owns token validation; the account's hashed password
+     * cast handles hashing. This action does not itself select a guard or invalidate sessions.
      *
      * @param  array<string, string>  $input
      */

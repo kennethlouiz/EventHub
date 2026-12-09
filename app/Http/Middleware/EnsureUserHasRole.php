@@ -21,6 +21,8 @@ class EnsureUserHasRole
      * Guards map directly to roles: 'admin', 'organization', 'student'.
      *
      * Guests are redirected to login; authenticated users with the wrong role get 403.
+     * Authorized responses receive no-store headers. This tests the named guards
+     * directly and does not choose the request's default guard or validate workspace duties.
      *
      * @param  Closure(Request): (Response)  $next
      * @param  string  ...$roles  Guard/role names to allow (e.g., 'admin', 'student')

@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
+/**
+ * Retained users-table model from the shared-account scaffolding.
+ * Current auth providers target Student, Organization, and Admin instead; changing
+ * this model's role value does not establish a session in those role guards.
+ */
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */

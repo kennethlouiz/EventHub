@@ -5,6 +5,12 @@ namespace App\Support;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 
+/**
+ * Resolve synthetic target identifiers and fixture defaults for the load harness.
+ *
+ * These settings are not production capacity guarantees; isolation is enforced
+ * at target endpoints and by StressTestIsolation, not by a test case title.
+ */
 class StressTestConfiguration
 {
     public static function eventId(): int

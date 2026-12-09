@@ -9,6 +9,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
+/**
+ * Turn provisional round-robin standings into organizer-confirmed playoff seeds.
+ * Organizer choices may resolve a tied standings band, but may not skip or reorder
+ * already resolved bands. Withdrawn/disqualified entrants cannot qualify.
+ */
 class SportQualificationService
 {
     public function __construct(
@@ -16,6 +21,10 @@ class SportQualificationService
     ) {}
 
     /**
+     * Calculate blockers and tied groups without changing persisted seeds.
+     * Unresolved ties touching a qualifying position are returned for organizer
+     * resolution; a tie alone is not a blocker to submitting a valid ordered choice.
+     *
      * @return array{
      *     standings: list<array<string, mixed>>,
      *     provisional_qualified_ids: list<int>,
@@ -102,6 +111,10 @@ class SportQualificationService
     }
 
     /**
+     * Lock the sport and persist exactly the configured number of unique eligible
+     * qualifiers in seed order, clearing prior eligible seeds and any champion.
+     * Qualification cannot change after playoff matches exist.
+     *
      * @param  list<int>  $orderedTeamIds
      */
     public function finalize(SportEvent $sportEvent, array $orderedTeamIds): void
@@ -152,6 +165,7 @@ class SportQualificationService
         });
     }
 
+    /** Clear eligible qualification/seed/champion state transactionally before playoffs exist. */
     public function reset(SportEvent $sportEvent): void
     {
         DB::transaction(function () use ($sportEvent): void {

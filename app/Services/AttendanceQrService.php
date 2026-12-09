@@ -5,12 +5,23 @@ namespace App\Services;
 use App\Models\AttendanceSession;
 use App\Models\EventRegistration;
 
+/**
+ * Sign registration/session identifiers for the current server-clock window.
+ *
+ * Tokens are base64 JSON envelopes, not encrypted data. HMAC uses app.key;
+ * rotating that key invalidates outstanding tokens. Controllers must separately
+ * enforce registration, event, session, and scanner authorization.
+ */
 class AttendanceQrService
 {
     public const WINDOW_SECONDS = 10;
 
     /**
-     * @return array{token: string, expires_in: int, window_seconds: int}
+     * Generate a token valid only until the current ten-second boundary.
+     *
+     * The caller supplies an eligible registration and matching open session.
+     *
+     * @return array{token: string, expires_in: int, window_seconds: int} Remaining seconds are 1–10, not a fresh ten-second lifetime.
      */
     public function generate(EventRegistration $registration, AttendanceSession $session): array
     {
@@ -39,7 +50,11 @@ class AttendanceQrService
     }
 
     /**
-     * Validate a QR token for the current time window.
+     * Check the envelope signature and exact current window, without DB queries.
+     *
+     * No previous-window tolerance is accepted. A non-null result authenticates
+     * signed payload content, not attendance eligibility. Malformed/untrusted
+     * input is not guaranteed to be fully schema-validated by this method.
      *
      * @return array<string, mixed>|null
      */

@@ -15,6 +15,10 @@ class AthleticsResultFactory extends Factory
     protected $model = AthleticsResult::class;
 
     /**
+     * Default event and team factories are independent. Override/recycle the owning
+     * sport and roster member for normalizer tests; the default 100m row has no
+     * athlete-member reference and does not pass entry validation by itself.
+     *
      * @return array<string, mixed>
      */
     public function definition(): array

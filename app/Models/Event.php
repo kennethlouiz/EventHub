@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Concerns\HasLastActor;
+use App\Concerns\InvalidatesAdminOverview;
+use App\Events\AdminOverviewUpdated;
 use App\Notifications\EvaluationOpenedNotification;
 use App\Notifications\EventCancelledNotification;
 use App\Notifications\EventRescheduledNotification;
@@ -29,7 +31,7 @@ use Illuminate\Support\Str;
 class Event extends Model
 {
     /** @use HasFactory<EventFactory> */
-    use HasFactory, HasLastActor;
+    use HasFactory, HasLastActor, InvalidatesAdminOverview;
 
     public const CONCLUDED_MUTATION_MESSAGE = 'This event has concluded. You can postpone, move, or extend the schedule.';
 
@@ -172,6 +174,12 @@ class Event extends Model
         }
 
         return $this->getConnection()->transaction(function () use ($options): bool {
+            $overviewAttributesChanged = ! $this->exists || $this->isDirty($this->adminOverviewAttributes());
+            $previousDays = $this->scheduleDays()->get()->map(fn (EventScheduleDay $day): array => [
+                'date' => $day->date->format('Y-m-d'),
+                'start_time' => substr($day->start_time, 0, 5),
+                'end_time' => substr($day->end_time, 0, 5),
+            ])->all();
             $saved = parent::save($options);
             if ($saved) {
                 $this->scheduleDays()->delete();
@@ -180,6 +188,9 @@ class Event extends Model
                 }
                 $this->pendingScheduleDays = null;
                 $this->load('scheduleDays');
+                if (! $overviewAttributesChanged && $previousDays !== $this->scheduleDaysPayload()) {
+                    AdminOverviewUpdated::dispatch();
+                }
             }
 
             return $saved;
@@ -539,7 +550,10 @@ class Event extends Model
     }
 
     /**
-     * Whether the event has reached or passed its end time.
+     * Resolve conclusion using status before the scheduled end timestamp.
+     *
+     * Draft/cancelled events are never concluded here; completed events always
+     * are. Other statuses conclude only after a non-null end datetime is past.
      */
     public function hasConcluded(): bool
     {
@@ -555,7 +569,10 @@ class Event extends Model
     }
 
     /**
-     * Set status from the current schedule after a postpone, move, or extension.
+     * Recalculate lifecycle status in memory after a schedule change.
+     *
+     * Leaves drafts/cancellations intact. The caller must save the model;
+     * syncLifecycleStatuses() is the persisted bulk synchronization entry point.
      */
     public function applyScheduleLifecycleStatus(): void
     {
@@ -631,13 +648,22 @@ class Event extends Model
         return (bool) $this->evaluationForm?->is_active;
     }
 
+    /**
+     * Apply the form's evaluation-only attendance waiver.
+     *
+     * This waiver does not relax ParticipationCertificateService eligibility.
+     */
     public function meetsEvaluationAttendanceRequirement(bool $hasAttendance): bool
     {
         return $hasAttendance || $this->evaluationForm?->allows_evaluation_without_attendance === true;
     }
 
     /**
-     * Postpone, move, or extend a concluded event and reopen it when the new end is in the future.
+     * Persist a concluded-event schedule edit, reapplying approval and lifecycle.
+     *
+     * Material changes to verified events require resubmission (draft/
+     * not_submitted). Only changes retaining verification can reopen directly
+     * when their revised schedule permits it.
      *
      * @param  array{start_datetime: mixed, end_datetime: mixed, venue?: mixed, location_url?: mixed}  $attributes
      */
@@ -676,10 +702,15 @@ class Event extends Model
     /**
      * Advance published/ongoing events whose end time has passed to completed,
      * and published events that have started to ongoing (notifying registrants once).
+     *
+     * Called from scheduled work and page controllers. Completion uses a bulk
+     * update; start notification is guarded by a conditional published-to-ongoing
+     * update so only the winning transition dispatches it. There is no enclosing
+     * transaction covering all lifecycle updates and notification delivery.
      */
     public static function syncLifecycleStatuses(): void
     {
-        static::query()
+        $changed = static::query()
             ->whereIn('status', ['published', 'ongoing'])
             ->whereNotNull('end_datetime')
             ->where('end_datetime', '<', now())
@@ -701,9 +732,14 @@ class Event extends Model
                 ->update(['status' => 'ongoing']);
 
             if ($transitioned === 1) {
+                $changed++;
                 $event->status = 'ongoing';
                 $event->notifyRegistrantsOfStart();
             }
+        }
+
+        if ($changed > 0) {
+            AdminOverviewUpdated::dispatch();
         }
     }
 

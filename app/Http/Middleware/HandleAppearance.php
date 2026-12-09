@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 class HandleAppearance
 {
     /**
-     * Handle an incoming request.
+     * Share the appearance cookie with Blade so the initial document can match the client theme.
      *
      * @param  Closure(Request): (Response)  $next
      */

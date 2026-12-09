@@ -5,6 +5,14 @@ namespace App\Policies;
 use App\Models\Event;
 use App\Models\Organization;
 
+/**
+ * Apply event ownership/collaborator boundaries to organization identities.
+ *
+ * Viewing and updating accept managing organizations, including collaborators.
+ * Destructive/lifecycle and collaborator-management actions require ownership.
+ * This policy does not enforce individual officer or event-duty grants; those are
+ * additional checks in workspace middleware and EventCollaboration.
+ */
 class EventPolicy
 {
     /**
@@ -41,7 +49,8 @@ class EventPolicy
 
     /**
      * Determine whether the organization can delete the event.
-     * Only the owning organization may delete. The request must also confirm the actor's password.
+     * Only the owning organization may delete. Password confirmation, where required,
+     * belongs to the request/controller and is not checked by this policy.
      */
     public function delete(Organization $organization, Event $event): bool
     {

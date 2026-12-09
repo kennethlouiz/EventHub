@@ -14,6 +14,7 @@ class OrganizationOfficerFactory extends Factory
 {
     protected $model = OrganizationOfficer::class;
 
+    /** Positions are display-only; default duties are empty, so tool-access tests need withDuties(). */
     public function definition(): array
     {
         return [

@@ -11,6 +11,11 @@ export function useAcademicCatalog(): AcademicCatalog {
         .academicCatalog;
 }
 
+/**
+ * Resolve shared server catalog labels/colors while retaining unknown historical strings.
+ *
+ * These presentation helpers do not fetch or mutate catalog entries.
+ */
 export function useDepartmentCatalog() {
     const catalog = useAcademicCatalog();
     const getDepartmentLabel = (value?: string | null): string =>

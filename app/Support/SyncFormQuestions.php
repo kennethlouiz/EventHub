@@ -8,7 +8,13 @@ use Illuminate\Validation\ValidationException;
 
 class SyncFormQuestions
 {
-    /**
+/**
+     * Synchronize form structure while retaining question/section identities.
+     *
+     * Removing a section moves its questions to the prior retained section (or
+     * unsectioned group). Submitted omissions delete other questions; normalized
+     * order places unsectioned questions first. Rejects more than 50 kept IDs.
+     *
      * The caller wraps this operation and form metadata updates in one transaction.
      *
      * @param  array{questions: array<int, array<string, mixed>>, sections?: array<int, array<string, mixed>>}  $data

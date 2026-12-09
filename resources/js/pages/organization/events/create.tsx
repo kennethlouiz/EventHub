@@ -36,6 +36,12 @@ interface CreateEventProps {
     organizations: OrganizationSummary[];
 }
 
+/**
+ * Build an organization event with scoped browser draft recovery.
+ *
+ * Confirmation submits server-validated fields and optional proposal; successful
+ * creation ends draft recovery. Saving a draft does not grant verification.
+ */
 export default function CreateEvent({
     categories,
     statuses,

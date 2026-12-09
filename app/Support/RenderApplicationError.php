@@ -11,6 +11,12 @@ use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+/**
+ * Translate application exceptions into the existing Inertia error experience.
+ *
+ * Keep status-specific rendering aligned with ordinary JSON/non-Inertia error
+ * handling; presentation does not replace reporting or authorization checks.
+ */
 class RenderApplicationError
 {
     public function __invoke(ExceptionResponse $error): Response

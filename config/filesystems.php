@@ -1,6 +1,30 @@
 <?php
 
+// Upload call sites use explicit public/private aliases; FILESYSTEM_DISK still
+// controls unqualified operations. Legacy disks remain fixed sources for migration.
+$backend = env('STORAGE_BACKEND', 'local');
+if (! in_array($backend, ['local', 'silo'], true)) {
+    throw new InvalidArgumentException('STORAGE_BACKEND must be local or silo.');
+}
+
+// Both buckets remain private at the adapter level. Public media is delivered by
+// the application's /storage route; no per-object ACL readback is required.
+$silo = [
+    'driver' => 's3',
+    'key' => env('SILO_ACCESS_KEY_ID'),
+    'secret' => env('SILO_SECRET_ACCESS_KEY'),
+    'region' => env('SILO_REGION', 'us-east-1'),
+    'endpoint' => env('SILO_ENDPOINT', 'http://silo:9000'),
+    'use_path_style_endpoint' => true,
+    'visibility' => 'private',
+    'retain_visibility' => false,
+    'throw' => true,
+    'report' => false,
+];
+
 return [
+
+    'backend' => $backend,
 
     /*
     |--------------------------------------------------------------------------
@@ -33,12 +57,16 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
 
-        'public' => [
+        'public' => $backend === 'silo' ? [
+            ...$silo,
+            'bucket' => env('SILO_PUBLIC_BUCKET', 'eventhub-public'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+        ] : [
             'driver' => 'local',
             'root' => storage_path('app/public'),
             'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
@@ -46,6 +74,25 @@ return [
             'throw' => false,
             'report' => false,
         ],
+
+        'private' => $backend === 'silo' ? [
+            ...$silo,
+            'bucket' => env('SILO_PRIVATE_BUCKET', 'eventhub-private'),
+        ] : [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'throw' => true,
+        ],
+
+        // These fixed aliases permit verified copying before switching live uploads.
+        'legacy_public' => [
+            'driver' => 'local',
+            'root' => storage_path('app/public'),
+            'throw' => true,
+        ],
+
+        'silo_public' => [...$silo, 'bucket' => env('SILO_PUBLIC_BUCKET', 'eventhub-public')],
+        'silo_private' => [...$silo, 'bucket' => env('SILO_PRIVATE_BUCKET', 'eventhub-private')],
 
         's3' => [
             'driver' => 's3',

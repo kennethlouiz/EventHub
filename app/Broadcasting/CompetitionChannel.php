@@ -14,7 +14,14 @@ class CompetitionChannel
 {
     public function __construct(private OrganizationContext $context) {}
 
-    /**
+/**
+     * Authorize competition subscriptions for each real guard identity.
+     *
+     * Admins can join competition channels. Approved organizations need sports
+     * grants; complete, unsuspended students can view published/ongoing/completed
+     * events, or access drafts through an eligible sports-duty officer workspace.
+     * Channel visibility does not authorize mutation endpoints.
+     *
      * Authenticate the user's access to the channel.
      */
     public function join(Admin|Organization|Student $user, Event $event): bool

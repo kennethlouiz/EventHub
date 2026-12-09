@@ -8,6 +8,13 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate answers against this event's current registration question definitions.
+ *
+ * Option questions accept legacy scalar/list answers and structured selections
+ * with separate Other text. Unknown question IDs/options are rejected rather
+ * than trusting client-provided form definitions.
+ */
 class StoreRegistrationRequest extends FormRequest
 {
     public function authorize(): bool
@@ -91,7 +98,14 @@ class StoreRegistrationRequest extends FormRequest
         });
     }
 
-    /** @return array<int, array{answer_text: string, selected_options: ?array, other_text: ?string}> */
+    /**
+     * Convert validated legacy/structured answers to persisted answer attributes.
+     *
+     * Empty answers are omitted. Other text remains separately available while
+     * answer_text also includes its display representation for existing exports.
+     *
+     * @return array<int, array{answer_text: string, selected_options: list<string>|null, other_text: string|null}> Question-ID keyed attributes.
+     */
     public function normalizedAnswers(): array
     {
         /** @var Event $event */

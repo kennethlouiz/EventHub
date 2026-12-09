@@ -339,6 +339,12 @@ function ProgramEditor({
     );
 }
 
+/**
+ * Manage colleges and shared program offerings with validated editor/delete flows.
+ *
+ * Inactive entries preserve historical choices. Deletion is requested explicitly;
+ * the server rejects alias-based historical references and recommends deactivation.
+ */
 export default function AcademicCatalogPage() {
     const catalog = useAcademicCatalog();
     const [tab, setTab] = useState<'colleges' | 'programs'>('colleges');

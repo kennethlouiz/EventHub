@@ -14,6 +14,7 @@ class RegistrationAnswerFactory extends Factory
 {
     protected $model = RegistrationAnswer::class;
 
+    /** Align registration/question event IDs explicitly when testing valid form submissions. */
     public function definition(): array
     {
         return [

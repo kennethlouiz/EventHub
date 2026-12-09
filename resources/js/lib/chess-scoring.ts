@@ -44,6 +44,11 @@ export function formatChessPoints(points: number, signed = false): string {
     return whole > 0 ? `${sign}${whole}½` : `${sign}½`;
 }
 
+/**
+ * Normalize detailed boards into display totals, preserving incomplete results as pending.
+ *
+ * This browser summary does not replace SportScoringEngine validation/persistence.
+ */
 export function extractChessBoardSummary(
     scoreDetails?: Record<string, unknown> | null,
 ): ChessBoardSummary | null {
@@ -171,6 +176,11 @@ export interface MatchScoreDisplayInput {
     sport_type?: string | null;
 }
 
+/**
+ * Format byes/forfeits before chess half-points, then ordinary numeric scores.
+ *
+ * A displayed W for an awarded win must not be interpreted as numeric match points.
+ */
 export function formatMatchSideScore(
     match: MatchScoreDisplayInput,
     side: 'home' | 'away',

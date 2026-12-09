@@ -8,17 +8,24 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Combine event-level organization grants with the acting officer's workspace duties.
+ *
+ * Event ownership grants the organization every event duty, but student officers
+ * still need their own matching grant. Receipt design is reserved for organization
+ * accounts, and collaborator assignment remains with the owning organization.
+ */
 class EventCollaboration
 {
     public const RECEIPTS = 'receipt_templates';
 
-    /** @return list<string> */
+    /** @return list<string> Officer duties plus the organization-only receipt-template duty. */
     public static function all(): array
     {
         return [...OfficerDuties::ALL, self::RECEIPTS];
     }
 
-    /** @return list<string> */
+    /** @return list<string> Recognized, unique grants decoded from an array or JSON value. */
     public static function sanitize(mixed $duties): array
     {
         if (is_string($duties)) {
@@ -42,6 +49,10 @@ class EventCollaboration
         return [...$options, ['id' => self::RECEIPTS, 'label' => 'Receipt Template', 'description' => 'Configure this event receipt design using an organization account.']];
     }
 
+    /**
+     * Map event tools to grants; collaborator routes defer to ownership authorization
+     * rather than being treated as general event-edit routes.
+     */
     public static function forRoute(?string $name): ?string
     {
         if (str_starts_with($name ?? '', 'organization.events.receipt-template')) {
@@ -64,6 +75,7 @@ class EventCollaboration
         return self::sanitize($event->collaborators()->whereKey($organization->id)->first()?->pivot?->duties);
     }
 
+    /** Require both the workspace organization's event grant and the actor's allowed duty. */
     public static function allows(Event $event, string $duty): bool
     {
         $context = app(OrganizationContext::class);
@@ -80,6 +92,7 @@ class EventCollaboration
         abort_unless(self::allows($event, $duty), 403, 'Your organization or officer account is not assigned this event duty.');
     }
 
+    /** Decode multipart JSON assignment fields in place before Form Request validation. */
     public static function prepare(Request $request): void
     {
         foreach (['collaborator_ids', 'collaborator_duties'] as $key) {
@@ -103,6 +116,13 @@ class EventCollaboration
         ];
     }
 
+    /**
+     * Add assignment consistency errors, or abort when a collaborator changes ownership grants.
+     *
+     * Existing collaborators may retain omitted grants; newly selected organizations
+     * must supply them. Non-owners can submit unchanged assignments but cannot add,
+     * remove, or alter organizations' duties. This supplements the field-level rules.
+     */
     public static function validateAssignments(Request $request, Validator $validator): void
     {
         if (! $request->exists('collaborator_ids') && ! $request->exists('collaborator_duties')) {
@@ -140,7 +160,13 @@ class EventCollaboration
         }
     }
 
-    /** @param array<string, mixed> $validated */
+    /**
+     * Persist owner-submitted assignments, preserving omitted existing duties.
+     * No fields means no change; non-owner calls are ignored. Sync removes unselected
+     * collaborators and clears the loaded relation. Transaction scope belongs to the caller.
+     *
+     * @param array<string, mixed> $validated
+     */
     public static function sync(Event $event, array $validated): void
     {
         if (! array_key_exists('collaborator_ids', $validated) && ! array_key_exists('collaborator_duties', $validated)) {
@@ -159,7 +185,16 @@ class EventCollaboration
         $event->unsetRelation('collaborators');
     }
 
-    /** @param array<string, mixed> $validated */
+    /**
+     * Enforce the boundary between event editing and competition management on shared forms.
+     *
+     * Without event-edit permission, compare a filled clone and normalized schedule
+     * against persisted values, rejecting detail or banner changes. Without competition
+     * permission, reject changed competition settings and submitted competition payloads.
+     * The clone is used only for comparison; this method does not persist the event.
+     *
+     * @param array<string, mixed> $validated
+     */
     public static function authorizeCompetitionChanges(Event $event, array $validated, Request $request): void
     {
         $competitionFields = ['competition_kind', 'competition_ruleset', 'overall_scoring_mode', 'games_start_date'];

@@ -7,6 +7,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Parent-event declared team shared across sport entries and cultural contestants.
+ * Code/department support tally identity fallbacks; name, colour, and logo supply
+ * consistent presentation. Provisioning individual category entries is handled by
+ * DeclaredTeamRosterService rather than automatic model events.
+ */
 class CompetitionTeam extends Model
 {
     use HasFactory;

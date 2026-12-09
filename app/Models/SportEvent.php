@@ -10,6 +10,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * Sport category configuration, qualification state, scheduling limits, and champion.
+ * League points are integers; match duration and participant rest are minutes.
+ * Swiss categories use a separate tournament/roster, while bracket sports use teams
+ * and matches. Services enforce format transitions and result-dependent edit limits.
+ */
 class SportEvent extends Model
 {
     /** @use HasFactory<SportEventFactory> */
@@ -116,7 +122,7 @@ class SportEvent extends Model
     }
 
     /**
-     * Athletics categories whose participating roster is frozen, keyed to the lock time (ISO 8601).
+     * Athletics disciplines or combat weight classes whose roster is frozen, keyed to ISO 8601 lock times.
      *
      * @return array<string, string>
      */

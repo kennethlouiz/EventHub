@@ -10,6 +10,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * Match result and its directed winner/loser feeds in a sport's fixture graph.
+ * Scores are integers; profile-specific score_details retain sets, rounds, boards,
+ * metrics, or series data. Results/advancement services coordinate updates rather
+ * than an automatic model save hook.
+ */
 class SportMatch extends Model
 {
     /** @use HasFactory<SportMatchFactory> */
@@ -156,6 +162,11 @@ class SportMatch extends Model
         return $this->belongsTo(SportTeam::class, 'awarded_winner_team_id');
     }
 
+    /**
+     * Resolve only completed outcomes: explicit award, single populated side, exact
+     * chess board points, then scalar scores. Null represents unfinished/tied results;
+     * rounded chess storage scores must not override fractional board winners.
+     */
     public function winnerTeamId(): ?int
     {
         if ($this->status !== self::STATUS_COMPLETED) {
@@ -200,6 +211,7 @@ class SportMatch extends Model
             : $this->away_team_id;
     }
 
+    /** Hash result-bearing attributes for stale-edit detection; schedule fields are excluded. */
     public function resultRevision(): string
     {
         return hash('sha256', json_encode($this->only([
@@ -228,6 +240,7 @@ class SportMatch extends Model
             : $this->home_team_id;
     }
 
+    /** A forfeiting withdrawn loser does not enter its configured losers-bracket feed. */
     public function loserSlotVacated(): bool
     {
         if ($this->loser_to_match_id === null || $this->result_type !== self::RESULT_FORFEIT) {
@@ -244,6 +257,7 @@ class SportMatch extends Model
         return $loser?->isWithdrawn() ?? false;
     }
 
+    /** Cancelled bye/forfeit outcomes represent a known vacant feed rather than an unresolved game. */
     public function hasNoAdvancingParticipant(): bool
     {
         return $this->status === self::STATUS_CANCELLED

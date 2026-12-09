@@ -14,6 +14,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
+/**
+ * Manage student officer memberships and duties for the current organization.
+ *
+ * Membership does not convert a student's account guard. OrganizationContext
+ * resolves workspace access on later requests and intersects event grants.
+ */
 class OfficerController extends Controller
 {
     /**

@@ -64,6 +64,12 @@ interface EventWorkspaceLayoutProps extends PropsWithChildren {
     event: EventResource;
 }
 
+/**
+ * Provide event-scoped navigation and registration actions for a managed workspace.
+ *
+ * Legacy and multi-category competition payloads both determine available tabs.
+ * Duty filtering controls visibility only; backend routes enforce every action.
+ */
 export default function EventWorkspaceLayout({
     event,
     children,

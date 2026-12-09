@@ -9,6 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * Judged cultural category or legacy Swiss owner within a parent event.
+ * Rubrics and placement-point overrides belong to the category; entry participation
+ * and results belong to CulturalEntry. Finalization gates championship point awards.
+ */
 class CulturalEvent extends Model
 {
     /** @use HasFactory<CulturalEventFactory> */
@@ -63,6 +68,7 @@ class CulturalEvent extends Model
         return $this->hasMany(CulturalEntry::class);
     }
 
+    /** Use tournament state for legacy Swiss categories, otherwise the judged finalization timestamp. */
     public function isFinalized(): bool
     {
         return $this->isSwiss() ? $this->swissTournament?->status === 'finalized' : $this->finalized_at !== null;

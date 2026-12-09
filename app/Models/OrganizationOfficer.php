@@ -2,16 +2,22 @@
 
 namespace App\Models;
 
+use App\Concerns\InvalidatesAdminOverview;
 use App\Support\OfficerDuties;
 use Database\Factories\OrganizationOfficerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * A student's organization membership and explicit tool duties.
+ * Position is a display label rather than an implicit permission role. Workspace
+ * resolution checks current membership and duty helpers discard unknown stored grants.
+ */
 class OrganizationOfficer extends Model
 {
     /** @use HasFactory<OrganizationOfficerFactory> */
-    use HasFactory;
+    use HasFactory, InvalidatesAdminOverview;
 
     /**
      * @var list<string>

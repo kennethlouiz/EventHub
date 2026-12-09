@@ -5,6 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * Service-written Swiss action history with actor snapshots, reason, and before/after payloads.
+ * These records document mutations; the model itself does not enforce append-only access.
+ */
 class SwissAudit extends Model
 {
     use HasFactory;

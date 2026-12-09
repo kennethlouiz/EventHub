@@ -14,6 +14,7 @@ class SportEventFactory extends Factory
 {
     protected $model = SportEvent::class;
 
+    /** Choose sport/profile/bracket settings explicitly for deterministic scoring and fixture tests. */
     public function definition(): array
     {
         return [

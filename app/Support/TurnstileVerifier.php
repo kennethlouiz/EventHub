@@ -6,6 +6,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Validate enabled Cloudflare Turnstile checks before protected auth actions.
+ *
+ * Configuration controls enablement and server credentials; callers must still
+ * perform credential checks and rate limiting. Never log provider tokens.
+ */
 class TurnstileVerifier
 {
     public static function enabled(): bool

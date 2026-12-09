@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use League\Flysystem\UnableToWriteFile;
 
+/** Store team avatars on the public disk and restrict cleanup to the team's managed directory. */
 class CompetitionTeamAvatar
 {
     public const MAX_SIZE_KILOBYTES = 10240;
@@ -20,6 +21,11 @@ class CompetitionTeamAvatar
         return ['image', 'mimes:png,jpg,jpeg,webp', 'max:'.self::MAX_SIZE_KILOBYTES];
     }
 
+    /**
+     * Store a caller-validated upload and return its disk-relative path without saving the model.
+     *
+     * @throws ValidationException The disk returned failure or an UnableToWriteFile was caught.
+     */
     public function store(CompetitionTeam $team, UploadedFile $file, string $field = 'avatar'): string
     {
         try {
@@ -36,6 +42,7 @@ class CompetitionTeamAvatar
         return $path;
     }
 
+    /** Best-effort deletion by managed-directory prefix; external/shared paths are left untouched. */
     public function deleteManaged(CompetitionTeam $team, ?string $path): void
     {
         if ($path !== null && str_starts_with($path, $this->directory($team).'/')) {

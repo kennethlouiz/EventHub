@@ -6,6 +6,13 @@ use App\Models\Event;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
+/**
+ * Normalize and validate continuous versus selected-day event schedules.
+ *
+ * Shared by event requests and venue checks. Schedule-day wall clocks use the
+ * application timezone; outer start/end bounds are not continuous availability
+ * when the event specifies selected days.
+ */
 class EventSchedule
 {
     public static function prepare(FormRequest $request): void

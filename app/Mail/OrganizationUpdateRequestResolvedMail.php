@@ -10,6 +10,11 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Render an organization identity-change review outcome and optional administrator notes.
+ * Review controllers currently send synchronously after processing the request;
+ * this mailable changes no request/account state and does not automatically queue itself.
+ */
 class OrganizationUpdateRequestResolvedMail extends Mailable
 {
     use Queueable, SerializesModels;

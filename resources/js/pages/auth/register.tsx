@@ -42,6 +42,13 @@ type RegisterProps = {
     };
 };
 
+/**
+ * Stage organization signup, then verify/resend the emailed registration code.
+ *
+ * Pending registration is server-session state, not an account already created.
+ * Resend timing and visible stages reflect server props; validation, expiry and
+ * final creation remain in RegisterController.
+ */
 export default function Register({
     turnstileEnabled,
     turnstileSiteKey,

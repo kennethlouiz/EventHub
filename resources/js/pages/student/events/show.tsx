@@ -177,6 +177,13 @@ function registrationStatusBadge(event: EventResource) {
     );
 }
 
+/**
+ * Present event participation, registration answers, announcements and evaluation access.
+ *
+ * Question IDs and eligibility arrive from server resources. Local validation
+ * gives feedback only; registration/attendance/evaluation rules are enforced on
+ * submission. Structured Other answers preserve selections separately from text.
+ */
 export default function EventDashboard({
     event: eventProp,
     receipt,
@@ -294,6 +301,7 @@ export default function EventDashboard({
         });
     };
 
+    // Validate the visible question schema before serializing the backend answer contract.
     const handleConfirmSubmit = () => {
         const errors: AnswerErrors = {};
 

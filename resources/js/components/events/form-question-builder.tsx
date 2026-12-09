@@ -63,6 +63,14 @@ function focusField(element: HTMLElement | null) {
     });
 }
 
+/**
+ * Edit registration/evaluation questions without replacing persistent identities.
+ *
+ * Local keys stabilize React editing and reference sections before server IDs
+ * exist. Reordering/deletion is submitted as a complete draft; backend
+ * SyncFormQuestions owns persistence, section-removal rules and final limits.
+ * Registration-only Other options must stay compatible with answer validation.
+ */
 export function FormQuestionBuilder({
     mode,
     questions,
@@ -263,6 +271,7 @@ export function FormQuestionBuilder({
         ]);
     };
 
+    // Persistence boundary: submit identities/order together; the server reconciles deletions.
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (locked) return;

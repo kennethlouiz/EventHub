@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * One named judge's criterion scores, deductions, and stored two-decimal total.
+ * Score calculation/validation occurs in the scoring workflow; saving this model
+ * alone does not recalculate the entry's final average or rank.
+ */
 class CulturalScore extends Model
 {
     use HasFactory;

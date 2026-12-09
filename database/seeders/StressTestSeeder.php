@@ -13,6 +13,12 @@ use App\Support\StressTestIsolation;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
+/**
+ * Create synthetic workflow fixtures only after the isolation guard succeeds.
+ *
+ * Uses deterministic test identities and updates existing fixture rows; this is
+ * not a production account seed or a safe procedure for operational databases.
+ */
 class StressTestSeeder extends Seeder
 {
     /**

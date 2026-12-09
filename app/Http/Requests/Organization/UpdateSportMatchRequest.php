@@ -16,6 +16,14 @@ use Illuminate\Support\Facades\Validator as ValidatorFactory;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate direct or detailed results against the sport scoring profile.
+ *
+ * After field validation, checks locked participants/match state and profile
+ * rules including team ties. Completed-result correction uses the submitted
+ * result revision; downstream advancement is handled by the controller/domain
+ * workflow, not by client score summaries.
+ */
 class UpdateSportMatchRequest extends FormRequest
 {
     use AuthorizesOrganizationTools;

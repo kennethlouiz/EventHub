@@ -35,7 +35,8 @@ class DockerShutdownConfigurationTest extends TestCase
         $this->assertSame(['application-storage:/var/www/html/storage'], $configuration['services']['app']['volumes']);
         $this->assertSame('service_healthy', $configuration['services']['app']['depends_on']['database']['condition']);
         $this->assertArrayNotHasKey('ports', $configuration['services']['database']);
-        $this->assertArrayNotHasKey('silo', $configuration['services']['app']['depends_on']);
+        $this->assertSame('service_healthy', $configuration['services']['app']['depends_on']['silo']['condition']);
+        $this->assertEqualsCanonicalizing(['database', 'silo'], array_keys($configuration['services']['app']['depends_on']));
     }
 
     public function test_silo_requires_credentials_and_has_persistent_localhost_bound_storage(): void
@@ -54,7 +55,7 @@ class DockerShutdownConfigurationTest extends TestCase
         ], $silo['ports']);
         $this->assertSame(['silo-data:/data'], $silo['volumes']);
         $this->assertArrayHasKey('silo-data', $configuration['volumes']);
-        $this->assertSame(['CMD', 'silo', 'healthcheck', 'ready'], $silo['healthcheck']['test']);
+        $this->assertSame(['CMD', 'curl', '--fail', '--silent', '--show-error', '--max-time', '5', 'http://127.0.0.1:9000/minio/health/ready'], $silo['healthcheck']['test']);
         $this->assertSame('30s', $silo['healthcheck']['interval']);
         $this->assertSame('10s', $silo['healthcheck']['timeout']);
         $this->assertSame(3, $silo['healthcheck']['retries']);

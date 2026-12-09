@@ -8,6 +8,12 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate submitted answers against this event's evaluation question schema.
+ *
+ * Question IDs, required answers and rating limits are validated here; the
+ * controller separately checks registration, attendance policy and uniqueness.
+ */
 class StoreEvaluationResponseRequest extends FormRequest
 {
     public function authorize(): bool

@@ -59,7 +59,7 @@ Enabled skills (from `boost.json`):
 ### Multi-Guard Authentication
 
 - Three guards: `student`, `organization`, `admin` (defined in `config/auth.php`)
-- Custom `role` middleware (`App\Http\Middleware\RoleMiddleware`) handles guard detection and authorization
+- Custom `role` middleware (`App\Http\Middleware\EnsureUserHasRole`) handles guard detection and authorization; `SetAuthGuard` selects the active guard for shared request handling
 - Use `auth('guard')->user()` or `auth('guard')->check()` for guard-specific access
 - Logout route requires `role:student,organization,admin` middleware
 
@@ -73,7 +73,7 @@ Enabled skills (from `boost.json`):
 ### Route Organization
 
 - Admin routes: `admin.*` prefix, `role:admin` middleware
-- Organization routes: `organization.*` prefix, `role:organization` middleware
+- Organization routes: `organization.*` prefix, `organization.access` and `event.duty` middleware; authorized student officers can enter a managed organization workspace
 - Student routes: `student.*` prefix, `role:student` middleware
 - Controllers namespaced: `App\Http\Controllers\{Admin|Organization|Student}\`
 
@@ -81,8 +81,8 @@ Enabled skills (from `boost.json`):
 
 - Pages in `resources/js/pages/` with role-specific subdirectories
 - Shared layouts in `resources/js/layouts/`
-- Wayfinder-generated routes in `resources/js/wayfinder/`
-- SSR enabled via `@inertiajs/vite` and `npm run dev:ssr`
+- Generated controller actions and named routes are in `resources/js/actions/` and `resources/js/routes/`; `resources/js/wayfinder/` contains generated helper code. Do not edit generated files.
+- The current Vite configuration uses `laravel-vite-plugin` with `resources/js/ssr.tsx`. Use `composer run dev` for local Vite development or `composer run dev:ssr` for the built SSR bundle and separate SSR process. Docker Supervisor starts SSR separately.
 
 ### Testing
 
@@ -107,6 +107,7 @@ Enabled skills (from `boost.json`):
 ## Documentation Files
 
 - You must only create documentation files if explicitly requested by the user.
+- The root README and `docs/` guides are the technical turnover entry points. Keep permission, payload, state, timing, and operational documentation synchronized with changes; see `docs/documentation-standards.md`.
 
 ## Replies
 
@@ -192,7 +193,7 @@ Enabled skills (from `boost.json`):
 - Axios has been removed. Use the built-in XHR client with interceptors, or install Axios separately if needed.
 - `Inertia::lazy()` / `LazyProp` has been removed. Use `Inertia::optional()` instead.
 - Prop types (`Inertia::optional()`, `Inertia::defer()`, `Inertia::merge()`) work inside nested arrays with dot-notation paths.
-- SSR works automatically in Vite dev mode with `@inertiajs/vite` - no separate Node.js server needed during development.
+- Inertia v3 supports automatic development SSR through `@inertiajs/vite`, but this workspace currently uses `laravel-vite-plugin` and the separate SSR process described above.
 - Event renames: `invalid` is now `httpException`, `exception` is now `networkError`.
 - `router.cancel()` replaced by `router.cancelAll()`.
 - The `future` configuration namespace has been removed - all v2 future options are now always enabled.

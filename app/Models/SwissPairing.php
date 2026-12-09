@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * One Swiss board or single-player bye. Point fields are integer hundredths.
+ * The tournament service validates mutually exclusive opponent/bye identities and
+ * awards bye results on publication; RESULTS lists submitted non-bye outcomes only.
+ */
 class SwissPairing extends Model
 {
     use HasFactory;

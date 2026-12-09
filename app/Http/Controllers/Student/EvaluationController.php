@@ -87,6 +87,11 @@ class EvaluationController extends Controller
 
     /**
      * Submit an evaluation for an event with active evaluation.
+     *
+     * Requires an eligible registered/waitlisted student and the event's current
+     * attendance rule. Response uniqueness and answers are persisted together;
+     * certificate eligibility is rechecked after commit and still requires
+     * attendance even when evaluation itself does not.
      */
     public function store(
         StoreEvaluationResponseRequest $request,

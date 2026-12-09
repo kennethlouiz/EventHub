@@ -36,6 +36,12 @@ interface EditEventProps {
     organizations: OrganizationSummary[];
 }
 
+/**
+ * Edit event metadata while preserving server-controlled verification history.
+ *
+ * Material schedule/venue changes can require renewed verification; publication
+ * controls express intent, while the server derives the resulting states.
+ */
 export default function EditEvent({
     event,
     categories,

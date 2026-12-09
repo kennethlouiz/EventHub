@@ -21,6 +21,11 @@ class AthleticsResultNormalizer
     public const MAX_ATHLETES_PER_DEPARTMENT_PER_EVENT = 2;
 
     /**
+     * Normalize marks to three decimals (seconds for track, metres for field events).
+     * Missing places trigger a complete mark-based ranking of finishers, preserving
+     * equal marks as shared competition ranks. Nonfinishers lose place/mark values.
+     * Return field errors for the caller to merge; no results are persisted here.
+     *
      * @param  list<array<string, mixed>>  $rows
      * @return array{
      *     rows: list<array{sport_team_id: int, sport_team_member_id: int|null, status: string, place: int|null, mark: float|null}>,
@@ -108,7 +113,9 @@ class AthleticsResultNormalizer
     }
 
     /**
-     * Each athlete may enter three individual events and two relays across the whole competition.
+     * Enforce three individual disciplines and two relays within this SportEvent's saved results.
+     * Identity uses student ID or normalized name plus department; relay participation
+     * includes every named roster member. The discipline being replaced is excluded.
      *
      * @param  Collection<int, SportTeam>  $teams
      * @param  array<int, array<string, mixed>>  $normalized

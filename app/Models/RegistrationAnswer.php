@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Store structured option selections and separate Other text alongside legacy answer_text. */
 class RegistrationAnswer extends Model
 {
     /** @use HasFactory<RegistrationAnswerFactory> */
@@ -28,7 +29,13 @@ class RegistrationAnswer extends Model
         return ['selected_options' => 'array'];
     }
 
-    /** @return list<string> */
+    /**
+     * Prefer structured selections; otherwise interpret the legacy answer string.
+     * Legacy checkbox values are comma-delimited, so labels containing commas cannot
+     * be reconstructed unambiguously. Other text is not mixed into this selection list.
+     *
+     * @return list<string>
+     */
     public function selectedOptions(RegistrationQuestion $question): array
     {
         if ($this->selected_options !== null) {

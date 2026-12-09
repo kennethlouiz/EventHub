@@ -8,6 +8,12 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
+/**
+ * Email a login-cooldown notice with snapshotted IP and attempt/expiry instants.
+ * LoginProtection controls dispatch deduplication. The configured notification mail
+ * connection controls deferred/queued versus synchronous delivery; supported queues
+ * retry up to three attempts with 30/120-second backoff. This message does not lock accounts.
+ */
 class OrganizationLoginAlert extends Notification implements ShouldQueue
 {
     use Queueable;

@@ -13,6 +13,12 @@ use Illuminate\Support\Facades\Validator as ValidatorFactory;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate a scheduled match and its locked participant identities.
+ *
+ * Structural IDs are checked against the selected sport; after-validation guards
+ * protect roster/discipline restrictions before fixture mutations proceed.
+ */
 class StoreSportMatchRequest extends FormRequest
 {
     use AuthorizesOrganizationTools;

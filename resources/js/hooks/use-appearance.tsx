@@ -73,6 +73,11 @@ const mediaQuery = (): MediaQueryList | null => {
 
 const handleSystemThemeChange = (): void => applyTheme(currentAppearance);
 
+/**
+ * Initialize browser theme storage/cookie and its system-preference listener.
+ *
+ * Invoke from the application bootstrap, not repeatedly from page renders.
+ */
 export function initializeTheme(): void {
     if (typeof window === 'undefined') return;
 
@@ -84,6 +89,11 @@ export function initializeTheme(): void {
     mediaQuery()?.addEventListener('change', handleSystemThemeChange);
 }
 
+/**
+ * Subscribe to shared appearance state with an SSR-safe system snapshot.
+ *
+ * Updates persist browser preference and notify subscribers; no server account setting is changed.
+ */
 export function useAppearance(): UseAppearanceReturn {
     const appearance: Appearance = useSyncExternalStore(
         subscribe,

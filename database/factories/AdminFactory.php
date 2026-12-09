@@ -48,7 +48,7 @@ class AdminFactory extends Factory
     }
 
     /**
-     * Indicate that the user signed up with Google.
+     * Populate Google-linked model fields for tests; this does not enable admin OAuth sign-in.
      */
     public function withGoogle(): static
     {

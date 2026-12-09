@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\ResolvesUploadedAvatar;
 use Database\Factories\StudentFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,10 +12,16 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
+/**
+ * Student-guard account and academic profile, also the actor in officer workspaces.
+ * Profile completion and suspension are timestamp flags; controllers/middleware
+ * enforce their access effects. Serialized role is virtual and credential/2FA
+ * material stays hidden; password assignments use the hashed cast.
+ */
 class Student extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<StudentFactory> */
-    use HasFactory, Notifiable, TwoFactorAuthenticatable;
+    use HasFactory, Notifiable, ResolvesUploadedAvatar, TwoFactorAuthenticatable;
 
     /**
      * The table associated with the model.

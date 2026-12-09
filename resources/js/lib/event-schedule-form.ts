@@ -5,6 +5,11 @@ export type ScheduleDayDraft = {
 };
 
 /** Derive the legacy bounds without changing row order or hiding incomplete rows. */
+/**
+ * Derive outer wall-clock bounds from selected dates without filling gap days.
+ *
+ * Uses sortable local datetime strings; backend schedule validation remains authoritative.
+ */
 export function scheduleDayBounds(days: ScheduleDayDraft[]) {
     const starts = days
         .filter((day) => day.date && day.start_time)

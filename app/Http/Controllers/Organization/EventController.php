@@ -95,7 +95,11 @@ class EventController extends Controller
     }
 
     /**
-     * Store a newly created event.
+     * Persist an organization-owned event and optionally submit its proposal.
+     *
+     * Approval attributes are derived server-side. Uploads, model persistence,
+     * review history, mail, collaboration, and actor stamping run in sequence;
+     * this action does not wrap those side effects in a single transaction.
      */
     public function store(StoreEventRequest $request): RedirectResponse
     {
@@ -196,7 +200,11 @@ class EventController extends Controller
     }
 
     /**
-     * Update the given event.
+     * Update an authorized non-competition event through verification rules.
+     *
+     * Captures the old schedule for rescheduling notices and routes competition
+     * edits to their dedicated workflow. Ownership controls collaborator changes;
+     * policy access alone does not grant permission to replace collaborators.
      */
     public function update(UpdateEventRequest $request, Event $event): RedirectResponse
     {
@@ -392,7 +400,7 @@ class EventController extends Controller
         Gate::forUser($this->organization($request))->authorize('view', $event);
         abort_if($event->proposal_path === null, 404);
 
-        return Storage::disk('local')->download($event->proposal_path, 'saso-proposal.pdf');
+        return Storage::disk('private')->download($event->proposal_path, 'saso-proposal.pdf');
     }
 
     /**

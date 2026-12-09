@@ -128,6 +128,7 @@ function wait(ms: number): Promise<void> {
     });
 }
 
+/** Stop residual camera tracks even when the scanner library's own teardown fails. */
 function releaseScannerMediaTracks(): void {
     const element = document.getElementById(SCANNER_ELEMENT_ID);
 
@@ -416,6 +417,17 @@ export interface QrAttendancePanelProps {
     sessionPageUrl: (sessionId: number) => string;
 }
 
+/**
+ * Manage manual attendance sessions, camera scanning and the selected roster.
+ *
+ * Props contain server-authorized event/session summaries. Browser camera use
+ * needs permission and a secure context; facing-mode/device fallbacks support
+ * mobile browsers. Scanner DOM stays mounted while hidden because Html5Qrcode
+ * owns it. Camera start/stop and effect cleanup must release media tracks.
+ *
+ * The server validates QR signatures and eligibility. Client in-flight/throttle
+ * guards reduce repeated scans; they do not establish attendance authorization.
+ */
 export default function QrAttendancePanel({
     selectedEvent,
     selectedEventId,
@@ -1135,6 +1147,7 @@ export default function QrAttendancePanel({
         await startCamera();
     };
 
+    // Scan ingestion: session guards, 2.5-second throttle, server result and roster reconciliation.
     const handleScan = async (rawToken: string) => {
         const token = rawToken.trim();
         if (
@@ -1254,6 +1267,7 @@ export default function QrAttendancePanel({
         }
     };
 
+    // Roster presentation state remains local; session counts are refreshed from the server.
     const toggleSortColumn = (column: 'name' | 'class' | 'status' | 'time') => {
         if (column === 'name') {
             setSortBy((prev) =>

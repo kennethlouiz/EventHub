@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
+/**
+ * Event proposal review history with action, remarks, proposal path, and actor snapshot.
+ * Proposal storage/access rules live in EventVerification; the polymorphic actor
+ * relation may be unavailable later while actor_name retains the recorded label.
+ */
 class EventVerificationReview extends Model
 {
     /**

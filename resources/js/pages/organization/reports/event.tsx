@@ -86,6 +86,12 @@ function emptySlotLabel(match: { status: string; result_type: string | null }): 
     return match.status === 'completed' && match.result_type === 'bye' ? 'BYE' : 'TBD';
 }
 
+/**
+ * Present a single event's authoritative report and exportable sections.
+ *
+ * Competition results, attendance and evaluation metrics retain their distinct
+ * units/populations; absence of a rating is not a zero rating.
+ */
 export default function EventReport({ report }: PageProps) {
     const {
         event,

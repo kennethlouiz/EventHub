@@ -10,7 +10,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // Moves events through published -> ongoing -> completed and emails registrants
-// the moment an event starts, even when nobody is browsing the site.
+// on the next scheduler tick after it starts, even without page requests.
 Schedule::call(fn () => Event::syncLifecycleStatuses())
     ->name('sync-event-lifecycle')
     ->everyMinute()

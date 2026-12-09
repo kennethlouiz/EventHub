@@ -15,6 +15,10 @@ class SportByeResolver
 {
     /**
      * @param  Collection<int, SportMatch>  $matches  Every match of one sport event.
+     * Missing participant IDs alone are not byes: recursively inspect every inbound
+     * feed. Memoization avoids repeated traversal; a detected cycle is treated as
+     * unresolved rather than declaring a slot vacant. No models are changed.
+     *
      * @return array<int, array{home: bool, away: bool}> Only matches with at least one BYE slot, keyed by match id.
      */
     public function byeSlots(Collection $matches): array

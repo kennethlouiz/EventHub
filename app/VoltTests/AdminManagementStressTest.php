@@ -7,6 +7,13 @@ use App\Support\StressTestScenario;
 use VoltTest\Laravel\Contracts\VoltTestCase;
 use VoltTest\Laravel\VoltTestManager;
 
+/**
+ * Exercise synthetic administrator management/moderation against the isolated target.
+ *
+ * Scenario weights describe traffic mix, not coverage or concurrency guarantees.
+ * Uses StressTestConfiguration/Scenario and dedicated fixtures; never target real
+ * accounts. See docs/testing.md for isolation and harness prerequisites.
+ */
 class AdminManagementStressTest implements VoltTestCase
 {
     public function define(VoltTestManager $manager): void

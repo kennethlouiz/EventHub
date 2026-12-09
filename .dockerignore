@@ -22,8 +22,10 @@
 !package.json
 !package-lock.json
 !.npmrc
+!.gitignore
 !tsconfig.json
 !vite.config.ts
+!Approved-2025-Intramurals-Proposal.pdf
 bootstrap/cache/**
 bootstrap/ssr/**
 database/*.sqlite*

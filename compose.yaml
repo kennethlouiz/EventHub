@@ -1,4 +1,6 @@
 name: eventhub
+# Three long-running services. App processes share one container; bucket/user
+# provisioning is manual, with no silo-init service in this manifest.
 
 services:
   database:
@@ -25,6 +27,8 @@ services:
         max-file: "3"
 
   app:
+    # Compose interpolation and env_file differ: pass --env-file .env.docker.
+    # Container DNS uses database/silo; host localhost endpoints serve operators.
     container_name: eventhub-app
     image: eventhub:${IMAGE_TAG:-local}
     build:
@@ -36,6 +40,11 @@ services:
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      SILO_ACCESS_KEY_ID: ${SILO_ACCESS_KEY_ID:?Set SILO_ACCESS_KEY_ID in .env.docker}
+      SILO_SECRET_ACCESS_KEY: ${SILO_SECRET_ACCESS_KEY:?Set SILO_SECRET_ACCESS_KEY in .env.docker}
+      SILO_ROOT_USER: ""
+      SILO_ROOT_PASSWORD: ""
       DB_CONNECTION: mysql
       DB_HOST: database
       DB_PORT: "3306"
@@ -62,6 +71,8 @@ services:
       - application-storage:/var/www/html/storage
     depends_on:
       database:
+        condition: service_healthy
+      silo:
         condition: service_healthy
     healthcheck:
       test: [CMD, eventhub-healthcheck]
@@ -92,7 +103,7 @@ services:
     volumes:
       - silo-data:/data
     healthcheck:
-      test: [CMD, silo, healthcheck, ready]
+      test: [CMD, curl, --fail, --silent, --show-error, --max-time, '5', http://127.0.0.1:9000/minio/health/ready]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -105,6 +116,8 @@ services:
         max-file: "3"
 
 volumes:
+  # Preserve volumes during upgrades. DB rows, Silo objects and local/runtime
+  # application storage are separate assets for the ICTU backup procedure.
   database-data:
   application-storage:
   silo-data:

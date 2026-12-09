@@ -9,6 +9,11 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Render an organizer-facing verified/returned/rejected proposal decision.
+ * EventVerification currently uses synchronous send and owns the state transition;
+ * the action only selects message content. Queueable does not automatically defer delivery.
+ */
 class EventVerificationDecidedMail extends Mailable
 {
     use Queueable, SerializesModels;

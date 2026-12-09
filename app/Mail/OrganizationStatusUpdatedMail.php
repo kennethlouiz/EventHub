@@ -10,6 +10,11 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Notify an organization of an approval/status decision already made by the admin controller.
+ * Current callers use synchronous send; Queueable supplies options without forcing
+ * queue delivery. The provided status selects presentation and does not change the account.
+ */
 class OrganizationStatusUpdatedMail extends Mailable
 {
     use Queueable, SerializesModels;

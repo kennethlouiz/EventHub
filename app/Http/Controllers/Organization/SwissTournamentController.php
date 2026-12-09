@@ -17,6 +17,12 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Expose managed cultural/sport Swiss workspaces and operation dispatch.
+ *
+ * Resolves the category under its event, checks competition access, then passes
+ * validated mutation payloads/revisions to the shared Swiss domain service.
+ */
 class SwissTournamentController extends Controller
 {
     public function show(Event $event, CulturalEvent $culturalEvent, SwissTournamentService $service): Response

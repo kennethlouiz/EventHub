@@ -14,6 +14,15 @@ export interface UseInactivityTimerOptions {
 const STORAGE_KEY_LAST_ACTIVE = 'eventhub_last_active_at';
 const STORAGE_KEY_LOGGED_OUT = 'eventhub_session_logged_out';
 
+/**
+ * Coordinate browser idle warnings, keepalive and cross-tab logout.
+ *
+ * inactivityTimeoutMinutes starts the warning; its duration is added to idle
+ * time. warningSeconds takes precedence over warningMinutes/its legacy alias.
+ * Browser activity does not replace server session/authorization enforcement.
+ * Logout clears local draft/session state; effects clean up their timers,
+ * activity/storage listeners and keepalive interval.
+ */
 export const useInactivityTimer = ({
     inactivityTimeoutMinutes = 1,
     warningMinutes,

@@ -472,6 +472,12 @@ class CulturalScoringController extends Controller
         return back()->with('toast_success', 'Participation confirmed. Review and finalize the category results.');
     }
 
+    /**
+     * Finalize cultural rankings through the configured scoring/rules workflow.
+     *
+     * This is an authorized mutation, not merely a UI sort; persisted participation
+     * and an explicit participating podium selection determine finalization.
+     */
     public function finalize(FinalizeCulturalRankingsRequest $request, Event $event, CulturalEvent $culturalEvent): RedirectResponse
     {
         /** @var Organization $organization */

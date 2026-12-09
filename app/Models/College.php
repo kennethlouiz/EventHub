@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
+/** Academic college with a stable code and aliases preserving previously stored profile labels. */
 class College extends Model
 {
     /** @use HasFactory<CollegeFactory> */
@@ -25,6 +26,10 @@ class College extends Model
         return ['aliases' => 'array', 'is_active' => 'boolean'];
     }
 
+    /**
+     * Prevent code reassignment, normalize its lookup key, and append prior names as aliases.
+     * Successful saves invalidate AcademicCatalog's snapshot; inactive records remain resolvable.
+     */
     protected static function booted(): void
     {
         static::saving(function (self $record): void {

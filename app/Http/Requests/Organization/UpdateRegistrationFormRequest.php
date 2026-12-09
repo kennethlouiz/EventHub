@@ -11,6 +11,12 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate the complete registration form definition and section references.
+ *
+ * Checks option/Other support and draft structure before SyncFormQuestions
+ * reconciles persistent identities inside the controller's transaction.
+ */
 class UpdateRegistrationFormRequest extends FormRequest
 {
     use AuthorizesOrganizationTools, ValidatesFormSections;

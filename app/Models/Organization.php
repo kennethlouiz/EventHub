@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Concerns\InvalidatesAdminOverview;
+use App\Concerns\ResolvesUploadedAvatar;
 use App\Support\AcademicCatalog;
 use App\Support\Departments;
 use Database\Factories\OrganizationFactory;
@@ -15,10 +17,15 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
+/**
+ * Organization-guard account owning events and hosting student officer workspaces.
+ * College/institutional affiliation is separate from approval status and suspension.
+ * Credential fields are hidden from serialization; assigning passwords hashes them.
+ */
 class Organization extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<OrganizationFactory> */
-    use HasFactory, Notifiable, TwoFactorAuthenticatable;
+    use HasFactory, InvalidatesAdminOverview, Notifiable, ResolvesUploadedAvatar, TwoFactorAuthenticatable;
 
     /**
      * The table associated with the model.
@@ -124,6 +131,9 @@ class Organization extends Authenticatable implements MustVerifyEmail
     /**
      * Students that belong to this organization's department, or null when the
      * organization has no department (institutional or unassigned).
+     * Only completed profiles are included. Catalog aliases preserve matching for
+     * historical department labels; a null result must not become an unrestricted
+     * all-students query in callers.
      *
      * @return Builder<Student>|null
      */

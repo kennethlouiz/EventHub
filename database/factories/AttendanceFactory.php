@@ -15,6 +15,11 @@ class AttendanceFactory extends Factory
 {
     protected $model = Attendance::class;
 
+    /**
+     * Create a session under the resolved event ID. Tests overriding the session
+     * must also align event/student registration and session timing when exercising
+     * scanner or certificate eligibility; the factory does not establish those prerequisites.
+     */
     public function definition(): array
     {
         return [

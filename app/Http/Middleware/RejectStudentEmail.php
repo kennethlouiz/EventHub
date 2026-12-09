@@ -12,7 +12,8 @@ class RejectStudentEmail
 {
     /**
      * Reject password reset requests for student (@my.cspc.edu.ph) emails.
-     * Students authenticate with Google only and have no password to reset.
+     * Institutional student access uses Google; this checks the email suffix rather
+     * than looking up student records or asserting that every student lacks a password.
      *
      * @param  Closure(Request): (Response)  $next
      */

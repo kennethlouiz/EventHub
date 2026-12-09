@@ -11,6 +11,12 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Validator;
 
+/**
+ * Authorize owner-only event deletion and validate the acting account's password.
+ *
+ * The managed organization can differ from the real student officer identity;
+ * EventPolicy ownership is necessary but does not replace this confirmation.
+ */
 class DeleteEventRequest extends FormRequest
 {
     /**

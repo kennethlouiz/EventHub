@@ -6,6 +6,12 @@ use App\Support\AcademicCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate administrator college identities while keeping existing codes immutable.
+ *
+ * AcademicCatalog checks normalized names/codes/aliases for identity collisions;
+ * renaming an entry must preserve resolution of its historical labels.
+ */
 class CollegeRequest extends FormRequest
 {
     public function authorize(): bool

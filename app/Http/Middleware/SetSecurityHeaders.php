@@ -10,7 +10,12 @@ use Symfony\Component\HttpFoundation\Response;
 class SetSecurityHeaders
 {
     /**
-     * Handle an incoming request and apply recommended security headers.
+     * Apply the application's CSP, browser capability, transport, and cache headers.
+     *
+     * CSP permits Turnstile, Bunny fonts, Google avatars, and WebSocket connections.
+     * Local mode additionally admits Vite development origins and unsafe-eval.
+     * HTTPS/proxy/ngrok detection enables HSTS and insecure-request upgrading;
+     * authenticated responses are marked no-store across all three guards.
      *
      * @param  Closure(Request): (Response)  $next
      */

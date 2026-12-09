@@ -18,11 +18,15 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
 
+/**
+ * Establish multi-guard sessions, deferring confirmed two-factor accounts to Fortify.
+ */
 class LoginController extends Controller
 {
     /**
      * The model classes for each role/guard that may sign in with email and password.
-     * Students are intentionally excluded: they sign in with Google only.
+     * Institutional students use Google; login() additionally accepts student
+     * credentials for the @eventhub.test address suffix.
      */
     private const GUARD_MODELS = [
         'admin' => Admin::class,
@@ -44,7 +48,15 @@ class LoginController extends Controller
     }
 
     /**
-     * Handle a login request.
+     * Validate credentials after Turnstile and cooldown checks, then select a guard.
+     *
+     * Admins are checked before organizations; test-domain students are checked last.
+     * Failed credentials count toward LoginProtection; suspended accounts are rejected
+     * without establishing a session. Confirmed 2FA stores a pending identity instead
+     * of authenticating it. Direct login regenerates the session and honors its
+     * intended destination before using the role dashboard fallback.
+     *
+     * @throws ValidationException Invalid credentials or a suspended account.
      */
     public function login(Request $request, LoginProtection $protection): RedirectResponse
     {
@@ -121,7 +133,9 @@ class LoginController extends Controller
     }
 
     /**
-     * Log the user out of the application.
+     * Log out all three guards and invalidate the shared session and CSRF token.
+     * Inertia history is cleared so prior authenticated pages cannot be revisited
+     * using their retained client-side history state.
      */
     public function logout(Request $request): RedirectResponse
     {

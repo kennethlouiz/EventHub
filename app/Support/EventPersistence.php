@@ -7,6 +7,13 @@ use App\Models\SportEvent;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Prepare event attributes, uploads and nested competition persistence.
+ *
+ * Used by event/sport controllers after Form Request validation. Methods may
+ * write disks or mutate related rows; callers own authorization and transaction
+ * boundaries. Upload side effects are not rolled back by DB transactions.
+ */
 class EventPersistence
 {
     /**

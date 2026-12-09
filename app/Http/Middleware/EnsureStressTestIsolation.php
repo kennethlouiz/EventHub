@@ -10,7 +10,8 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureStressTestIsolation
 {
     /**
-     * Handle an incoming request.
+     * Hide stress-test endpoints with 404 unless the isolation feature is enabled.
+     * This flag check delegates environment/database safeguards to StressTestIsolation.
      *
      * @param  Closure(Request): (Response)  $next
      */

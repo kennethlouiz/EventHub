@@ -1,3 +1,8 @@
+/**
+ * Editable Swiss configuration; decimal point strings are normalized to fixed-point units on the server.
+ *
+ * Revision identifies the server snapshot and must accompany managed mutations.
+ */
 export interface SwissSettings {
     round_count: number;
     max_players: number | '';

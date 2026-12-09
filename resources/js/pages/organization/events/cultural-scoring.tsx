@@ -204,6 +204,12 @@ function ParticipationSelector({
     );
 }
 
+/**
+ * Coordinate cultural entries, rubric/quiz scores, participation and finalization.
+ *
+ * Local dialogs stage edits; server rules determine eligibility, deductions and
+ * rankings. Competition refresh must wait while score entry is dirty.
+ */
 export default function CulturalScoringPage({
     event,
     culturalEvent,
@@ -461,6 +467,7 @@ export default function CulturalScoringPage({
         );
     };
 
+    // Scoring dialogs stage rubric inputs separately from entry identity/participation edits.
     const handleOpenScoreModal = (entry: CulturalEntry) => {
         setSelectedEntry(entry);
         const existingCount = entry.scores?.length ?? 0;
@@ -574,6 +581,7 @@ export default function CulturalScoringPage({
         );
     };
 
+    // Finalization selects an explicit podium after participation is confirmed on the server.
     const handleOpenFinalize = () => {
         finalizeForm.clearErrors();
         finalizeForm.setData('podium_entry_ids', Array.from({ length: podiumCount }, (_, index) =>

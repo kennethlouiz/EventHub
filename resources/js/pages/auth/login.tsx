@@ -46,6 +46,12 @@ function GoogleIcon({ className }: { className?: string }) {
     );
 }
 
+/**
+ * Submit password credentials/Turnstile or begin institutional Google sign-in.
+ *
+ * Server redirects select the guard and any two-factor challenge. Page/field
+ * errors remain server-owned; button visibility is not an authorization boundary.
+ */
 export default function Login({ canRegister, canResetPassword = true, turnstileEnabled, turnstileSiteKey, errors: pageErrors }: Props) {
     const turnstile = useTurnstile();
     const [showPassword, setShowPassword] = useState(false);

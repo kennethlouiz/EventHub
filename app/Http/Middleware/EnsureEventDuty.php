@@ -13,7 +13,14 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureEventDuty
 {
-    /** @param Closure(Request): Response $next */
+    /**
+     * Require event visibility and the mapped event duty for bound event routes.
+     * Competition edit/update accepts event-edit duty, or competition duty while
+     * the event has not concluded. Routes with no event or mapped duty pass through
+     * for their controller/policy checks; collaborator management uses ownership.
+     *
+     * @param Closure(Request): Response $next
+     */
     public function handle(Request $request, Closure $next): Response
     {
         $event = $request->route('event');

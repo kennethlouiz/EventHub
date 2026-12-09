@@ -9,13 +9,29 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 
+/**
+ * Cache generated participation PNGs on the private disk.
+ *
+ * Coordinates concurrent generation with the configured cache lock store.
+ * Certificate eligibility is enforced upstream, not by this file service.
+ */
 class StudentCertificateFile
 {
     public function __construct(private StudentCertificateImage $image) {}
 
+    /**
+     * Read or render PNG bytes, then persist the verified private object key.
+     *
+     * Generation uses a 120-second lock lease and waits at most ten seconds.
+     * A recorded key is read directly; a missing/corrupt object raises an error
+     * rather than silently replacing an issued certificate.
+     *
+     * @throws RuntimeException When reading, publishing or saving the key fails.
+     * @throws \Illuminate\Contracts\Cache\LockTimeoutException When generation stays locked.
+     */
     public function png(Certificate $certificate): string
     {
-        $disk = Storage::disk('local');
+        $disk = Storage::disk('private');
         $path = "student-certificates/{$certificate->id}-{$certificate->certificate_code}.png";
 
         if ($certificate->file_path === $path) {
@@ -52,6 +68,12 @@ class StudentCertificateFile
         return $png;
     }
 
+    /**
+     * Write a temporary object, move to its final key and attempt temp cleanup.
+     *
+     * Adapter move semantics differ: an S3 move must not be described as a
+     * filesystem-atomic rename or part of a database transaction.
+     */
     private function publish(FilesystemAdapter $disk, string $path, string $png): void
     {
         $temporaryPath = $path.'.'.Str::uuid().'.tmp';

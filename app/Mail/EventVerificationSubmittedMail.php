@@ -9,6 +9,11 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Render an administrator notice for an event proposal submitted to verification.
+ * EventVerification currently invokes synchronous send; Queueable/SerializesModels
+ * support caller-chosen queueing but do not dispatch a job or change proposal state.
+ */
 class EventVerificationSubmittedMail extends Mailable
 {
     use Queueable, SerializesModels;

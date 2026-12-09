@@ -1,6 +1,13 @@
 import { usePage } from '@inertiajs/react';
 import type { EventResource } from '@/types';
 
+/**
+ * Derive UI visibility from event-specific grants or the current officer workspace.
+ *
+ * Supports plain/wrapped event props and selectedEvent dashboards. Effective
+ * event duties take precedence over workspace duties. This helper never grants
+ * server permission; middleware, policies and domain checks remain required.
+ */
 export function useOfficerAccess() {
     const props = usePage().props;
     const { auth } = props;

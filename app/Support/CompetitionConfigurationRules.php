@@ -7,9 +7,20 @@ use App\Models\Event;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * Extend event Form Request rules for nested activity formats, scoring, and Swiss settings.
+ * Rules distinguish CSPC template competitions from configurable activity lists;
+ * persistence and access checks remain in the request/controller/service workflow.
+ */
 class CompetitionConfigurationRules
 {
-    /** @param array<string, mixed> $input @return array<string, mixed> */
+    /**
+     * Decode Swiss settings embedded as multipart JSON and normalize empty nested strings.
+     * Invalid JSON is left unchanged so validation, rather than decoding, rejects it.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
     public static function decodeSwissInput(array $input): array
     {
         foreach (['sports', 'culturals'] as $key) {
@@ -55,7 +66,14 @@ class CompetitionConfigurationRules
         return $defaults;
     }
 
-    /** @param array<string, mixed> $rules @return array<string, mixed> */
+    /**
+     * Merge per-activity rules into the parent request without validating or saving it.
+     * New Swiss sports are limited to recognized individual chess types outside the
+     * CSPC template path; existing cultural Swiss categories retain their format.
+     *
+     * @param array<string, mixed> $rules
+     * @return array<string, mixed>
+     */
     public static function extend(FormRequest $request, array $rules): array
     {
         $official = $request->input('competition_ruleset') === Event::RULESET_CSPC_INTRAMURALS_2025;

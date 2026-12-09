@@ -9,6 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Cultural contestant/declared-team entry with participation, score, and placing state.
+ * Entry identity or participation changes reopen judged-category finalization; code
+ * saving scoring/ranking changes separately owns their authorization and validation.
+ */
 class CulturalEntry extends Model
 {
     use HasFactory;
@@ -50,6 +55,11 @@ class CulturalEntry extends Model
         ];
     }
 
+    /**
+     * Lock and reopen the judged category when entry identity/participation changes.
+     * Nonparticipating entries lose their rank. save() supplies the transaction so
+     * this hook's category lock and entry write share a transaction boundary.
+     */
     protected static function booted(): void
     {
         static::saving(function (CulturalEntry $entry): void {
@@ -70,6 +80,7 @@ class CulturalEntry extends Model
         return $this->getConnection()->transaction(fn (): bool => parent::save($options));
     }
 
+    /** Award podium/participation points only for confirmed participants in a finalized category. */
     public function resultPoints(CulturalEvent $category): int
     {
         if (! $category->isFinalized() || $this->participation_status !== self::PARTICIPATED) {
@@ -125,6 +136,9 @@ class CulturalEntry extends Model
 
     /**
      * Compute the final score minus entry-level deductions: the quiz total for Quiz Bowl, otherwise the average judge score.
+     * Clamp to zero, round to two decimals, and persist final_score as a side effect.
+     * Any quiz_scores total takes precedence. Without judge rows, retain a previously
+     * stored final score rather than overwriting it with zero.
      */
     public function calculateFinalScore(): ?float
     {

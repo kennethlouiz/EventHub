@@ -7,6 +7,13 @@ use App\Support\StressTestScenario;
 use VoltTest\Laravel\Contracts\VoltTestCase;
 use VoltTest\Laravel\VoltTestManager;
 
+/**
+ * Exercise attendance listing/export and verify the synthetic snapshot.
+ *
+ * Scenario weights describe traffic mix, not coverage or concurrency guarantees.
+ * Uses StressTestConfiguration/Scenario and dedicated fixtures; never target real
+ * accounts. See docs/testing.md for isolation and harness prerequisites.
+ */
 class AttendanceReportExportStressTest implements VoltTestCase
 {
     public function define(VoltTestManager $manager): void

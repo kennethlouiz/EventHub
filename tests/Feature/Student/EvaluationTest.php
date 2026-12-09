@@ -12,7 +12,7 @@ use App\Models\Student;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
-beforeEach(fn () => Storage::fake('local'));
+beforeEach(fn () => Storage::fake('private'));
 
 test('late attendance still counts as participation and permits evaluation and a certificate', function () {
     $student = Student::factory()->create();
@@ -386,7 +386,7 @@ test('student can submit an eligible evaluation and receive the portal certifica
 
     expect($download === $png)->toBeTrue()
         ->and(array_slice(getimagesizefromstring($png), 0, 3))->toBe($uploadedTemplate ? [1920, 1280, IMAGETYPE_PNG] : [1000, 1414, IMAGETYPE_PNG])
-        ->and(Storage::disk('local')->get($certificate->file_path) === $png)->toBeTrue();
+        ->and(Storage::disk('private')->get($certificate->file_path) === $png)->toBeTrue();
 
     $imageData = '';
     for ($offset = 8; $offset < strlen($png); $offset += $length + 12) {

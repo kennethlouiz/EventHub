@@ -21,6 +21,12 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate competition creation including nested categories, roster/scoring configuration and schedule.
+ *
+ * Normalization accommodates multipart form collections. Inactive sections must
+ * be omitted by the client rather than supplied as incompatible field values.
+ */
 class StoreCompetitionRequest extends FormRequest
 {
     use AuthorizesOrganizationTools;

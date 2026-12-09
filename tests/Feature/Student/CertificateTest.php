@@ -79,7 +79,7 @@ test('another student cannot see someone else certificates', function () {
 });
 
 test('opening an older certificate saves one private image that survives later edits', function () {
-    Storage::fake('local');
+    Storage::fake('private');
     Storage::fake('public');
 
     $student = Student::factory()->create(['name' => 'María Bernadette Santos-Concepcion Delos Reyes']);
@@ -91,7 +91,7 @@ test('opening an older certificate saves one private image that survives later e
     $png = $this->actingAs($student, 'student')->get($url)->assertOk()->getContent();
 
     $path = $certificate->refresh()->file_path;
-    Storage::disk('local')->assertExists($path);
+    Storage::disk('private')->assertExists($path);
     Storage::disk('public')->assertMissing($path);
 
     $student->update(['name' => 'Updated Name']);
@@ -101,7 +101,7 @@ test('opening an older certificate saves one private image that survives later e
 });
 
 test('an unavailable issued image is not regenerated from changed certificate details', function () {
-    Storage::fake('local');
+    Storage::fake('private');
     Exceptions::fake();
 
     $student = Student::factory()->create();
@@ -110,9 +110,9 @@ test('an unavailable issued image is not regenerated from changed certificate de
 
     $this->actingAs($student, 'student')->get($url)->assertOk();
     $path = $certificate->refresh()->file_path;
-    Storage::disk('local')->delete($path);
+    Storage::disk('private')->delete($path);
 
     $this->get($url)->assertServiceUnavailable();
-    Storage::disk('local')->assertMissing($path);
+    Storage::disk('private')->assertMissing($path);
     expect($certificate->fresh()->file_path)->toBe($path);
 });

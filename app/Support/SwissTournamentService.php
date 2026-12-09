@@ -13,8 +13,25 @@ use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Own Campus Swiss roster, round, result, placement, and audit state transitions.
+ *
+ * Mutations lock the parent event and tournament inside a transaction, compare the
+ * supplied revision, increment it, and record the acting workspace identity. A
+ * finalized tournament rejects changes until explicitly reopened. Controllers must
+ * authorize access before invoking this service.
+ */
 class SwissTournamentService
 {
+    /**
+     * Create a tournament or revision-check an existing configuration update.
+     * After first publication only round schedule/time control may change in the
+     * configuration; pairing-affecting changes before publication discard drafts.
+     * Capacity cannot fall below the roster count. Category rules are updated on
+     * the existing-tournament branch, not the initial creation branch.
+     *
+     * @param array<string, mixed> $input
+     */
     public function configure(CulturalEvent|SportEvent $category, array $input, ?int $revision = null): SwissTournament
     {
         return DB::transaction(function () use ($category, $input, $revision): SwissTournament {
@@ -71,6 +88,7 @@ class SwissTournamentService
         ];
     }
 
+    /** Add a unique confirmed event registrant before publication, snapshotting name/department. */
     public function addPlayer(SwissTournament $tournament, int $revision, int $studentId): void
     {
         $this->mutate($tournament, $revision, 'player_added', function (SwissTournament $locked) use ($studentId): array {
@@ -91,6 +109,7 @@ class SwissTournamentService
         });
     }
 
+    /** @param list<int> $ids Complete roster order; seeds are one-based and locked after publication. */
     public function reorder(SwissTournament $tournament, int $revision, array $ids): void
     {
         $this->mutate($tournament, $revision, 'seeds_updated', function (SwissTournament $locked) use ($ids): array {
@@ -106,6 +125,7 @@ class SwissTournamentService
         });
     }
 
+    /** Toggle future pairing eligibility without erasing published results; discard unpublished drafts. */
     public function withdraw(SwissTournament $tournament, int $revision, int $playerId, bool $withdrawn): void
     {
         $this->mutate($tournament, $revision, 'withdrawal_updated', function (SwissTournament $locked) use ($playerId, $withdrawn): array {
@@ -131,6 +151,14 @@ class SwissTournamentService
         });
     }
 
+    /**
+     * Replace the next unpublished draft with generated or manually supplied pairs.
+     * Every active player must appear once, with exactly one nonrepeated bye for an
+     * odd roster. Published games must be resolved first; round-one capacity must
+     * support the planned no-repeat round count. Store a standings snapshot with it.
+     *
+     * @param list<array{white_player_id?: ?int, black_player_id?: ?int, bye_player_id?: ?int}>|null $manual
+     */
     public function draft(SwissTournament $tournament, int $revision, ?array $manual = null): void
     {
         $this->mutate($tournament, $revision, 'pairing_draft_saved', function (SwissTournament $locked) use ($manual): array {
@@ -159,6 +187,7 @@ class SwissTournamentService
         });
     }
 
+    /** Revalidate the current draft, publish it, award bye points, and activate the tournament. */
     public function publish(SwissTournament $tournament, int $revision, int $roundId): void
     {
         $this->mutate($tournament, $revision, 'round_published', function (SwissTournament $locked) use ($roundId): array {
@@ -180,6 +209,12 @@ class SwissTournamentService
         });
     }
 
+    /**
+     * Record a published non-bye result in integer hundredth-points.
+     * Changing an existing result requires a five-character correction reason.
+     * Recompute round completion, discard drafts, and clear organizer tie decisions;
+     * already published later rounds are retained rather than regenerated.
+     */
     public function result(SwissTournament $tournament, int $revision, int $pairingId, string $result, ?string $reason): void
     {
         $this->mutate($tournament, $revision, 'result_recorded', function (SwissTournament $locked) use ($pairingId, $result, $reason): array {
@@ -210,6 +245,11 @@ class SwissTournamentService
         }, $reason);
     }
 
+    /**
+     * Save reasoned placing orders within current metric-equal groups only.
+     *
+     * @param list<array{player_ids: list<int>, reason: string}> $decisions
+     */
     public function ties(SwissTournament $tournament, int $revision, array $decisions): void
     {
         $this->mutate($tournament, $revision, 'tie_decisions_recorded', function (SwissTournament $locked) use ($decisions): array {
@@ -235,6 +275,11 @@ class SwissTournamentService
         });
     }
 
+    /**
+     * Finalize after at least one completed round, no unresolved games, and resolved ties.
+     * Finishing before the planned round count requires a reason; unpublished drafts
+     * are discarded. This locks later mutations until a reasoned reopen operation.
+     */
     public function finalize(SwissTournament $tournament, int $revision, ?string $reason): void
     {
         $this->mutate($tournament, $revision, 'tournament_finalized', function (SwissTournament $locked) use ($reason): array {
@@ -262,7 +307,16 @@ class SwissTournamentService
         }, $reason, true);
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Recompute published-game standings, including withdrawn players' historical results.
+     * Points/Buchholz use hundredths; Sonneborn-Berger multiplies those units and
+     * divides by 10,000 for display. Byes add points but no opponent/colour entry.
+     * Opponent history includes published pending games; colour history includes only
+     * played win/loss/draw results. Seed/ID make ordering deterministic but do not
+     * resolve metric ties: tied ranks stay shared until organizer decisions apply.
+     *
+     * @return list<array<string, mixed>> Rows include internal pairing history and display metrics.
+     */
     public function standings(SwissTournament $tournament, bool $applyDecisions = true): array
     {
         $rows = [];
@@ -344,6 +398,12 @@ class SwissTournamentService
         return $result;
     }
 
+    /**
+     * Build organizer/public payloads. Public views omit drafts, the student roster, revisions,
+     * tie decisions, and audits; standings remain hidden before first publication.
+     *
+     * @return array<string, mixed>
+     */
     public function view(SwissTournament $tournament, bool $organizer): array
     {
         $tournament->refresh();
@@ -378,6 +438,12 @@ class SwissTournamentService
         ];
     }
 
+    /**
+     * Serialize a revision-checked mutation and its audit write in one transaction.
+     *
+     * @param Closure(SwissTournament): array{before?: array, after?: array} $operation
+     * @throws ValidationException Stale/missing revision or finalized state disallows the operation.
+     */
     private function mutate(SwissTournament $tournament, ?int $revision, string $action, Closure $operation, ?string $reason = null, bool $allowFinalized = false): void
     {
         DB::transaction(function () use ($tournament, $revision, $action, $operation, $reason, $allowFinalized): void {

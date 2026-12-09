@@ -2,16 +2,22 @@
 
 namespace App\Models;
 
+use App\Concerns\ResolvesUploadedAvatar;
 use Database\Factories\AdminFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
+/**
+ * Admin-guard identity stored separately from student and organization accounts.
+ * The serialized role is derived, while passwords and Fortify 2FA material are
+ * hidden. Credential-change authorization belongs to middleware/controller flows.
+ */
 class Admin extends Authenticatable
 {
     /** @use HasFactory<AdminFactory> */
-    use HasFactory, Notifiable, TwoFactorAuthenticatable;
+    use HasFactory, Notifiable, ResolvesUploadedAvatar, TwoFactorAuthenticatable;
 
     /**
      * The table associated with the model.

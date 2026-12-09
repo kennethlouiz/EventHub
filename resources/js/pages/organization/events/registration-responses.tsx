@@ -263,6 +263,12 @@ function TextResponses({
     );
 }
 
+/**
+ * Present question aggregates and individual registration responses with exports.
+ *
+ * Structured Other text is kept separate from regular choices. Search/paging of
+ * loaded rows is presentation; download controllers own export filtering.
+ */
 export default function RegistrationResponsesPage({
     event: eventProp,
     questions: questionsProp,

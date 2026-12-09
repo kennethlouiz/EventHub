@@ -172,6 +172,13 @@ function getParticipantClass(p: ParticipantResource): string {
     return 'Unassigned';
 }
 
+/**
+ * Browse event registrations and record authorized payment/status changes.
+ *
+ * Server participant payloads carry fee/waiver/receipt state. Payment confirmation
+ * creates historical receipt data upstream; filtering/export requests must retain
+ * the selected event and their own server filter parameters.
+ */
 export default function EventParticipants({
     event: eventProp,
     participants,
@@ -633,6 +640,7 @@ export default function EventParticipants({
     );
     const columnCount = (hasEventFee ? 7 : 6) + (hasAnyAnswers ? 1 : 0);
 
+    // Payment workflow: stage changes, confirm, then refresh authoritative receipt/status data.
     const openPaymentModal = (participant: ParticipantResource) => {
         setPaymentModalParticipant(participant);
         if (
@@ -679,6 +687,7 @@ export default function EventParticipants({
         );
     };
 
+    // Export workflow has server filter parameters independent of the visible table slice.
     const openExportDialog = (format: ExportFormat) => {
         setExportInitialFormat(format);
         setExportDialogOpen(true);

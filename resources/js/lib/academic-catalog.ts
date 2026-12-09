@@ -36,6 +36,12 @@ export function resolveProgram(
     );
 }
 
+/**
+ * Offer active college/program offerings while preserving the existing historical choice.
+ *
+ * A deactivated saved program remains selectable only for the unchanged college;
+ * the server catalog still validates submitted academic data.
+ */
 export function selectablePrograms(
     catalog: AcademicCatalog,
     collegeCode: string,

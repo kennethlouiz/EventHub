@@ -8,6 +8,7 @@ use App\Models\SportTeamMember;
 use App\Models\Student;
 use Illuminate\Validation\Validator;
 
+/** Check cross-sport/cultural participation caps for the configured CSPC ruleset. */
 class IntramuralsParticipation
 {
     /**
@@ -19,7 +20,9 @@ class IntramuralsParticipation
     }
 
     /**
-     * Count sport events and cultural contests already assigned to a student.
+     * Count distinct sport-team entries plus distinct cultural categories in one parent event.
+     * Multiple team entries in the same sport therefore count separately. An edited
+     * cultural entry may be excluded so its current participants are not double-counted.
      */
     public static function eventCount(Event $event, int $studentId, ?int $excludeCulturalEntryId = null): int
     {
@@ -52,6 +55,9 @@ class IntramuralsParticipation
     }
 
     /**
+     * Add errors for students already at the department cap; non-CSPC events bypass this check.
+     * This queries saved participation and does not reserve capacity or persist roster changes.
+     *
      * @param  list<int>  $studentIds
      */
     public static function validate(

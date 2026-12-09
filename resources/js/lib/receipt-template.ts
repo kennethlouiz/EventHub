@@ -27,6 +27,12 @@ export interface ReceiptTemplate {
     fields: Record<ReceiptFieldKey, ReceiptFieldLayout>;
 }
 
+/**
+ * Clamp a field's percentage-based position/width and rendering options.
+ *
+ * Coordinates refer to the image canvas, not CSS pixels. Width changes respect
+ * the left edge; moving the field respects its current width.
+ */
 export function updateReceiptTemplateField(
     fields: Record<ReceiptFieldKey, ReceiptFieldLayout>,
     selected: ReceiptFieldKey,
@@ -125,6 +131,11 @@ export function formatReceiptCurrency(amount: number): string {
     }).format(amount);
 }
 
+/**
+ * Prefer the immutable payer snapshot, falling back for legacy receipts without one.
+ *
+ * Date formatting here explicitly uses Asia/Manila and currency uses PHP.
+ */
 export function receiptTemplateValues(
     receipt: ReceiptResource,
     studentName: string,

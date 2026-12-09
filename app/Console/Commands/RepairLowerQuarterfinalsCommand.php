@@ -13,6 +13,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
+/**
+ * Preview or explicitly apply a narrow seven-team double-elimination crossover repair.
+ *
+ * --apply enables transactional persistence and an update broadcast; the default
+ * path previews. This is not a general tournament regeneration/repair command.
+ */
 #[Signature('sports:repair-lower-quarterfinals
     {sport-event-id : The sport ID from the tournament workspace}
     {--pair=* : Desired opponents as "Team A|Team B"; supply both quarterfinal pairs}

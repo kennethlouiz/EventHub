@@ -9,6 +9,7 @@ $providers = [
     FortifyServiceProvider::class,
 ];
 
+// Production --no-dev installs lack VoltTest; local/runner installs may load it.
 if (class_exists(VoltTestServiceProvider::class)) {
     $providers[] = VoltTestServiceProvider::class;
 }

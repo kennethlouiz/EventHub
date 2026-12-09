@@ -8,10 +8,19 @@ use App\Models\Student;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
+/**
+ * Resolve an organization workspace independently from the person acting within it.
+ *
+ * An organization login takes precedence for workspace resolution. Student access
+ * requires a selected session workspace and a current officer membership; selection
+ * alone is not proof of access. Route middleware and event authorization apply the
+ * approval and duty boundaries around this context.
+ */
 class OrganizationContext
 {
     public const SESSION_KEY = 'officer_organization_id';
 
+    /** Resolve a usable workspace or abort with 403 rather than returning no tenant. */
     public function organization(): Organization
     {
         return $this->organizationOrNull()
@@ -42,6 +51,10 @@ class OrganizationContext
         return null;
     }
 
+    /**
+     * Identify the account to record in audit fields, preserving the student officer
+     * identity while organization-owned records remain under the selected workspace.
+     */
     public function actor(): Organization|Student
     {
         $student = Auth::guard('student')->user();
@@ -54,6 +67,8 @@ class OrganizationContext
     }
 
     /**
+     * Organization accounts receive every officer duty; students use current membership grants.
+     *
      * @return list<string>
      */
     public function duties(): array
@@ -82,11 +97,13 @@ class OrganizationContext
         return in_array($duty, $this->duties(), true);
     }
 
+    /** Detect session selection only; organizationOrNull() additionally verifies membership. */
     public function isOfficerWorkspace(): bool
     {
         return Auth::guard('student')->check() && session()->has(self::SESSION_KEY);
     }
 
+    /** Persist the current actor's morph identity, display name, and timestamp on a model. */
     public function stamp(Model $model): void
     {
         $actor = $this->actor();
@@ -99,13 +116,17 @@ class OrganizationContext
         ])->save();
     }
 
+    /** Select a workspace in the session; callers must authorize entry before invoking this. */
     public function enter(Organization $organization): void
     {
         session()->put(self::SESSION_KEY, $organization->id);
     }
 
     /**
-     * @return array{id: int, name: string, acronym: string|null, department: string|null, position: string, duties: list<string>}|null
+     * Expose student workspace metadata for Inertia and clear stale session selections.
+     * These props support navigation; backend middleware still enforces access.
+     *
+     * @return array{id: int, name: string, acronym: string|null, department: string|null, affiliation_type: string, position: string, duties: list<string>}|null
      */
     public function inertiaWorkspace(): ?array
     {

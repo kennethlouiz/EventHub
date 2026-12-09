@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Ordered draft/published/completed Swiss round with its pairing-time standings snapshot.
+ * published_at distinguishes immutable publication history from replaceable drafts;
+ * board ordering is local to this round, not a competition-wide match number.
+ */
 class SwissRound extends Model
 {
     use HasFactory;

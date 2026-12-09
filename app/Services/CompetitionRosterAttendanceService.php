@@ -8,11 +8,22 @@ use App\Models\Event;
 use App\Models\SportTeamMember;
 use App\Support\OrganizationContext;
 
+/**
+ * Reconcile competition roster membership with system-generated attendance.
+ *
+ * Uses a closed system session rather than the manual QR session lifecycle.
+ * Callers own roster authorization and surrounding transactions.
+ */
 class CompetitionRosterAttendanceService
 {
     public function __construct(private ParticipationCertificateService $certificates) {}
 
-    /**
+/**
+     * Idempotently mark supplied students while attendance is enabled and event active.
+     *
+     * Creates a shared system session if needed, stamps the actual workspace actor,
+     * and schedules certificate eligibility checks after commit.
+     *
      * @param  list<int>  $studentIds
      */
     public function markPresent(Event $event, array $studentIds): void
@@ -53,7 +64,12 @@ class CompetitionRosterAttendanceService
         }
     }
 
-    /**
+/**
+     * Remove synthetic attendance only when no sports roster or manual attendance remains.
+     *
+     * Concluded events retain history. The roster lookup here is SportTeamMember;
+     * this method does not establish a generic cross-category participation query.
+     *
      * @param  list<int>  $studentIds
      */
     public function revokeIfNoLongerRostered(Event $event, array $studentIds): void

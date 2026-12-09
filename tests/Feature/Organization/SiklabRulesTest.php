@@ -130,8 +130,13 @@ test('the inline approved PDF enforces current workspace membership and competit
     $this->get($url)->assertRedirect(route('login'));
     $organization = Organization::factory()->create(['status' => 'approved']);
     $response = $this->actingAs($organization, 'organization')->get($url)->assertOk()
-        ->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', 'inline; filename="SIKLAB-Official-Rules.pdf"');
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'inline; filename="SIKLAB-Official-Rules.pdf"')
+        ->assertHeader('Content-Length', (string) filesize(base_path('Approved-2025-Intramurals-Proposal.pdf')));
     expect($response->baseResponse->getFile()->getPathname())->toBe(base_path('Approved-2025-Intramurals-Proposal.pdf'));
+    expect(file_get_contents($response->baseResponse->getFile()->getPathname(), false, null, 0, 5))->toBe('%PDF-');
+    expect($response->baseResponse->headers->hasCacheControlDirective('private'))->toBeTrue()
+        ->and($response->baseResponse->headers->hasCacheControlDirective('no-store'))->toBeTrue();
     auth('organization')->logout();
     $this->actingAs(Student::factory()->create(), 'student')->get($url)->assertForbidden();
     $officer = OrganizationOfficer::factory()->withDuties([])->create(['organization_id' => $organization->id]);

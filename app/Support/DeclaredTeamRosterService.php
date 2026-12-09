@@ -9,11 +9,19 @@ use App\Models\SportEvent;
 use App\Models\SportTeam;
 use App\Models\SportTeamMember;
 
+/**
+ * Provision declared event teams into sport rosters and cultural placeholder entries.
+ * Swiss categories bypass this flow because their roster consists of registered
+ * individual players. These methods write models incrementally; callers own any
+ * encompassing transaction and permission checks.
+ */
 class DeclaredTeamRosterService
 {
     /**
-     * Auto-add all declared teams to a team sport event if not yet added,
-     * and ensure each team has at least min_players slots populated with TBD placeholders.
+     * Add missing declared-team entries and fill minimum roster positions with TBD.
+     * Subpoint sports receive one entry per division, with four relay slots or one
+     * individual slot. Racket team ties and chess use fixed lineup roles. Existing
+     * named members are retained; placeholder counts do not prove competitive eligibility.
      */
     public static function provisionTeamsForSport(SportEvent $sportEvent): void
     {
@@ -118,7 +126,9 @@ class DeclaredTeamRosterService
 
     /**
      * Give a badminton department its Singles A, Singles B, and Doubles slots.
-     * Named players keep the role they already held.
+     * Prior roles are preserved when supplied through $previous; remaining members
+     * receive roles in roster order, followed by missing TBD positions. Doubles has
+     * two positions, each singles role one; excess members remain without a role.
      *
      * @param  iterable<int, SportTeamMember>|null  $previous
      */
@@ -447,7 +457,7 @@ class DeclaredTeamRosterService
     }
 
     /**
-     * Auto-add all declared teams across all team sports and cultural events in the given event.
+     * Provision declared teams across every sport and cultural category in the parent event.
      */
     public static function provisionForEvent(Event $event): void
     {

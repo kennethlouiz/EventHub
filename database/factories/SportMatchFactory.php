@@ -14,6 +14,11 @@ class SportMatchFactory extends Factory
 {
     protected $model = SportMatch::class;
 
+    /**
+     * Match and side-team factories have independent sport parents by default.
+     * Supply aligned sport/team IDs for fixture, authorization, and scheduling tests.
+     * completed() records scalar scores but does not invoke bracket advancement.
+     */
     public function definition(): array
     {
         return [

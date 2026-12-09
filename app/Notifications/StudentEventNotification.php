@@ -15,8 +15,9 @@ use Illuminate\Queue\SerializesModels;
  * Every subclass describes its in-app payload in toDatabase(); the email is
  * derived from that same payload so both channels always say the same thing.
  * The in-app row is written immediately while the email is sent on the
- * connection configured in `mail.notification_queue`, so a slow or failing
- * SMTP server never delays or breaks the request that triggered it.
+ * connection configured in `mail.notification_queue`. SMTP is isolated from
+ * the triggering request only when that connection defers or queues delivery;
+ * selecting the sync connection instead performs delivery during the request.
  */
 abstract class StudentEventNotification extends Notification implements ShouldQueue
 {

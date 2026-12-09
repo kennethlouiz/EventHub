@@ -18,12 +18,21 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Maintain platform settings and session-bound administrator credential changes.
+ *
+ * Credential challenges last ten minutes and are tied to the current admin ID,
+ * email, and password fingerprint. Codes are hashed in the session; pending state
+ * is discarded when those credentials change or five code checks fail. Route
+ * middleware supplies admin authorization and send/verification rate limits.
+ */
 class SettingsController extends Controller
 {
     use PasswordValidationRules;
 
     /**
-     * Show the platform settings form.
+     * Show settings and challenge timing without exposing code hashes or password fingerprints.
+     * Looking up pending changes also removes expired or credential-mismatched session state.
      */
     public function edit(Request $request): Response
     {
@@ -72,6 +81,10 @@ class SettingsController extends Controller
 
     /**
      * Start an email change after checking the administrator password.
+     *
+     * Distinct codes are sent synchronously to the current and replacement mailboxes.
+     * Pending state is written only after both sends succeed; any send failure clears
+     * an earlier pending email change. The sign-in address remains unchanged here.
      */
     public function updateEmail(Request $request): RedirectResponse
     {
@@ -132,7 +145,9 @@ class SettingsController extends Controller
     }
 
     /**
-     * Require both mailboxes before changing the sign-in address.
+     * Require both mailbox codes and a still-current credential snapshot before saving.
+     * Recheck uniqueness after verification because another admin may have claimed
+     * the address during the challenge. Success consumes this session's request.
      */
     public function verifyEmailOtp(Request $request): RedirectResponse
     {
@@ -169,7 +184,9 @@ class SettingsController extends Controller
     }
 
     /**
-     * Resend fresh codes to both email addresses.
+     * Renew both codes after a sixty-second resend interval and reset failed attempts.
+     * Updated hashes and expiry are saved only after both synchronous sends succeed;
+     * a send failure preserves the previous pending challenge.
      */
     public function resendEmailOtp(Request $request): RedirectResponse
     {
@@ -221,7 +238,9 @@ class SettingsController extends Controller
     }
 
     /**
-     * Send a password-change code to the current administrator email.
+     * Verify the current password, then send a ten-minute code to the current mailbox.
+     * An existing active request imposes a sixty-second send interval. Session state
+     * is replaced only after synchronous mail delivery succeeds.
      */
     public function sendPasswordCode(Request $request): RedirectResponse
     {
@@ -257,7 +276,9 @@ class SettingsController extends Controller
     }
 
     /**
-     * Update the password after checking the current password and emailed code.
+     * Update the password after checking the current password and session-bound code.
+     * Success clears both pending credential changes, logs out the admin guard,
+     * invalidates the current session, rotates CSRF state, and clears Inertia history.
      */
     public function updatePassword(Request $request): RedirectResponse
     {
@@ -295,7 +316,12 @@ class SettingsController extends Controller
     }
 
     /**
-     * @return array<string, mixed>|null
+     * Return a challenge only while its initiating admin credentials still match.
+     * Expiry is inclusive: a challenge at its expires_at timestamp is already invalid.
+     * Invalid/missing state is removed from the session as a side effect.
+     *
+     * @param  string  $key  Email-change or password-change session key.
+     * @return array{admin_id: int, current_email: string, password_fingerprint: string, attempts: int, expires_at: int, last_sent_at: int, email?: string, current_email_otp?: string, new_email_otp?: string, otp?: string}|null
      */
     private function pendingChange(Request $request, string $key, ?Admin $admin): ?array
     {
@@ -315,6 +341,9 @@ class SettingsController extends Controller
     }
 
     /**
+     * Count one failed verification submission and discard the challenge on the fifth.
+     * An email-change submission counts once even when both mailbox codes are wrong.
+     *
      * @param  array<string, mixed>  $pending
      */
     private function failedCode(Request $request, string $key, array $pending, string $field): RedirectResponse

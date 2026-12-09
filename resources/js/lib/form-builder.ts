@@ -9,6 +9,7 @@ export type FormQuestion =
     | EvaluationQuestionResource;
 export type QuestionType = FormQuestion['type'];
 
+/** key is a client identity; id is null until the section has been persisted. */
 export type SectionDraft = {
     key: string;
     id: number | null;
@@ -31,6 +32,7 @@ export function hasQuestionOptions(type: QuestionType): boolean {
     return ['multiple_choice', 'dropdown', 'checkbox'].includes(type);
 }
 
+/** Place unsectioned questions first, then section order, preserving order within each group. */
 export function orderQuestions(
     questions: QuestionDraft[],
     sections: SectionDraft[],
@@ -41,6 +43,12 @@ export function orderQuestions(
     );
 }
 
+/**
+ * Translate server definitions to editable drafts while reusing prior UI keys.
+ *
+ * Existing database IDs anchor identity; index fallback supports unsaved entries.
+ * section_key references a draft key, not the persisted section_id.
+ */
 export function formDrafts(
     questions: FormQuestion[],
     sections: FormSectionResource[],

@@ -8,6 +8,13 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Foundation\Events\Dispatchable;
 
+/**
+ * Immediately publish a transient score display on the private competition channel.
+ *
+ * Unlike CompetitionUpdated, this event has no after-commit contract. Its public
+ * payload omits score_details and does not establish a committed match result.
+ * Broadcast failures are rescued; polling/authoritative reloads remain necessary.
+ */
 class LiveSportScoreUpdated implements ShouldBroadcastNow, ShouldRescue
 {
     use Dispatchable, InteractsWithSockets;

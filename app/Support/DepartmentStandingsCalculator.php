@@ -11,6 +11,12 @@ use App\Models\SportMatch;
 use App\Models\SportTeam;
 use Illuminate\Support\Collection;
 
+/**
+ * Aggregate sport and cultural outcomes into declared-team/department tally payloads.
+ * CSPC rules use general placement awards and subpoint sports; the generic path
+ * combines league points with champion placement awards. Calculations load data
+ * but do not finalize contests or persist rankings. Swiss sports are excluded.
+ */
 class DepartmentStandingsCalculator
 {
     /**
@@ -278,7 +284,11 @@ class DepartmentStandingsCalculator
     }
 
     /**
-     * Calculate the official placement-only SIKLAB tally.
+     * Calculate the CSPC tally from general placement points, ordered by points or medals.
+     * Declared-team identity takes precedence over historical department/name fallbacks.
+     * Unfinished sport/cultural categories mark the tally partial; athletics also
+     * reports missing core disciplines. Display ranks here are sequential, unlike
+     * the shared-rank cultural-only/subpoint calculators.
      *
      * @return array<string, mixed>
      */
@@ -520,6 +530,8 @@ class DepartmentStandingsCalculator
 
     /**
      * Department tally for cultural contests only (results-based, no sports).
+     * Count entries immediately but award points/medals only after category finalization.
+     * Equal point/medal signatures share a rank; team names stabilize display order.
      *
      * @return array{
      *     event_id: int,
@@ -762,9 +774,6 @@ class DepartmentStandingsCalculator
     /**
      * @return array<int, int>
      */
-    /**
-     * @return array<int, int>
-     */
     private function subpointPlacements(SportEvent $sportEvent): array
     {
         return $this->calculateSubpointStandings($sportEvent)['placements'];
@@ -772,6 +781,10 @@ class DepartmentStandingsCalculator
 
     /**
      * Calculate detailed subpoint standings and breakdown across divisions/disciplines.
+     * Athletics delegates to per-athlete results. Combat uses completed division
+     * brackets to aggregate participation/podium subpoints, then ranks departments
+     * by subpoints and medals. The result may remain provisional while fixtures run;
+     * this method does not decide whether the overall tally may award final points.
      *
      * @return array{
      *     is_subpoint_sport: bool,
@@ -1082,6 +1095,9 @@ class DepartmentStandingsCalculator
 
     /**
      * Calculate overall standings across a collection of sport sub-events.
+     * Exclude Swiss sports, sum league points, and add general points for recorded
+     * champions; other podium placements contribute medals. recent_points_change
+     * repeats current totals and trend is presentation-derived, not a historical diff.
      *
      * @param  Collection<int, SportEvent>  $sportEvents
      * @return array{

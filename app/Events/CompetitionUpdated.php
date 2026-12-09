@@ -11,6 +11,13 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Broadcast an event-ID invalidation after DB commit on a private competition channel.
+ *
+ * Broadcasts immediately after the commit boundary rather than through a queue.
+ * ShouldRescue isolates broadcasting exceptions; consumers reload authoritative
+ * props and must not infer that every write produced a delivered notification.
+ */
 class CompetitionUpdated implements ShouldBroadcastNow, ShouldDispatchAfterCommit, ShouldRescue
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;

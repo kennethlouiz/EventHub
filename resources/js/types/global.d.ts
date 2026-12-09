@@ -1,3 +1,4 @@
+import type { AdminAttention } from '@/lib/admin-realtime';
 import type { Auth } from '@/types/auth';
 
 declare module '@inertiajs/core' {
@@ -12,7 +13,7 @@ declare module '@inertiajs/core' {
                 info: string | null;
                 warning: string | null;
             };
-            adminAttention?: { pendingEvents: number } | null;
+            adminAttention?: AdminAttention | null;
             sidebarOpen: boolean;
             inactivityTimeoutMinutes?: number;
             inactivityWarningSeconds?: number;

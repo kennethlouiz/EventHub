@@ -817,7 +817,15 @@ export default function Organizations({
     const approvedCount = stats.approved ?? 0;
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
+        <AppLayout
+            breadcrumbs={breadcrumbs}
+            adminRealtimeBlocked={Boolean(
+                viewingOrg ||
+                    confirmApproveRequest ||
+                    rejectingRequest ||
+                    isProcessingRequest,
+            )}
+        >
             <Head title="Organizations Management" />
 
             {viewingOrg && (

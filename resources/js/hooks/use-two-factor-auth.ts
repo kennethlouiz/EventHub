@@ -30,6 +30,12 @@ const fetchJson = async <T>(url: string): Promise<T> => {
     return response.json();
 };
 
+/**
+ * Load Fortify setup QR/key/recovery data into transient component state.
+ *
+ * Call clearSetupData when leaving setup; never persist or log these sensitive
+ * values. Server Fortify routes enforce authentication/password confirmation.
+ */
 export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
     const [qrCodeSvg, setQrCodeSvg] = useState<string | null>(null);
     const [manualSetupKey, setManualSetupKey] = useState<string | null>(null);

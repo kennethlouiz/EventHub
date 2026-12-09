@@ -15,10 +15,14 @@ use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
+/**
+ * Integrate Fortify recovery and two-factor flows with the application's custom login guards.
+ */
 class FortifyServiceProvider extends ServiceProvider
 {
     /**
-     * Register any application services.
+     * Bind Fortify's stateful guard to the pending two-factor login's selected role.
+     * Without login.guard in the session, use the configured Fortify guard.
      */
     public function register(): void
     {
@@ -52,9 +56,9 @@ class FortifyServiceProvider extends ServiceProvider
     /**
      * Configure Fortify views.
      *
-     * Login and registration views render our custom Inertia pages with role
-     * selector and Google OAuth buttons. Our web.php routes take priority
-     * for dispatching, but Fortify still needs these callbacks registered.
+     * Register Inertia screens for Fortify endpoints, alongside the custom login
+     * and registration controllers. These view callbacks do not themselves perform
+     * account authentication, password resets, or two-factor verification.
      */
     private function configureViews(): void
     {
@@ -89,7 +93,11 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Configure rate limiting.
+     * Register named limits consumed by authentication and admin credential routes.
+     *
+     * Admin sends allow three requests per minute and verification allows ten, keyed
+     * by admin ID. Two-factor allows five per minute per pending login ID. Password
+     * login delegates its per-minute and failure-cooldown behavior to LoginProtection.
      */
     private function configureRateLimiting(): void
     {

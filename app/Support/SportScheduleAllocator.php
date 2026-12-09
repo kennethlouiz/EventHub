@@ -9,6 +9,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
+/**
+ * Greedily allocate pending fixtures into configured daily venue windows.
+ * Candidate starts are spaced fifteen minutes apart; each candidate is checked
+ * against existing matches and participant rest requirements within this sport.
+ */
 class SportScheduleAllocator
 {
     /** Schedule only matches that do not have a date yet; keep manual edits. */
@@ -31,6 +36,9 @@ class SportScheduleAllocator
      *
      * Matches that keep their schedule (completed, in progress, or manually scheduled in
      * fill mode) still block their slots and push later rounds back.
+     * Reset clears only scheduled matches, and known bye slots are not assigned.
+     * Writes run in one transaction so an unplaceable match rolls back the allocation;
+     * this method does not acquire a sport-level lock to serialize concurrent schedulers.
      *
      * @param  Collection<int, SportMatch>  $matches
      * @return int Number of matches that received a new schedule.

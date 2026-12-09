@@ -2,6 +2,12 @@
 
 namespace App\Support;
 
+/**
+ * Canonical officer grants and their navigation/route mappings.
+ *
+ * UI mappings describe available tools, while middleware checks these same duty IDs
+ * on requests. EventCollaboration adds the separate organization-only receipt grant.
+ */
 class OfficerDuties
 {
     public const EVENTS = 'events';
@@ -147,6 +153,10 @@ class OfficerDuties
         );
     }
 
+    /**
+     * Resolve the first matching route prefix; event index/show deliberately require
+     * no single duty here because their visible tools depend on per-event grants.
+     */
     public static function forRoute(?string $name): ?string
     {
         if ($name === null || in_array($name, ['organization.events.index', 'organization.events.show'], true)) {
@@ -162,12 +172,15 @@ class OfficerDuties
         return null;
     }
 
+    /** Choose a duty landing page, falling back to the event list for unmapped tools. */
     public static function landingRoute(string $duty): string
     {
         return self::LANDING_ROUTES[$duty] ?? 'organization.events.index';
     }
 
     /**
+     * Accept stored JSON or arrays, dropping unknown/non-string grants and duplicates.
+     *
      * @return list<string>
      */
     public static function sanitize(mixed $duties): array

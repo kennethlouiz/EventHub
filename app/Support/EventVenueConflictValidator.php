@@ -7,10 +7,15 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 
+/** Check shared venue booking by event dates rather than match-level time intervals. */
 class EventVenueConflictValidator
 {
     /**
      * Check if an active event already books the specified venue during the given schedule.
+     * Match normalized venue names against verified published/ongoing/completed events.
+     * Shared selected days conflict even when clock times differ. Midnight end dates
+     * exclude the next day. Missing/invalid dates return no conflict, leaving field
+     * validity to the caller; this query does not lock or reserve a venue.
      *
      * @return array{has_conflict: bool, message: ?string, conflicting_event: ?Event}
      */

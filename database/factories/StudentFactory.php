@@ -20,6 +20,10 @@ class StudentFactory extends Factory
 
     /**
      * Define the model's default state.
+     * Requires an installed active academic catalog. Department, course, year, and
+     * section are chosen together; overriding department alone does not recompute
+     * those dependent values. Profiles default to complete and emails are synthetic,
+     * so use explicit states/attributes for profile gating or institutional-login tests.
      *
      * @return array<string, mixed>
      */

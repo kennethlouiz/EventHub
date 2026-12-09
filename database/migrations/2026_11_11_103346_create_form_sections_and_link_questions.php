@@ -4,6 +4,12 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Add optional ordered form sections without discarding existing question identities.
+ *
+ * Deleting a section nulls its FK; application synchronization can first move
+ * questions to another section. Rollback removes grouping metadata, not questions.
+ */
 return new class extends Migration
 {
     public function up(): void

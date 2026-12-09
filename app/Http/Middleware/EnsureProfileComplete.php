@@ -11,7 +11,8 @@ class EnsureProfileComplete
 {
     /**
      * Redirect students and organizations with an incomplete profile to their
-     * profile completion form. Admins and already-completed users pass through.
+     * profile completion form. The first authenticated student/organization guard
+     * wins; this middleware neither checks admin profiles nor authenticates guests.
      *
      * @param  Closure(Request): (Response)  $next
      */

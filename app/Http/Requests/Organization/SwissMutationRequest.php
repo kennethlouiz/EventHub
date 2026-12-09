@@ -8,6 +8,13 @@ use App\Support\SwissConfiguration;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * Select operation-specific Swiss input rules with an optimistic revision token.
+ *
+ * The request validates payload structure; SwissTournamentService rechecks the
+ * locked tournament's revision, eligibility, pairing legality and state. A valid
+ * request alone does not authorize a stale or finalized mutation.
+ */
 class SwissMutationRequest extends FormRequest
 {
     use AuthorizesOrganizationTools;

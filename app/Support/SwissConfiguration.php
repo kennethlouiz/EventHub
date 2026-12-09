@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
+/** Normalize the application's Campus Swiss settings and hundredth-point scoring units. */
 class SwissConfiguration
 {
     public const TIE_BREAKERS = ['buchholz', 'sonneborn_berger', 'wins'];
@@ -37,7 +38,16 @@ class SwissConfiguration
         ];
     }
 
-    /** @param list<int> $completedRoundNumbers */
+    /**
+     * Validate merged settings and format points as two-decimal strings.
+     * Win/draw/loss must strictly descend; bye points stay between loss and win.
+     * Scheduled rounds must fit the event window and round count. Completed sports
+     * rounds are exempt from a newly configured games-start-date lower bound.
+     *
+     * @param list<int> $completedRoundNumbers
+     * @return array<string, mixed> Validated configuration without the revision token.
+     * @throws ValidationException Errors are rekeyed beneath the supplied field prefix.
+     */
     public static function normalize(array $input, Event $event, string $prefix = 'swiss', ?string $gamesStartDate = null, array $completedRoundNumbers = []): array
     {
         $data = array_replace(self::defaults(), $input);
@@ -89,6 +99,10 @@ class SwissConfiguration
         }
     }
 
+    /**
+     * Convert validated nonnegative decimal points to hundredths without float arithmetic.
+     * Extra fractional digits are truncated; validation is the caller's responsibility.
+     */
     public static function units(string|int|float $points): int
     {
         $parts = explode('.', (string) $points);

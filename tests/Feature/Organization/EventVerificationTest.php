@@ -26,7 +26,7 @@ function verificationPayload(array $overrides = []): array
 }
 
 beforeEach(function () {
-    Storage::fake('local');
+    Storage::fake('private');
     Mail::fake();
     $this->organization = Organization::factory()->create();
     $this->actingAs($this->organization, 'organization');
@@ -214,7 +214,7 @@ test('proposal download is forbidden for another organization and for a student'
         'organization_id' => $this->organization->id,
         'proposal_path' => 'event-proposals/proposal.pdf',
     ]);
-    Storage::disk('local')->put($event->proposal_path, 'pdf');
+    Storage::disk('private')->put($event->proposal_path, 'pdf');
 
     $this->actingAs(Organization::factory()->create(), 'organization')
         ->get(route('organization.events.proposal', $event))
@@ -326,7 +326,7 @@ test('admin can preview the proposal inline or download it', function () {
         'verification_status' => 'pending',
         'proposal_path' => 'event-proposals/proposal.pdf',
     ]);
-    Storage::disk('local')->put($event->proposal_path, '%PDF-1.4 test');
+    Storage::disk('private')->put($event->proposal_path, '%PDF-1.4 test');
 
     $inline = $this->actingAs($admin, 'admin')
         ->get(route('admin.events.proposal', ['event' => $event, 'inline' => 1]))

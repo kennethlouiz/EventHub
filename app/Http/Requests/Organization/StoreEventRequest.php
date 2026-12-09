@@ -15,6 +15,13 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Normalize event creation input and validate its schedule/competition sections.
+ *
+ * Shares nested sport/cultural catalogs with competition requests. After-rules
+ * apply domain configuration and verification-aware venue checks; publication
+ * intent is converted to model states by EventVerification after validation.
+ */
 class StoreEventRequest extends FormRequest
 {
     use AuthorizesOrganizationTools;

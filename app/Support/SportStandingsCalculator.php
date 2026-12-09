@@ -9,9 +9,19 @@ use App\Support\SportScoring\SportScoringEngine;
 use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Support\Collection;
 
+/**
+ * Calculate league points and explicit unresolved tie bands from completed matches.
+ * Playoff phases, missing sides, and noncompleted matches do not contribute. Chess
+ * board points remain fractional even though match storage also carries integer scores.
+ */
 class SportStandingsCalculator
 {
     /**
+     * Rank first by league points, then recursively partition using ordered breakers.
+     * Head-to-head uses only games inside the current tied group. Reaching an
+     * organizer-decision breaker leaves a shared rank/tie_group; input order supplies
+     * stable display order rather than silently deciding sporting placement.
+     *
      * @param  Collection<int, SportTeam>  $participants
      * @param  Collection<int, SportMatch>  $matches
      * @param  list<string>|null  $tieBreakers
@@ -351,7 +361,8 @@ class SportStandingsCalculator
     }
 
     /**
-     * Convert scalar or tuple keys into a lexicographically sortable value.
+     * Encode scalar/tuple tie metrics at tenths precision for lexicographic ordering.
+     * The offset preserves ordering for the expected range of signed point differences.
      */
     private function metricSortValue(string $key): string
     {

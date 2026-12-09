@@ -13,6 +13,8 @@ class EventScheduleDayFactory extends Factory
 {
     /**
      * Define the model's default state.
+     * A generated day does not switch its parent event to specific_days or adjust
+     * the parent's date range. Set those together in schedule-validation tests.
      *
      * @return array<string, mixed>
      */

@@ -19,6 +19,9 @@ use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Stage organization registration in the session until its mailbox code is verified.
+ */
 class RegisterController extends Controller
 {
     /**
@@ -41,7 +44,9 @@ class RegisterController extends Controller
 
     /**
      * Initiate organization registration with user-provided credentials.
-     * Students do not register with credentials; they authenticate via Google OAuth.
+     * Student self-registration with credentials is rejected in favor of Google OAuth.
+     * College affiliations require an active catalog college; institutional ones
+     * prohibit a college. Turnstile is checked before staging or sending the code.
      */
     public function register(Request $request): RedirectResponse
     {
@@ -94,7 +99,10 @@ class RegisterController extends Controller
     }
 
     /**
-     * Initiate organization registration by generating and emailing an OTP.
+     * Stage credentials and a hashed, ten-minute OTP before sending mail synchronously.
+     *
+     * The pending session retains the submitted password until account creation;
+     * only the OTP is hashed here. A mail failure leaves the staged session intact.
      *
      * @param  array<string, mixed>  $validated
      */
@@ -141,7 +149,11 @@ class RegisterController extends Controller
     }
 
     /**
-     * Verify the organization OTP and finalize registration in pending status.
+     * Verify the session-bound mailbox code and create a pending organization account.
+     *
+     * Recheck college availability because catalog choices can change while waiting
+     * for email. Successful creation marks email/profile complete, consumes pending
+     * credentials, and logs in to the approval notice rather than the dashboard.
      */
     public function verifyOrganizationOtp(Request $request): RedirectResponse
     {
@@ -203,7 +215,10 @@ class RegisterController extends Controller
     }
 
     /**
-     * Resend a fresh OTP to the pending organization email.
+     * Replace the pending code after a sixty-second cooldown and renew its ten-minute life.
+     *
+     * Session state is replaced before synchronous mail delivery; if delivery fails,
+     * the prior code is already invalid and the updated resend cooldown still applies.
      */
     public function resendOrganizationOtp(Request $request): RedirectResponse
     {

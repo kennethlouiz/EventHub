@@ -12,6 +12,12 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate evaluation question/section structure before synchronized persistence.
+ *
+ * Evaluation rating/text rules differ from registration option answers; form
+ * activation and student eligibility are controlled in separate workflows.
+ */
 class UpdateEvaluationFormRequest extends FormRequest
 {
     use AuthorizesOrganizationTools, ValidatesFormSections;

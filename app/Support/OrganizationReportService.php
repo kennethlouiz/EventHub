@@ -17,6 +17,14 @@ use App\Models\Student;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
+/**
+ * Assemble filtered reports from managed events and their loaded participation data.
+ *
+ * Use filteredEvents()/report entry points to satisfy relation/filter contracts.
+ * Counts generally represent registrations or event/student pairs, not globally
+ * distinct people. Dashboard and evaluation-section averages differ by design
+ * in this implementation; see their method contracts and docs/business-rules.md.
+ */
 class OrganizationReportService
 {
     public const PER_PAGE = 10;
@@ -26,7 +34,12 @@ class OrganizationReportService
         private readonly DepartmentStandingsCalculator $deptCalculator = new DepartmentStandingsCalculator,
     ) {}
 
-    /**
+/**
+     * Build managed-event analytics with normalized filters and related sections.
+     *
+     * Filter keys follow ReportFilterRequest::filters(); entry points load the
+     * relations needed by the in-memory aggregation helpers.
+     *
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
@@ -222,7 +235,12 @@ class OrganizationReportService
         ];
     }
 
-    /**
+/**
+     * Count one event's filtered registrations, unique attendees and responses.
+     *
+     * Registered/waitlisted students form the eligible denominator. Ratings use
+     * the selected students' rating answers, not a mean of participant means.
+     *
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
@@ -285,7 +303,13 @@ class OrganizationReportService
             ->values();
     }
 
-    /**
+/**
+     * Sum event metrics and average the non-null per-event rating averages.
+     *
+     * The attendee total counts an attendee once per event, not once globally.
+     * This dashboard mean is unweighted across events; evaluationSummary() uses
+     * answer-count weighting and can therefore show a different average.
+     *
      * @param  Collection<int, array<string, mixed>>  $rows
      * @return array<string, int|float|null>
      */
@@ -309,7 +333,12 @@ class OrganizationReportService
         ];
     }
 
-    /**
+/**
+     * Summarize registration rows; attended deduplicates students across events.
+     *
+     * This cross-event attended figure differs from attendanceSummary(), whose
+     * total sums unique students within each event.
+     *
      * @param  Collection<int, Event>  $events
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
@@ -350,7 +379,12 @@ class OrganizationReportService
         ];
     }
 
-    /**
+/**
+     * Aggregate event/student participation, retaining daily attendance trends.
+     *
+     * No-shows are clamped at zero. Multiple session check-ins do not multiply
+     * an event's attendee count; daily trends deduplicate date/event/student.
+     *
      * @param  Collection<int, Event>  $events
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
@@ -403,7 +437,12 @@ class OrganizationReportService
         ];
     }
 
-    /**
+/**
+     * Summarize eligible responses and answered rating/text questions.
+     *
+     * Question means are rounded to two decimals, then weighted by answer count
+     * for this section's overall mean. No ratings yields null, not zero.
+     *
      * @param  Collection<int, Event>  $events
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
@@ -847,6 +886,9 @@ class OrganizationReportService
         ];
     }
 
+    /**
+     * Return a one-decimal percentage, or zero for a zero denominator.
+     */
     private function percentage(int $numerator, int $denominator): float
     {
         return $denominator === 0

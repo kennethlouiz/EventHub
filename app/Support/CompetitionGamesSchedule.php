@@ -9,8 +9,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
+/** Validate a sports games-start date against event days and pending competition schedules. */
 class CompetitionGamesSchedule
 {
+    /**
+     * Run after base field validation. The date must be a selected event day and
+     * cannot move past scheduled matches or unfinished sports Swiss rounds. Completed
+     * Swiss rounds retain their history. Only validator errors are changed here.
+     */
     public static function validate(FormRequest $request, Validator $validator): void
     {
         if ($validator->errors()->isNotEmpty()) {

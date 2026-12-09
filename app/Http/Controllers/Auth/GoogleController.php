@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Contracts\User;
 use Laravel\Socialite\Facades\Socialite;
 
+/**
+ * Sign students in through Google and link institutional identities to local accounts.
+ */
 class GoogleController extends Controller
 {
     /**
@@ -18,6 +21,7 @@ class GoogleController extends Controller
      */
     private const ALLOWED_ROLES = ['student'];
 
+    /** Use an absolute configured callback URL, falling back to the current app URL. */
     private function getGoogleRedirectUrl(): string
     {
         $configured = config('services.google.redirect');
@@ -30,7 +34,10 @@ class GoogleController extends Controller
     }
 
     /**
-     * Redirect the user to Google's OAuth consent screen.
+     * Start student-only OAuth with role and intended destination encoded in state.
+     *
+     * The driver is stateless: this custom state transports navigation context and
+     * is not validated against Socialite's session-backed state token.
      */
     public function redirect(Request $request, string $role): RedirectResponse
     {
@@ -58,7 +65,11 @@ class GoogleController extends Controller
     }
 
     /**
-     * Handle the callback from Google.
+     * Recover navigation context, fetch the Google identity, and enforce its domain.
+     *
+     * Account linking/creation completes before guard login and session regeneration.
+     * This callback establishes the session directly; it does not use the password
+     * controller's suspension checks or Fortify two-factor challenge handoff.
      */
     public function callback(Request $request): RedirectResponse
     {
@@ -121,7 +132,13 @@ class GoogleController extends Controller
     }
 
     /**
-     * Find an existing user by Google ID or email, or create a new one.
+     * Resolve by Google ID first, then link an existing same-role email or create it.
+     *
+     * Uploaded avatars are preserved. The cross-role email check runs only when no
+     * Google-ID match exists; the allowed callback role currently reaches students.
+     * New accounts are marked email-verified and complete their profile later.
+     *
+     * @throws \Exception The email is already registered under the other account role.
      */
     private function findOrCreateUser(
         User $googleUser,
@@ -141,7 +158,7 @@ class GoogleController extends Controller
             return $user;
         }
 
-        // Check if email exists in ANY other role
+        // Prevent student/organization email collisions when linking by email.
         if ($role === 'student' && Organization::where('email', $googleUser->getEmail())->exists()) {
             throw new \Exception('This email is already registered as an Organization. Please log in with the correct role.');
         }
@@ -176,7 +193,9 @@ class GoogleController extends Controller
     /**
      * Validate that the email matches the institutional domain for the role.
      *
-     * @return array<string, bool|string>
+     * The suffix comparison is case-sensitive and does not inspect Google's hosted-domain claim.
+     *
+     * @return array{valid: true}|array{valid: false, message: string}
      */
     private function validateInstitutionalEmail(string $email, string $role): array
     {

@@ -9,6 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Event evaluation definition with ordered sections/questions and eligibility options.
+ * is_active controls availability; allows_evaluation_without_attendance is an
+ * explicit exception consumed by eligibility checks, not an automatic attendance record.
+ */
 class EvaluationForm extends Model
 {
     /** @use HasFactory<EvaluationFormFactory> */

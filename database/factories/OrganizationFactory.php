@@ -19,6 +19,9 @@ class OrganizationFactory extends Factory
 
     /**
      * Define the model's default state.
+     * Defaults to approved, email-verified, profile-complete college affiliation and
+     * requires active catalog colleges. Use pending/incompleteProfile/institutional
+     * states to exercise those gates rather than assuming registration defaults.
      *
      * @return array<string, mixed>
      */
@@ -88,7 +91,7 @@ class OrganizationFactory extends Factory
     }
 
     /**
-     * Indicate that the user signed up with Google.
+     * Populate a historical Google-linked account state; current organization OAuth is disabled.
      */
     public function withGoogle(): static
     {

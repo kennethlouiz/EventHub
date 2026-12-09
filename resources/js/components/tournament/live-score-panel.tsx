@@ -148,6 +148,13 @@ function getRoundTitle(phase: string, round: number, isFinal?: boolean): string 
     return `${phaseName} · Round ${round}`;
 }
 
+/**
+ * Coordinate local score entry, transient live publication and committed results.
+ *
+ * Profile-specific controls use server scoring rules. Dirty local state blocks
+ * automatic competition reloads; realtime draft scores are not finalized match
+ * results. Explicit submission remains subject to server revision/state checks.
+ */
 export function LiveScorePanel({
     eventId,
     sportEventId,

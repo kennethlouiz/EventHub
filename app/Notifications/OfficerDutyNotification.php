@@ -5,6 +5,12 @@ namespace App\Notifications;
 use App\Models\OrganizationOfficer;
 use App\Support\OfficerDuties;
 
+/**
+ * Report an assignment or update with current sanitized officer duty labels.
+ * event_title/event_url intentionally carry organization context in the shared
+ * student notification format. The message informs the student; membership and
+ * server-side duty checks, rather than this notification, grant workspace access.
+ */
 class OfficerDutyNotification extends StudentEventNotification
 {
     public function __construct(

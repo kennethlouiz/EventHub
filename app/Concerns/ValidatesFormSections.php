@@ -4,6 +4,12 @@ namespace App\Concerns;
 
 use Illuminate\Validation\Rule;
 
+/**
+ * Validate nested form-section references without accepting IDs from another parent.
+ * Existing question/section IDs are scoped to the event/form; client section keys
+ * reference submitted sections. Omitting sections prohibits question section_key
+ * input so a partial update cannot silently assign an unchecked section.
+ */
 trait ValidatesFormSections
 {
     /** @return array<string, array<mixed>> */

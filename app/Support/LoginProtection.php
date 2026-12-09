@@ -13,6 +13,13 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+/**
+ * Combine a per-minute login limiter with a separate credential-failure cooldown.
+ *
+ * Keys combine normalized email and IP, so failures on one address/IP pair do not
+ * consume another pair's budget. Cache and rate-limit stores must be available
+ * across requests for these limits to persist.
+ */
 class LoginProtection
 {
     private const MAX_FAILURES = 5;
@@ -33,6 +40,7 @@ class LoginProtection
         return hash('sha256', $this->email($request).'|'.$request->ip());
     }
 
+    /** Return an active cooldown response or the five-request-per-minute limit. */
     public function limit(Request $request): Limit|Response
     {
         if ($this->cooldownRemaining($request) > 0) {
@@ -43,11 +51,13 @@ class LoginProtection
             ->response(fn (Request $request, array $headers): Response => $this->response($request, $headers));
     }
 
+    /** Seconds until the cached cooldown expires; zero means no active cooldown. */
     public function cooldownRemaining(Request $request): int
     {
         return max(0, (int) Cache::get('login:cooldown:'.$this->key($request), 0) - now()->timestamp);
     }
 
+    /** Stop authentication immediately using the same response as route throttling. */
     public function ensureNotCoolingDown(Request $request): void
     {
         if ($this->cooldownRemaining($request) > 0) {
@@ -55,6 +65,14 @@ class LoginProtection
         }
     }
 
+    /**
+     * Start a fifteen-minute cooldown on the fifth failure in a fifteen-minute window.
+     *
+     * Atomic cache insertion prevents duplicate cooldown creation. Only its creator
+     * clears the failure counter and attempts an organization alert, limited to one
+     * per organization per hour. Notification failures are reported and do not remove
+     * the cooldown or replace the authentication error.
+     */
     public function recordFailure(Request $request): void
     {
         $failures = RateLimiter::hit('login:failures:'.$this->key($request), self::FAILURE_WINDOW_SECONDS);
@@ -83,12 +101,17 @@ class LoginProtection
         }
     }
 
+    /** Clear the failure counter without clearing any active cooldown or alert lock. */
     public function clearFailures(Request $request): void
     {
         RateLimiter::clear('login:failures:'.$this->key($request));
     }
 
     /**
+     * Return JSON with status 429, or redirect HTML clients with an email field error.
+     * Retry headers use the longer of the route limiter delay and remaining cooldown.
+     * Only normalized email is flashed back; the submitted password is not included.
+     *
      * @param  array<string, int|string>  $headers
      */
     public function response(Request $request, array $headers = []): Response

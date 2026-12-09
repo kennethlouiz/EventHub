@@ -4,6 +4,11 @@ namespace App\Notifications;
 
 use App\Models\Announcement;
 
+/**
+ * Reuse an announcement's title/body for the student database and mail channels.
+ * The linked announcement/event must remain readable when a deferred mail channel
+ * renders; dispatch does not capture an independent immutable message-body snapshot.
+ */
 class EventAnnouncementNotification extends StudentEventNotification
 {
     /**

@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One athlete's (or relay team's) result in a single athletics discipline.
+ * Marks use seconds for track and metres for field disciplines; relay results omit
+ * an individual member reference. DNS earns no points; DNF/no-mark may earn participation.
  */
 class AthleticsResult extends Model
 {

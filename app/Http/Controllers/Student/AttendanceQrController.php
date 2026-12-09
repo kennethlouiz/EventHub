@@ -15,6 +15,10 @@ class AttendanceQrController extends Controller
 {
     /**
      * Return a signed, time-windowed QR token for the open attendance session.
+     *
+     * Requires registration and enabled, available attendance before signing.
+     * Expected unavailable/already-checked-in states return HTTP 403 with a code
+     * and session summaries so the client can stop refreshing or explain timing.
      */
     public function show(Request $request, Event $event, AttendanceQrService $attendanceQr): JsonResponse
     {

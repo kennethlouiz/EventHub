@@ -8,6 +8,13 @@ use App\Models\Student;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
+/**
+ * Populate development/demo accounts and randomized event lifecycle examples.
+ *
+ * Not a production provisioning or idempotent rerun procedure: fixed identities
+ * can conflict on repeat execution. Account defaults originate in factories;
+ * never treat seeded credentials as acceptable production credentials.
+ */
 class DatabaseSeeder extends Seeder
 {
     /**

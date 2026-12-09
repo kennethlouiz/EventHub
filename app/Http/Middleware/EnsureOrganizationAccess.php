@@ -17,6 +17,12 @@ class EnsureOrganizationAccess
     /**
      * Allow the organization guard, or a student officer in a workspace with the route duty.
      *
+     * Organization logins must be approved. Student workspace membership is resolved
+     * through OrganizationContext; duties are checked against the route mapping.
+     * If a duty is missing on an event route, first verify event visibility before
+     * raising OfficerDutyDenied. Event-specific collaborator grants are enforced by
+     * the subsequent EnsureEventDuty layer.
+     *
      * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response

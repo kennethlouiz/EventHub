@@ -51,6 +51,17 @@ function validCreationDraft(snapshot: CreationDraft): boolean {
     );
 }
 
+/**
+ * Recover creation drafts scoped to the actor, organization workspace and kind.
+ *
+ * Browser session metadata and IndexedDB files are coordinated by event-drafts.
+ * SSR returns an empty view; browser storage failures leave submission usable.
+ * Restore may recover data without missing images. Call finish after successful
+ * submission to prevent a completed form from being offered as a draft.
+ *
+ * onRestore receives recovered data or cloned defaults when discarding.
+ * Effects flush pending writes on navigation/pagehide and remove their listeners.
+ */
 export function useEventDraft<T extends CreationDraft>(
     kind: 'event' | 'competition',
     snapshot: T,

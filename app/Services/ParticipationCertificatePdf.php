@@ -13,6 +13,14 @@ use RuntimeException;
 
 class ParticipationCertificatePdf
 {
+    /**
+     * Embed PNG bytes on an aspect-preserving PDF page fitted to A4 bounds.
+     *
+     * Pixel dimensions determine scaling; PDF dimensions are points. Returns
+     * raw PDF bytes rather than a response or a stored file.
+     *
+     * @throws RuntimeException When bytes do not describe a readable PNG.
+     */
     public function fromPng(string $png): string
     {
         $dimensions = @getimagesizefromstring($png);

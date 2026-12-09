@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\SportEvent;
 
+/** Convert legacy split racket categories to department team ties without migrating played matches. */
 class BadmintonTeamTieConverter
 {
     /**
@@ -68,7 +69,10 @@ class BadmintonTeamTieConverter
     }
 
     /**
-     * Remove empty split racket events and ensure one team event per gender.
+     * Delete split racket categories with no matches and ensure team events per gender.
+     * Existing team-event configuration is preserved by firstOrCreate; roster
+     * provisioning may add placeholders. This method has no transaction of its own
+     * and considers match existence, not whether the category has roster entries.
      */
     public static function collapseEmptySplitEvents(): void
     {

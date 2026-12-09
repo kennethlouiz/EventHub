@@ -17,6 +17,13 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Apply the approval workflow independently of an event's publication lifecycle.
+ *
+ * Form Requests validate proposal/schedule input; controllers persist returned
+ * attributes, record reviews, and send mail. Storage and SMTP are external side
+ * effects and are not rolled back with database writes.
+ */
 class EventVerification
 {
     public const NOT_SUBMITTED = 'not_submitted';
@@ -52,6 +59,7 @@ class EventVerification
         'schedule_days',
     ];
 
+    /** Only verified, non-draft/non-cancelled events reserve venue time. */
     public static function occupiesVenue(Event $event): bool
     {
         return $event->verification_status === self::VERIFIED
@@ -59,7 +67,12 @@ class EventVerification
     }
 
     /**
-     * @param  array<string, mixed>  $incoming
+     * Compare supplied venue/schedule fields, ignoring absent keys.
+     *
+     * Text comparisons normalize case/whitespace; dates compare instants and
+     * specific-day schedules compare their ordered payloads.
+     *
+     * @param  array<string, mixed>  $incoming Validated or prepared event fields.
      */
     public static function materialFieldsChanged(Event $event, array $incoming): bool
     {
@@ -142,6 +155,12 @@ class EventVerification
         }
     }
 
+    /**
+     * Reserve conflict checks for unchanged, already verified schedules.
+     *
+     * New/materially changed submissions are checked again when an administrator
+     * verifies them rather than reserving a venue while approval is pending.
+     */
     public static function shouldValidateVenue(?Event $event, bool $wantsPublish, bool $materialChange): bool
     {
         if ($event === null || $event->verification_status !== self::VERIFIED || $materialChange) {
@@ -156,9 +175,19 @@ class EventVerification
     }
 
     /**
-     * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $validated
-     * @return array<string, mixed>
+     * Derive writable publication/verification attributes without persisting.
+     *
+     * Submission forces draft/pending. Material edits invalidate pending approval
+     * and verified draft/published approval. Active non-concluded events reject
+     * material edits; concluded-event rescheduling follows the controller path.
+     * Organizations cannot supply approval fields or publish an unverified event.
+     *
+     * @param  array<string, mixed>  $data Prepared model attributes.
+     * @param  array<string, mixed>  $validated Input containing publication intent.
+     * @param  bool  $submitting Whether this save explicitly submits for review.
+     * @return array<string, mixed> Attributes for the caller to persist.
+     *
+     * @throws ValidationException When publication or an active schedule edit is forbidden.
      */
     public static function applyOrganizationSave(array $data, array $validated, ?Event $event, bool $submitting): array
     {
@@ -200,17 +229,28 @@ class EventVerification
         return $data;
     }
 
+    /**
+     * Store a validated proposal on the private disk, then remove its predecessor.
+     *
+     * Requires a proposal upload. Returns a disk-relative key; the caller saves
+     * it on the event. Filesystem changes cannot participate in a DB rollback.
+     */
     public static function storeProposal(Request $request, ?Event $event = null): string
     {
-        $path = $request->file('proposal')->store('event-proposals', 'local');
+        $path = $request->file('proposal')->store('event-proposals', 'private');
 
         if ($event?->proposal_path) {
-            Storage::disk('local')->delete($event->proposal_path);
+            Storage::disk('private')->delete($event->proposal_path);
         }
 
         return $path;
     }
 
+    /**
+     * Append a review with a snapshot of the acting account's name and proposal key.
+     *
+     * This writes history only; it does not change event state or send mail.
+     */
     public static function record(
         Event $event,
         string $action,
@@ -228,6 +268,11 @@ class EventVerification
         ]);
     }
 
+    /**
+     * Send submission mail synchronously to administrators with email addresses.
+     *
+     * Transport failures propagate after any earlier event/history persistence.
+     */
     public static function notifyAdminsOfSubmission(Event $event): void
     {
         $event->loadMissing('organization');
@@ -239,6 +284,7 @@ class EventVerification
         });
     }
 
+    /** Send decision mail synchronously when the owning organization has an email. */
     public static function notifyOrganizationOfDecision(Event $event, string $decision, ?string $remarks): void
     {
         $event->loadMissing('organization');
@@ -249,6 +295,11 @@ class EventVerification
         }
     }
 
+    /**
+     * Recheck the proposed schedule against reservations before approval.
+     *
+     * @throws ValidationException When a verified event occupies the venue.
+     */
     public static function assertVenueAvailable(Event $event): void
     {
         $conflict = app(EventVenueConflictValidator::class)->check(

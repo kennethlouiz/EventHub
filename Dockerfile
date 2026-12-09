@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# Production uses Apache/mod_php, not PHP-FPM. Node remains for Inertia SSR;
+# Supervisor owns web, queue, scheduler and Reverb processes in the app container.
 FROM node:22-bookworm-slim AS node
 FROM composer:2 AS composer
 
@@ -20,6 +22,8 @@ RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 WORKDIR /var/www/html
 
 FROM php-base AS build
+# Build commands use isolated in-memory Laravel configuration; no production
+# .env is copied. See .dockerignore and docs/deployment.md for required inputs.
 
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
@@ -55,10 +59,13 @@ RUN mkdir -p bootstrap/cache storage/app/public storage/app/private \
 
 ARG VITE_APP_NAME=EventHub
 ENV VITE_APP_NAME=${VITE_APP_NAME}
+COPY .gitignore ./
 RUN npm run build:ssr \
     && npm prune --omit=dev --no-audit --no-fund
 
 FROM php-base AS production
+# Rebuild for PHP/frontend changes: OPcache timestamp checks are disabled and
+# compiled client/SSR bundles are copied from the build stage.
 
 ENV APP_ENV=production APP_DEBUG=false
 
@@ -77,6 +84,8 @@ COPY config/docker/supervisord.conf /etc/supervisor/eventhub.conf
 
 RUN ln -s /var/www/html/storage/app/public /var/www/html/public/storage \
     && chown -R www-data:www-data /var/run/apache2 /var/lock/apache2 /var/log/apache2
+
+COPY --chown=www-data:www-data Approved-2025-Intramurals-Proposal.pdf ./
 
 USER www-data
 EXPOSE 8080 8081

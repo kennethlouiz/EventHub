@@ -10,7 +10,13 @@ import {
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import type { NavItem } from '@/types';
 
-export function NavMain({ items = [], label = 'Platform' }: { items: NavItem[]; label?: string }) {
+export function NavMain({
+    items = [],
+    label = 'Platform',
+}: {
+    items: NavItem[];
+    label?: string;
+}) {
     const { isCurrentUrl } = useCurrentUrl();
 
     return (
@@ -22,16 +28,33 @@ export function NavMain({ items = [], label = 'Platform' }: { items: NavItem[]; 
                         <SidebarMenuButton
                             asChild
                             isActive={isCurrentUrl(item.href)}
-                            tooltip={{ children: item.title }}
+                            tooltip={{
+                                children:
+                                    item.badge &&
+                                    item.badge > 0 &&
+                                    item.badgeLabel
+                                        ? item.title + ': ' + item.badgeLabel
+                                        : item.title,
+                            }}
                         >
                             <Link href={item.href} prefetch>
                                 {item.icon && <item.icon />}
                                 <span>{item.title}</span>
+                                {item.badge != null &&
+                                    item.badge > 0 &&
+                                    item.badgeLabel && (
+                                        <span className="sr-only">
+                                            {': ' + item.badgeLabel}
+                                        </span>
+                                    )}
                             </Link>
                         </SidebarMenuButton>
                         {item.badge != null && item.badge > 0 && (
                             <>
-                                <SidebarMenuBadge className="bg-amber-500 font-semibold text-white group-data-[collapsible=icon]:hidden">
+                                <SidebarMenuBadge
+                                    aria-hidden
+                                    className="bg-amber-500 font-semibold text-white group-data-[collapsible=icon]:hidden"
+                                >
                                     {item.badge}
                                 </SidebarMenuBadge>
                                 <span
@@ -39,6 +62,11 @@ export function NavMain({ items = [], label = 'Platform' }: { items: NavItem[]; 
                                     className="absolute top-1.5 right-1 hidden size-2 rounded-full bg-amber-500 group-data-[collapsible=icon]:block"
                                 />
                             </>
+                        )}
+                        {item.badgeLabel && (
+                            <span className="sr-only" aria-live="polite">
+                                {item.badgeLabel}
+                            </span>
                         )}
                     </SidebarMenuItem>
                 ))}

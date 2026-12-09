@@ -9,6 +9,12 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Render the replacement-mailbox code for an administrator email change.
+ * SettingsController currently sends this synchronously alongside the current-mailbox
+ * code. Queueable does not automatically queue this class; expiry is enforced by
+ * the session challenge, while expiresInMinutes supplies the template's display value.
+ */
 class AdminEmailChangeOtpMail extends Mailable
 {
     use Queueable, SerializesModels;

@@ -10,9 +10,11 @@ use Symfony\Component\HttpFoundation\Response;
 class SetAuthGuard
 {
     /**
-     * Detect which guard the current user is authenticated with
-     * and set it as the default guard. This ensures $request->user()
-     * returns the correct model across all controllers.
+     * Select the first authenticated guard in admin, organization, student order.
+     * Subsequent unqualified user()/auth() lookups use that guard; this does not
+     * authorize a route or end sessions held by other guards.
+     *
+     * @param  Closure(Request): Response  $next
      */
     public function handle(Request $request, Closure $next): Response
     {

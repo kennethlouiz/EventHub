@@ -7,6 +7,13 @@ use App\Support\StressTestScenario;
 use VoltTest\Laravel\Contracts\VoltTestCase;
 use VoltTest\Laravel\VoltTestManager;
 
+/**
+ * Exercise organization payment updates and verify receipt persistence.
+ *
+ * Scenario weights describe traffic mix, not coverage or concurrency guarantees.
+ * Uses StressTestConfiguration/Scenario and dedicated fixtures; never target real
+ * accounts. See docs/testing.md for isolation and harness prerequisites.
+ */
 class ParticipantPaymentStressTest implements VoltTestCase
 {
     public function define(VoltTestManager $manager): void

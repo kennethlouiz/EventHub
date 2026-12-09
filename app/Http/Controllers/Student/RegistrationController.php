@@ -15,6 +15,14 @@ class RegistrationController extends Controller
 {
     /**
      * Register the authenticated student for an event.
+     *
+     * Checks publication, deadline, department/program eligibility and capacity
+     * before writing. Registered/waitlisted rows count toward capacity; a
+     * previously inactive row can be reused. These preliminary checks are not
+     * protected by an event capacity lock.
+     *
+     * Registration/payment defaults and replacement answers commit together.
+     * Notification dispatch follows the transaction and cannot undo that write.
      */
     public function store(StoreRegistrationRequest $request, Event $event): RedirectResponse
     {

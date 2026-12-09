@@ -15,6 +15,7 @@ class CertificateFactory extends Factory
 {
     protected $model = Certificate::class;
 
+    /** Create issuance metadata only; no PDF, attendance, evaluation, or eligibility workflow runs. */
     public function definition(): array
     {
         return [

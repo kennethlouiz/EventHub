@@ -1,0 +1,47 @@
+# Codebase guide
+
+[Documentation index](../README.md) · [Workflow traces](system-workflows.md)
+
+## Navigate from the route
+
+[web.php](../routes/web.php) groups public/auth/admin/organization/student routes. [settings.php](../routes/settings.php) handles shared settings; [channels.php](../routes/channels.php) registers competition channels; [stress.php](../routes/stress.php) is synthetic tooling; [console.php](../routes/console.php) schedules lifecycle work.
+
+A route name does not establish access: events.public.show requires authentication/profile completion, while competition results have a public endpoint.
+
+## Module map
+
+| Module                         | Backend                                                                                                                                                                                                     | Frontend                                                                                                                                                                                             |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Password/OTP/Google            | [Auth controllers](../app/Http/Controllers/Auth), [Fortify provider](../app/Providers/FortifyServiceProvider.php), [LoginProtection](../app/Support/LoginProtection.php)                                    | [auth pages](../resources/js/pages/auth), [2FA hook](../resources/js/hooks/use-two-factor-auth.ts)                                                                                                   |
+| Admin settings                 | [SettingsController](../app/Http/Controllers/Admin/SettingsController.php), [PlatformSetting](../app/Models/PlatformSetting.php)                                                                            | [settings](../resources/js/pages/admin/settings.tsx)                                                                                                                                                 |
+| Organization identity approval | [ProfileController](../app/Http/Controllers/Organization/ProfileController.php), [review controller](../app/Http/Controllers/Admin/OrganizationUpdateRequestController.php)                                 | organization/profile and admin/organizations pages                                                                                                                                                   |
+| Workspace/duties               | [OrganizationContext](../app/Support/OrganizationContext.php), [OfficerDuties](../app/Support/OfficerDuties.php), [EventCollaboration](../app/Support/EventCollaboration.php)                               | [access hook](../resources/js/hooks/use-officer-access.ts), [layout](../resources/js/layouts/organization/event-workspace-layout.tsx)                                                                |
+| Events/verification            | [EventVerification](../app/Support/EventVerification.php), [EventSchedule](../app/Support/EventSchedule.php), [Event](../app/Models/Event.php)                                                              | [event forms](../resources/js/pages/organization/events), [review](../resources/js/pages/admin/events/verification-show.tsx)                                                                         |
+| Registration/forms             | [RegistrationController](../app/Http/Controllers/Student/RegistrationController.php), [SyncFormQuestions](../app/Support/SyncFormQuestions.php)                                                             | [details](../resources/js/pages/student/events/show.tsx), [builder](../resources/js/components/events/form-question-builder.tsx)                                                                     |
+| Payment/receipt                | [ParticipantController](../app/Http/Controllers/Organization/ParticipantController.php), [ReceiptService](../app/Services/ReceiptService.php), [ReceiptResource](../app/Http/Resources/ReceiptResource.php) | [participants](../resources/js/pages/organization/events/participants.tsx), [receipts](../resources/js/components/receipts)                                                                          |
+| QR attendance                  | [QR service](../app/Services/AttendanceQrService.php), [scan controller](../app/Http/Controllers/Organization/AttendanceScanController.php), [session](../app/Models/AttendanceSession.php)                 | [QR panel](../resources/js/components/attendance/qr-attendance-panel.tsx)                                                                                                                            |
+| Evaluation/certificate         | [EvaluationController](../app/Http/Controllers/Student/EvaluationController.php), [services](../app/Services), [Certificate](../app/Models/Certificate.php)                                                 | [certificate components](../resources/js/components/certificates), student pages                                                                                                                     |
+| Sports/cultural/Swiss          | [organization controllers](../app/Http/Controllers/Organization), [Support](../app/Support), [scoring](../app/Support/SportScoring/SportScoringEngine.php)                                                  | [tournament](../resources/js/components/tournament), [Swiss](../resources/js/components/competition/swiss-workspace.tsx), [cultural](../resources/js/pages/organization/events/cultural-scoring.tsx) |
+| Reports/export                 | [report service](../app/Support/OrganizationReportService.php), [controller](../app/Http/Controllers/Organization/ReportController.php), [Blade](../resources/views/reports)                                | [reports](../resources/js/pages/organization/reports), [types](../resources/js/types/reports.ts)                                                                                                     |
+| Announcements/notifications    | [announcement controller](../app/Http/Controllers/Organization/EventAnnouncementController.php), [notifications](../app/Notifications), [mail](../app/Mail)                                                 | event detail/notification UI                                                                                                                                                                         |
+| Catalog                        | [AcademicCatalog](../app/Support/AcademicCatalog.php), [admin controller](../app/Http/Controllers/Admin/AcademicCatalogController.php)                                                                      | [catalog page](../resources/js/pages/admin/academic-catalog.tsx), [helpers](../resources/js/lib/academic-catalog.ts)                                                                                 |
+| Silo/uploads                   | [filesystems](../config/filesystems.php), [path helper](../app/Support/PublicStoragePath.php), [copy command](../app/Console/Commands/MigrateStorageToSilo.php)                                             | Existing upload forms and resource URLs                                                                                                                                                              |
+
+## Trace a change
+
+Follow route → middleware/policy → Form Request normalization/after-rules → controller/domain method → model hooks → resource/shared props → page/hook → focused tests. Search actual source with rg before choosing an extension point.
+
+Support contains substantial business logic; Services is not the only domain directory. AuthorizesOrganizationTools request authorization does not replace contextual Gate/EventCollaboration checks. Eager-loading determines which resource relations exist.
+
+Keep legacy single-category and newer multi-category payloads compatible. Backend schedule wall-clock values need event-datetime helpers rather than generic UTC conversion. Report/PDF/mail templates have contracts different from React page props.
+
+## Browser and presentation infrastructure
+
+- [useCompetitionUpdates](../resources/js/hooks/use-competition-updates.ts) plus [refresh coordinator](../resources/js/lib/competition-refresh.ts): subscription, polling, editing and cancellation.
+- [useEventDraft](../resources/js/hooks/use-event-draft.ts) plus [draft storage](../resources/js/lib/event-drafts.ts): scoped recovery and cleanup.
+- [inactivity hook](../resources/js/hooks/useInactivityTimer.ts): idle warning/keepalive, not server authorization.
+- [types](../resources/js/types): maintained structural payload contracts.
+- [layouts](../resources/js/layouts): role/event navigation; UI access is advisory.
+- [views](../resources/views): escaped report/mail output and certificate layout; inspect renderer-supplied variables before changing a template.
+
+Do not hand-edit generated actions/routes/Wayfinder, caches, dependencies or compiled assets. Simple relationships, typed props and wrappers can remain self-explanatory without repetitive comments.

@@ -9,6 +9,11 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Render a purpose-labelled current-mailbox code for admin email/password changes.
+ * SettingsController sends it synchronously; the controller owns code hashing,
+ * expiry, and verification. Queueable alone does not select asynchronous delivery.
+ */
 class AdminSecurityCodeMail extends Mailable
 {
     use Queueable, SerializesModels;

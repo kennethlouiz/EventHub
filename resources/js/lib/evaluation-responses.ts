@@ -25,6 +25,12 @@ export type ResponseSort =
     | 'student_number'
     | 'department'
     | 'submitted_at';
+/**
+ * Filter and sort the supplied response collection in memory.
+ *
+ * This is presentation over the loaded dataset, not an authorization or server
+ * query boundary; exports follow their controller's independent filter contract.
+ */
 export function evaluationResponseRows(
     responses: EvaluationIndividualResponse[],
     query: string,

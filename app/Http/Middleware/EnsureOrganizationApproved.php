@@ -12,6 +12,9 @@ class EnsureOrganizationApproved
     /**
      * Ensure the authenticated organization is approved by the admin.
      * Pending or rejected organizations are redirected to their status notice screen.
+     * Notice and logout routes pass through to avoid redirect loops. Other statuses
+     * and non-organization guards pass unchanged; organization workspace access has
+     * its own stricter approved-status check in EnsureOrganizationAccess.
      *
      * @param  Closure(Request): (Response)  $next
      */

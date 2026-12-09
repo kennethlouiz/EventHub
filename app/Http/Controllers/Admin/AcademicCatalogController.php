@@ -13,6 +13,12 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Manage catalog choices behind administrator routes and validated requests.
+ *
+ * Deletion delegates historical-reference protection to AcademicCatalog rather
+ * than assuming absence of FK references makes an entry safe to remove.
+ */
 class AcademicCatalogController extends Controller
 {
     public function index(): Response

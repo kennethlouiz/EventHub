@@ -31,6 +31,12 @@ export function resizeReceiptFieldWidth(
     );
 }
 
+/**
+ * Translate captured pointer movement into percentage canvas layout changes.
+ *
+ * The owning component supplies a shared drag ref; finish/cancel releases capture.
+ * Disabling interaction prevents editing, not server-side template authorization.
+ */
 export function createReceiptFieldDragHandlers({
     field,
     layout,

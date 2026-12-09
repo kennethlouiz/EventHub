@@ -230,7 +230,7 @@ test('draft and cancelled events never send reschedule emails', function (string
 })->with(['draft', 'cancelled']);
 
 test('opening an evaluation and issuing a certificate use the email channel', function () {
-    Storage::fake('local');
+    Storage::fake('private');
 
     $event = Event::factory()->published()->create();
     $student = Student::factory()->create();

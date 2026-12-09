@@ -31,7 +31,7 @@ class ReportController extends Controller
     /**
      * Reports & Analytics dashboard.
      *
-     * @return array<string, mixed>
+     * Filtered dashboard props are assembled by OrganizationReportService.
      */
     public function index(ReportFilterRequest $request): InertiaResponse
     {

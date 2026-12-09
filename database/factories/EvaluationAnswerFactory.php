@@ -14,6 +14,10 @@ class EvaluationAnswerFactory extends Factory
 {
     protected $model = EvaluationAnswer::class;
 
+    /**
+     * Response/question factories create independent forms by default. Tests of
+     * submissions or reporting must align both with the same evaluation form.
+     */
     public function definition(): array
     {
         return [

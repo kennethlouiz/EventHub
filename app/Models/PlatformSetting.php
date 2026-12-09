@@ -4,6 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * Persist platform preferences consumed by settings-aware application modules.
+ *
+ * current() creates defaults if no row exists; it is not a read-only accessor
+ * or a DB uniqueness constraint. A stored timezone preference must not be assumed
+ * to replace config('app.timezone') at every datetime call site.
+ */
 class PlatformSetting extends Model
 {
     /**

@@ -5,6 +5,11 @@ namespace App\Concerns;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
+/**
+ * Shared name/email rules using the authenticated guard's account table for uniqueness.
+ * Unauthenticated use falls back to students; uniqueness is table-local, not a check
+ * across every account role or an institutional-domain restriction.
+ */
 trait ProfileValidationRules
 {
     /**

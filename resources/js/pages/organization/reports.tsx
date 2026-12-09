@@ -116,6 +116,12 @@ const EVENT_STATUS_VARIANT: Record<string, string> = {
     cancelled: 'bg-red-500/15 text-red-400',
 };
 
+/**
+ * Render server-computed analytics with normalized filter and export controls.
+ *
+ * Do not recompute denominators from paginated visible rows. Dashboard per-event
+ * averages can differ from answer-weighted evaluation summaries.
+ */
 export default function Reports({
     eventOptions,
     filterOptions,

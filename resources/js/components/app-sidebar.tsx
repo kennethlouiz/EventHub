@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { HelpCircle } from 'lucide-react';
 import { index as help } from '@/actions/App/Http/Controllers/HelpController';
+import { useAdminAttention } from '@/components/admin-realtime-provider';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
@@ -15,6 +16,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { getRoleLabel, getRoleNavItems } from '@/config/navigation';
+import { withAdminAttention } from '@/lib/admin-realtime';
 import { helpAudienceForPage } from '@/lib/help';
 import type { NavItem, UserRole } from '@/types';
 
@@ -24,12 +26,15 @@ export function AppSidebar() {
     const role = (auth.user.role as UserRole) ?? 'student';
     const isOrganizationOfficer =
         role === 'student' && (auth.officer_organizations?.length ?? 0) > 0;
-    const pendingEvents = props.adminAttention?.pendingEvents ?? 0;
-    const mainNavItems = getRoleNavItems(role, { isOrganizationOfficer }).map((item) =>
-        item.title === 'Events' && item.href === '/admin/events'
-            ? { ...item, badge: pendingEvents }
-            : item,
-    );
+    const attention = useAdminAttention() ?? props.adminAttention;
+    const items = getRoleNavItems(role, { isOrganizationOfficer });
+    const mainNavItems =
+        role === 'admin'
+            ? withAdminAttention(items, {
+                  pendingEvents: attention?.pendingEvents ?? 0,
+                  pendingOrganizations: attention?.pendingOrganizations ?? 0,
+              })
+            : items;
     const groupLabel = getRoleLabel(role);
     const helpAudience = helpAudienceForPage(
         role,

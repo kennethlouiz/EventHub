@@ -7,6 +7,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
+/**
+ * Freeze payment-time receipt data so later event/template edits do not rewrite history.
+ *
+ * Layout coordinates in defaultFields() are consumed by the receipt renderer;
+ * stored template keys are expanded to public URLs only for presentation.
+ */
 class ReceiptService
 {
     /** @return array<string, array{enabled: bool, x: float|int, y: float|int, width: float|int, font_size: int, color: string, align: string}> */
@@ -38,6 +44,15 @@ class ReceiptService
         return [...$template, 'image_url' => Storage::disk('public')->url($template['image_path'])];
     }
 
+    /**
+     * Return an existing snapshot or create it under a registration row lock.
+     *
+     * Custom templates apply only when their update timestamp predates payment.
+     * The snapshot copies payer/event/fee data rather than reading live values
+     * on later downloads.
+     *
+     * @param  bool  $newPayment Select default layout version 2 for a newly recorded payment.
+     */
     public function snapshot(EventRegistration $registration, bool $newPayment = false): EventRegistration
     {
         if ($registration->receipt_snapshot !== null) {

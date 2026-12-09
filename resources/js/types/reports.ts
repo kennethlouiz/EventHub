@@ -1,3 +1,4 @@
+/** Normalized report filters from ReportFilterRequest; null means no restriction for that field. */
 export interface ReportFilters {
     event_id: number | null;
     category: string | null;
@@ -17,6 +18,13 @@ export interface ReportBreakdown {
     total: number;
 }
 
+/**
+ * Dashboard metrics from OrganizationReportService.
+ *
+ * Some totals sum per-event counts rather than deduplicating across all events.
+ * Rates use eligible populations; average_rating is null when no ratings exist.
+ * See docs/business-rules.md for denominator, weighting and rounding semantics.
+ */
 export interface ReportSummary {
     managed_events: number;
     total_registrations: number;

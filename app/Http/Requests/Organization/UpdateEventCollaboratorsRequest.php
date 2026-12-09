@@ -10,6 +10,12 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Validate approved collaborator identities and supported duty grants.
+ *
+ * Owning-organization/event-management authorization is separate from the data
+ * rules; an officer's effective grants are intersected again on later actions.
+ */
 class UpdateEventCollaboratorsRequest extends FormRequest
 {
     public function authorize(): bool
