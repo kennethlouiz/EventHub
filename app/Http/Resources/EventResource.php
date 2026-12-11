@@ -177,6 +177,8 @@ class EventResource extends JsonResource
             'certificate_name_offset_y' => (int) ($this->certificate_name_offset_y ?? 48),
             'certificate_name_offset_x' => (int) ($this->certificate_name_offset_x ?? 50),
             'certificate_name_font_size' => (int) ($this->certificate_name_font_size ?? 48),
+            'certificate_name_font_family' => $this->certificate_name_font_family ?? 'serif',
+            'certificate_body_font_family' => $this->certificate_body_font_family ?? 'serif',
             'certificate_size' => $this->certificate_size ?? 'a4_landscape',
             'archived_at' => AppDateTime::toAppString($this->archived_at),
             'is_archived' => $this->isArchived(),

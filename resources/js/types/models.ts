@@ -536,6 +536,8 @@ export interface EventResource {
     certificate_name_offset_y?: number;
     certificate_name_offset_x?: number;
     certificate_name_font_size?: number;
+    certificate_name_font_family?: string;
+    certificate_body_font_family?: string;
     certificate_size?: string | null;
     teams_count?: number;
     matches_count?: number;
@@ -752,6 +754,8 @@ export interface CertificateResource {
     name_offset_y: number;
     name_offset_x: number;
     name_font_size: number;
+    certificate_name_font_family: string;
+    certificate_body_font_family: string;
     certificate_size?: string | null;
 }
 

@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Organization;
 
 use App\Concerns\AuthorizesOrganizationTools;
+use App\Support\CertificateFonts;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateCertificateTemplateRequest extends FormRequest
 {
@@ -16,6 +18,8 @@ class UpdateCertificateTemplateRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'certificate_name_font_family' => ['sometimes', Rule::in(array_keys(CertificateFonts::FAMILIES))],
+            'certificate_body_font_family' => ['sometimes', Rule::in(array_keys(CertificateFonts::FAMILIES))],
             'certificate_template' => ['nullable', 'image', 'max:25600'],
             'certificate_name_offset_y' => ['required', 'integer', 'min:10', 'max:90'],
             'certificate_name_offset_x' => ['sometimes', 'integer', 'min:10', 'max:90'],

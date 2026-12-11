@@ -38,6 +38,8 @@ class CertificateResource extends JsonResource
             'name_offset_y' => (int) ($event?->certificate_name_offset_y ?? 48),
             'name_offset_x' => (int) ($event?->certificate_name_offset_x ?? 50),
             'name_font_size' => (int) ($event?->certificate_name_font_size ?? 48),
+            'certificate_name_font_family' => $event?->certificate_name_font_family ?? 'serif',
+            'certificate_body_font_family' => $event?->certificate_body_font_family ?? 'serif',
             'certificate_size' => $event?->certificate_size ?? 'a4_landscape',
         ];
     }

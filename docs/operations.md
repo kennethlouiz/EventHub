@@ -78,7 +78,11 @@ Cutover rollback is not just switching a flag after new writes: reconcile object
 
 ## Certificates, backups and maintenance
 
-Generated student PNGs live on the private disk and use a cache lock during creation. Templates live on public storage; mail generation depends on both. A recorded missing/corrupt certificate file raises an error rather than silently regenerating history.
+Generated student PNGs live on the private disk and use a cache lock during creation. The authenticated default preview uses the same GD renderer as issued images. Both organization editors support bundled DejaVu Serif, Sans and Sans Mono fonts independently for recipient names and main text. Choices persist on the event; uploaded backgrounds use only the recipient font. Default layouts manage placement; offsets apply to uploaded backgrounds. Email and bulk PDFs embed saved PNGs without redrawing text. Bulk pages use the event paper size and fit images without stretching. Missing/corrupt saved files raise errors. Later edits do not rewrite saved copies.
+
+Deploy the font-column migration and rebuild frontend assets. Preview legacy default-copy repairs with `php artisan certificates:repair-default`; restrict scope with repeatable `--event=ID`. Apply the reviewed scope with `--apply --no-interaction`. Repair uses current student/event/font details and retains IDs, codes and issue dates; no notifications are resent. New and repaired default images use the `-default-v2.png` suffix. Already updated copies and events currently using uploaded templates are skipped. Historical template settings are unavailable, so selection uses the current event template.
+
+Repair acquires the existing per-certificate lock, validates the original PNG and backs it up with a manifest under private `student-certificates/backups/default-v2/{certificate-id}/`. Original objects remain intact. Only a verified replacement is referenced by the database. Failures retain the old reference and cause an unsuccessful exit; inspect errors before retrying. Missing/corrupt originals require recovery. For rollback, verify the backup and manifest, recover the original private object if needed, then restore `file_path` from the manifest under the same lock without changing certificate identity. Previously downloaded files and delivered attachments cannot be replaced.
 
 Back up DB, Silo objects, local application data where used, APP_KEY and protected configuration coherently. Named volumes are persistence, not backups. Actual backup tooling/retention/restore tests require ICTU confirmation.
 

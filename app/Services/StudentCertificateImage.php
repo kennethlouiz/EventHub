@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Certificate;
 use App\Models\Event;
+use App\Support\CertificateFonts;
 use App\Support\PublicStoragePath;
 use GdImage;
 use Illuminate\Support\Facades\Storage;
@@ -34,20 +35,27 @@ class StudentCertificateImage
         $name = $certificate->student->name;
         $template = PublicStoragePath::toStoredPath($event->certificate_template);
 
-        $image = $template === null
-            ? $this->defaultImage($certificate, $event, $name)
-            : $this->templateImage($event, $template, $name);
+        return $this->encode($template === null ? $this->defaultImage($event, $name) : $this->templateImage($event, $template, $name));
+    }
 
+    /** Render a default preview without issuing a certificate or storing files. */
+    public function preview(Event $event, string $name): string
+    {
+        $event->loadMissing('organization');
+
+        return $this->encode($this->defaultImage($event, $name));
+    }
+
+    private function encode(GdImage $image): string
+    {
         ob_start();
-
         try {
             $encoded = imagepng($image);
         } finally {
             $png = ob_get_clean();
         }
-
         if (! $encoded || $png === false || $png === '') {
-            throw new RuntimeException("Could not encode certificate {$certificate->id} as a PNG.");
+            throw new RuntimeException('Could not encode the certificate PNG.');
         }
 
         return $png;
@@ -87,12 +95,12 @@ class StudentCertificateImage
         $fontSize = max(16, round(($event->certificate_name_font_size ?? 48) * $width / 900));
         $maximumWidth = $width * min(0.85, 2 * min($offsetX, 100 - $offsetX) / 100 * 0.95);
 
-        $this->centerText($image, $name, $width * $offsetX / 100, $height * $offsetY / 100, $fontSize, 'DejaVuSerif-Bold', 0x0F172A, $maximumWidth);
+        $this->centerText($image, $name, $width * $offsetX / 100, $height * $offsetY / 100, $fontSize, CertificateFonts::family($event->certificate_name_font_family, 'bold'), 0x0F172A, $maximumWidth);
 
         return $image;
     }
 
-    private function defaultImage(Certificate $certificate, Event $event, string $name): GdImage
+    private function defaultImage(Event $event, string $name): GdImage
     {
         [$width, $height] = match ($event->certificate_size) {
             'letter_landscape' => [1294, 1000],
@@ -100,50 +108,65 @@ class StudentCertificateImage
             'a4_portrait' => [1000, 1414],
             default => [1414, 1000],
         };
-
+        $scale = $width / 900;
+        $center = $width / 2;
         $image = imagecreatetruecolor($width, $height);
         imagefill($image, 0, 0, 0xFFFDF9);
-
-        imagesetthickness($image, 10);
-        imagerectangle($image, 24, 24, $width - 24, $height - 24, 0x0F172A);
-        imagesetthickness($image, 3);
-        imagerectangle($image, 42, 42, $width - 42, $height - 42, 0xD97706);
-        imagesetthickness($image, 1);
-        imagesetstyle($image, [
-            ...array_fill(0, 8, 0xB45309),
-            ...array_fill(0, 6, IMG_COLOR_TRANSPARENT),
-        ]);
-        imagerectangle($image, 54, 54, $width - 54, $height - 54, IMG_COLOR_STYLED);
-
-        $portrait = $height > $width;
-        $center = $width / 2;
-        $headerY = $portrait ? 220 : 160;
-        $titleY = $portrait ? 380 : 280;
-        $nameY = $portrait ? 580 : 430;
-
-        $this->centerText($image, 'REPUBLIC OF THE PHILIPPINES', $center, $headerY - 50, 16, 'DejaVuSans-Bold', 0x92400E);
-        $this->centerText($image, 'CAMARINES SUR POLYTECHNIC COLLEGES', $center, $headerY - 20, 26, 'DejaVuSerif-Bold', 0x0F172A);
-        $this->centerText($image, 'Nabua, Camarines Sur', $center, $headerY + 8, 14, 'DejaVuSans', 0x64748B);
-        $this->centerText($image, '✦ ──────────────────────── ✦', $center, $titleY - 35, 18, 'DejaVuSans', 0xB45309);
-        $this->centerText($image, 'CERTIFICATE OF PARTICIPATION', $center, $titleY, 36, 'DejaVuSerif-Bold', 0x0F172A);
-        $this->centerText($image, 'This is proudly presented to', $center, $titleY + 45, 20, 'DejaVuSerif-Italic', 0x475569);
-        $nameWidth = $this->centerText($image, $name, $center, $nameY, $portrait ? 48 : 52, 'DejaVuSerif-Bold', 0x0F172A, $width * 0.78);
-
-        $underline = min($width * 0.4, max(180, $nameWidth / 2 + 30));
-        imagesetthickness($image, 2);
-        imageline($image, (int) round($center - $underline), $nameY + 25, (int) round($center + $underline), $nameY + 25, 0xB45309);
-
+        foreach ([[16, 4, 0x0F172A], [23, 1.5, 0xD97706], [28, 1, 0xEBCB9B]] as [$inset, $thickness, $color]) {
+            $margin = (int) round($inset * $scale);
+            imagesetthickness($image, max(1, (int) round($thickness * $scale)));
+            imagerectangle($image, $margin, $margin, $width - $margin, $height - $margin, $color);
+        }
+        imagesetthickness($image, max(1, (int) round($scale)));
+        foreach ([1, -1] as $horizontal) {
+            foreach ([1, -1] as $vertical) {
+                $x = $horizontal === 1 ? 21 * $scale : $width - 21 * $scale;
+                $y = $vertical === 1 ? 21 * $scale : $height - 21 * $scale;
+                foreach ([0, 5] as $shift) {
+                    imageline($image, (int) ($x + $horizontal * $shift * $scale), (int) ($y + $vertical * $shift * $scale), (int) ($x + $horizontal * 20 * $scale), (int) ($y + $vertical * $shift * $scale), 0xB45309);
+                    imageline($image, (int) ($x + $horizontal * $shift * $scale), (int) ($y + $vertical * $shift * $scale), (int) ($x + $horizontal * $shift * $scale), (int) ($y + $vertical * 20 * $scale), 0xB45309);
+                }
+                imageline($image, (int) $x, (int) $y, (int) ($x + $horizontal * 15 * $scale), (int) ($y + $vertical * 15 * $scale), 0xB45309);
+            }
+        }
+        $crestY = (int) round($height * 0.14);
+        $diameter = (int) round(38 * $scale);
+        imagefilledellipse($image, (int) $center, $crestY, $diameter, $diameter, 0xFDE68A);
+        imageellipse($image, (int) $center, $crestY, $diameter, $diameter, 0xD97706);
+        imageellipse($image, (int) $center, $crestY - (int) (3 * $scale), (int) (13 * $scale), (int) (13 * $scale), 0x92400E);
+        foreach ([-1, 1] as $direction) {
+            imageline($image, (int) ($center + $direction * 4 * $scale), $crestY + (int) (3 * $scale), (int) ($center + $direction * 7 * $scale), $crestY + (int) (12 * $scale), 0x92400E);
+            imageline($image, (int) ($center + $direction * 7 * $scale), $crestY + (int) (12 * $scale), (int) $center, $crestY + (int) (9 * $scale), 0x92400E);
+        }
+        $bodyFont = CertificateFonts::family($event->certificate_body_font_family);
+        $boldFont = CertificateFonts::family($event->certificate_body_font_family, 'bold');
+        $this->centerText($image, 'REPUBLIC OF THE PHILIPPINES', $center, $height * 0.205, 10 * $scale, $boldFont, 0x92400E, $width * 0.8);
+        $this->centerText($image, 'CAMARINES SUR POLYTECHNIC COLLEGES', $center, $height * 0.25, 18 * $scale, $boldFont, 0x0F172A, $width * 0.84);
+        $this->centerText($image, 'Nabua, Camarines Sur', $center, $height * 0.29, 10 * $scale, $bodyFont, 0x64748B, $width * 0.8);
+        $titleY = $height * 0.40;
+        $this->centerText($image, 'CERTIFICATE OF PARTICIPATION', $center, $titleY, 30 * $scale, $boldFont, 0x0F172A, $width * 0.82);
+        foreach ([-1, 1] as $direction) {
+            $x = $center + $direction * $width * 0.43;
+            $r = 3 * $scale;
+            imagefilledpolygon($image, [(int) ($x - $r), (int) $titleY, (int) $x, (int) ($titleY - $r), (int) ($x + $r), (int) $titleY, (int) $x, (int) ($titleY + $r)], 0xB45309);
+            imageline($image, (int) ($x + $direction * 8 * $scale), (int) $titleY, (int) ($x + $direction * 20 * $scale), (int) $titleY, 0xB45309);
+        }
+        $this->centerText($image, 'This is proudly presented to', $center, $height * 0.455, 14 * $scale, CertificateFonts::family($event->certificate_body_font_family, 'italic'), 0x475569, $width * 0.8);
+        $this->centerText($image, $name, $center, $height * 0.575, ($event->certificate_name_font_size ?? 48) * $scale, CertificateFonts::family($event->certificate_name_font_family, 'bold'), 0x0F172A, $width * 0.82);
+        imageline($image, (int) ($width * 0.12), (int) ($height * 0.64), (int) ($width * 0.88), (int) ($height * 0.64), 0xB45309);
         $organizer = $event->organization?->name;
-        $date = $certificate->issued_at?->format('F j, Y');
-        $body = "for actively participating and successfully completing the official evaluation and requirements for \"{$event->title}\""
-            .($organizer ? " organized by {$organizer}" : '')
-            .($date ? " on {$date}" : '')
-            .' via CSPC EventHub.';
-        $bodyY = $portrait ? 780 : 570;
-        $bodyWidth = $width * 0.75;
-
-        foreach ($this->wrapText($body, $bodyWidth) as $index => $line) {
-            $this->centerText($image, $line, $center, $bodyY + $index * 32, 19, 'DejaVuSerif', 0x334155, $bodyWidth);
+        $body = 'for actively participating and successfully completing the official evaluation and requirements for "'.$event->title.'"'
+            .($organizer ? ' organized by '.$organizer : '').' via CSPC EventHub.';
+        $fontSize = 16 * $scale;
+        do {
+            $lines = $this->wrapText($body, $width * 0.79, $fontSize, $bodyFont);
+            $fits = count($lines) * $fontSize * 1.5 <= $height * 0.19;
+            if (! $fits) {
+                $fontSize *= 0.92;
+            }
+        } while (! $fits && $fontSize > 8 * $scale);
+        foreach ($lines as $index => $line) {
+            $this->centerText($image, $line, $center, $height * 0.74 + $index * $fontSize * 1.5, $fontSize, $bodyFont, 0x334155, $width * 0.79);
         }
 
         return $image;
@@ -190,16 +213,16 @@ class StudentCertificateImage
     /**
      * @return list<string>
      */
-    private function wrapText(string $text, float $maximumWidth): array
+    private function wrapText(string $text, float $maximumWidth, float $fontSize, string $family): array
     {
-        $font = base_path(self::FONT_DIRECTORY.'DejaVuSerif.ttf');
+        $font = CertificateFonts::path($family);
         $words = preg_split('/\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $lines = [];
         $line = '';
 
         foreach ($words as $word) {
             $candidate = $line === '' ? $word : $line.' '.$word;
-            [$left, , $right] = $this->textBounds($candidate, 19 * 0.75, $font);
+            [$left, , $right] = $this->textBounds($candidate, $fontSize * 0.75, $font);
             if ($line !== '' && $right - $left > $maximumWidth) {
                 $lines[] = $line;
                 $line = $word;

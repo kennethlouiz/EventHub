@@ -325,6 +325,8 @@ Route::middleware(['role:student,organization,admin', 'profile.complete'])->grou
         Route::put('events/{event}/evaluation-form', [OrganizationEvaluationFormController::class, 'update'])->name('events.evaluation-form.update');
         Route::get('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'edit'])->name('events.certificate.edit');
         Route::post('events/{event}/certificate', [OrganizationCertificateTemplateController::class, 'update'])->name('events.certificate.update');
+        Route::get('events/{event}/certificate/preview.png', [OrganizationCertificateTemplateController::class, 'preview'])->name('events.certificate.preview');
+        Route::get('certificate-fonts/{family}.ttf', [OrganizationCertificateTemplateController::class, 'font'])->name('certificate-fonts');
         Route::get('events/{event}/certificate/export.pdf', [OrganizationCertificateTemplateController::class, 'exportBulkPdf'])->name('events.certificate.export-pdf');
         Route::get('events/{event}/tournament/{sportEvent}/swiss', [SwissTournamentController::class, 'showSport'])->name('events.tournament.swiss.show');
         Route::patch('events/{event}/tournament/{sportEvent}/swiss/configuration', [SwissTournamentController::class, 'updateSport'])->defaults('operation', 'configuration')->name('events.tournament.swiss.configuration');

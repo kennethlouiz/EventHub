@@ -20,6 +20,7 @@ import {
     exportBulkPdf,
     update as certificateUpdate,
 } from '@/actions/App/Http/Controllers/Organization/CertificateTemplateController';
+import { CertificateFontControls } from '@/components/certificates/certificate-font-controls';
 import { CERTIFICATE_SIZES, CertificatePreview } from '@/components/certificates/certificate-preview';
 import InputError from '@/components/input-error';
 import LastActorNote from '@/components/last-actor-note';
@@ -78,6 +79,8 @@ interface CertificateFormData {
     certificate_name_offset_x: number;
     certificate_name_font_size: number;
     certificate_size: string;
+    certificate_name_font_family: string;
+    certificate_body_font_family: string;
     remove_template: boolean;
     redirect_to?: string;
 }
@@ -203,6 +206,8 @@ export default function Certificates({
         certificate_name_offset_x: selectedEvent?.certificate_name_offset_x ?? 50,
         certificate_name_font_size: selectedEvent?.certificate_name_font_size ?? 48,
         certificate_size: selectedEvent?.certificate_size ?? 'a4_landscape',
+        certificate_name_font_family: selectedEvent?.certificate_name_font_family ?? 'serif',
+        certificate_body_font_family: selectedEvent?.certificate_body_font_family ?? 'serif',
         remove_template: false,
         redirect_to: selectedEvent ? certificatesUrl(selectedEvent.id) : undefined,
     });
@@ -216,6 +221,8 @@ export default function Certificates({
                 certificate_name_offset_x: selectedEvent.certificate_name_offset_x ?? 50,
                 certificate_name_font_size: selectedEvent.certificate_name_font_size ?? 48,
                 certificate_size: selectedEvent.certificate_size ?? 'a4_landscape',
+                certificate_name_font_family: selectedEvent.certificate_name_font_family ?? 'serif',
+                certificate_body_font_family: selectedEvent.certificate_body_font_family ?? 'serif',
                 remove_template: false,
                 redirect_to: certificatesUrl(selectedEvent.id),
             });
@@ -386,7 +393,8 @@ export default function Certificates({
                                     </label>
                                 )}
 
-                                <div className="space-y-2">
+                                <CertificateFontControls nameFont={data.certificate_name_font_family} bodyFont={data.certificate_body_font_family} customTemplate={Boolean(previewUrl)} errors={errors} onChange={(field, value) => setData(field, value)} />
+                            <div className="space-y-2">
                                     <div className="flex items-center justify-between">
                                         <Label htmlFor="certificate_size">Certificate Size & Format</Label>
                                         <span className="text-xs font-semibold text-primary">
@@ -423,7 +431,7 @@ export default function Certificates({
                                             Vertical position ({data.certificate_name_offset_y}% from top)
                                         </Label>
                                         <Input
-                                            id="certificate_name_offset_y"
+                                            id="certificate_name_offset_y" disabled={!previewUrl}
                                             type="range"
                                             min={10}
                                             max={90}
@@ -448,7 +456,7 @@ export default function Certificates({
                                             </button>
                                         </div>
                                         <Input
-                                            id="certificate_name_offset_x"
+                                            id="certificate_name_offset_x" disabled={!previewUrl}
                                             type="range"
                                             min={10}
                                             max={90}
@@ -490,7 +498,7 @@ export default function Certificates({
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <Input
-                                            value={previewName}
+                                            value={previewName} maxLength={255}
                                             onChange={(e) => setPreviewName(e.target.value)}
                                             placeholder="Test student name..."
                                             className="h-8 w-48 text-xs sm:w-64"
@@ -514,6 +522,9 @@ export default function Certificates({
                                 </div>
                                 <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
                                     <CertificatePreview
+                                eventId={selectedEvent.id}
+                                nameFont={data.certificate_name_font_family}
+                                bodyFont={data.certificate_body_font_family}
                                         templateUrl={previewUrl}
                                         studentName={previewName || 'Student Name'}
                                         offsetY={data.certificate_name_offset_y}

@@ -3,22 +3,28 @@
 namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Organization\PreviewCertificateRequest;
 use App\Http\Requests\Organization\UpdateCertificateTemplateRequest;
 use App\Http\Resources\EventResource;
 use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Services\ParticipationCertificatePdf;
+use App\Services\StudentCertificateImage;
+use App\Support\CertificateFonts;
 use App\Support\EventPersistence;
 use App\Support\OfficerDuties;
 use App\Support\OrganizationContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as ImageResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class CertificateTemplateController extends Controller
@@ -90,6 +96,7 @@ class CertificateTemplateController extends Controller
         }
 
         return Inertia::render('organization/certificates', [
+            'certificateFonts' => CertificateFonts::options(),
             'events' => $events->map(fn (Event $event) => [
                 'id' => $event->id,
                 'title' => $event->title,
@@ -139,6 +146,7 @@ class CertificateTemplateController extends Controller
             ->count();
 
         return Inertia::render('organization/events/certificate', [
+            'certificateFonts' => CertificateFonts::options(),
             'event' => new EventResource($event),
             'certificatesCount' => $certificatesCount,
         ]);
@@ -174,7 +182,28 @@ class CertificateTemplateController extends Controller
 
         $filename = Str::kebab($event->title).'-certificates-'.now()->format('Y-m-d').'.pdf';
 
-        return $certificatePdf->render($event, $certificates)->download($filename);
+        return response($certificatePdf->render($event, $certificates), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => HeaderUtils::makeDisposition('attachment', $filename),
+        ]);
+    }
+
+    public function preview(PreviewCertificateRequest $request, Event $event, StudentCertificateImage $renderer): ImageResponse
+    {
+        Gate::forUser(app(OrganizationContext::class)->organization())->authorize('update', $event);
+        abort_unless($event->canManageEvaluationForm(), 403);
+        $settings = $request->validated();
+        $preview = clone $event;
+        $preview->fill(collect($settings)->except('name')->all());
+
+        return response($renderer->preview($preview, $settings['name']), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function font(string $family): BinaryFileResponse
+    {
+        abort_unless(array_key_exists($family, CertificateFonts::FAMILIES), 404);
+
+        return response()->file(CertificateFonts::path(CertificateFonts::family($family, 'bold')), ['Content-Type' => 'font/ttf', 'Cache-Control' => 'private, max-age=86400']);
     }
 
     /**
@@ -195,6 +224,11 @@ class CertificateTemplateController extends Controller
 
         $validated = $request->validated();
         $oldPath = $event->certificate_template;
+        foreach (['certificate_name_font_family', 'certificate_body_font_family'] as $field) {
+            if (isset($validated[$field])) {
+                $event->{$field} = $validated[$field];
+            }
+        }
 
         $event->certificate_name_offset_y = (int) $validated['certificate_name_offset_y'];
         $event->certificate_name_offset_x = (int) ($validated['certificate_name_offset_x'] ?? $event->certificate_name_offset_x ?? 50);

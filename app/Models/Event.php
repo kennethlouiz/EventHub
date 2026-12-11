@@ -88,6 +88,8 @@ class Event extends Model
         'certificate_name_offset_x',
         'certificate_name_font_size',
         'certificate_size',
+        'certificate_name_font_family',
+        'certificate_body_font_family',
         'receipt_template_mode',
         'receipt_template',
     ];

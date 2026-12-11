@@ -4,11 +4,8 @@ namespace App\Services;
 
 use App\Models\Certificate;
 use App\Models\Event;
-use Barryvdh\DomPDF\Facade\Pdf as PdfFacade;
-use Barryvdh\DomPDF\PDF;
 use Dompdf\Cpdf;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class ParticipationCertificatePdf
@@ -43,45 +40,28 @@ class ParticipationCertificatePdf
     /**
      * @param  Collection<int, Certificate>  $certificates
      */
-    public function render(Event $event, Collection $certificates): PDF
+    public function render(Event $event, Collection $certificates): string
     {
-        $event->loadMissing('organization');
-        $templateBase64 = null;
-        $disk = Storage::disk('public');
-
-        if ($event->certificate_template && $disk->exists($event->certificate_template)) {
-            $raw = $disk->get($event->certificate_template);
-            $mimeType = $disk->mimeType($event->certificate_template) ?: 'image/png';
-            $templateBase64 = 'data:'.$mimeType.';base64,'.base64_encode((string) $raw);
-        }
-
-        $baseFontSize = (int) ($event->certificate_name_font_size ?? 48);
-        $offsetX = (int) ($event->certificate_name_offset_x ?? 50);
-        $maxAllowedWidth = min(920.0, 2 * min($offsetX, 100 - $offsetX) / 100.0 * 950.0);
-
-        foreach ($certificates as $certificate) {
-            $studentName = $certificate->student?->name ?? 'Participant';
-            $certificate->scaled_font_size = self::calculateScaledFontSize($studentName, $baseFontSize, $maxAllowedWidth);
-            $certificate->scaled_fallback_font_size = self::calculateScaledFontSize($studentName, 36, 620.0);
-        }
-
-        $certificateSize = $event->certificate_size ?? 'a4_landscape';
-        $pdf = PdfFacade::loadView('certificates.bulk', [
-            'event' => $event,
-            'certificates' => $certificates,
-            'templateBase64' => $templateBase64,
-            'offsetY' => (int) ($event->certificate_name_offset_y ?? 48),
-            'offsetX' => $offsetX,
-            'fontSize' => $baseFontSize,
-            'certificateSize' => $certificateSize,
-        ]);
-
-        return match ($certificateSize) {
-            'letter_landscape' => $pdf->setPaper('letter', 'landscape'),
-            'widescreen_16_9' => $pdf->setPaper([0, 0, 842.0, 473.6]),
-            'a4_portrait' => $pdf->setPaper('a4', 'portrait'),
-            default => $pdf->setPaper('a4', 'landscape'),
+        [$width, $height] = match ($event->certificate_size) {
+            'letter_landscape' => [792.0, 612.0],
+            'widescreen_16_9' => [842.0, 473.625],
+            'a4_portrait' => [595.28, 841.89],
+            default => [841.89, 595.28],
         };
+        $pdf = new Cpdf([0, 0, $width, $height]);
+        foreach ($certificates->values() as $index => $certificate) {
+            $png = app(StudentCertificateFile::class)->png($certificate);
+            [$imageWidth, $imageHeight] = getimagesizefromstring($png);
+            if ($index > 0) {
+                $pdf->newPage();
+            }
+            $scale = min($width / $imageWidth, $height / $imageHeight);
+            $w = $imageWidth * $scale;
+            $h = $imageHeight * $scale;
+            $pdf->addPngFromBuf($png, 'certificate-'.$certificate->id, ($width - $w) / 2, ($height - $h) / 2, $w, $h);
+        }
+
+        return $pdf->output();
     }
 
     /**
