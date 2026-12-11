@@ -269,8 +269,8 @@ export default function ExportRosterDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-lg">
-                <DialogHeader>
+            <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-hidden p-4 sm:max-w-xl">
+                <DialogHeader className="shrink-0 gap-1 pr-6">
                     <DialogTitle className="flex items-center gap-2 text-base">
                         <Download className="size-4 text-primary" />
                         {title}
@@ -280,7 +280,7 @@ export default function ExportRosterDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-4 py-1">
+                <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain py-1">
                     {/* Export Format Selection */}
                     <div className="space-y-2">
                         <Label className="text-xs font-semibold">
@@ -290,7 +290,7 @@ export default function ExportRosterDialog({
                             <button
                                 type="button"
                                 onClick={() => setFormat('pdf')}
-                                className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                                className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left transition-all ${
                                     format === 'pdf'
                                         ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
                                         : 'border-border/70 bg-muted/20 hover:bg-muted/50'
@@ -318,7 +318,7 @@ export default function ExportRosterDialog({
                             <button
                                 type="button"
                                 onClick={() => setFormat('csv')}
-                                className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                                className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left transition-all ${
                                     format === 'csv'
                                         ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
                                         : 'border-border/70 bg-muted/20 hover:bg-muted/50'
@@ -346,7 +346,7 @@ export default function ExportRosterDialog({
                     </div>
 
                     {/* Customizable Filters Section */}
-                    <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3.5">
+                    <div className="space-y-2.5 rounded-xl border border-border/70 bg-muted/20 p-3">
                         <div className="flex items-center justify-between">
                             <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                                 <Filter className="size-3.5 text-primary" />
@@ -366,37 +366,40 @@ export default function ExportRosterDialog({
                             )}
                         </div>
 
-                        {contextFilterConfig && (
-                            <div className="space-y-1.5">
-                                <Label className="text-[11px] text-muted-foreground">
-                                    {contextFilterConfig.label}
-                                </Label>
-                                <Select
-                                    value={contextFilter}
-                                    onValueChange={setContextFilter}
-                                >
-                                    <SelectTrigger className="h-8 bg-background text-xs">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {contextFilterConfig.options.map(
-                                            (opt) => (
-                                                <SelectItem
-                                                    key={opt.value}
-                                                    value={opt.value}
-                                                >
-                                                    {opt.label}
-                                                </SelectItem>
-                                            ),
-                                        )}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        )}
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            {contextFilterConfig && (
+                                <div className="min-w-0 space-y-1">
+                                    <Label className="text-[11px] text-muted-foreground">
+                                        {contextFilterConfig.label}
+                                    </Label>
+                                    <Select
+                                        value={contextFilter}
+                                        onValueChange={setContextFilter}
+                                    >
+                                        <SelectTrigger
+                                            size="sm"
+                                            className="w-full min-w-0 bg-background text-xs [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {contextFilterConfig.options.map(
+                                                (opt) => (
+                                                    <SelectItem
+                                                        key={opt.value}
+                                                        value={opt.value}
+                                                    >
+                                                        {opt.label}
+                                                    </SelectItem>
+                                                ),
+                                            )}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
 
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {/* Department */}
-                            <div className="space-y-1.5">
+                            <div className="min-w-0 space-y-1">
                                 <Label className="text-[11px] text-muted-foreground">
                                     Department
                                 </Label>
@@ -407,7 +410,10 @@ export default function ExportRosterDialog({
                                         setCourse('all');
                                     }}
                                 >
-                                    <SelectTrigger className="h-8 bg-background text-xs">
+                                    <SelectTrigger
+                                        size="sm"
+                                        className="w-full min-w-0 bg-background text-xs [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
+                                    >
                                         <SelectValue placeholder="All Departments" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -424,7 +430,7 @@ export default function ExportRosterDialog({
                             </div>
 
                             {/* Course / Program */}
-                            <div className="space-y-1.5">
+                            <div className="min-w-0 space-y-1">
                                 <Label className="text-[11px] text-muted-foreground">
                                     Course / Program
                                 </Label>
@@ -432,7 +438,10 @@ export default function ExportRosterDialog({
                                     value={course}
                                     onValueChange={setCourse}
                                 >
-                                    <SelectTrigger className="h-8 bg-background text-xs">
+                                    <SelectTrigger
+                                        size="sm"
+                                        className="w-full min-w-0 bg-background text-xs [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
+                                    >
                                         <SelectValue placeholder="All Courses" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -449,7 +458,7 @@ export default function ExportRosterDialog({
                             </div>
 
                             {/* Year Level */}
-                            <div className="space-y-1.5">
+                            <div className="min-w-0 space-y-1">
                                 <Label className="text-[11px] text-muted-foreground">
                                     Year Level
                                 </Label>
@@ -457,7 +466,10 @@ export default function ExportRosterDialog({
                                     value={yearLevel}
                                     onValueChange={setYearLevel}
                                 >
-                                    <SelectTrigger className="h-8 bg-background text-xs">
+                                    <SelectTrigger
+                                        size="sm"
+                                        className="w-full min-w-0 bg-background text-xs [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
+                                    >
                                         <SelectValue placeholder="All Year Levels" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -474,7 +486,7 @@ export default function ExportRosterDialog({
                             </div>
 
                             {/* Section */}
-                            <div className="space-y-1.5">
+                            <div className="min-w-0 space-y-1">
                                 <Label className="text-[11px] text-muted-foreground">
                                     Section
                                 </Label>
@@ -482,7 +494,10 @@ export default function ExportRosterDialog({
                                     value={section}
                                     onValueChange={setSection}
                                 >
-                                    <SelectTrigger className="h-8 bg-background text-xs">
+                                    <SelectTrigger
+                                        size="sm"
+                                        className="w-full min-w-0 bg-background text-xs [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
+                                    >
                                         <SelectValue placeholder="All Sections" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -497,29 +512,33 @@ export default function ExportRosterDialog({
                                     </SelectContent>
                                 </Select>
                             </div>
-                        </div>
-
-                        {/* Sort Order */}
-                        <div className="space-y-1.5 pt-1">
-                            <Label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                <ArrowUpDown className="size-3 text-primary" />
-                                Sort Order
-                            </Label>
-                            <Select value={sort} onValueChange={setSort}>
-                                <SelectTrigger className="h-8 bg-background text-xs">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {DEFAULT_ROSTER_SORT_OPTIONS.map((opt) => (
-                                        <SelectItem
-                                            key={opt.value}
-                                            value={opt.value}
-                                        >
-                                            {opt.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            {/* Sort Order */}
+                            <div className="min-w-0 space-y-1">
+                                <Label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                    <ArrowUpDown className="size-3 text-primary" />
+                                    Sort Order
+                                </Label>
+                                <Select value={sort} onValueChange={setSort}>
+                                    <SelectTrigger
+                                        size="sm"
+                                        className="w-full min-w-0 bg-background text-xs [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {DEFAULT_ROSTER_SORT_OPTIONS.map(
+                                            (opt) => (
+                                                <SelectItem
+                                                    key={opt.value}
+                                                    value={opt.value}
+                                                >
+                                                    {opt.label}
+                                                </SelectItem>
+                                            ),
+                                        )}
+                                    </SelectContent>
+                                </Select>
+                            </div>
                         </div>
                     </div>
 
@@ -566,7 +585,7 @@ export default function ExportRosterDialog({
                     </div>
                 </div>
 
-                <DialogFooter className="gap-2 sm:gap-0">
+                <DialogFooter className="shrink-0 gap-2 border-t pt-3">
                     <Button
                         type="button"
                         variant="outline"
@@ -592,4 +611,3 @@ export default function ExportRosterDialog({
         </Dialog>
     );
 }
-

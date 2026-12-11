@@ -1739,7 +1739,7 @@ export default function QrAttendancePanel({
 
             <Card>
                 <CardHeader className="space-y-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-3">
                         <div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <CardTitle className="flex items-center gap-2 text-lg">
@@ -1790,8 +1790,8 @@ export default function QrAttendancePanel({
                                 .
                             </CardDescription>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-                            <div className="relative w-full sm:w-52">
+                        <div className="grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                            <div className="relative min-w-0">
                                 <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                                 <Input
                                     type="search"
@@ -1808,7 +1808,7 @@ export default function QrAttendancePanel({
                                     }
                                 />
                             </div>
-                            <div className="w-full sm:w-44">
+                            <div className="min-w-0">
                                 <Select
                                     value={
                                         selectedSessionId
@@ -1818,7 +1818,7 @@ export default function QrAttendancePanel({
                                     onValueChange={selectAttendanceSession}
                                     disabled={sessions.length === 0}
                                 >
-                                    <SelectTrigger className="h-9">
+                                    <SelectTrigger className="h-9 w-full min-w-0 [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate">
                                         <SelectValue placeholder="Select session" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -1837,28 +1837,30 @@ export default function QrAttendancePanel({
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => openExportDialog('csv')}
-                                disabled={attendees.length === 0}
-                                className="h-9 shrink-0 gap-1.5"
-                            >
-                                <Download className="size-4 text-emerald-500" />
-                                <span>Export CSV</span>
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => openExportDialog('pdf')}
-                                disabled={attendees.length === 0}
-                                className="h-9 shrink-0 gap-1.5"
-                            >
-                                <FileText className="size-4 text-primary" />
-                                <span>Export PDF</span>
-                            </Button>
+                            <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openExportDialog('csv')}
+                                    disabled={attendees.length === 0}
+                                    className="h-9 flex-1 shrink-0 gap-1.5 sm:flex-none"
+                                >
+                                    <Download className="size-4 text-emerald-500" />
+                                    <span>Export CSV</span>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openExportDialog('pdf')}
+                                    disabled={attendees.length === 0}
+                                    className="h-9 flex-1 shrink-0 gap-1.5 sm:flex-none"
+                                >
+                                    <FileText className="size-4 text-primary" />
+                                    <span>Export PDF</span>
+                                </Button>
+                            </div>
                         </div>
                     </div>
 
