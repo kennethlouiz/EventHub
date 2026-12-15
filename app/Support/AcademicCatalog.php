@@ -11,6 +11,7 @@ use App\Models\Organization;
 use App\Models\OrganizationUpdateRequest;
 use App\Models\Student;
 use App\Models\SwissPlayer;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -57,7 +58,7 @@ class AcademicCatalog
      * offerings and clears the scoped snapshot; deactivate in-use entries.
      *
      * @throws ValidationException When records or event rules reference the college.
-     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException When already removed.
+     * @throws ModelNotFoundException When already removed.
      */
     public function deleteCollege(College $college): void
     {

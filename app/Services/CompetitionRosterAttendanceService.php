@@ -18,7 +18,7 @@ class CompetitionRosterAttendanceService
 {
     public function __construct(private ParticipationCertificateService $certificates) {}
 
-/**
+    /**
      * Idempotently mark supplied students while attendance is enabled and event active.
      *
      * Creates a shared system session if needed, stamps the actual workspace actor,
@@ -64,7 +64,7 @@ class CompetitionRosterAttendanceService
         }
     }
 
-/**
+    /**
      * Remove synthetic attendance only when no sports roster or manual attendance remains.
      *
      * Concluded events retain history. The roster lookup here is SportTeamMember;

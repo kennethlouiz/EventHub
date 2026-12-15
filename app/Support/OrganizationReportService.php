@@ -34,7 +34,7 @@ class OrganizationReportService
         private readonly DepartmentStandingsCalculator $deptCalculator = new DepartmentStandingsCalculator,
     ) {}
 
-/**
+    /**
      * Build managed-event analytics with normalized filters and related sections.
      *
      * Filter keys follow ReportFilterRequest::filters(); entry points load the
@@ -235,7 +235,7 @@ class OrganizationReportService
         ];
     }
 
-/**
+    /**
      * Count one event's filtered registrations, unique attendees and responses.
      *
      * Registered/waitlisted students form the eligible denominator. Ratings use
@@ -303,7 +303,7 @@ class OrganizationReportService
             ->values();
     }
 
-/**
+    /**
      * Sum event metrics and average the non-null per-event rating averages.
      *
      * The attendee total counts an attendee once per event, not once globally.
@@ -333,7 +333,7 @@ class OrganizationReportService
         ];
     }
 
-/**
+    /**
      * Summarize registration rows; attended deduplicates students across events.
      *
      * This cross-event attended figure differs from attendanceSummary(), whose
@@ -379,7 +379,7 @@ class OrganizationReportService
         ];
     }
 
-/**
+    /**
      * Aggregate event/student participation, retaining daily attendance trends.
      *
      * No-shows are clamped at zero. Multiple session check-ins do not multiply
@@ -437,7 +437,7 @@ class OrganizationReportService
         ];
     }
 
-/**
+    /**
      * Summarize eligible responses and answered rating/text questions.
      *
      * Question means are rounded to two decimals, then weighted by answer count

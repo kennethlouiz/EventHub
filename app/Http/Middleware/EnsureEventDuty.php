@@ -19,7 +19,7 @@ class EnsureEventDuty
      * the event has not concluded. Routes with no event or mapped duty pass through
      * for their controller/policy checks; collaborator management uses ownership.
      *
-     * @param Closure(Request): Response $next
+     * @param  Closure(Request): Response  $next
      */
     public function handle(Request $request, Closure $next): Response
     {

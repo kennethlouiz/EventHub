@@ -14,7 +14,7 @@ class CompetitionChannel
 {
     public function __construct(private OrganizationContext $context) {}
 
-/**
+    /**
      * Authorize competition subscriptions for each real guard identity.
      *
      * Admins can join competition channels. Approved organizations need sports

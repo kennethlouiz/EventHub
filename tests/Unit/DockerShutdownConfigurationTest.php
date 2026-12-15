@@ -130,6 +130,10 @@ class DockerShutdownConfigurationTest extends TestCase
             $this->assertGreaterThan($previous, $position);
             $previous = $position;
         }
-        $this->assertGreaterThan($previous, strpos($entrypoint, 'exec "$@"'));
+        $seedPosition = strpos($entrypoint, 'php artisan db:seed --class=AdminSeeder --force --no-interaction');
+        $this->assertNotFalse($seedPosition);
+        $this->assertGreaterThan($previous, $seedPosition);
+        $this->assertStringContainsString('if [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then', $entrypoint);
+        $this->assertGreaterThan($seedPosition, strpos($entrypoint, 'exec "$@"'));
     }
 }

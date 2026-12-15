@@ -51,7 +51,7 @@ class ReceiptService
      * The snapshot copies payer/event/fee data rather than reading live values
      * on later downloads.
      *
-     * @param  bool  $newPayment Select default layout version 2 for a newly recorded payment.
+     * @param  bool  $newPayment  Select default layout version 2 for a newly recorded payment.
      */
     public function snapshot(EventRegistration $registration, bool $newPayment = false): EventRegistration
     {

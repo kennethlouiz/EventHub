@@ -23,33 +23,28 @@ The root approved proposal PDF is copied into the production image; missing buil
     ```
 5. Provision Silo before accepting uploads. Start the Silo service through the approved procedure, create the two private buckets and restricted application identity, and configure matching app credentials. No initializer performs this.
 6. Apply approved network/TLS/proxy configuration. Loopback bindings in the template expect an external proxy/tunnel.
-7. Start the defined services:
+7. Set the bootstrap administrator values in the protected environment before the first app start. Follow the dedicated procedure below.
+8. Start the defined services:
     ```sh
     docker compose --env-file .env.docker up -d
     ```
     Normal app startup runs configuration caching and migrations. It is a schema/data-changing operation.
-8. Verify process/readiness and complete the workflow checks in the [ICTU checklist](ictu-turnover-checklist.md).
-9. Provision administrator access with the dedicated procedure below. DatabaseSeeder creates demo data and is not the production bootstrap path.
+9. Verify process/readiness and complete the workflow checks in the [ICTU checklist](ictu-turnover-checklist.md). On normal Supervisor startup, the entrypoint provisions the admin after migrations. DatabaseSeeder creates demo data and is not the production bootstrap path.
 
 For existing local uploads, keep STORAGE_BACKEND=local until the verified copy/cutover process in [operations](operations.md) is complete.
 
 ## Provision the initial administrator
 
 1. In the protected .env.docker file, set BOOTSTRAP_ADMIN_NAME, BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD to your chosen values. No credentials are supplied by default. Use an administrator address outside @my.cspc.edu.ph and a 12–128 character password containing uppercase, lowercase, numbers and symbols. Single-quote literal passwords in the environment file when they contain interpolation/comment characters.
-2. Build/recreate the app through the release procedure so it includes AdminSeeder and receives these environment values. Startup caches configuration and applies migrations; it does not create the administrator automatically.
-3. Explicitly provision the account:
-
-    ```sh
-    docker compose --env-file .env.docker exec app php artisan db:seed --class=AdminSeeder --force --no-interaction
-    ```
-
+2. Ensure the deployment environment provides these values to the app container. Compose passes them through `.env.docker`; ICTU-hosted Docker setups should add them to the protected app environment. Do not commit the password or include it in the image.
+3. Build/recreate the app through the release procedure. On normal Supervisor startup, the entrypoint runs migrations and then `AdminSeeder` when `BOOTSTRAP_ADMIN_EMAIL` is set. Missing required credentials fail startup rather than creating a weak/default account. Startup skips admin provisioning when no email is configured.
 4. Sign in using BOOTSTRAP_ADMIN_EMAIL and the password you supplied. The password is hashed in the database and is not printed. Repeating the seeder never resets an existing matching administrator or its two-factor configuration.
-5. Remove BOOTSTRAP_ADMIN_PASSWORD from the protected environment, then recreate the app through the approved procedure to remove it from the running environment and regenerated configuration cache. Do not share resolved configuration or Docker inspection output containing secrets.
+5. Remove BOOTSTRAP_ADMIN_PASSWORD from the protected environment, then recreate the app through the approved procedure to remove it from the running environment and regenerated configuration cache. The seeder safely skips password validation for an already existing matching email. Do not share resolved configuration or Docker inspection output containing secrets.
 6. Complete two-factor setup and the agreed account acceptance checks.
 
 For a local isolated installation, set the same variables in .env and run php artisan db:seed --class=AdminSeeder --no-interaction after migrations. A missing/weak password fails before creating an account. Once that email already exists, the bootstrap password is not required for a rerun. This seeder is not a password reset mechanism.
 
-These commands are instructions only; administrator provisioning was not executed against the running deployment by this change.
+No production administrator was provisioned by this repository change; deployment requires ICTU to supply the credentials and deploy the updated image.
 
 ## Updating an installation
 

@@ -165,7 +165,7 @@ class EventCollaboration
      * No fields means no change; non-owner calls are ignored. Sync removes unselected
      * collaborators and clears the loaded relation. Transaction scope belongs to the caller.
      *
-     * @param array<string, mixed> $validated
+     * @param  array<string, mixed>  $validated
      */
     public static function sync(Event $event, array $validated): void
     {
@@ -193,7 +193,7 @@ class EventCollaboration
      * permission, reject changed competition settings and submitted competition payloads.
      * The clone is used only for comparison; this method does not persist the event.
      *
-     * @param array<string, mixed> $validated
+     * @param  array<string, mixed>  $validated
      */
     public static function authorizeCompetitionChanges(Event $event, array $validated, Request $request): void
     {

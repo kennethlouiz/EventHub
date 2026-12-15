@@ -17,7 +17,7 @@ use Inertia\Inertia;
 
 class AppServiceProvider extends ServiceProvider
 {
-/**
+    /**
      * Bind workspace/catalog state to the request or container scope.
      *
      * Register any application services.
@@ -28,7 +28,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(AcademicCatalog::class);
     }
 
-/**
+    /**
      * Configure error rendering, DB compatibility and request URL generation.
      *
      * Boot can query/alter the historical sport schema, even outside explicit

@@ -38,9 +38,8 @@ class SportScheduleConflictValidator
 
     /**
      * @param  array<int, int>  $awayTeamChanges  Proposed away team IDs keyed by match ID.
-     * Only conflict keys newly introduced by the proposed swaps are returned;
-     * preexisting conflicts do not become blockers merely because a swap is checked.
-     *
+     *                                            Only conflict keys newly introduced by the proposed swaps are returned;
+     *                                            preexisting conflicts do not become blockers merely because a swap is checked.
      * @return list<string>
      */
     public function newConflictsAfterAwayTeamChanges(SportEvent $sportEvent, SportMatch $match, array $awayTeamChanges): array

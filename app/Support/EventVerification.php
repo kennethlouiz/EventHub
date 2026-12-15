@@ -72,7 +72,7 @@ class EventVerification
      * Text comparisons normalize case/whitespace; dates compare instants and
      * specific-day schedules compare their ordered payloads.
      *
-     * @param  array<string, mixed>  $incoming Validated or prepared event fields.
+     * @param  array<string, mixed>  $incoming  Validated or prepared event fields.
      */
     public static function materialFieldsChanged(Event $event, array $incoming): bool
     {
@@ -182,9 +182,9 @@ class EventVerification
      * material edits; concluded-event rescheduling follows the controller path.
      * Organizations cannot supply approval fields or publish an unverified event.
      *
-     * @param  array<string, mixed>  $data Prepared model attributes.
-     * @param  array<string, mixed>  $validated Input containing publication intent.
-     * @param  bool  $submitting Whether this save explicitly submits for review.
+     * @param  array<string, mixed>  $data  Prepared model attributes.
+     * @param  array<string, mixed>  $validated  Input containing publication intent.
+     * @param  bool  $submitting  Whether this save explicitly submits for review.
      * @return array<string, mixed> Attributes for the caller to persist.
      *
      * @throws ValidationException When publication or an active schedule edit is forbidden.

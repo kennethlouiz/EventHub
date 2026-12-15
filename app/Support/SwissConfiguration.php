@@ -44,8 +44,9 @@ class SwissConfiguration
      * Scheduled rounds must fit the event window and round count. Completed sports
      * rounds are exempt from a newly configured games-start-date lower bound.
      *
-     * @param list<int> $completedRoundNumbers
+     * @param  list<int>  $completedRoundNumbers
      * @return array<string, mixed> Validated configuration without the revision token.
+     *
      * @throws ValidationException Errors are rekeyed beneath the supplied field prefix.
      */
     public static function normalize(array $input, Event $event, string $prefix = 'swiss', ?string $gamesStartDate = null, array $completedRoundNumbers = []): array

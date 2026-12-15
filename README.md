@@ -48,7 +48,7 @@ These are instructions for operators, not commands executed by this documentatio
 
 ## Initial administrator
 
-Use the dedicated [administrator provisioning procedure](docs/deployment.md). AdminSeeder reads your BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD; it has no default login and does not reset an existing account. DatabaseSeeder remains demo data.
+Use the dedicated [administrator provisioning procedure](docs/deployment.md). Docker startup runs AdminSeeder after migrations when BOOTSTRAP_ADMIN_EMAIL is configured; it has no default login and does not reset an existing account. DatabaseSeeder remains demo data.
 
 ## Source boundaries
 

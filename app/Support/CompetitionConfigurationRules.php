@@ -18,7 +18,7 @@ class CompetitionConfigurationRules
      * Decode Swiss settings embedded as multipart JSON and normalize empty nested strings.
      * Invalid JSON is left unchanged so validation, rather than decoding, rejects it.
      *
-     * @param array<string, mixed> $input
+     * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
     public static function decodeSwissInput(array $input): array
@@ -71,7 +71,7 @@ class CompetitionConfigurationRules
      * New Swiss sports are limited to recognized individual chess types outside the
      * CSPC template path; existing cultural Swiss categories retain their format.
      *
-     * @param array<string, mixed> $rules
+     * @param  array<string, mixed>  $rules
      * @return array<string, mixed>
      */
     public static function extend(FormRequest $request, array $rules): array

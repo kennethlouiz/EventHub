@@ -75,7 +75,7 @@ Before an operational migration, establish target, backup, expected record count
 
 ## Seeders and factories
 
-[AdminSeeder](../database/seeders/AdminSeeder.php) explicitly provisions the configured administrator without demo records. It requires operator-supplied bootstrap credentials, stores a hashed password, and never changes an existing matching account. See [deployment instructions](deployment.md) before running it.
+[AdminSeeder](../database/seeders/AdminSeeder.php) provisions the configured administrator without demo records. Docker startup invokes it after migrations when BOOTSTRAP_ADMIN_EMAIL is supplied; it stores a hashed password and never changes an existing matching account. See [deployment instructions](deployment.md) for setup and secret removal.
 
 [DatabaseSeeder](../database/seeders/DatabaseSeeder.php) creates demo identities/random records then invokes EventSeeder. It is not an idempotent production account provisioning procedure. Fixed demo identities can conflict on rerun.
 

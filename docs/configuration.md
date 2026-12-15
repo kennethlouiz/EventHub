@@ -37,7 +37,7 @@ Stored PlatformSetting timezone does not globally replace APP_TIMEZONE. Several 
 
 ## One-time administrator provisioning
 
-[AdminSeeder](../database/seeders/AdminSeeder.php) reads [bootstrap-admin.php](../config/bootstrap-admin.php). Set BOOTSTRAP_ADMIN_NAME, BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD only when explicitly provisioning an administrator. There is no fallback email/password and no automatic startup seeding.
+[AdminSeeder](../database/seeders/AdminSeeder.php) reads [bootstrap-admin.php](../config/bootstrap-admin.php). Set BOOTSTRAP_ADMIN_NAME, BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD in the protected deployment environment to provision an administrator. The Docker entrypoint invokes it after migrations on normal Supervisor startup when BOOTSTRAP_ADMIN_EMAIL is set; there is no fallback email/password. Existing matching administrators are safe on startup reruns.
 
 Use a non-student email and a 12–128 character password with uppercase, lowercase, numbers and symbols. Existing matching administrators are left unchanged, including password and two-factor setup. Remove the bootstrap password from the protected environment after provisioning and refresh/recreate the app configuration as described in [deployment](deployment.md).
 

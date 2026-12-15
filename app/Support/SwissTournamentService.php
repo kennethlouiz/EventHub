@@ -30,7 +30,7 @@ class SwissTournamentService
      * Capacity cannot fall below the roster count. Category rules are updated on
      * the existing-tournament branch, not the initial creation branch.
      *
-     * @param array<string, mixed> $input
+     * @param  array<string, mixed>  $input
      */
     public function configure(CulturalEvent|SportEvent $category, array $input, ?int $revision = null): SwissTournament
     {
@@ -157,7 +157,7 @@ class SwissTournamentService
      * odd roster. Published games must be resolved first; round-one capacity must
      * support the planned no-repeat round count. Store a standings snapshot with it.
      *
-     * @param list<array{white_player_id?: ?int, black_player_id?: ?int, bye_player_id?: ?int}>|null $manual
+     * @param  list<array{white_player_id?: ?int, black_player_id?: ?int, bye_player_id?: ?int}>|null  $manual
      */
     public function draft(SwissTournament $tournament, int $revision, ?array $manual = null): void
     {
@@ -248,7 +248,7 @@ class SwissTournamentService
     /**
      * Save reasoned placing orders within current metric-equal groups only.
      *
-     * @param list<array{player_ids: list<int>, reason: string}> $decisions
+     * @param  list<array{player_ids: list<int>, reason: string}>  $decisions
      */
     public function ties(SwissTournament $tournament, int $revision, array $decisions): void
     {
@@ -441,7 +441,8 @@ class SwissTournamentService
     /**
      * Serialize a revision-checked mutation and its audit write in one transaction.
      *
-     * @param Closure(SwissTournament): array{before?: array, after?: array} $operation
+     * @param  Closure(SwissTournament): array{before?: array, after?: array}  $operation
+     *
      * @throws ValidationException Stale/missing revision or finalized state disallows the operation.
      */
     private function mutate(SwissTournament $tournament, ?int $revision, string $action, Closure $operation, ?string $reason = null, bool $allowFinalized = false): void

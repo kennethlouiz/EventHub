@@ -22,8 +22,9 @@ class SwissPairingGenerator
      * The search returns the first legal complete draft under its candidate ordering;
      * it does not persist anything or prove global optimality.
      *
-     * @param list<array{id: int, withdrawn: bool, points_units: int, seed: int, had_bye: bool, opponents: list<int>, colours: list<string>, ...}> $players
+     * @param  list<array{id: int, withdrawn: bool, points_units: int, seed: int, had_bye: bool, opponents: list<int>, colours: list<string>, ...}>  $players
      * @return list<array{white_player_id: ?int, black_player_id: ?int, bye_player_id: ?int}>
+     *
      * @throws ValidationException Too few active players, exhausted search budget, or no legal draft.
      */
     public function generate(array $players, int $round): array
@@ -104,7 +105,7 @@ class SwissPairingGenerator
     }
 
     /**
-     * @param list<string> $colours Recorded played-game colours, excluding forfeits/byes.
+     * @param  list<string>  $colours  Recorded played-game colours, excluding forfeits/byes.
      * @return array{int, int, int} Three-in-a-row penalty, resulting imbalance, repeated-last-colour penalty.
      */
     private function playerCost(array $colours, string $colour): array

@@ -30,6 +30,12 @@ if [ "${1:-}" = "/usr/bin/supervisord" ]; then
         --path=database/migrations/2026_04_25_131440_create_events_table.php \
         --path=database/migrations/2026_05_17_083954_create_sport_events_table.php
     php artisan migrate --force --no-interaction
+
+    # Provision the initial administrator when credentials are supplied by the
+    # deployment environment. AdminSeeder is safe to rerun after provisioning.
+    if [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
+        php artisan db:seed --class=AdminSeeder --force --no-interaction
+    fi
 fi
 
 exec "$@"

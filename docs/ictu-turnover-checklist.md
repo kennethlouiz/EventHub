@@ -22,7 +22,7 @@ Unchecked items require verification; this list is not a certificate of complian
 - [ ] Confirm private Silo buckets, restricted app identity and console/API exposure.
 - [ ] Confirm disk capacity, image/version retention and logging/monitoring ownership.
 - [ ] Confirm migration window and historical prerequisite ordering.
-- [ ] Explicitly run the configured AdminSeeder, verify login, remove bootstrap password/configuration, and complete two-factor setup without demo credentials.
+- [ ] Configure bootstrap admin values in the protected deployment environment, deploy, verify login, remove the bootstrap password, and complete two-factor setup without demo credentials.
 
 ## Workflow acceptance in staging
 

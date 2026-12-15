@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 
 class SyncFormQuestions
 {
-/**
+    /**
      * Synchronize form structure while retaining question/section identities.
      *
      * Removing a section moves its questions to the prior retained section (or
